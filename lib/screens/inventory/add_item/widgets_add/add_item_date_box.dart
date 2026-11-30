@@ -23,8 +23,8 @@ class AddItemDateBox extends StatelessWidget {
       onTap: enabled ? onTap : null,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        constraints: const BoxConstraints(minHeight: 52),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
@@ -39,7 +39,7 @@ class AddItemDateBox extends StatelessWidget {
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: isEmpty
-                      ? const Color(0xFF9CA3AF)
+                      ? AppColors.textSecondary
                       : AppColors.textPrimary,
                 ),
               ),

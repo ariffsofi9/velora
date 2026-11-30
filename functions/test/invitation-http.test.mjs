@@ -222,6 +222,8 @@ test('shared extraction preserves invitation route isolation and its 2048-byte c
   for (const method of ['GET', 'PUT', 'DELETE', 'OPTIONS']) {
     assert.deepEqual(await f.call('/staff/create', payload, {method}), {status: 405, body: {error: 'method-not-allowed'}});
   }
+  assert.deepEqual(await f.call('/staff/redeem', {}, {method: 'GET'}),
+    {status: 405, body: {error: 'method-not-allowed'}});
   assert.deepEqual(await f.call('/staff/create', payload, {raw: 'x'.repeat(2049)}),
     {status: 413, body: {error: 'too-large'}});
   assert.deepEqual(f.store.snapshot(), before);

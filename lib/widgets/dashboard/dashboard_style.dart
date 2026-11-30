@@ -8,8 +8,8 @@ abstract final class DashboardStyle {
   static const forest = AppColors.textPrimary;
   static const border = AppColors.border;
   static const secondary = AppColors.textSecondary;
-  static const warning = Color(0xFFE99A18);
-  static const danger = Color(0xFFE5534B);
+  static const warning = AppColors.warning;
+  static const danger = AppColors.danger;
 
   static BoxDecoration get card => BoxDecoration(
     color: AppColors.surface,

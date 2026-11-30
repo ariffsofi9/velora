@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../services/workspace_provisioning_service.dart';
 import 'business_setup_draft.dart';
 import 'business_setup_widgets.dart';
 
@@ -134,7 +135,12 @@ class SetupCompleteStep extends StatelessWidget {
                 ],
               ),
               _row(context, 'Business Name', draft.businessName),
-              _row(context, 'Business Type', draft.businessType!),
+              _row(
+                context,
+                'Workspace',
+                WorkspaceCreationRequest.businessTypeLabels[draft
+                    .businessType]!,
+              ),
               if (draft.address.isNotEmpty)
                 _row(context, 'Business Address', draft.address),
               const Divider(),

@@ -22,7 +22,15 @@ const workspacePath = cafeId => `ai_usage_workspaces/${cafeId}`;
 const ticketPath = key => `ai_generation_tickets/${key}`;
 const receiptPath = key => `ai_generation_requests/${key}`;
 
-async function authority(tx, auth, expected) {
+async function documents(tx, paths) {
+  if (!paths.length) return [];
+  if (tx.getMany) return tx.getMany(paths);
+  const result = [];
+  for (const path of paths) result.push(await tx.get(path));
+  return result;
+}
+
+async function authority(tx, auth, expected, extraPaths = () => []) {
   if (!id(auth?.uid)) fail('unauthenticated');
   if (auth.token?.email_verified !== true) fail('failed-precondition');
   const {episode, payload} = mutationEpisode(expected, AiQuotaError);
@@ -31,17 +39,19 @@ async function authority(tx, auth, expected) {
   const mapping = await tx.get(`user_cafe_memberships/${uid}`);
   const cafeId = mapping?.cafeId;
   if (!id(cafeId) || !active(mapping, uid, cafeId)) fail('permission-denied');
-  const cafe = await tx.get(`cafes/${cafeId}`);
+  const [cafe, member] = await documents(tx, [`cafes/${cafeId}`, `cafes/${cafeId}/members/${uid}`]);
   const ownerUid = cafe?.ownerUid;
   if (!id(ownerUid) || cafe.status !== 'active' || cafe.schemaVersion !== 1) fail('permission-denied');
-  const member = await tx.get(`cafes/${cafeId}/members/${uid}`);
-  const ownerMap = ownerUid === uid ? mapping : await tx.get(`user_cafe_memberships/${ownerUid}`);
-  const ownerMember = ownerUid === uid ? member : await tx.get(`cafes/${cafeId}/members/${ownerUid}`);
+  const extra = extraPaths(uid, cafeId);
+  const values = await documents(tx, ownerUid === uid ? extra : [
+    `user_cafe_memberships/${ownerUid}`, `cafes/${cafeId}/members/${ownerUid}`, ...extra]);
+  const [ownerMap, ownerMember] = ownerUid === uid ? [mapping, member] : values;
   const generation = activeMembershipGeneration(mapping, member, uid, cafeId, ownerUid);
   const ownerGeneration = activeMembershipGeneration(ownerMap, ownerMember, ownerUid, cafeId, ownerUid);
   if (generation === null || ownerGeneration === null) fail('permission-denied');
   assertMutationEpisode(episode, cafeId, generation, AiQuotaError);
-  return {uid, cafeId, generation, ownerUid, ownerGeneration};
+  return {current: {uid, cafeId, generation, ownerUid, ownerGeneration},
+    records: ownerUid === uid ? values : values.slice(2)};
 }
 
 function usage(doc, day, subject) {
@@ -96,7 +106,7 @@ function adminQuotaStore(db) {
 
 // Trusted backend library only. No provider, callable, credentials, timers or network access.
 function createAiQuota({store, now = Date.now, random = () => randomBytes(32).toString('hex'),
-  requirePayloadDigest = false}) {
+  requirePayloadDigest = false, recoverOnIssue = false}) {
   const transaction = async operation => {
     try { return await store.runTransaction(operation); }
     catch (error) {
@@ -122,15 +132,18 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     if ((requirePayloadDigest || payloadDigest !== undefined) && !nonce(payloadDigest)) fail('invalid-argument');
     // Generated once outside retryable callback; native create rejects collisions.
     const ticketId = fresh();
-    return transaction(async tx => {
-      const current = await authority(tx, auth, expected);
+    const attempt = allowRecovery => transaction(async tx => {
+      const {current, records: [previousUser, previousWorkspace]} = await authority(tx, auth, expected,
+        (uid, cafeId) => [userPath(uid), workspacePath(cafeId)]);
       const time = clock(); const day = Math.floor(time / DAY);
       const up = userPath(current.uid); const wp = workspacePath(current.cafeId);
-      const previousUser = await tx.get(up); const previousWorkspace = await tx.get(wp);
       const user = usage(previousUser, day, current.uid);
       const workspace = usage(previousWorkspace, day, current.cafeId);
       // Issuance budget is separate from admitted quota: 2x the daily allowance.
-      if (workspace.lock) fail('resource-exhausted', 'workspace-busy');
+      if (workspace.lock) {
+        if (allowRecovery && time >= workspace.lock.until) return {recover: workspace.lock};
+        fail('resource-exhausted', 'workspace-busy');
+      }
       if (user.issued >= 20 || workspace.issued >= 60 || user.admitted >= 10 ||
           workspace.admitted >= 30) fail('resource-exhausted', 'quota-exhausted');
       const ticket = {schemaVersion: 1, ticketId, ...current, issuedAt: time,
@@ -141,17 +154,26 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       tx.create(ticketPath(ticketId), ticket);
       return {ticketId, expiresAt: ticket.expiresAt};
     });
+    const result = await attempt(recoverOnIssue);
+    if (!result.recover) return result;
+    // Only the verified workspace lock supplies the ticket and fence. The
+    // transition rechecks both, the receipt, state and deadline atomically.
+    try {
+      await transition({...result.recover, action: 'recover', auth, expected});
+    } catch (error) {
+      if (!(error instanceof AiQuotaError) || error.code !== 'failed-precondition') throw error;
+    }
+    return attempt(false);
   }
 
   async function admit({auth, expected, ticketId, payloadDigest}) {
     if (!nonce(ticketId)) fail('invalid-argument');
     const fence = fresh();
     return transaction(async tx => {
-      const current = await authority(tx, auth, expected);
+      const {current, records: [ticket, receipt, oldUser, oldWorkspace]} = await authority(tx, auth, expected,
+        (uid, cafeId) => [ticketPath(ticketId), receiptPath(ticketId), userPath(uid), workspacePath(cafeId)]);
       const time = clock(); const day = Math.floor(time / DAY);
-      const ticket = await tx.get(ticketPath(ticketId));
       validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
-      const receipt = await tx.get(receiptPath(ticketId));
       if (ticket.state !== 'issued') {
         validReceipt(receipt, ticket, ticketId);
         // Replay never returns a dispatch capability or charges again.
@@ -160,7 +182,6 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if (time >= ticket.expiresAt) fail('failed-precondition', 'ticket-expired');
       if (receipt || time < ticket.issuedAt) fail('failed-precondition');
       const up = userPath(current.uid); const wp = workspacePath(current.cafeId);
-      const oldUser = await tx.get(up); const oldWorkspace = await tx.get(wp);
       if (!oldUser || !oldWorkspace) fail('failed-precondition');
       const user = usage(oldUser, day, current.uid); const workspace = usage(oldWorkspace, day, current.cafeId);
       if (workspace.lock) fail('resource-exhausted', 'workspace-busy');
@@ -182,11 +203,16 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       fail('invalid-argument');
     }
     return transaction(async tx => {
-      const ticket = await tx.get(ticketPath(ticketId)); validTicket(ticket, ticketId);
-      if (action === 'dispatch') {
-        sameAuthority(ticket, await authority(tx, auth, expected)); checkDigest(ticket, payloadDigest);
+      const [ticket, receipt] = await documents(tx, [ticketPath(ticketId), receiptPath(ticketId)]);
+      validTicket(ticket, ticketId);
+      if (action === 'recover' && auth) {
+        const {current} = await authority(tx, auth, expected);
+        if (ticket.cafeId !== current.cafeId) fail('permission-denied');
       }
-      const receipt = await tx.get(receiptPath(ticketId)); validReceipt(receipt, ticket, ticketId);
+      if (action === 'dispatch') {
+        sameAuthority(ticket, (await authority(tx, auth, expected)).current); checkDigest(ticket, payloadDigest);
+      }
+      validReceipt(receipt, ticket, ticketId);
       const wp = workspacePath(ticket.cafeId); const old = await tx.get(wp);
       const time = clock(); const workspace = usage(old, Math.floor(time / DAY), ticket.cafeId);
       const lock = workspace.lock;
@@ -253,8 +279,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   async function inspectTicket({auth, expected, ticketId, payloadDigest, read}) {
     if (!nonce(ticketId) || typeof read !== 'function') fail('invalid-argument');
     return transaction(async tx => {
-      const current = await authority(tx, auth, expected);
-      const ticket = await tx.get(ticketPath(ticketId));
+      const {current, records: [ticket]} = await authority(tx, auth, expected, () => [ticketPath(ticketId)]);
       validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
       return read(tx, current);
     });
@@ -262,6 +287,6 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   return {issue, admit, cleanupExpired, inspectTicket,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
-    recoverExpired: input => transition({...input, action: 'recover'})};
+    recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};
 }
 module.exports = {createAiQuota, adminQuotaStore, AiQuotaError};

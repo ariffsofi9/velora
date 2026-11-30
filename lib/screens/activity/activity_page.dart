@@ -81,7 +81,7 @@ class _ActivityPageState extends State<ActivityPage> {
       if (!append) _failure = null;
     });
     try {
-      if (!session.isActive) {
+      if (!session.canReadCached) {
         throw const WorkspaceActivityException(
           WorkspaceActivityFailure.permissionDenied,
         );
@@ -97,7 +97,7 @@ class _ActivityPageState extends State<ActivityPage> {
       }
       final page = await _reader.getActivities(cursor: cursor);
       if (!mounted || generation != _generation) return;
-      if (!session.isActive) {
+      if (!session.canReadCached) {
         throw const WorkspaceActivityException(
           WorkspaceActivityFailure.permissionDenied,
         );
@@ -125,7 +125,7 @@ class _ActivityPageState extends State<ActivityPage> {
       });
     } catch (error) {
       if (!mounted || generation != _generation) return;
-      final failure = !session.isActive
+      final failure = !session.canReadCached
           ? WorkspaceActivityFailure.permissionDenied
           : error is WorkspaceActivityException
           ? error.failure
@@ -151,7 +151,7 @@ class _ActivityPageState extends State<ActivityPage> {
     backgroundColor: AppColors.background,
     appBar: AppBar(
       title: Text(
-        widget.workspaceSession.isActive && widget.item != null
+        widget.workspaceSession.canReadCached && widget.item != null
             ? 'Activity for ${widget.item!.name}'
             : 'Activity',
         overflow: TextOverflow.ellipsis,
@@ -165,7 +165,7 @@ class _ActivityPageState extends State<ActivityPage> {
           constraints: const BoxConstraints(maxWidth: 720),
           child: Column(
             children: [
-              if (widget.workspaceSession.isActive && widget.item == null)
+              if (widget.workspaceSession.canReadCached && widget.item == null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: Wrap(
@@ -193,7 +193,7 @@ class _ActivityPageState extends State<ActivityPage> {
   );
 
   Widget _body() {
-    if (!widget.workspaceSession.isActive) {
+    if (!widget.workspaceSession.canReadCached) {
       return _ActivityState(
         key: const ValueKey('activity-error'),
         icon: Icons.error_outline_rounded,
@@ -204,7 +204,7 @@ class _ActivityPageState extends State<ActivityPage> {
     if (_loading && _activities.isEmpty) {
       return const Center(
         key: ValueKey('activity-loading'),
-        child: CircularProgressIndicator(),
+        child: CircularProgressIndicator(semanticsLabel: 'Loading activity'),
       );
     }
     if (_failure != null && _activities.isEmpty) {

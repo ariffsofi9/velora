@@ -15,7 +15,7 @@ import {createHttpPolicy} from './http-policy.mjs';
 const inventoryRoutes = ['/inventory/create', '/inventory/update', '/inventory/adjust-stock', '/inventory/lifecycle', '/inventory/reconcile'];
 const invitationRoutes = ['/staff/create', '/staff/revoke', '/staff/redeem', '/staff/reconcile'];
 const workspaceRoutes = ['/workspace/create'];
-const staffRoutes = ['/staff/list', '/staff/remove'];
+const staffRoutes = ['/staff/list', '/staff/remove', '/staff/remove/reconcile'];
 const menuRoutes = ['/menu/create', '/menu/get', '/menu/list', '/menu/update', '/menu/lifecycle'];
 const aiRoutes = ['/ai/issue', '/ai/generate'];
 const recipeRoutes = ['/recipes/save', '/recipes/list', '/recipes/get', '/recipes/lifecycle', '/recipes/reconcile'];
@@ -27,14 +27,15 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   now = Date.now, maxConcurrent = 8, admission, httpTimeoutMs = 5000, identityTimeoutMs = 5000,
   verificationTimeoutMs = 5000, bodyTimeoutMs = 5000, cleanupTimeoutMs = 100,
   transactionTimeoutMs = 20000, rpcTimeoutMs = 5000, maxResponseBytes = 262144,
-  workspaceIdFactory, allowInvitationRejoin = false, enableSavedRecipes = false, ai} = {}) {
+  workspaceIdFactory, allowInvitationRejoin = false, enableSavedRecipes = false, ai, emailDispatch,
+  onRemovalEmail} = {}) {
   requireBackendProject(projectId, realWorker);
   if (typeof enableSavedRecipes !== 'boolean') throw new BackendError('configuration', 'invalid-configuration');
   const hasCredential = credential !== undefined;
   const hasProvider = injectedAccessToken !== undefined;
   const invalidCredentials = realWorker
     ? hasCredential || hasProvider || typeof createRealAccessToken !== 'function' || admission !== realWorker.admission ||
-      allowInvitationRejoin || enableSavedRecipes || ai !== undefined
+      allowInvitationRejoin
     : createRealAccessToken !== undefined || hasCredential === hasProvider ||
       (hasCredential && credential?.projectId !== projectId) ||
       (hasProvider && (typeof injectedAccessToken !== 'function' || injectedAccessToken.projectId !== projectId));
@@ -67,20 +68,20 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   // Validate the existing boundary's budgets at construction without any I/O.
   createInventoryHttp({...common, verifyIdentity, store, timestamp: store.timestamp,
     toTimestamp: store.toTimestamp, deleteValue: store.deleteValue});
-  createInvitationHttp({...common, ...rejoin, verifyIdentity, store, now: () => new Date(now())});
+  createInvitationHttp({...common, ...rejoin, verifyIdentity, store, now: () => new Date(now()), emailDispatch});
   createWorkspaceHttp({...common, verifyIdentity, store, timestamp: store.timestamp,
     ...(workspaceIdFactory === undefined ? {} : {idFactory: workspaceIdFactory})});
   createStaffHttp({...common, verifyIdentity, store, timestamp: store.timestamp, getAccount,
     accountTimeoutMs: identityTimeoutMs});
   createMenuHttp({...common, verifyIdentity, store, timestamp: store.timestamp});
-  if (enableSavedRecipes) createSavedRecipesHttp({...common, verifyIdentity, store, timestamp: store.timestamp});
+  if (enableSavedRecipes) createSavedRecipesHttp({...common, realWorker, verifyIdentity, store, timestamp: store.timestamp});
   // Trusted explicit injection only. Existing callers keep AI unavailable;
   // provider traffic never passes through the Google-only transport.
   if (ai !== undefined && (!ai || typeof ai !== 'object' || Array.isArray(ai) ||
       Object.keys(ai).some(key => !['transport', 'getSecret', 'timeoutMs'].includes(key)))) {
     throw new BackendError('configuration', 'invalid-configuration');
   }
-  const aiOptions = ai === undefined ? undefined : {transport: ai.transport, getSecret: ai.getSecret,
+  const aiOptions = ai === undefined ? undefined : {realWorker, transport: ai.transport, getSecret: ai.getSecret,
     ...(ai.timeoutMs === undefined ? {} : {timeoutMs: ai.timeoutMs}), now, getAccount,
     accountTimeoutMs: identityTimeoutMs};
   if (aiOptions) createAiHttp({...common, ...aiOptions, verifyIdentity, store});
@@ -91,13 +92,17 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     // started it. The outer concurrent admission policy remains shared.
     // Two snapshots may each retry once and still leave room for rollback
     // and fresh account checks within the Workers Free subrequest budget.
+    // AI generation spans multiple independent transactions. A contention
+    // failure ends that attempt and preserves the ticket's recovery state.
+    const attempts = aiRoutes.includes(path) ? 1 :
+      path === '/staff/list' || recipeRoutes.includes(path) ? 2 : undefined;
     const {getAccount, verifyIdentity, store} = realWorker
-      ? bindGoogle(path === '/staff/list' ? 2 : undefined, request.admission?.acquireOAuth) : google;
+      ? bindGoogle(attempts, request.admission?.acquireOAuth) : google;
     // Each request retains its own verified token/identity. No shared mutable
     // actor context can bleed across concurrent Owner/Staff requests.
     let capturedToken, capturedIdentity;
     const capture = async token => {
-      const identity = await verifyIdentity(token, request.admission?.preAuth);
+      const identity = await verifyIdentity(token, capturedIdentity ? undefined : request.admission?.preAuth);
       capturedToken = token; capturedIdentity = identity;
       return identity;
     };
@@ -121,14 +126,15 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
           ...(workspaceIdFactory === undefined ? {} : {idFactory: workspaceIdFactory})})
         : staffRoutes.includes(path)
           ? createStaffHttp({...common, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp,
-            getAccount, accountTimeoutMs: identityTimeoutMs})
+            getAccount, accountTimeoutMs: identityTimeoutMs, now: () => new Date(now()), emailDispatch, onRemovalEmail})
           : menuRoutes.includes(path)
             ? createMenuHttp({...common, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp})
             : enableSavedRecipes && recipeRoutes.includes(path)
-              ? createSavedRecipesHttp({...common, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp})
+              ? createSavedRecipesHttp({...common, realWorker, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp})
             : aiOptions && aiRoutes.includes(path)
-              ? createAiHttp({...common, ...aiOptions, verifyIdentity: capture, store: scopedStore})
-              : createInvitationHttp({...common, ...rejoin, verifyIdentity: capture, store: scopedStore, now: () => new Date(now())});
+              ? createAiHttp({...common, ...aiOptions, getAccount, verifyIdentity: capture, store: scopedStore})
+              : createInvitationHttp({...common, ...rejoin, verifyIdentity: capture, store: scopedStore,
+                now: () => new Date(now()), emailDispatch});
     // No universal membership gate: onboarding/redemption retain their actual
     // canonical admission policies. Callable disabled flags remain untouched.
     return operation(request);

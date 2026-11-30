@@ -719,7 +719,7 @@ void main() {
       final replacement = stock(key: 'fresh-stock-request', version: version);
       await expectLater(
         recreated.adjustStock(replacement),
-        throwsA(failure(code: 'inventory-operation-pending')),
+        throwsA(failure(code: 'inventory-operation-pending', unknown: false)),
       );
       expect(f.client.requests.map((r) => r.url.path), [
         '/inventory/adjust-stock',
@@ -886,7 +886,7 @@ void main() {
     ]) {
       await expectLater(
         invoke(rejoined, overlapping),
-        throwsA(failure(code: 'inventory-operation-pending')),
+        throwsA(failure(code: 'inventory-operation-pending', unknown: false)),
       );
     }
     expect(f.client.requests, hasLength(1));

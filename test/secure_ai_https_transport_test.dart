@@ -76,6 +76,7 @@ class _Client extends http.BaseClient {
 }
 
 class _Fixture {
+  final bool real;
   final client = _Client();
   final changes = StreamController<SecureAiHttpsSession?>.broadcast(sync: true);
   final Object scope = Object();
@@ -87,10 +88,11 @@ class _Fixture {
   Future<String?> Function(SecureAiHttpsSession) token = (_) async =>
       'synthetic.token.value';
   _Fixture({
+    this.real = false,
     CafeRole role = CafeRole.owner,
     Duration timeout = const Duration(seconds: 1),
   }) : w = workspace(role: role) {
-    current = session(w);
+    current = session(w, project: real ? 'velora-73222' : 'velora-spark-test');
     client.handle = (r) async =>
         response(r.url.path == '/ai/issue' ? issued() : generation());
     transport = build(timeout: timeout);
@@ -115,9 +117,11 @@ class _Fixture {
     Stream<SecureAiHttpsSession?>? stream,
   }) => SecureAiHttpsTransport(
     pilotPolicy: policy ?? _normalPolicy,
-    endpoint: Uri.parse('https://backend.invalid'),
-    projectId: 'velora-spark-test',
-    endpointProjectId: 'velora-spark-test',
+    endpoint: Uri.https(
+      real ? 'rest-api.velora-smart-inventory.workers.dev' : 'backend.invalid',
+    ),
+    projectId: current!.projectId,
+    endpointProjectId: current!.projectId,
     client: client,
     currentSession: () {
       sessionReads++;
@@ -191,6 +195,30 @@ class _InputProbe extends MapBase<String, Object> {
 }
 
 void main() {
+  for (final reason in [
+    null,
+    'workspace-busy',
+    'quota-exhausted',
+    'inventory-capacity',
+  ]) {
+    test('REAL 429 distinguishes admission and quota reason $reason', () async {
+      final f = _Fixture(real: true);
+      f.client.handle = (_) async => response({
+        'error': 'resource-exhausted',
+        'reason': ?reason,
+      }, status: 429);
+      await expectLater(
+        f.issue(),
+        throwsA(
+          failure(
+            code: 'resource-exhausted',
+            reason: reason ?? 'workspace-busy',
+          ),
+        ),
+      );
+      expect(f.client.calls, hasLength(1));
+    });
+  }
   for (final invalid in [false, true]) {
     for (final enabled in [false, true]) {
       for (final operation in ['issue', 'generate']) {
@@ -318,7 +346,7 @@ void main() {
     test(
       '${role.name}: existing SecureAiService composes two exact requests and validates real-shaped output',
       () async {
-        final f = _Fixture(role: role),
+        final f = _Fixture(role: role, real: true),
             service = SecureAiService(
               pilotPolicy: _normalPolicy,
               currentSession: () => f.w,
@@ -333,7 +361,10 @@ void main() {
         for (var i = 0; i < 2; i++) {
           final sent = f.client.calls[i] as http.Request,
               op = i == 0 ? 'issue' : 'generate';
-          expect(sent.url.toString(), 'https://backend.invalid/ai/$op');
+          expect(
+            sent.url.toString(),
+            'https://rest-api.velora-smart-inventory.workers.dev/ai/$op',
+          );
           expect(sent.method, 'POST');
           expect(sent.followRedirects, false);
           expect(sent.maxRedirects, 0);

@@ -38,6 +38,7 @@ class SuggestionsPage extends StatefulWidget {
   final WorkspaceInventoryRepository? repository;
   final saved.WorkspaceSavedRecipeRepository? savedRecipesRepository;
   final SecureAiService? aiService;
+  final bool _discover;
 
   const SuggestionsPage({
     super.key,
@@ -45,7 +46,15 @@ class SuggestionsPage extends StatefulWidget {
     this.repository,
     this.savedRecipesRepository,
     this.aiService,
-  });
+  }) : _discover = false;
+
+  const SuggestionsPage.discover({
+    super.key,
+    this.workspaceSession,
+    this.repository,
+    this.savedRecipesRepository,
+    this.aiService,
+  }) : _discover = true;
 
   @override
   State<SuggestionsPage> createState() => _SuggestionsPageState();
@@ -68,13 +77,13 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
   }
 
   bool get _verified =>
-      widget.workspaceSession?.isActive == true &&
+      widget.workspaceSession?.canReadCached == true &&
       identical(_repository?.session, widget.workspaceSession);
 
   void _configureInventory() {
     final session = widget.workspaceSession;
     _repository = widget.repository;
-    if (_repository == null && session?.isActive == true) {
+    if (_repository == null && session?.canReadCached == true) {
       _repository = WorkspaceInventoryRepository(session: session!);
     }
     _itemsStream = _verified ? _repository!.watchItems() : null;
@@ -85,11 +94,11 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
     final repository = _savedRecipesRepository;
     final session = _savedRecipesSession;
     if (_savedRecipesInvalidated ||
-        workspace?.isActive != true ||
+        workspace?.canReadCached != true ||
         repository == null ||
         session == null ||
         !identical(repository, widget.savedRecipesRepository) ||
-        !session.valid ||
+        !session.validForCachedRead ||
         !identical(session.workspace, workspace)) {
       return false;
     }
@@ -303,12 +312,24 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
   @override
   Widget build(BuildContext context) {
     final itemsStream = _itemsStream;
+    final compactLibraryAction =
+        MediaQuery.sizeOf(context).width <
+        360 * (MediaQuery.textScalerOf(context).scale(14) / 14);
     final savedRecipesAction = TextButton(
       key: const ValueKey('discover-saved-recipes'),
       onPressed: _savedRecipesAvailable && !_openingSavedRecipes
           ? _openSavedRecipes
           : null,
-      child: const Text('Saved Recipes'),
+      child: compactLibraryAction
+          ? const Tooltip(
+              message: 'Saved Recipes',
+              excludeFromSemantics: true,
+              child: Icon(
+                Icons.bookmark_outline,
+                semanticLabel: 'Saved Recipes',
+              ),
+            )
+          : const Text('Saved Recipes'),
     );
     if (!_verified || itemsStream == null) {
       return Scaffold(
@@ -320,11 +341,13 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
         body: SafeArea(
           child: Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Text(
-                'AI Insights is unavailable because workspace access was not verified.',
+                widget._discover
+                    ? 'Discover is unavailable because workspace access was not verified.'
+                    : 'AI Insights is unavailable because workspace access was not verified.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textSecondary),
+                style: const TextStyle(color: AppColors.textSecondary),
               ),
             ),
           ),
@@ -341,6 +364,9 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
         child: StreamBuilder<List<InventoryItem>>(
           stream: itemsStream,
           builder: (context, snapshot) {
+            if (!_verified) {
+              return const Center(child: Text('Workspace access unavailable.'));
+            }
             if (snapshot.hasError &&
                 snapshot.connectionState != ConnectionState.waiting) {
               return Center(
@@ -396,22 +422,26 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SuggestionPageTitle(),
-                      const SizedBox(height: 18),
-                      if (widget.aiService != null)
-                        SecureAiSuggestions(
-                          key: ObjectKey(widget.aiService),
-                          workspaceSession: widget.workspaceSession,
-                          service: widget.aiService!,
-                        )
-                      else if (FirebaseEmulatorConfig.ai1Mock)
-                        Ai1MockRecipeContent(
-                          workspaceSession: widget.workspaceSession,
-                        )
-                      else
-                        RecipeSuggestionsContent(
-                          workspaceSession: widget.workspaceSession,
-                        ),
+                      if (widget._discover)
+                        _buildDiscover(items)
+                      else ...[
+                        const SuggestionPageTitle(),
+                        const SizedBox(height: 18),
+                        if (widget.aiService != null)
+                          SecureAiSuggestions(
+                            key: ObjectKey(widget.aiService),
+                            workspaceSession: widget.workspaceSession,
+                            service: widget.aiService!,
+                          )
+                        else if (FirebaseEmulatorConfig.ai1Mock)
+                          Ai1MockRecipeContent(
+                            workspaceSession: widget.workspaceSession,
+                          )
+                        else
+                          RecipeSuggestionsContent(
+                            workspaceSession: widget.workspaceSession,
+                          ),
+                      ],
                       const SizedBox(height: AppSpacing.xl),
                       const SuggestionSectionTitle(title: 'Inventory Insights'),
                       const SizedBox(height: AppSpacing.lg),
@@ -445,6 +475,73 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
           },
         ),
       ),
+    );
+  }
+
+  Widget _buildDiscover(List<InventoryItem> items) {
+    final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final today = DateTime.utc(
+      malaysiaNow.year,
+      malaysiaNow.month,
+      malaysiaNow.day,
+    );
+    final ingredients = {
+      for (final item in items)
+        if (item.lifecycleState == InventoryLifecycleState.active &&
+            item.quantity > 0 &&
+            !item.expiryDate.toUtc().isBefore(today))
+          item.id: item,
+    };
+    final service = widget.aiService;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SuggestionSectionTitle(title: 'Recipe discovery'),
+        const SizedBox(height: AppSpacing.sm),
+        const Text('Explore recipes using ingredients in your workspace.'),
+        const SizedBox(height: AppSpacing.lg),
+        if (service != null && !service.isDemo)
+          SecureAiSuggestions(
+            workspaceSession: widget.workspaceSession,
+            service: service,
+            ingredients: ingredients,
+            savedRecipes: _savedRecipesAvailable
+                ? _savedRecipesRepository
+                : null,
+          )
+        else
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SuggestionSectionTitle(title: 'AI recipe suggestions'),
+                  SizedBox(height: AppSpacing.sm),
+                  Text('Recipe generation is currently unavailable.'),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: AppSpacing.lg),
+        const SuggestionSectionTitle(title: 'Available ingredients'),
+        const SizedBox(height: AppSpacing.sm),
+        if (ingredients.isEmpty)
+          const EmptyCard(text: 'No in-stock, unexpired ingredients.')
+        else ...[
+          for (final item in ingredients.values.take(5))
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text('${item.name} · ${item.quantity} ${item.unit}'),
+            ),
+          if (ingredients.length > 5)
+            Text('+${ingredients.length - 5} more in Inventory'),
+        ],
+        if (!_savedRecipesAvailable) ...[
+          const SizedBox(height: AppSpacing.lg),
+          const Text('Shared Saved Recipes are currently unavailable.'),
+        ],
+      ],
     );
   }
 }

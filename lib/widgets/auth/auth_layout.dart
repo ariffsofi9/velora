@@ -20,6 +20,7 @@ class AuthLayout extends StatelessWidget {
     body: SafeArea(
       child: LayoutBuilder(
         builder: (context, size) => SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(24),
           child: Center(
             child: ConstrainedBox(
@@ -40,6 +41,12 @@ class AuthLayout extends StatelessWidget {
                     height: onBack != null
                         ? (size.maxHeight < 650 ? 12 : 24)
                         : (size.maxHeight < 650 ? 24 : 72),
+                  ),
+                  Image.asset(
+                    'assets/images/auth/logo_mark.png',
+                    height: 48,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Velora leaf logo',
                   ),
                   const SizedBox(height: 16),
                   Text(

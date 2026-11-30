@@ -120,8 +120,12 @@ test('Worker-local limit keeps its public 429 and skips shared admission', async
     const response = await fetch(request());
     assert.equal(response.status, 429);
     assert.deepEqual(await response.json(), {error: 'resource-exhausted'});
-    event('worker-local-limit', {active: 1, limit: 1});
+    assert.deepEqual(events, [
+      {event: 'admission', stage: 'worker-local-limit', active: 1, limit: 1},
+      {event: 'admission', stage: 'request-local-limit', scope: 'staff'},
+    ]);
   } finally { blocked.resolve(); await first; }
+  assert.deepEqual(events.at(-1), {event: 'admission', stage: 'request-shared-limit', scope: 'staff'});
 });
 
 const empty = {project: 0, preAuth: 0, reserved: 0, running: 0, closed: 0,
@@ -135,16 +139,27 @@ test('shared project limit reports only aggregate counts', t => {
   event('shared-project-limit', {...empty, project: 2, running: 2});
 });
 
-test('shared pre-auth limit counts old running permits without expiring them', t => {
+test('expired pre-auth permits recover capacity after restart and cannot dispatch late', t => {
   const f = fixture(t);
-  const pair = f.running();
-  f.db.prepare('UPDATE permits SET replay_until = ? WHERE attempt = ?')
-    .run(Date.now() - 65000, pair[0]);
-  assert.ok(f.reserve()[1]);
+  const attributed = f.running(uidKey);
+  const first = f.running(), second = f.running();
   assert.equal(f.reserve()[1], null);
-  event('shared-pre-auth-limit', {...empty, project: 2, preAuth: 2, reserved: 1,
-    running: 1, runningUnattributed: 1, runningPastReplay: 1,
-    runningPastReplayOneMinute: 1});
+  f.db.prepare('UPDATE permits SET replay_until = ? WHERE attempt = ?')
+    .run(Date.now() - 65000, first[0]);
+  f.db.prepare('UPDATE permits SET replay_until = ? WHERE attempt = ?')
+    .run(Date.now() - 65000, second[0]);
+  f.db.prepare('UPDATE permits SET replay_until = ? WHERE attempt = ?')
+    .run(Date.now() - 65000, attributed[0]);
+  f.restart();
+  assert.throws(() => f.coordinator.attribute(...first, uidKey));
+  assert.ok(f.reserve()[1]);
+  assert.ok(f.reserve()[1]);
+  assert.equal(f.coordinator.finish(...first), true);
+  assert.equal(f.reserve()[1], null);
+  assert.deepEqual(f.db.prepare("SELECT attempt FROM permits WHERE state = 'running'").all()
+    .map(({attempt}) => attempt), [attributed[0]]);
+  event('shared-pre-auth-limit', {...empty, project: 3, preAuth: 2, running: 3,
+    runningUnattributed: 2});
 });
 
 test('stored-record limit still counts closed replay protection records', t => {
@@ -161,6 +176,27 @@ test('per-UID limit does not log the UID key or its matching permit records', t 
   assert.equal(f.coordinator.attribute(...pair, uidKey), false);
   event('per-uid-limit', {...empty, project: 2, preAuth: 1, running: 2,
     runningUnattributed: 1});
+});
+
+test('abandoned attributed slots recover after the grace period and a late release is fenced', t => {
+  const f = fixture(t);
+  const old = [f.running(uidKey), f.running(uidKey)];
+  const age = ms => {
+    for (const [attempt] of old) {
+      f.db.prepare('UPDATE permits SET replay_until = ? WHERE attempt = ?').run(Date.now() - ms, attempt);
+    }
+  };
+  age(65000);
+  const congested = f.running();
+  assert.equal(f.coordinator.attribute(...congested, uidKey), false);
+  assert.equal(f.coordinator.finish(...congested), true);
+  age(121000);
+  f.restart();
+  const current = [f.running(uidKey), f.running(uidKey)];
+  assert.equal(f.coordinator.finish(...old[0]), true);
+  const excess = f.running();
+  assert.equal(f.coordinator.attribute(...excess, uidKey), false);
+  for (const pair of [...current, excess]) assert.equal(f.coordinator.finish(...pair), true);
 });
 
 test('release logs acknowledgement after retrying only the original pair', async t => {
@@ -215,6 +251,19 @@ test('telemetry bounds volume, strips unknown data and tolerates failed counters
   assert.deepEqual(events, [
     {event: 'admission', stage: 'shared-project-limit', project: 8},
     {event: 'admission', stage: 'shared-project-limit'},
+  ]);
+});
+
+test('request rejection logs include only allowlisted scope and are rate limited per scope', () => {
+  const log = createAdmissionTelemetry({now: () => 0, log: value => events.push(value)});
+  log('request-uid-limit', undefined, 'workspace-create');
+  log('request-uid-limit', undefined, 'workspace-create');
+  log('request-uid-limit', undefined, 'staff');
+  log('request-uid-limit', () => ({token: 'private'}), 'private-value');
+  assert.deepEqual(events, [
+    {event: 'admission', stage: 'request-uid-limit', scope: 'workspace-create'},
+    {event: 'admission', stage: 'request-uid-limit', scope: 'staff'},
+    {event: 'admission', stage: 'request-uid-limit'},
   ]);
 });
 
@@ -414,18 +463,19 @@ test('an active verifier keeps its permit and preparation never acts as a fence'
   assert.equal(f.coordinator.finish(...pair), true);
 });
 
-for (const fence of ['closed', 'draining']) {
+for (const fence of ['closed', 'draining', 'expired']) {
 test(`${fence} permits cannot attribute or reach protected HTTP dispatch`, async t => {
   const f = fixture(t);
   const pair = f.running();
   const preAuth = createPreAuthSettlement();
-  const route = '/staff/list';
+  const route = '/workspace/create';
   const request = new Request('https://offline.invalid' + route, {method: 'POST',
     headers: {'content-type': 'application/json', authorization: 'Bearer synthetic'}, body: '{}'});
   const handler = createAuthenticatedJsonHttp({projectId, storeProjectId: projectId,
     verifyIdentity: () => preAuth.dispatch(async () => {
       if (fence === 'closed') assert.equal(f.coordinator.finish(...pair), true);
-      else f.coordinator.updateAdmissionDrain(0, true);
+      else if (fence === 'draining') f.coordinator.updateAdmissionDrain(0, true);
+      else f.db.prepare('UPDATE permits SET replay_until = ? WHERE attempt = ?').run(Date.now(), pair[0]);
       return {uid: 'synthetic', token: {sub: 'synthetic', aud: projectId,
         iss: 'https://securetoken.google.com/' + projectId, email_verified: true}};
     }, {observable: true}),
@@ -650,7 +700,7 @@ test('tracked permit rejects an old or incompatible Token Source without legacy 
 });
 
 test('actual tracked holder retains permit after cancellation and lost grant before late acknowledgement', async t => {
-  const f = fixture(t, {VELORA_DURABLE_OAUTH: 'true'});
+  const f = fixture(t, {VELORA_DURABLE_OAUTH: 'true', ADMISSION_PRE_AUTH_LIMIT: '1'});
   const started = Promise.withResolvers(), reply = Promise.withResolvers();
   f.env.VELORA_GOOGLE_TOKEN_SOURCE = {
     trackedOAuthVersion: async () => 1,
@@ -671,9 +721,12 @@ test('actual tracked holder retains permit after cancellation and lost grant bef
   await failed;
   assert.equal(await holder.finish(), false);
   f.env.VELORA_DURABLE_OAUTH = 'false';
+  f.db.prepare("UPDATE permits SET replay_until = ? WHERE state = 'running'").run(Date.now() - 1);
   f.restart();
+  assert.equal(f.reserve()[1], null);
   assert.equal(await holder.finish(), false);
   assert.equal(f.coordinator.acknowledgeOAuth(id, grant), 'settled');
+  assert.ok(f.reserve()[1]);
   assert.equal(await holder.finish(), true);
 });
 

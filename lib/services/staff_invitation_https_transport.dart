@@ -27,18 +27,6 @@ class InvitationHttpsSession {
       emailVerified == other.emailVerified;
 }
 
-typedef StaffInvitationStatus = ({
-  String id,
-  String email,
-  String status,
-  DateTime expiresAt,
-});
-
-typedef StaffInvitationPageResult = ({
-  List<StaffInvitationStatus> invitations,
-  String? nextCursor,
-});
-
 /// Unwired foundation. The composition owner supplies the HTTP client, the current
 /// Firebase ID-token provider and a session stream. Never construct a live client
 /// or access Firebase here. Retain sessionScope across service reconstruction.
@@ -49,7 +37,8 @@ class HttpsStaffInvitations implements StaffInvitations {
   final String projectId;
   final http.Client client;
   final InvitationHttpsSession? Function() currentSession;
-  final Stream<InvitationHttpsSession?> sessionChanges;
+  // Firebase Auth can close its stream when the last listener cancels.
+  final Stream<InvitationHttpsSession?> Function() sessionChanges;
   final Future<String?> Function(InvitationHttpsSession) idToken;
   final Object sessionScope;
   final String Function() requestId;
@@ -157,7 +146,7 @@ class HttpsStaffInvitations implements StaffInvitations {
   }) async {
     var changed = false, dispatched = false, active = true;
     StreamSubscription<List<int>>? reader;
-    final subscription = sessionChanges.listen(
+    final subscription = sessionChanges().listen(
       (value) {
         if (!session.matches(value)) changed = true;
       },
@@ -299,6 +288,15 @@ class HttpsStaffInvitations implements StaffInvitations {
         if (code is String &&
             codes[code] == response.statusCode &&
             decoded.keys.every((key) => key == 'error')) {
+          if (path == '/staff/create' &&
+              code == 'failed-precondition' &&
+              response.headers['x-velora-invitation-reason'] ==
+                  'invitation-pending') {
+            throw const StaffInvitationTransportException(
+              'invitation-pending',
+              outcomeUnknown: false,
+            );
+          }
           throw StaffInvitationTransportException(code, outcomeUnknown: false);
         }
         throw const StaffInvitationTransportException(
@@ -442,6 +440,7 @@ class HttpsStaffInvitations implements StaffInvitations {
                 'permission-denied',
                 'invalid-argument',
                 'failed-precondition',
+                'invitation-pending',
                 'resource-exhausted',
                 'not-found',
               ].contains(failure.code)) {
@@ -511,47 +510,7 @@ class HttpsStaffInvitations implements StaffInvitations {
       'cursor': ?cursor,
       ...captureInvitationOwnerContext(workspace, session.uid),
     }, session);
-    final rows = data['invitations'];
-    final next = data['nextCursor'];
-    final idShape = RegExp(r'^[a-f0-9]{32}$');
-    if (rows is! List ||
-        rows.length > 20 ||
-        data.length != (next == null ? 1 : 2) ||
-        (next != null &&
-            (next is! String || !idShape.hasMatch(next) || next == cursor))) {
-      throw const FormatException('Invalid invitation status response');
-    }
-    final invitations = <StaffInvitationStatus>[];
-    final seen = <String>{};
-    for (final row in rows) {
-      if (row is! Map ||
-          row.length != 4 ||
-          row['id'] is! String ||
-          !idShape.hasMatch(row['id'] as String) ||
-          !seen.add(row['id'] as String) ||
-          row['email'] is! String ||
-          (row['email'] as String).length > 254 ||
-          ![
-            'pending',
-            'revoked',
-            'redeemed',
-            'expired',
-            'stale',
-          ].contains(row['status']) ||
-          row['expiresAt'] is! String) {
-        throw const FormatException('Invalid invitation status response');
-      }
-      invitations.add((
-        id: row['id'] as String,
-        email: row['email'] as String,
-        status: row['status'] as String,
-        expiresAt: DateTime.parse(row['expiresAt'] as String),
-      ));
-    }
-    return (
-      invitations: List<StaffInvitationStatus>.unmodifiable(invitations),
-      nextCursor: next as String?,
-    );
+    return parseStaffInvitationStatuses(data, cursor: cursor);
   }
 
   @override

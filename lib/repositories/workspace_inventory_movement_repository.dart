@@ -72,6 +72,11 @@ class FirestoreWorkspaceMovementDataSource
       query = query.startAfterDocument(startAfter);
     }
     final snapshot = await query.get(const GetOptions(source: Source.server));
+    if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites) {
+      throw const WorkspaceMovementException(
+        WorkspaceMovementFailure.unavailable,
+      );
+    }
     return snapshot.docs
         .map(
           (doc) => WorkspaceMovementDocument(
@@ -118,6 +123,13 @@ class WorkspaceInventoryMovementRepository
         WorkspaceMovementFailure.invalidData,
       );
     }
+    final cacheKey = ('stock-history', itemId, cursor?._token);
+    if (session.limitedOffline) {
+      return session.cached<WorkspaceMovementPage>(cacheKey) ??
+          (throw const WorkspaceMovementException(
+            WorkspaceMovementFailure.unavailable,
+          ));
+    }
     _requireActive();
     try {
       final documents = await _dataSource.fetchPage(
@@ -148,9 +160,9 @@ class WorkspaceInventoryMovementRepository
               documents.last.cursorToken,
             )
           : null;
-      return WorkspaceMovementPage(
-        movements: movements,
-        nextCursor: nextCursor,
+      return session.remember(
+        cacheKey,
+        WorkspaceMovementPage(movements: movements, nextCursor: nextCursor),
       );
     } on FirebaseException catch (error) {
       throw WorkspaceMovementException(

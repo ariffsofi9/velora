@@ -4,6 +4,7 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -234,6 +235,27 @@ http.Response _createResponse(String cafeId) => http.Response(
 );
 
 void main() {
+  test(
+    'previously read saved recipes remain available within the suspended episode',
+    () async {
+      final fixture = E8SavedFixture(e8Session())..populated = true;
+      addTearDown(fixture.close);
+      final repo = fixture.repository;
+      final page = await repo.list(mode: 'active', limit: 20);
+      final id = page.items.single.recipeId;
+      final detail = await repo.get(id);
+      fixture.workspace.suspendAuthority();
+      expect(await repo.list(mode: 'active', limit: 20), same(page));
+      expect(await repo.get(id), same(detail));
+      expect(fixture.operations, ['list', 'get']);
+      expect(repo.canMutate, false);
+      fixture.workspace.invalidate();
+      await expectLater(
+        repo.get(id),
+        throwsA(isA<saved.SavedRecipeException>()),
+      );
+    },
+  );
   TestWidgetsFlutterBinding.ensureInitialized();
   late FirebasePlatform oldCore;
   late FirebaseFirestorePlatform oldFirestore;
@@ -296,6 +318,16 @@ void main() {
       bottomBar.onTap(2);
       await tester.pump();
       expect(find.byType(AddItemPage), findsNothing);
+      if (session == null) {
+        final message = inventory.mutationsUnavailableMessage;
+        expect(
+          message,
+          kIsWeb
+              ? 'Open Velora on its approved web address or use the REAL Android app to change inventory.'
+              : startsWith('Inventory changes'),
+        );
+        expect(find.text(message!), findsOneWidget);
+      }
     }
     expect(dispatches, 0);
   });
@@ -342,10 +374,12 @@ void main() {
     expect(inventory.stockAdjuster, same(creator));
     expect(inventory.lifecycleManager, same(creator));
     bottomBar.onTap(2);
+    bottomBar.onTap(2);
     await tester.pumpAndSettle();
     final add = tester.widget<AddItemPage>(find.byType(AddItemPage));
     expect(add.workspaceSession, same(workspace));
     expect(add.creator, same(creator));
+    expect(requests, isEmpty);
     final request = _createRequest();
     await tester.runAsync(() async {
       final result = await add.creator!.createItem(request);
@@ -369,6 +403,9 @@ void main() {
       workspace.membershipGeneration,
     );
     expect(body['idempotencyKey'], request.idempotencyKey);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(InventoryPage), findsOneWidget);
   });
 
   testWidgets('Home replacement fences a pending synthetic acknowledgement', (
@@ -830,7 +867,7 @@ void main() {
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(next.operations, ['list', 'list']);
-      expect(find.text('Cafe-shared library'), findsOneWidget);
+      expect(find.text('Shared workspace library'), findsOneWidget);
       expect(find.text('Offline latte'), findsOneWidget);
       await tester.tap(find.text('View recipe: Offline latte'));
       await tester.pumpAndSettle();
@@ -900,11 +937,11 @@ void main() {
       await tester.pump();
       await tester.tap(entry);
       await tester.pumpAndSettle();
-      expect(find.text('Cafe-shared library'), findsOneWidget);
+      expect(find.text('Shared workspace library'), findsOneWidget);
       session.invalidate();
       matching.changes.add(null);
       await tester.pumpAndSettle();
-      expect(find.text('Cafe-shared library'), findsNothing);
+      expect(find.text('Shared workspace library'), findsNothing);
       expect(tester.widget<TextButton>(entry).onPressed, isNull);
       await tester.pumpWidget(const MaterialApp(home: Text('Signed out')));
       await tester.pump();

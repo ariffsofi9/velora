@@ -20,15 +20,29 @@ final class AndroidSqliteJournalEngine implements TransactionalJournalEngine {
   static const channelName = 'velora/android_sqlite_journal';
   static const projectId = 'velora-spark-test';
 
-  final WorkspaceSession workspace;
+  final String _uid, _cafeId;
+  final void Function() _requireCurrent;
   final String firebaseProjectId;
   final MethodChannel _channel;
 
   AndroidSqliteJournalEngine({
-    required this.workspace,
+    required WorkspaceSession workspace,
     this.firebaseProjectId = projectId,
     MethodChannel channel = const MethodChannel(channelName),
-  }) : _channel = channel;
+  }) : _uid = workspace.uid,
+       _cafeId = workspace.cafeId,
+       _requireCurrent = workspace.requireActive,
+       _channel = channel;
+
+  AndroidSqliteJournalEngine.forWorkspaceCreation({
+    required String uid,
+    required this.firebaseProjectId,
+    required void Function() requireCurrent,
+    MethodChannel channel = const MethodChannel(channelName),
+  }) : _uid = uid,
+       _cafeId = 'workspace-creation',
+       _requireCurrent = requireCurrent,
+       _channel = channel;
 
   Future<String> sha256(String input) async {
     final digest = await _channel.invokeMethod<String>('sha256', input);
@@ -46,17 +60,17 @@ final class AndroidSqliteJournalEngine implements TransactionalJournalEngine {
           ![projectId, 'velora-73222'].contains(firebaseProjectId)) {
         _unavailable();
       }
-      workspace.requireActive();
+      _requireCurrent();
       final scope = {
         'projectId': firebaseProjectId,
-        'uid': workspace.uid,
-        'cafeId': workspace.cafeId,
+        'uid': _uid,
+        'cafeId': _cafeId,
       };
       final response = await _channel.invokeMapMethod<String, Object?>(
         'snapshot',
         scope,
       );
-      workspace.requireActive();
+      _requireCurrent();
       final revision = response?['revision'];
       final rows = response?['rows'];
       if (response?.length != 2 ||
@@ -71,7 +85,7 @@ final class AndroidSqliteJournalEngine implements TransactionalJournalEngine {
       String segment(String value) =>
           base64Url.encode(utf8.encode(value)).replaceAll('=', '');
       final prefix =
-          'journal/1/${segment(firebaseProjectId)}/${segment(workspace.uid)}/';
+          'journal/1/${segment(firebaseProjectId)}/${segment(_uid)}/';
       final tx = _Snapshot(prefix);
       for (final entry in rows.entries) {
         tx._add(entry.key, entry.value);
@@ -84,7 +98,7 @@ final class AndroidSqliteJournalEngine implements TransactionalJournalEngine {
       } finally {
         tx._closed = true;
       }
-      workspace.requireActive();
+      _requireCurrent();
       if (tx._failed) _unavailable();
       if (tx._writes.isNotEmpty) {
         if (revision == _maxRevision) _unavailable();
@@ -94,7 +108,7 @@ final class AndroidSqliteJournalEngine implements TransactionalJournalEngine {
           'writes': tx._writes,
         });
         if (committed != revision + 1) _unavailable();
-        workspace.requireActive();
+        _requireCurrent();
       }
       return result;
     } catch (_) {

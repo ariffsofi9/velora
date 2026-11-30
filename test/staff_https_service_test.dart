@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/staff_https_service.dart';
+import 'package:velora/services/platform_journal_store.dart';
+import 'package:velora/services/real_workspace_origin.dart';
+import 'package:velora/services/workspace_inventory_https_transport.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'workspace_inventory_https_transport_test.dart' show CancelStream;
 
@@ -125,6 +128,7 @@ class _Fixture {
     Duration timeout = const Duration(seconds: 1),
     int maxBytes = 262144,
     Stream<StaffHttpsSession?>? stream,
+    TransactionalJournalEngine? removalJournal,
   }) : w = workspace(role: role) {
     current = session(w);
     service = StaffHttpsService(
@@ -143,12 +147,40 @@ class _Fixture {
       timeout: timeout,
       cleanupTimeout: const Duration(milliseconds: 10),
       maxResponseBytes: maxBytes,
+      removalJournal: removalJournal,
     );
     addTearDown(changes.close);
   }
   Future<Object> call(bool mutation, {StaffRemovalRequest? request}) => mutation
       ? service.remove(request ?? removal())
       : service.load(context(w));
+}
+
+class _RemovalJournal
+    implements TransactionalJournalEngine, JournalStorageTransaction {
+  final records = <String, String>{};
+
+  @override
+  Future<T> transaction<T>(
+    Future<T> Function(JournalStorageTransaction) work,
+  ) => work(this);
+
+  @override
+  Future<String?> read(String key) async => records[key];
+
+  @override
+  Future<void> put(String key, String value) async {
+    // Match the production IndexedDB journal's stored-record contract.
+    if (jsonDecode(value) is! Map) throw const PlatformJournalFailure();
+    records[key] = value;
+  }
+
+  @override
+  Future<List<String>> scan(
+    String prefix, {
+    String? after,
+    required int limit,
+  }) => throw UnimplementedError();
 }
 
 Matcher failure({bool unknown = false, String? code}) =>
@@ -176,6 +208,88 @@ AndroidPilotPolicy _pilotPolicy(bool invalid) => AndroidPilotPolicy.parse(
 );
 
 void main() {
+  test(
+    'lost removal acknowledgement uses only the original receipt across service replacement',
+    () async {
+      final journal = _RemovalJournal();
+      final first = _Fixture(removalJournal: journal);
+      first.client.handle = (request) async =>
+          request.url.path == '/staff/remove'
+          ? throw http.ClientException('lost response')
+          : response({'state': 'unknown'});
+      await expectLater(
+        first.service.removeOrRecover(removal()),
+        throwsA(failure(unknown: true)),
+      );
+      expect(first.client.calls.map((r) => r.url.path), [
+        '/staff/remove',
+        '/staff/remove/reconcile',
+      ]);
+
+      final reopened = _Fixture(removalJournal: journal);
+      reopened.client.handle = (request) async {
+        expect(request.url.path, '/staff/remove/reconcile');
+        expect(
+          jsonDecode((request as http.Request).body)['idempotencyKey'],
+          key,
+        );
+        return response({'state': 'committed', 'removal': ack(changed: false)});
+      };
+      final result = await reopened.service.removeOrRecover(
+        removal(requestKey: 'new-key-00000001'),
+      );
+      expect(result.changed, isFalse);
+      expect(result.resultGeneration, 3);
+      expect(reopened.client.calls, hasLength(1));
+
+      // An earlier Android release stored the request key directly.
+      journal.records[journal.records.keys.single] = key;
+      await reopened.service.removeOrRecover(
+        removal(requestKey: 'new-key-00000001'),
+      );
+      expect(reopened.client.calls.map((r) => r.url.path), [
+        '/staff/remove/reconcile',
+        '/staff/remove/reconcile',
+      ]);
+    },
+  );
+  test('a definite rejection settles the JSON journal record', () async {
+    final journal = _RemovalJournal();
+    final f = _Fixture(removalJournal: journal);
+    f.client.handle = (_) async =>
+        response({'error': 'permission-denied'}, status: 403);
+    await expectLater(
+      f.service.removeOrRecover(removal()),
+      throwsA(failure(code: 'permission-denied')),
+    );
+    expect(jsonDecode(journal.records.values.single), {'state': 'rejected'});
+    expect(f.client.calls.single.url.path, '/staff/remove');
+  });
+  test(
+    'REAL inventory, browser journal and Team require the same HTTPS origin',
+    () {
+      expect(
+        realWorkspaceOrigin,
+        Uri.https(HttpsWorkspaceInventory.realHost).origin,
+      );
+      expect(StaffHttpsService.canonicalOrigin, realWorkspaceOrigin);
+      expect(isApprovedWorkspaceBrowserOrigin(realWorkspaceOrigin), isTrue);
+      for (final origin in [
+        'http://localhost:58561',
+        'https://localhost:58561',
+        'http://$realWorkspaceHost',
+        '$realWorkspaceOrigin:58561',
+        '$realWorkspaceOrigin.invalid',
+        'null',
+      ]) {
+        expect(
+          isApprovedWorkspaceBrowserOrigin(origin),
+          isFalse,
+          reason: origin,
+        );
+      }
+    },
+  );
   for (final invalid in [false, true]) {
     for (final mutation in [false, true]) {
       test(

@@ -189,6 +189,7 @@ Future<MutationDispatchPermit> prepareGuarded(
   int generation = 0,
   int version = 1,
   String direction = 'out',
+  String? name,
 }) {
   return journal.prepare(
     projectId: p,
@@ -205,7 +206,7 @@ Future<MutationDispatchPermit> prepareGuarded(
       if (action == 'adjust-stock') ...{'direction': direction, 'quantity': 2},
       if (action == 'archive' || action == 'restore') 'action': action,
       if (action == 'create' || action == 'update') ...{
-        'name': key,
+        'name': name ?? key,
         'category': 'food',
         'unit': 'pcs',
         'expiryDate': '2026-12-01',
@@ -259,15 +260,25 @@ void guardedAdmissionTests() {
   }
 
   test(
-    'different Add drafts compete in the same café without blocking stock',
+    'same-name Add drafts compete in the same café without blocking stock',
     () async {
       final engine = FakeTransactionalJournalEngine();
       final first = guardedJournal(store(engine));
       final second = guardedJournal(store(engine));
       final results = await Future.wait(
         [
-          prepareGuarded(first, 'create-request-0001', action: 'create'),
-          prepareGuarded(second, 'create-request-0002', action: 'create'),
+          prepareGuarded(
+            first,
+            'create-request-0001',
+            action: 'create',
+            name: 'Red  Rice',
+          ),
+          prepareGuarded(
+            second,
+            'create-request-0002',
+            action: 'create',
+            name: 'red rice',
+          ),
         ].map((attempt) async {
           try {
             return await attempt;
@@ -336,6 +347,21 @@ void guardedAdmissionTests() {
       expect(historical.single.state, 'unknown');
     },
   );
+
+  test('an unresolved Add protects its deterministic item document', () async {
+    final storage = store(FakeTransactionalJournalEngine());
+    final journal = guardedJournal(storage);
+    const key = 'create-projected-item';
+    final digest = await storage.sha256('$uid\u0000cafe\u0000$key');
+    final held = await prepareGuarded(journal, key, action: 'create');
+    await journal.markDispatched(held);
+    await journal.finish(held, uncertain: true);
+    await expectLater(
+      prepareGuarded(journal, 'stock-projected-item', item: 'item_$digest'),
+      throwsA(isA<InventoryOperationPending>()),
+    );
+    await prepareGuarded(journal, 'stock-independent-item', item: 'other');
+  });
 
   for (final settle in ['observed commit', 'definite rejection']) {
     test(

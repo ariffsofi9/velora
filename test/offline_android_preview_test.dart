@@ -154,7 +154,13 @@ void main() {
       await _text(tester, 'See all activity');
       expect(find.text('Activity'), findsOneWidget);
       await _back(tester);
-      await _text(tester, 'AI Tips');
+      await _tap(
+        tester,
+        find.descendant(
+          of: find.byType(VeloraBottomBar),
+          matching: find.text('Discover'),
+        ),
+      );
       expect(find.text('AI Recipe Suggestions'), findsOneWidget);
       _disabled(tester, 'Generate Suggestions');
       await _text(tester, 'Tomato Pasta');
@@ -282,7 +288,7 @@ void main() {
       await _sample(tester);
       await _text(tester, 'Inventory');
       expect(find.text('Sample inventory'), findsOneWidget);
-      await _text(tester, 'AI Tips');
+      await _text(tester, 'Discover');
       expect(find.text('AI Recipe Suggestions'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Saved Recipes'), 100);
       expect(find.text('Saved Recipes'), findsOneWidget);

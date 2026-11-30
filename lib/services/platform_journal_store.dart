@@ -521,14 +521,31 @@ class _Mutations implements MutationJournalPersistence {
             address.project,
             address.uid,
           );
-          final overlaps = pending.any((record) {
+          for (final record in pending) {
             final previous = record.payload['request'] as Map;
-            // Create has no itemId. The canonical request validator ensures
-            // every other inventory operation has a stable itemId.
-            return previous['expectedCafeId'] == request['expectedCafeId'] &&
-                previous['itemId'] == request['itemId'];
-          });
-          if (overlaps) return _MutationWrite.overlap;
+            if (previous['expectedCafeId'] != request['expectedCafeId'])
+              continue;
+            final previousItem = previous['itemId'] as String?;
+            final nextItem = request['itemId'] as String?;
+            if (previousItem == null && nextItem == null) {
+              String normalizedName(Map value) => (value['name'] as String)
+                  .trim()
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .toLowerCase();
+              if (normalizedName(previous) == normalizedName(request)) {
+                return _MutationWrite.overlap;
+              }
+            } else if (previousItem == nextItem) {
+              return _MutationWrite.overlap;
+            } else if (previousItem == null || nextItem == null) {
+              final create = previousItem == null ? previous : request;
+              final digest = await store.sha256(
+                '${address.uid}\u0000${create['expectedCafeId']}\u0000${create['idempotencyKey']}',
+              );
+              if ((previousItem ?? nextItem) == 'item_$digest')
+                return _MutationWrite.overlap;
+            }
+          }
         }
         await store._write(
           tx,

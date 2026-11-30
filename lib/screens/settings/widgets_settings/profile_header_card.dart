@@ -16,7 +16,9 @@ class ProfileHeaderCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = user?.displayName?.trim().isNotEmpty == true
         ? user!.displayName!
-        : 'Velora User';
+        : user == null
+        ? 'Profile unavailable'
+        : 'No display name';
 
     final email = user?.email ?? 'No email connected';
     final photoUrl = user?.photoURL?.trim();
@@ -74,22 +76,36 @@ class ProfileHeaderCard extends StatelessWidget {
                         color: AppColors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Tap to edit profile',
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(color: AppColors.primary),
-                    ),
+                    if (user != null) ...[
+                      const SizedBox(height: 5),
+                      if (user!.emailVerified)
+                        const Text(
+                          'Verified',
+                          style: TextStyle(color: AppColors.verified),
+                        )
+                      else
+                        const Text('Email unverified'),
+                    ],
+                    if (onEdit != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Tap to edit profile',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.chevron_right,
-                color: AppColors.textSecondary,
-                size: 20,
-              ),
+              if (onEdit != null) ...[
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.chevron_right,
+                  color: AppColors.textSecondary,
+                  size: 20,
+                ),
+              ],
             ],
           ),
         ),

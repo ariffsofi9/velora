@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/cafe_workspace.dart';
 import 'workspace_store.dart';
 import 'workspace_resolver.dart';
 
@@ -12,6 +13,8 @@ import 'owner_email_verification.dart';
 import 'android_pilot_policy.dart';
 
 class WorkspaceCreationRequest {
+  static const businessTypeLabels = CafeWorkspace.categoryLabels;
+
   final String businessName;
   final String businessType;
   final String address;
@@ -68,14 +71,7 @@ class WorkspaceCreationRequest {
     final type = normalizeText(businessType);
     if (validateBusinessName(businessName) != null ||
         validateAddress(address) != null ||
-        ![
-          'Restaurant',
-          'Café',
-          'Bakery',
-          'cafe',
-          'restaurant',
-          'bakery',
-        ].contains(type) ||
+        CafeWorkspace.categoryLabelFor(type) == null ||
         !['kg', 'g', 'L', 'ml', 'pcs'].contains(inventoryUnit) ||
         ![1, 3, 7].contains(reminderDays)) {
       throw const WorkspaceProvisioningException(
@@ -262,6 +258,9 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
         );
       }
       final input = request.normalized();
+      final businessType = CafeWorkspace.canonicalBusinessType(
+        input.businessType,
+      );
       final auth = _sessionAuth?.call();
       final bound = session = auth == null
           ? null
@@ -339,7 +338,7 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
           }
           final prefs = cafe['inventoryPreferences'];
           if (cafe['name'] != input.businessName ||
-              cafe['businessType'] != _type(input.businessType) ||
+              cafe['businessType'] != businessType ||
               cafe['address'] != input.address ||
               prefs is! Map ||
               prefs['unit'] != input.inventoryUnit ||
@@ -364,7 +363,7 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
           ...base,
           'ownerUid': uid,
           'name': input.businessName,
-          'businessType': _type(input.businessType),
+          'businessType': businessType,
           'address': input.address,
           'inventoryPreferences': {
             'unit': input.inventoryUnit,
@@ -435,13 +434,6 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
       value['cafeId'] == cafeId &&
       value['status'] == 'active' &&
       value['schemaVersion'] == 1;
-  static String _type(String type) =>
-      const {
-        'cafe': 'Caf\u00e9',
-        'restaurant': 'Restaurant',
-        'bakery': 'Bakery',
-      }[type] ??
-      type;
   static Never _conflict() => throw const WorkspaceProvisioningException(
     WorkspaceProvisioningFailure.existingMembership,
   );

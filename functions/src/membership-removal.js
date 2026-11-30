@@ -11,7 +11,7 @@ const id = value => typeof value === 'string' && value.length > 0 && value.lengt
 const integer = value => Number.isSafeInteger(value) && value >= 0;
 const hash = value => createHash('sha256').update(value).digest('hex');
 
-async function removeStaffMember({auth, data, store, timestamp}) {
+async function removeStaffMember({auth, data, store, timestamp, observe = false, notify = false}) {
   const uid = auth?.uid;
   if (!id(uid)) fail('unauthenticated');
   if (auth.token?.email_verified !== true) fail('failed-precondition');
@@ -54,9 +54,11 @@ async function removeStaffMember({auth, data, store, timestamp}) {
       }
       // Historical acknowledgement only. Never inspect/reactivate/remove a later
       // target episode or return a claim about its current membership status.
-      return {cafeId, targetUid: data.targetUid, eventId,
+      const removal = {cafeId, targetUid: data.targetUid, eventId,
         resultGeneration: receipt.resultGeneration, changed: false};
+      return observe ? {state: 'committed', removal} : removal;
     }
+    if (observe) return {state: 'unknown'};
 
     const mappingPath = `user_cafe_memberships/${data.targetUid}`;
     const memberPath = `cafes/${cafeId}/members/${data.targetUid}`;
@@ -78,7 +80,8 @@ async function removeStaffMember({auth, data, store, timestamp}) {
     tx.update(memberPath, transition);
     tx.create(eventPath, {...record, previousMapping: mapping, previousMember: member});
     tx.create(receiptPath, record);
-    return {cafeId, targetUid: data.targetUid, eventId, resultGeneration, changed: true};
+    const removal = {cafeId, targetUid: data.targetUid, eventId, resultGeneration, changed: true};
+    return notify ? {...removal, businessName: cafe.name} : removal;
   });
 }
 

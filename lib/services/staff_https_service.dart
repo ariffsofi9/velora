@@ -5,6 +5,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import '../models/cafe_workspace.dart';
 import 'team_members_service.dart';
+import 'staff_invitation_service.dart';
+import 'real_workspace_origin.dart';
+import 'platform_journal_store.dart';
+import 'real_inventory_journal.dart'
+    if (dart.library.js_interop) 'real_inventory_journal_web.dart';
 import 'workspace_session.dart';
 import 'workspace_inventory_firebase_token_provider.dart';
 import 'workspace_inventory_https_transport.dart';
@@ -101,12 +106,9 @@ bool _text(Object? s, int max) =>
     !RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(s);
 Never _invalid() => throw const FormatException('Invalid Staff response');
 
-/// The REAL composition is roster-only. The existing TEST removal adapter
-/// retains its original session and request bindings.
 class StaffHttpsService implements PagedTeamMembers {
   static const realProject = 'velora-73222';
-  static const canonicalOrigin =
-      'https://rest-api.velora-smart-inventory.workers.dev';
+  static const canonicalOrigin = realWorkspaceOrigin;
   static const configuredOrigin = String.fromEnvironment(
     'VELORA_PUBLIC_ORIGIN',
     defaultValue: canonicalOrigin,
@@ -116,7 +118,8 @@ class StaffHttpsService implements PagedTeamMembers {
   final String projectId;
   final http.Client client;
   final StaffHttpsSession? Function() currentSession;
-  final Stream<StaffHttpsSession?> sessionChanges;
+  final Stream<StaffHttpsSession?> Function() _sessionChanges;
+  final TransactionalJournalEngine? _removalJournal;
   final Future<String?> Function(StaffHttpsSession) idToken;
   final Future<String?> Function(StaffHttpsSession)? _readIdToken;
   final String Function(String)? _sha256;
@@ -136,6 +139,7 @@ class StaffHttpsService implements PagedTeamMembers {
     Duration timeout = const Duration(seconds: 15),
     Duration cleanupTimeout = const Duration(milliseconds: 100),
     int maxResponseBytes = 262144,
+    TransactionalJournalEngine? removalJournal,
   }) : this._(
          pilotPolicy: pilotPolicy,
          endpoint: endpoint,
@@ -143,7 +147,8 @@ class StaffHttpsService implements PagedTeamMembers {
          endpointProjectId: endpointProjectId,
          client: client,
          currentSession: currentSession,
-         sessionChanges: sessionChanges,
+         sessionChanges: () => sessionChanges,
+         removalJournal: removalJournal,
          idToken: idToken,
          sha256: sha256,
          timeout: timeout,
@@ -209,7 +214,18 @@ class StaffHttpsService implements PagedTeamMembers {
       endpointProjectId: realProject,
       client: client,
       currentSession: current,
-      sessionChanges: auth.authStateChanges().map((_) => current()),
+      sessionChanges: () => auth.authStateChanges().map(
+        (user) => user?.uid == workspace.uid && user?.emailVerified == true
+            ? current()
+            : null,
+      ),
+      removalJournal: workspaceCreationJournalEngine(
+        realProject,
+        workspace.uid,
+        () {
+          if (current() == null) throw const PlatformJournalFailure();
+        },
+      ),
       idToken: (captured) async =>
           captured.matches(current()) ? provider(tokenSession) : null,
       readIdToken: (captured) async => captured.matches(current())
@@ -226,7 +242,8 @@ class StaffHttpsService implements PagedTeamMembers {
     required String endpointProjectId,
     required this.client,
     required this.currentSession,
-    required this.sessionChanges,
+    required Stream<StaffHttpsSession?> Function() sessionChanges,
+    TransactionalJournalEngine? removalJournal,
     required this.idToken,
     Future<String?> Function(StaffHttpsSession)? readIdToken,
     String Function(String)? sha256,
@@ -234,7 +251,9 @@ class StaffHttpsService implements PagedTeamMembers {
     this.timeout = const Duration(seconds: 15),
     this.cleanupTimeout = const Duration(milliseconds: 100),
     this.maxResponseBytes = 262144,
-  }) : _readIdToken = readIdToken,
+  }) : _sessionChanges = sessionChanges,
+       _removalJournal = removalJournal,
+       _readIdToken = readIdToken,
        _sha256 = sha256,
        _realRoster = realRoster {
     if (projectId != (realRoster ? realProject : 'velora-spark-test') ||
@@ -400,30 +419,200 @@ class StaffHttpsService implements PagedTeamMembers {
     }
   }
 
+  Future<StaffInvitationPageResult> loadInvitationStatuses() async {
+    _requirePolicy();
+    final session = _capture();
+    if (!_realRoster || !session.workspace.isOwner) {
+      throw const StaffHttpsException(
+        'permission-denied',
+        outcomeUnknown: false,
+      );
+    }
+    final data = await _call(
+      '/staff/list',
+      {'view': 'invitations', ...session.workspace.mutationData},
+      session,
+      mutation: false,
+    );
+    _check(session, false);
+    return parseStaffInvitationStatuses(data);
+  }
+
+  /// Journal the original request before dispatch. A subsequent attempt for
+  /// the same target episode can only observe its receipt.
+  Future<StaffRemovalResult> removeOrRecover(
+    StaffRemovalRequest request,
+  ) async {
+    _requirePolicy();
+    final s = _capture(), w = s.workspace;
+    _validateRemoval(request, s);
+    final authority = w.authorityRevision;
+    final journal = _removalJournal;
+    if (journal == null) {
+      throw const StaffHttpsException(
+        'recovery-unavailable',
+        outcomeUnknown: false,
+      );
+    }
+    String segment(String value) =>
+        base64Url.encode(utf8.encode(value)).replaceAll('=', '');
+    final address =
+        'journal/1/${segment(projectId)}/${segment(s.uid)}/'
+        'staff-removal/${segment(w.cafeId)}/${w.membershipGeneration}/'
+        '${segment(request.targetUid)}/${request.expectedGeneration}';
+    T check<T>(T value) {
+      _check(s, true);
+      if (authority != w.authorityRevision) {
+        throw const StaffHttpsException(
+          'session-changed',
+          outcomeUnknown: true,
+        );
+      }
+      return value;
+    }
+
+    late final String? originalKey;
+    try {
+      originalKey = check(
+        await journal
+            .transaction((tx) async {
+              final previous = _readRemovalKey(await tx.read(address));
+              if (previous != null) {
+                return previous;
+              }
+              await tx.put(
+                address,
+                jsonEncode({'key': request.idempotencyKey}),
+              );
+              return null;
+            })
+            .timeout(const Duration(seconds: 5)),
+      );
+    } catch (_) {
+      throw const StaffHttpsException(
+        'recovery-unavailable',
+        outcomeUnknown: true,
+      );
+    }
+
+    if (originalKey != null) {
+      return _observeRemoval(
+        StaffRemovalRequest(
+          targetUid: request.targetUid,
+          expectedCafeId: request.expectedCafeId,
+          expectedGeneration: request.expectedGeneration,
+          expectedActorGeneration: request.expectedActorGeneration,
+          idempotencyKey: originalKey,
+        ),
+        s,
+      );
+    }
+    try {
+      return await remove(request);
+    } on StaffHttpsException catch (error) {
+      if (error.outcomeUnknown) return _observeRemoval(request, s);
+      try {
+        await journal
+            .transaction((tx) async {
+              if (_readRemovalKey(await tx.read(address)) ==
+                  request.idempotencyKey) {
+                await tx.put(address, '{"state":"rejected"}');
+              }
+            })
+            .timeout(const Duration(seconds: 5));
+      } catch (_) {
+        // Keep the safety hold if durable settlement cannot be confirmed.
+      }
+      rethrow;
+    }
+  }
+
+  Future<StaffRemovalResult> _observeRemoval(
+    StaffRemovalRequest request,
+    StaffHttpsSession captured,
+  ) async {
+    try {
+      final observed = await _call(
+        '/staff/remove/reconcile',
+        request.toJson(),
+        captured,
+        mutation: false,
+      );
+      final ack = observed['removal'];
+      if (observed.length == 2 &&
+          observed['state'] == 'committed' &&
+          ack is Map<String, dynamic>) {
+        if (ack['changed'] != false) _invalid();
+        return _removalResult(ack, request, _removalDigest(captured, request));
+      }
+    } catch (_) {
+      // The original operation can still commit after an inconclusive read.
+    }
+    throw const StaffHttpsException('removal-pending', outcomeUnknown: true);
+  }
+
+  static final _removalKey = RegExp(r'^[A-Za-z0-9_-]{16,128}$');
+
+  static String? _readRemovalKey(Object? record) {
+    // Android previously accepted bare journal values. Keep their recovery holds.
+    if (record == null || record == 'rejected') return null;
+    if (record is String) {
+      if (_removalKey.hasMatch(record)) return record;
+      final decoded = jsonDecode(record);
+      if (decoded is Map && decoded.length == 1) {
+        if (decoded['state'] == 'rejected') return null;
+        final key = decoded['key'];
+        if (key is String && _removalKey.hasMatch(key)) return key;
+      }
+    }
+    throw const PlatformJournalFailure();
+  }
+
+  void _validateRemoval(StaffRemovalRequest request, StaffHttpsSession s) {
+    final w = s.workspace;
+    if (!w.isOwner || request.targetUid == s.uid) {
+      throw const StaffHttpsException(
+        'permission-denied',
+        outcomeUnknown: false,
+      );
+    }
+    if (!_id(request.targetUid) ||
+        !_id(request.expectedCafeId) ||
+        !_integer(request.expectedGeneration) ||
+        !_integer(request.expectedActorGeneration) ||
+        !_removalKey.hasMatch(request.idempotencyKey)) {
+      throw const StaffHttpsException(
+        'invalid-argument',
+        outcomeUnknown: false,
+      );
+    }
+    if (request.expectedCafeId != w.cafeId ||
+        request.expectedActorGeneration != w.membershipGeneration) {
+      throw const StaffHttpsException('aborted', outcomeUnknown: false);
+    }
+  }
+
+  String? _removalDigest(StaffHttpsSession s, StaffRemovalRequest request) {
+    final digest = _sha256?.call(
+      jsonEncode([s.uid, s.workspace.cafeId, request.idempotencyKey]),
+    );
+    if (!_realRoster &&
+        (digest == null || !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest))) {
+      throw const StaffHttpsException(
+        'invalid-configuration',
+        outcomeUnknown: false,
+      );
+    }
+    return digest;
+  }
+
   Future<StaffRemovalResult> remove(StaffRemovalRequest request) async {
     _requirePolicy();
     var binding = _removals[request];
     var owned = false, sent = false;
     try {
-      final s = _capture(), w = s.workspace;
-      if (!w.isOwner || request.targetUid == s.uid) {
-        throw const StaffHttpsException(
-          'permission-denied',
-          outcomeUnknown: false,
-        );
-      }
-      if (!_id(request.targetUid) ||
-          !_id(request.expectedCafeId) ||
-          !_integer(request.expectedGeneration) ||
-          !_integer(request.expectedActorGeneration) ||
-          !RegExp(
-            r'^[A-Za-z0-9_-]{16,128}$',
-          ).hasMatch(request.idempotencyKey)) {
-        throw const StaffHttpsException(
-          'invalid-argument',
-          outcomeUnknown: false,
-        );
-      }
+      final s = _capture();
+      _validateRemoval(request, s);
       final data = request.toJson(), body = jsonEncode(data);
       if (binding != null &&
           (!binding.session.matches(s) || binding.body != body)) {
@@ -431,10 +620,6 @@ class StaffHttpsService implements PagedTeamMembers {
           'request-context-changed',
           outcomeUnknown: false,
         );
-      }
-      if (request.expectedCafeId != w.cafeId ||
-          request.expectedActorGeneration != w.membershipGeneration) {
-        throw const StaffHttpsException('aborted', outcomeUnknown: false);
       }
       binding ??= _RemovalBinding(s, body);
       _removals[request] = binding;
@@ -444,16 +629,7 @@ class StaffHttpsService implements PagedTeamMembers {
           outcomeUnknown: true,
         );
       }
-      final digest = _sha256?.call(
-        jsonEncode([s.uid, w.cafeId, request.idempotencyKey]),
-      );
-      if (!_realRoster &&
-          (digest == null || !RegExp(r'^[a-f0-9]{64}$').hasMatch(digest))) {
-        throw const StaffHttpsException(
-          'invalid-configuration',
-          outcomeUnknown: false,
-        );
-      }
+      final digest = _removalDigest(s, request);
       binding.busy = true;
       owned = true;
       final ack = await _call(
@@ -465,28 +641,8 @@ class StaffHttpsService implements PagedTeamMembers {
           sent = true;
         },
       );
-      if (ack.length != 5 ||
-          ack['cafeId'] != request.expectedCafeId ||
-          ack['targetUid'] != request.targetUid ||
-          (digest == null
-              ? ack['eventId'] is! String ||
-                    !RegExp(
-                      r'^remove_[a-f0-9]{64}$',
-                    ).hasMatch(ack['eventId'] as String)
-              : ack['eventId'] != 'remove_$digest') ||
-          !_integer(ack['resultGeneration']) ||
-          ack['resultGeneration'] != request.expectedGeneration + 1 ||
-          ack['changed'] is! bool) {
-        _invalid();
-      }
       _check(s, true);
-      return StaffRemovalResult(
-        cafeId: ack['cafeId'] as String,
-        targetUid: ack['targetUid'] as String,
-        eventId: ack['eventId'] as String,
-        resultGeneration: ack['resultGeneration'] as int,
-        changed: ack['changed'] as bool,
-      );
+      return _removalResult(ack, request, digest);
     } catch (e) {
       final code = e is StaffHttpsException ? e.code : 'unavailable';
       final unknown =
@@ -497,6 +653,34 @@ class StaffHttpsService implements PagedTeamMembers {
     } finally {
       if (owned) binding!.busy = false;
     }
+  }
+
+  StaffRemovalResult _removalResult(
+    Map<String, dynamic> ack,
+    StaffRemovalRequest request,
+    String? digest,
+  ) {
+    if (ack.length != 5 ||
+        ack['cafeId'] != request.expectedCafeId ||
+        ack['targetUid'] != request.targetUid ||
+        (digest == null
+            ? ack['eventId'] is! String ||
+                  !RegExp(
+                    r'^remove_[a-f0-9]{64}$',
+                  ).hasMatch(ack['eventId'] as String)
+            : ack['eventId'] != 'remove_$digest') ||
+        !_integer(ack['resultGeneration']) ||
+        ack['resultGeneration'] != request.expectedGeneration + 1 ||
+        ack['changed'] is! bool) {
+      _invalid();
+    }
+    return StaffRemovalResult(
+      cafeId: ack['cafeId'] as String,
+      targetUid: ack['targetUid'] as String,
+      eventId: ack['eventId'] as String,
+      resultGeneration: ack['resultGeneration'] as int,
+      changed: ack['changed'] as bool,
+    );
   }
 
   void _check(StaffHttpsSession captured, bool unknown) {
@@ -513,12 +697,15 @@ class StaffHttpsService implements PagedTeamMembers {
     void Function()? onDispatch,
   }) async {
     var active = true, changed = false, dispatched = false;
+    final authorityRevision = captured.workspace.authorityRevision;
     StreamSubscription<StaffHttpsSession?>? sessionReader;
     StreamSubscription<List<int>>? bodyReader;
     StaffHttpsException? failure;
     Map<String, dynamic>? result;
     void check() {
-      if (!active || changed) {
+      if (!active ||
+          changed ||
+          captured.workspace.authorityRevision != authorityRevision) {
         throw StaffHttpsException(
           'session-changed',
           outcomeUnknown: mutation && dispatched,
@@ -528,7 +715,7 @@ class StaffHttpsService implements PagedTeamMembers {
     }
 
     Future<Map<String, dynamic>> perform() async {
-      sessionReader = sessionChanges.listen(
+      sessionReader = _sessionChanges().listen(
         (value) {
           if (!captured.matches(value)) changed = true;
         },

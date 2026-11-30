@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'secure_ai_service.dart';
 import 'workspace_session.dart';
+import 'workspace_inventory_https_transport.dart' show HttpsWorkspaceInventory;
 
 /// Trusted composition context, never server authority. Revision advances on
 /// every identity/workspace transition, including sign-out/back to the same UID.
@@ -74,7 +75,7 @@ class _Scope {
 
 final _scopes = Expando<_Scope>('secure AI transport evidence');
 
-/// Unwired, disabled-by-default TEST transport. No Firebase SDK/default client,
+/// Disabled-by-default transport. No Firebase SDK/default client,
 /// provider URL/model selection, secrets, writes, quota maintenance or retries.
 /// Caller owns a non-retrying client honoring followRedirects=false and retains
 /// sessionScope across reconstruction. In-memory ticket bindings/unknown holds
@@ -116,7 +117,11 @@ class SecureAiHttpsTransport implements SecureAiTransport {
     this.timeout = const Duration(seconds: 15),
     this.cleanupTimeout = const Duration(milliseconds: 100),
   }) {
-    if (projectId != 'velora-spark-test' ||
+    final real = projectId == HttpsWorkspaceInventory.realProject;
+    if ((real
+            ? endpoint.host != HttpsWorkspaceInventory.realHost
+            : projectId != 'velora-spark-test' ||
+                  endpoint.host == HttpsWorkspaceInventory.realHost) ||
         endpointProjectId != projectId ||
         endpoint.scheme != 'https' ||
         endpoint.port != 443 ||
@@ -396,6 +401,21 @@ class SecureAiHttpsTransport implements SecureAiTransport {
           'too-large': 413,
         };
         final code = decoded['error'];
+        if (projectId == HttpsWorkspaceInventory.realProject &&
+            response.statusCode == 429 &&
+            code == 'resource-exhausted') {
+          if (decoded.length == 1) throw _error(code, reason: 'workspace-busy');
+          final reason = decoded['reason'];
+          if (decoded.length == 2 &&
+              reason is String &&
+              const {
+                'workspace-busy',
+                'quota-exhausted',
+                'inventory-capacity',
+              }.contains(reason)) {
+            throw _error(code, reason: reason);
+          }
+        }
         if (code is String &&
             statuses[code] == response.statusCode &&
             decoded.length == 1) {

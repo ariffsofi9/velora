@@ -53,6 +53,52 @@ const commits = f => f.fake.calls.filter(call => call.method === 'commit');
 const profile = uid => ({username: uid, email: `${uid}@example.test`, role: 'owner', photoUrl: '',
   createdAt: new Date(0), updatedAt: new Date(0)});
 
+test('removal receipt observation is read-only before and after a committed removal', async () => {
+  const f = fixture();
+  assert.deepEqual(await f.call('/staff/remove/reconcile', f.removal),
+    {status: 200, body: {state: 'unknown'}});
+  assert.equal(f.fake.snapshot()['user_cafe_memberships/staff'].status, 'active');
+  const {body} = await f.call('/staff/remove', f.removal);
+  assert.equal(body.changed, true);
+  assert.deepEqual(await f.call('/staff/remove/reconcile', f.removal),
+    {status: 200, body: {state: 'committed', removal: {...body, changed: false}}});
+  assert.equal(commits(f).filter(call => call.body.writes.length).length, 1);
+  assert.equal((await f.call('/staff/remove/reconcile', f.removal, {uid: 'staff'})).status, 403);
+  assert.equal((await f.call('/staff/remove/reconcile', {...f.removal, expectedCafeId: 'other'})).status, 409);
+});
+
+for (const delivery of ['accepted', 'rejected', 'unknown']) {
+  test(`removal email is attempted once after commit even when provider outcome is ${delivery}`, async () => {
+    const messages = [], outcomes = [];
+    const f = fixture({
+      emailDispatch: async (message, options) => {
+        assert.equal(f.fake.snapshot()['user_cafe_memberships/staff'].status, 'inactive');
+        messages.push({message, key: options.idempotencyKey});
+        if (delivery === 'unknown') throw Error('provider acknowledgement lost');
+        return delivery;
+      },
+      onRemovalEmail: outcome => outcomes.push(outcome),
+    });
+    f.fake.replace('cafes/cafe', {...f.fake.snapshot()['cafes/cafe'], name: 'Canonical Cafe'});
+    assert.equal((await f.call('/staff/remove', f.removal, {uid: 'staff'})).status, 403);
+    assert.equal((await f.call('/staff/remove', {...f.removal, expectedGeneration: 1})).status, 409);
+    assert.equal(messages.length, 0);
+    const first = await f.call('/staff/remove', f.removal);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.changed, true);
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].message.to, 'staff@example.test');
+    assert.match(messages[0].message.text, /Canonical Cafe/);
+    assert.equal(messages[0].key, `staff-removal/${first.body.eventId.slice(7)}`);
+    assert.deepEqual(outcomes, [delivery]);
+    assert.equal((await f.call('/staff/remove', f.removal)).body.changed, false);
+    assert.equal((await f.call('/staff/remove', {...f.removal, idempotencyKey: 'other-removal-0001'})).status, 403);
+    assert.equal((await f.call('/staff/remove/reconcile', f.removal)).status, 200);
+    assert.equal(messages.length, 1);
+    assert.deepEqual(outcomes, [delivery]);
+  });
+}
+
 test('an Owner workspace with zero Staff returns the canonical Owner-only roster', async () => {
   const f = fixture({ownerOnly: true}), before = f.fake.snapshot();
   const result = await f.call();
@@ -215,9 +261,17 @@ test('contention rereads actor generation and preserves canonical aborted error'
 });
 
 for (const mode of ['lost', 'applied-lost', 'malformed']) test(`removal ${mode} acknowledgement remains unknown without retry`, async () => {
-  const f = fixture(); f.fake.commitModes.push(mode);
+  let sends = 0;
+  const f = fixture({emailDispatch: async () => { sends++; return 'accepted'; }});
+  f.fake.replace('cafes/cafe', {...f.fake.snapshot()['cafes/cafe'], name: 'Canonical Cafe'});
+  f.fake.commitModes.push(mode);
   assert.deepEqual(await f.call('/staff/remove', f.removal), {status: 503, body: {error: 'unavailable', outcomeUnknown: true}});
   assert.equal(commits(f).length, 1);
+  assert.equal(sends, 0);
+  if (mode === 'applied-lost') {
+    assert.equal((await f.call('/staff/remove/reconcile', f.removal)).body.state, 'committed');
+    assert.equal(sends, 0);
+  }
 });
 
 test('missing identity, outsider and public account selector fail closed', async () => {

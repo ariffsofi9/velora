@@ -129,6 +129,50 @@ void main() {
     expect(find.text('Delete Item'), findsNothing);
   });
 
+  for (final width in [320.0, 393.0, 768.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+        'Add Item keeps save reachable at $width and ${scale}x with keyboard',
+        (tester) async {
+          tester.view.physicalSize = Size(width, width == 320 ? 568 : 852);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetViewInsets);
+          final creator = _UnexpectedCreator();
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: AddItemPage(workspaceSession: _session, creator: creator),
+            ),
+          );
+          await tester.enterText(find.byType(TextField).first, 'Fresh milk');
+          tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+          await tester.pumpAndSettle();
+          final save = find.widgetWithText(FilledButton, 'Save Item');
+          await Scrollable.ensureVisible(tester.element(save), alignment: .5);
+          await tester.pumpAndSettle();
+          expect(save.hitTestable(), findsOneWidget);
+          expect(tester.getSize(save).height, greaterThanOrEqualTo(48));
+          await tester.tap(save);
+          await tester.pump();
+          expect(
+            find.text('Please fill item name, quantity and expiry date'),
+            findsOneWidget,
+          );
+          expect(creator.calls, 0);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   for (final entry in screens.entries) {
     for (final width in [320.0, 393.0, 768.0, 1280.0]) {
       testWidgets('${entry.key} fits $width at doubled text', (tester) async {

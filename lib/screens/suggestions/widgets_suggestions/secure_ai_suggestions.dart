@@ -2,16 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'recipe_suggestions_content.dart';
 import '../../../core/theme/app_tokens.dart';
+import '../../../models/inventory_item.dart';
+import '../../../models/saved_recipe.dart';
+import '../../../repositories/workspace_saved_recipe_repository.dart';
 import '../../../services/secure_ai_service.dart';
 import '../../../services/workspace_session.dart';
 
 class SecureAiSuggestions extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
   final SecureAiService service;
+  final Map<String, InventoryItem>? ingredients;
+  final WorkspaceSavedRecipeRepository? savedRecipes;
   const SecureAiSuggestions({
     super.key,
     required this.workspaceSession,
     required this.service,
+    this.ingredients,
+    this.savedRecipes,
   });
   @override
   State<SecureAiSuggestions> createState() => _SecureAiSuggestionsState();
@@ -23,6 +30,93 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   SecureAiResult? _result;
   String? _message;
   final _openDetails = <ValueNotifier<bool>>{};
+
+  bool _matchesInventory(SecureAiResult result) {
+    final available = widget.ingredients;
+    if (available == null) return true;
+    return result.recipes.every(
+      (recipe) => recipe.ingredients.every((ingredient) {
+        final item = available[ingredient.itemId];
+        return item != null &&
+            item.unit == ingredient.unit &&
+            item.quantity >= ingredient.quantity;
+      }),
+    );
+  }
+
+  static const _inventoryChanged =
+      'Available ingredients changed. Request new suggestions.';
+
+  SecureAiRecipe? _saving;
+  final _saved = <SecureAiRecipe>{};
+  Future<void> _save(SecureAiRecipe recipe) async {
+    final repo = widget.savedRecipes,
+        result = _result,
+        session = widget.workspaceSession;
+    final revision = _revision;
+    if (_saving != null ||
+        _saved.contains(recipe) ||
+        repo?.canMutate != true ||
+        result == null ||
+        result.isDemo ||
+        !result.recipes.contains(recipe) ||
+        session == null ||
+        !session.isActive ||
+        !identical(repo!.currentSession()?.workspace, session) ||
+        !_matchesInventory(result)) {
+      return;
+    }
+    setState(() => _saving = recipe);
+    String message;
+    var confirmed = false;
+    try {
+      final ack = await repo.save(
+        SavedRecipeSaveIntent(
+          expectedCafeId: session.cafeId,
+          expectedMembershipGeneration: session.membershipGeneration,
+          idempotencyKey: newSavedRecipeKey(),
+          recipe: SavedRecipeContent.parse({
+            'title': recipe.title,
+            'steps': recipe.steps,
+            'whyRecommended': recipe.whyRecommended,
+            'ingredients': [
+              for (final i in recipe.ingredients)
+                {'itemId': i.itemId, 'unit': i.unit, 'quantity': i.quantity},
+            ],
+          }),
+          attribution: SavedRecipeAttribution.parse({
+            'kind': 'claimed-ai',
+            'provider': 'groq',
+            'ticketId': result.ticketId,
+          }),
+        ),
+      );
+      confirmed = true;
+      message = ack.data['isArchived'] == true
+          ? 'Already in archived recipes.'
+          : 'Saved to the workspace library.';
+    } on SavedRecipeException catch (e) {
+      message = e.outcomeUnknown
+          ? 'Confirmation pending. Open Saved Recipes to check.'
+          : e.failure == SavedRecipeFailure.permission
+          ? 'Permission denied.'
+          : 'Recipe could not be saved.';
+    } catch (_) {
+      message =
+          'Recipe could not be saved. Check Saved Recipes before retrying.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _saving = null;
+      if (revision == _revision &&
+          identical(repo, widget.savedRecipes) &&
+          identical(repo.currentSession()?.workspace, session) &&
+          session.isActive) {
+        _message = message;
+        if (confirmed) _saved.add(recipe);
+      }
+    });
+  }
 
   void _invalidateDetails() {
     // Widget replacement/disposal can happen during a frame. Notify the route
@@ -53,7 +147,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         identical(widget.workspaceSession, session) &&
         identical(widget.service, service) &&
         identical(service.currentSession(), session) &&
-        identical(_result, result);
+        identical(_result, result) &&
+        result != null &&
+        _matchesInventory(result);
     if (result == null || !result.recipes.contains(recipe) || !current()) {
       return;
     }
@@ -66,6 +162,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             recipe: RecipePresentation.fromSecure(
               recipe,
               isDemo: result.isDemo,
+              ingredientNames: widget.ingredients?.map(
+                (id, item) => MapEntry(id, item.name),
+              ),
             ),
             isDemo: false,
             access: access,
@@ -89,6 +188,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _loading = false;
       _result = null;
       _message = null;
+    } else if (_result case final result? when !_matchesInventory(result)) {
+      _revision++;
+      _invalidateDetails();
+      _result = null;
+      _message = _inventoryChanged;
     }
   }
 
@@ -100,8 +204,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   }
 
   Future<void> _generate() async {
-    if (_loading) return;
+    if (_loading || widget.ingredients?.isEmpty == true) return;
     final revision = ++_revision;
+    _saved.clear();
     _invalidateDetails();
     final session = widget.workspaceSession;
     if (session == null ||
@@ -116,15 +221,27 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     });
     try {
       final result = await widget.service.generate();
-      if (!mounted || revision != _revision || !session.isActive) return;
+      if (!mounted ||
+          revision != _revision ||
+          !session.isActive ||
+          !identical(widget.service.currentSession(), session)) {
+        return;
+      }
       setState(() {
-        _result = result;
-        _loading = false;
+        if (_matchesInventory(result)) {
+          _result = result;
+        } else {
+          _message = _inventoryChanged;
+        }
       });
     } on SecureAiException catch (error) {
-      if (!mounted || revision != _revision) return;
+      if (!mounted ||
+          revision != _revision ||
+          !session.isActive ||
+          !identical(widget.service.currentSession(), session)) {
+        return;
+      }
       setState(() {
-        _loading = false;
         _message = switch (error.failure) {
           SecureAiFailure.signInRequired =>
             'Sign in again to use AI suggestions.',
@@ -155,6 +272,10 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           _ => 'AI suggestions are unavailable. Inventory remains available.',
         };
       });
+    } finally {
+      if (mounted && revision == _revision) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -171,7 +292,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Recipes for your café',
+              widget.ingredients == null
+                  ? 'Recipes for your café'
+                  : 'AI recipe suggestions',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -184,7 +307,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             ),
             const SizedBox(height: AppSpacing.md),
             FilledButton(
-              onPressed: active && widget.service.available && !_loading
+              onPressed:
+                  active &&
+                      widget.service.available &&
+                      !_loading &&
+                      widget.ingredients?.isEmpty != true
                   ? _generate
                   : null,
               child: Text(
@@ -196,8 +323,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                 padding: EdgeInsets.all(AppSpacing.md),
                 child: Center(child: CircularProgressIndicator()),
               ),
-            if (_message != null) Text(_message!),
-            if (active && _result != null) ...[
+            if (_message != null)
+              Semantics(liveRegion: true, child: Text(_message!)),
+            if (active && _result != null && _matchesInventory(_result!)) ...[
               Text(
                 _result!.isDemo
                     ? 'Demo suggestions — sample data'
@@ -212,10 +340,24 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                 ),
                 for (final ingredient in recipe.ingredients)
                   Text(
-                    '${ingredient.itemId}: ${ingredient.quantity} ${ingredient.unit}',
+                    '${widget.ingredients?[ingredient.itemId]?.name ?? ingredient.itemId}: '
+                    '${ingredient.quantityLabel} ${ingredient.unit}',
                   ),
                 for (final step in recipe.steps) Text(step),
                 Text(recipe.whyRecommended),
+                if (widget.savedRecipes?.canMutate == true && !_result!.isDemo)
+                  OutlinedButton(
+                    onPressed: _saving == null && !_saved.contains(recipe)
+                        ? () => _save(recipe)
+                        : null,
+                    child: Text(
+                      identical(_saving, recipe)
+                          ? 'Saving…'
+                          : _saved.contains(recipe)
+                          ? 'Saved'
+                          : 'Save Recipe',
+                    ),
+                  ),
                 TextButton.icon(
                   onPressed: () => _openRecipe(recipe),
                   icon: const Icon(Icons.open_in_new_rounded),

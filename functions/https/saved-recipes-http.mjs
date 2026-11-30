@@ -1,17 +1,17 @@
 import domain from '../src/saved-recipe-service.js';
 import model from '../src/saved-recipe-model.js';
-import {bounded, requireTestProject} from '../backend/backend-errors.mjs';
+import {bounded, requireBackendProject} from '../backend/backend-errors.mjs';
 import {createAuthenticatedJsonHttp, DOMAIN_HTTP_STATUSES} from './authenticated-json-http.mjs';
 
 const operations = ['save', 'list', 'get', 'lifecycle', 'reconcile'];
 const reply = (status, body) => Response.json(body, {status,
   headers: {'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}});
 
-// Unwired TEST-only factory. Trusted dependencies have no network/credential defaults.
-export function createSavedRecipesHttp({projectId, storeProjectId, verifyIdentity, store, timestamp,
+// REAL composition requires a trusted Worker capability and explicit dependencies.
+export function createSavedRecipesHttp({projectId, storeProjectId, realWorker, verifyIdentity, store, timestamp,
   verificationTimeoutMs = 5000, bodyTimeoutMs = 5000, cleanupTimeoutMs = 100,
   requestTimeoutMs = 30000, scheduleTimeout} = {}) {
-  requireTestProject(projectId);
+  requireBackendProject(projectId, realWorker);
   if (storeProjectId !== projectId || store?.projectId !== projectId ||
       verifyIdentity?.projectId !== projectId || typeof verifyIdentity !== 'function' ||
       typeof store?.runTransaction !== 'function' || store.capabilities?.serverTimestamps !== true ||

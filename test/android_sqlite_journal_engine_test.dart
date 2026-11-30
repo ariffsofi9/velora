@@ -12,6 +12,8 @@ import 'package:velora/services/real_inventory_journal.dart';
 import 'package:velora/services/staff_invitation_journal_stub.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
 import 'package:velora/services/workspace_session.dart';
+import 'package:velora/services/workspace_creation_recovery.dart';
+import 'package:velora/services/workspace_provisioning_service.dart';
 
 import 'mutation_recovery_service_test.dart' show syntheticSha256;
 import 'workspace_inventory_https_transport_test.dart'
@@ -100,6 +102,43 @@ void main() {
   tearDown(() {
     binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, null);
   });
+
+  test(
+    'Android workspace hold uses an isolated pre-membership partition',
+    () async {
+      fixture.project = HttpsWorkspaceInventory.realProject;
+      var authenticatedUid = 'owner';
+      WorkspaceCreationRecovery reopen(String uid) {
+        void requireCurrent() {
+          if (uid != authenticatedUid) throw const PlatformJournalFailure();
+        }
+
+        return WorkspaceCreationRecovery(
+          engine: workspaceCreationJournalEngine(
+            fixture.project,
+            uid,
+            requireCurrent,
+          )!,
+          projectId: fixture.project,
+          uid: uid,
+          requireCurrent: requireCurrent,
+        );
+      }
+
+      final original = reopen('owner');
+      await original.create(
+        () async => const WorkspaceCreationResult(created: true),
+      );
+      final id = await original.pending();
+      expect(id, isNotNull);
+      expect(fixture.partitions.keys, ['owner/workspace-creation']);
+      authenticatedUid = 'other';
+      await expectLater(original.pending(), _failed);
+      expect(await reopen('other').pending(), isNull);
+      authenticatedUid = 'owner';
+      expect(await reopen('owner').pending(), id);
+    },
+  );
 
   test(
     'REAL Android invitation receipt survives journal reconstruction',

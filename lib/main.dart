@@ -19,16 +19,6 @@ import 'screens/auth/splash_page.dart';
 import 'screens/auth/login_page.dart';
 import 'screens/auth/workspace_gate.dart';
 
-// INVENTORY
-import 'screens/inventory/add_item/add_item_page.dart';
-
-// SUGGESTIONS
-import 'screens/suggestions/suggestions_page.dart';
-
-// ALERTS
-import 'screens/alerts/alerts_page.dart';
-import 'screens/business_setup/business_setup_page.dart';
-
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final policy = AndroidPilotPolicy.fromBuildConfiguration(
@@ -128,41 +118,38 @@ class VeloraApp extends StatelessWidget {
       return const MaterialApp(home: PilotAccessBlockedPage());
     }
     final contained = pilot?.policy.isRestricted == true;
-    Widget guarded(WidgetBuilder builder, BuildContext context) =>
-        contained ? const PilotAccessBlockedPage() : builder(context);
+    Widget blocked(BuildContext context) => contained
+        ? const PilotAccessBlockedPage()
+        : const Scaffold(
+            body: SafeArea(
+              child: Center(
+                child: Text('Open this feature from your verified workspace.'),
+              ),
+            ),
+          );
     final routes = <String, WidgetBuilder>{
       '/login': (context) => LoginPage(pilot: pilot),
-      '/home': (context) => WorkspaceGate(pilot: pilot),
-      '/add-item': (context) => guarded((_) => const AddItemPage(), context),
-      '/suggestions': (context) =>
-          guarded((_) => const SuggestionsPage(), context),
-      '/alerts': (context) => guarded((_) => const AlertsPage(), context),
-      '/business-setup': (context) =>
-          guarded((_) => const BusinessSetupPage(), context),
+      '/home': contained ? (context) => WorkspaceGate(pilot: pilot) : blocked,
+      '/add-item': blocked,
+      '/discover': blocked,
+      '/alerts': blocked,
+      '/business-setup': blocked,
     };
     final app = MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Velora',
       theme: AppTheme.light,
-      home: contained ? null : SplashPage(pilot: pilot),
       routes: routes,
-      onGenerateInitialRoutes: !contained
-          ? null
-          : (initial) => [
-              MaterialPageRoute<void>(
-                settings: RouteSettings(name: initial),
-                builder: (context) => initial == '/'
-                    ? SplashPage(pilot: pilot)
-                    : routes[initial]?.call(context) ??
-                          const PilotAccessBlockedPage(),
-              ),
-            ],
-      onUnknownRoute: !contained
-          ? null
-          : (settings) => MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => const PilotAccessBlockedPage(),
-            ),
+      onGenerateInitialRoutes: (initial) => [
+        MaterialPageRoute<void>(
+          settings: RouteSettings(name: initial),
+          builder: (context) => !contained || initial == '/'
+              ? SplashPage(pilot: pilot)
+              : (routes[initial] ?? blocked)(context),
+        ),
+      ],
+      onUnknownRoute: (settings) =>
+          MaterialPageRoute<void>(settings: settings, builder: blocked),
     );
     if (pilot != null) {
       return AndroidPilotAuthScope(dependencies: pilot!, child: app);

@@ -1,6 +1,5 @@
 'use strict';
 const assert = require('node:assert/strict');
-const root = 'projects/velora-spark-test/databases/(default)/documents';
 const instant = '2026-11-11T00:00:00.123456789Z';
 const json = (data, status = 200) => Response.json(data, {status});
 const nativeError = (status, code) => json({error: {code: status, status: code, message: 'SYNTHETIC PRIVATE DETAIL'}}, status);
@@ -26,7 +25,8 @@ function literal(path) {
   assert.match(path, /^`(?:[^`\\]|\\[`\\])+`$/);
   return path.slice(1, -1).replace(/\\([`\\])/g, '$1');
 }
-function createRestFake(seed = {}) {
+function createRestFake(seed = {}, projectId = 'velora-spark-test') {
+  const root = `projects/${projectId}/databases/(default)/documents`;
   let records = structuredClone(seed), revision = 0, serial = 0;
   const transactions = new Map(), calls = [], hooks = {}, commitModes = [];
   const snapshot = () => structuredClone(records);
@@ -77,19 +77,33 @@ function createRestFake(seed = {}) {
     if (method === 'runQuery') {
       assert.deepEqual(Object.keys(body).sort(), ['structuredQuery', 'transaction']);
       const match = parsed.pathname.match(/\/documents\/cafes\/([^/]+):runQuery$/);
-      assert.ok(match);
-      const cafeId = decodeURIComponent(match[1]), q = body.structuredQuery;
+      const q = body.structuredQuery;
       assert.deepEqual(q.orderBy, [{field: {fieldPath: '__name__'}, direction: 'ASCENDING'}]);
       assert.equal(q.from.length, 1);
       assert.deepEqual(Object.keys(q.from[0]), ['collectionId']);
       const collection = q.from[0].collectionId;
-      assert.ok(['members', 'inventory', 'menu_items', 'saved_recipes'].includes(collection));
+      const invitations = collection === 'workspace_invitations';
+      assert.ok(invitations ? parsed.pathname === `/v1/${root}:runQuery` : match);
+      const cafeId = match && decodeURIComponent(match[1]);
+      assert.ok(['members', 'inventory', 'menu_items', 'saved_recipes', 'workspace_invitations'].includes(collection));
       assert.ok(Number.isInteger(q.limit) && q.limit > 0 && q.limit <= 101);
       if (collection === 'saved_recipes') assert.ok(q.limit <= 21);
-      const prefix = `cafes/${cafeId}/${collection}/`;
+      const prefix = invitations ? `${collection}/` : `cafes/${cafeId}/${collection}/`;
       let rows = Object.entries(tx.records).filter(([path]) => path.startsWith(prefix) && !path.slice(prefix.length).includes('/'));
       if (q.where) {
-        if (collection === 'members') {
+        if (invitations) {
+          const filters = q.where.compositeFilter?.filters ?? [q.where];
+          if (q.where.compositeFilter) {
+            assert.equal(q.where.compositeFilter.op, 'AND');
+            assert.deepEqual(filters.map(filter => filter.fieldFilter.field.fieldPath), ['cafeId', 'email', 'status']);
+          } else {
+            assert.equal(filters[0].fieldFilter.field.fieldPath, 'cafeId');
+          }
+          for (const {fieldFilter: {field, op, value}} of filters) {
+            assert.equal(op, 'EQUAL');
+            rows = rows.filter(([, data]) => data[field.fieldPath] === value.stringValue);
+          }
+        } else if (collection === 'members') {
           assert.deepEqual(q.where, {fieldFilter: {field: {fieldPath: 'role'}, op: 'EQUAL', value: {stringValue: 'staff'}}});
           rows = rows.filter(([, data]) => data.role === 'staff');
         } else {

@@ -39,7 +39,7 @@ async function owner(tx, uid) {
       generation === null) {
     fail('permission-denied', 'Verified workspace owner required.');
   }
-  return {cafeId, generation};
+  return {cafeId, generation, businessName: cafe.name, businessType: cafe.businessType};
 }
 function requestId(value) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(value)) {
@@ -54,9 +54,12 @@ function expectedOwner(episode, authority) {
   }
 }
 
-async function createStaffInvitation({auth, data, store, now = () => new Date(),
-  toTimestamp = (d) => d, random = randomBytes, allowRejoin = false, resolveAccount}) {
+async function issueStaffInvitation({auth, data, store, now = () => new Date(),
+  toTimestamp = (d) => d, random = randomBytes, allowRejoin = false, resolveAccount}, forDelivery) {
   const uid = actor(auth);
+  if (forDelivery && auth.token?.email_verified !== true) {
+    fail('unauthenticated', 'Verified identity required.');
+  }
   const {episode, payload} = mutationEpisode(data, InvitationError);
   input(payload, ['email', 'requestId']);
   const targetEmail = email(payload.email); const request = requestId(payload.requestId);
@@ -74,10 +77,11 @@ async function createStaffInvitation({auth, data, store, now = () => new Date(),
   const secret = random(32).toString('hex');
   const code = `${invitationId}.${secret}`;
   const time = now(); const expires = new Date(time.getTime() + 24 * 60 * 60 * 1000);
-  await store.runTransaction(async (tx) => {
+  const business = await store.runTransaction(async (tx) => {
     const authority = await owner(tx, uid);
     expectedOwner(episode, authority);
     const {cafeId, generation} = authority;
+    const name = typeof authority.businessName === 'string' ? authority.businessName.trim() : '';
     let binding = {};
     if (target) {
       const mapping = await tx.get(`user_cafe_memberships/${target.uid}`);
@@ -95,6 +99,26 @@ async function createStaffInvitation({auth, data, store, now = () => new Date(),
     if (rate && (!Number.isSafeInteger(rate.count) || rate.count < 0 || rate.count >= 10)) {
       fail('resource-exhausted', 'Invitation limit reached. Try later.');
     }
+    // The Worker checks existing invitations, including those issued before
+    // duplicate prevention. A per-address write serializes concurrent issues,
+    // including requests on either side of the hourly rate counter boundary.
+    const recipientPath = `workspace_invite_requests/recipient_${hash(`${cafeId}\0${targetEmail}`)}`;
+    if (tx.pendingInvitations) {
+      const recipient = await tx.get(recipientPath);
+      if (recipient && recipient.cafeId !== cafeId) fail('unavailable', 'Invitation status unavailable.');
+      for (let cursor = null;;) {
+        const rows = await tx.pendingInvitations(cafeId, targetEmail, cursor);
+        if (rows.some(({data: invite}) => invite.ownerUid === uid && invite.schemaVersion === 1 &&
+            invite.role === 'staff' && invite.issuerBindingVersion === 1 && invite.issuerMembershipGeneration === generation &&
+            millis(invite.expiresAt) > time.getTime())) {
+          const error = new InvitationError('failed-precondition', 'An active invitation already exists for this email.');
+          error.reason = 'invitation-pending';
+          throw error;
+        }
+        if (rows.length < 21) break;
+        cursor = rows.at(-1).id;
+      }
+    }
     const invitePath = `workspace_invitations/${invitationId}`;
     if (await tx.get(invitePath)) fail('unavailable', 'Please create a new invitation request.');
     tx.create(invitePath, {cafeId, ownerUid: uid, email: targetEmail, role: 'staff',
@@ -102,10 +126,23 @@ async function createStaffInvitation({auth, data, store, now = () => new Date(),
       tokenHash: hash(code), status: 'pending', schemaVersion: 1,
       createdAt: toTimestamp(time), expiresAt: toTimestamp(expires), ...binding});
     tx.create(receipt, {uid, cafeId, invitationId, createdAt: toTimestamp(time)});
+    if (tx.pendingInvitations) tx.set(recipientPath, {cafeId, invitationId});
     const counter = {count: (rate?.count ?? 0) + 1, updatedAt: toTimestamp(time)};
     if (rate) tx.update(ratePath, counter); else tx.create(ratePath, counter);
+    return {businessName: name.length <= 80 && !/\p{Cc}/u.test(name) ? name : '',
+      businessType: authority.businessType};
   });
-  return {invitationId, code, expiresAt: expires.toISOString()};
+  return {invitation: {invitationId, code, expiresAt: expires.toISOString()},
+    recipient: targetEmail, ...business};
+}
+
+async function createStaffInvitation(options) {
+  return (await issueStaffInvitation(options, false)).invitation;
+}
+
+// Internal composition. Only a fresh committed issuance can supply the code.
+async function createStaffInvitationForDelivery(options) {
+  return issueStaffInvitation(options, true);
 }
 async function revokeStaffInvitation({auth, data, store, now = () => new Date(), toTimestamp = (d) => d}) {
   const uid = actor(auth);
@@ -264,5 +301,5 @@ async function listStaffInvitations({auth, data, store, now = () => new Date()})
     return {invitations: entries, ...(rows.length > 20 ? {nextCursor: rows[19].id} : {})};
   });
 }
-module.exports = {InvitationError, createStaffInvitation, revokeStaffInvitation, redeemStaffInvitation,
+module.exports = {InvitationError, createStaffInvitation, createStaffInvitationForDelivery, revokeStaffInvitation, redeemStaffInvitation,
   reconcileStaffInvitation, listStaffInvitations};

@@ -173,11 +173,15 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  Text(_message),
+                  Semantics(liveRegion: true, child: Text(_message)),
                   if (_busy)
                     const Padding(
                       padding: EdgeInsets.all(16),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: 'Checking email verification',
+                        ),
+                      ),
                     ),
                   const SizedBox(height: AppSpacing.lg),
                   FilledButton(

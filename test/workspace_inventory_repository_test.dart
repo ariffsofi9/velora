@@ -46,6 +46,60 @@ WorkspaceInventoryDocument _item({String? unit}) {
 }
 
 void main() {
+  test(
+    'offline reopens only last confirmed inventory for the same episode',
+    () async {
+      final source = _DataSource()..read = () async => [_item()];
+      final session = _session('cafe-a');
+      final repository = WorkspaceInventoryRepository(
+        session: session,
+        dataSource: source,
+      );
+      await repository.getItems();
+      final synced = session.lastDataSync;
+      session.suspendAuthority();
+      source.read = () => throw StateError('Offline read sent to server');
+      expect((await repository.watchItems().first).single.name, 'Milk');
+      expect((await repository.getItems()).single.quantity, 2);
+      expect(session.lastDataSync, synced);
+      for (final next in [_session('cafe-a'), _session('cafe-b')]) {
+        next.suspendAuthority();
+        await expectLater(
+          WorkspaceInventoryRepository(
+            session: next,
+            dataSource: source,
+          ).getItems(),
+          throwsA(isA<WorkspaceInventoryDataException>()),
+        );
+      }
+      session.invalidate();
+      expect(session.lastDataSync, isNull);
+      expect(session.cached<Object>('inventory'), isNull);
+    },
+  );
+
+  test(
+    'server result from a different cafe cannot become offline data',
+    () async {
+      final source = _DataSource()
+        ..read = () async => [
+          WorkspaceInventoryDocument(
+            id: 'item-a',
+            data: {..._item().data, 'cafeId': 'cafe-b'},
+          ),
+        ];
+      final session = _session('cafe-a');
+      final repository = WorkspaceInventoryRepository(
+        session: session,
+        dataSource: source,
+      );
+      await expectLater(
+        repository.getItems(),
+        throwsA(isA<WorkspaceInventoryDataException>()),
+      );
+      expect(session.lastDataSync, isNull);
+    },
+  );
   test('reads only the verified cafe inventory path', () async {
     final source = _DataSource()..read = () async => [_item(unit: 'L')];
     final repository = WorkspaceInventoryRepository(

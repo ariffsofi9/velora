@@ -50,6 +50,8 @@ class StaffInvitationFailure implements Exception {
       'invalid-argument',
       'already-exists',
       'failed-precondition',
+      'invitation-pending',
+      'session-changed',
       'resource-exhausted',
       'unavailable',
       'not-found',
@@ -83,6 +85,7 @@ class StaffInvitationFailure implements Exception {
       'invalid-argument',
       'already-exists',
       'failed-precondition',
+      'invitation-pending',
       'resource-exhausted',
       'not-found',
     };
@@ -140,11 +143,84 @@ class StaffInvitationAcknowledgement {
   }
 }
 
+typedef StaffInvitationStatus = ({
+  String id,
+  String email,
+  String status,
+  DateTime expiresAt,
+});
+
+typedef StaffInvitationPageResult = ({
+  List<StaffInvitationStatus> invitations,
+  String? nextCursor,
+});
+
+StaffInvitationPageResult parseStaffInvitationStatuses(
+  Map<String, dynamic> data, {
+  String? cursor,
+}) {
+  final rows = data['invitations'];
+  final next = data['nextCursor'];
+  final idShape = RegExp(r'^[a-f0-9]{32}$');
+  if (rows is! List ||
+      rows.length > 20 ||
+      data.length != (next == null ? 1 : 2) ||
+      (next != null &&
+          (next is! String || !idShape.hasMatch(next) || next == cursor))) {
+    throw const FormatException('Invalid invitation status response');
+  }
+  final invitations = <StaffInvitationStatus>[];
+  final seen = <String>{};
+  for (final row in rows) {
+    if (row is! Map ||
+        row.length != 4 ||
+        row['id'] is! String ||
+        !idShape.hasMatch(row['id'] as String) ||
+        !seen.add(row['id'] as String) ||
+        row['email'] is! String ||
+        (row['email'] as String).length > 254 ||
+        ![
+          'pending',
+          'revoked',
+          'redeemed',
+          'expired',
+          'stale',
+        ].contains(row['status']) ||
+        row['expiresAt'] is! String) {
+      throw const FormatException('Invalid invitation status response');
+    }
+    invitations.add((
+      id: row['id'] as String,
+      email: row['email'] as String,
+      status: row['status'] as String,
+      expiresAt: DateTime.parse(row['expiresAt'] as String),
+    ));
+  }
+  return (
+    invitations: List<StaffInvitationStatus>.unmodifiable(invitations),
+    nextCursor: next as String?,
+  );
+}
+
+enum StaffInvitationDelivery {
+  accepted,
+  rejected,
+  unknown,
+  unavailable,
+  notAttempted,
+}
+
 class StaffInvitation {
   final String id;
   final String code;
   final String expiresAt;
-  const StaffInvitation(this.id, this.code, this.expiresAt);
+  final StaffInvitationDelivery delivery;
+  const StaffInvitation(
+    this.id,
+    this.code,
+    this.expiresAt, {
+    this.delivery = StaffInvitationDelivery.unavailable,
+  });
 }
 
 /// In-memory safety only: no recovery, persistence or cross-tab/device guarantee.
@@ -186,7 +262,16 @@ class StaffInvitationCreation {
         if (parsed != null &&
             parsed.toUtc().toIso8601String() == expiry &&
             parsed.isAfter(now.toUtc())) {
-          return StaffInvitation(id, code, expiry);
+          // Creation has a valid acknowledgement even if delivery metadata is
+          // missing (older Worker) or comes from a newer backend.
+          final delivery = switch (response['delivery']) {
+            'accepted' => StaffInvitationDelivery.accepted,
+            'rejected' => StaffInvitationDelivery.rejected,
+            'not-attempted' => StaffInvitationDelivery.notAttempted,
+            'unavailable' || null => StaffInvitationDelivery.unavailable,
+            _ => StaffInvitationDelivery.unknown,
+          };
+          return StaffInvitation(id, code, expiry, delivery: delivery);
         }
       }
     }

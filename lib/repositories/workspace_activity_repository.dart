@@ -68,6 +68,11 @@ class FirestoreWorkspaceActivityDataSource
       query = query.startAfterDocument(startAfter);
     }
     final snapshot = await query.get(const GetOptions(source: Source.server));
+    if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites) {
+      throw const WorkspaceActivityException(
+        WorkspaceActivityFailure.unavailable,
+      );
+    }
     return snapshot.docs
         .map(
           (doc) => WorkspaceActivityDocument(
@@ -107,6 +112,13 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
         WorkspaceActivityFailure.invalidData,
       );
     }
+    final cacheKey = ('activities', cursor?._token);
+    if (session.limitedOffline) {
+      return session.cached<WorkspaceActivityPage>(cacheKey) ??
+          (throw const WorkspaceActivityException(
+            WorkspaceActivityFailure.permissionDenied,
+          ));
+    }
     _requireActive();
     try {
       final documents = await _dataSource.fetchPage(
@@ -128,11 +140,14 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
             return activity;
           })
           .toList(growable: false);
-      return WorkspaceActivityPage(
-        activities: activities,
-        nextCursor: documents.length == pageSize
-            ? WorkspaceActivityCursor._(session, documents.last.cursorToken)
-            : null,
+      return session.remember(
+        cacheKey,
+        WorkspaceActivityPage(
+          activities: activities,
+          nextCursor: documents.length == pageSize
+              ? WorkspaceActivityCursor._(session, documents.last.cursorToken)
+              : null,
+        ),
       );
     } on FirebaseException catch (error) {
       throw WorkspaceActivityException(

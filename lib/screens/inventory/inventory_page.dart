@@ -30,6 +30,7 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceSession workspaceSession;
   final WorkspaceInventoryRepository? repository;
   final WorkspaceInventoryCreator? inventoryCreator;
+  final String? mutationsUnavailableMessage;
   final WorkspaceInventoryUpdater? inventoryUpdater;
   final WorkspaceInventoryStockAdjuster? stockAdjuster;
   final WorkspaceInventoryMovementReader? movementReader;
@@ -41,6 +42,7 @@ class InventoryPage extends StatefulWidget {
     required this.workspaceSession,
     this.repository,
     this.inventoryCreator,
+    this.mutationsUnavailableMessage,
     this.inventoryUpdater,
     this.stockAdjuster,
     this.movementReader,
@@ -123,7 +125,7 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 
   bool get _hasVerifiedContext =>
-      widget.workspaceSession.isActive &&
+      widget.workspaceSession.canReadCached &&
       identical(_repository.session, widget.workspaceSession);
 
   HttpsWorkspaceInventory? get _guardedInventory {
@@ -264,7 +266,7 @@ class _InventoryPageState extends State<InventoryPage> {
                 ),
               ],
             ),
-            Text(recovery.message),
+            Semantics(liveRegion: true, child: Text(recovery.message)),
             for (final pending in recovery.pending)
               ListTile(
                 title: Text(switch (pending.operation) {
@@ -280,21 +282,21 @@ class _InventoryPageState extends State<InventoryPage> {
                         : 'Restore item',
                   _ => 'Inventory change',
                 }),
-                subtitle: switch (pending.request[pending.operation == 'create'
-                    ? 'name'
-                    : 'itemId']) {
-                  final String itemId => Text(
-                    itemId,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  _ => null,
-                },
-                trailing: TextButton(
-                  onPressed: recovery.busy
-                      ? null
-                      : () => _observePending(recovery, pending),
-                  child: const Text('Check outcome'),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (pending.request[pending.operation == 'create'
+                            ? 'name'
+                            : 'itemId']
+                        case final String itemId)
+                      Text(itemId),
+                    TextButton(
+                      onPressed: recovery.busy
+                          ? null
+                          : () => _observePending(recovery, pending),
+                      child: const Text('Check outcome'),
+                    ),
+                  ],
                 ),
               ),
             Align(
@@ -324,9 +326,10 @@ class _InventoryPageState extends State<InventoryPage> {
 
   void _showMutationsUnavailable() {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Inventory changes are unavailable until secure workspace updates are enabled.',
+          widget.mutationsUnavailableMessage ??
+              'Inventory changes are unavailable until secure workspace updates are enabled.',
         ),
       ),
     );
@@ -365,7 +368,7 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 
   Future<void> _goToAddItem() async {
-    if (!_requireVerifiedContext()) return;
+    if (!widget.workspaceSession.isActive || !_requireVerifiedContext()) return;
     final creator = widget.inventoryCreator;
     if (creator == null) {
       _showMutationsUnavailable();
@@ -535,7 +538,12 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.workspaceSession,
+    builder: (context, _) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isSmallPhone = screenWidth < 370;
     final horizontalPadding = isSmallPhone ? 16.0 : 20.0;
@@ -716,7 +724,11 @@ class _InventoryPageState extends State<InventoryPage> {
                   ),
                   if (items.isEmpty)
                     SliverToBoxAdapter(
-                      child: InventoryEmptyState(onAdd: _goToAddItem),
+                      child: InventoryEmptyState(
+                        onAdd: widget.workspaceSession.isActive
+                            ? _goToAddItem
+                            : null,
+                      ),
                     )
                   else if (visibleItems.isEmpty)
                     SliverToBoxAdapter(
@@ -775,7 +787,7 @@ class _InventoryPageState extends State<InventoryPage> {
           ? _recoverySheet(context, recovery)
           : null,
       floatingActionButton: FloatingActionButton(
-        onPressed: _goToAddItem,
+        onPressed: widget.workspaceSession.isActive ? _goToAddItem : null,
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         elevation: 4,

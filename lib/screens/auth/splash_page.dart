@@ -26,27 +26,32 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> {
+  bool _restoreFailed = false;
+
   AndroidPilotAuthDependencies? get _pilot =>
       widget.pilot ?? AndroidPilotAuthScope.read(context);
   @override
   void initState() {
     super.initState();
-    checkLoginStatus();
+    _start();
   }
 
-  Future<void> checkLoginStatus() async {
+  Future<void> _start() async {
     await Future.delayed(const Duration(seconds: 3));
+    if (mounted) await _restoreSession();
+  }
 
-    if (!mounted) return;
-
+  Future<void> _restoreSession() async {
+    if (_restoreFailed) setState(() => _restoreFailed = false);
     final pilot = _pilot;
-    final authService =
-        pilot?.authService ?? widget.authService ?? AuthService();
-    var restoreSession = false;
+    late final AuthService authService;
+    late final bool restoreSession;
     try {
+      authService = pilot?.authService ?? widget.authService ?? AuthService();
       restoreSession = await authService.canRestoreSession();
     } catch (_) {
-      // Storage/auth recovery failures must never grant automatic access.
+      if (mounted) setState(() => _restoreFailed = true);
+      return;
     }
     if (!mounted || !identical(pilot, _pilot)) return;
     if (restoreSession) {
@@ -92,7 +97,10 @@ class _SplashPageState extends State<SplashPage> {
                           child: Center(
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 16),
-                              child: _SplashBrand(compact: compact),
+                              child: _SplashBrand(
+                                compact: compact,
+                                retry: _restoreFailed ? _restoreSession : null,
+                              ),
                             ),
                           ),
                         ),
@@ -111,9 +119,10 @@ const _deepBrown = Color(0xFF604936);
 const _lineBrown = Color(0xFFCAB596);
 
 class _SplashBrand extends StatelessWidget {
-  const _SplashBrand({required this.compact});
+  const _SplashBrand({required this.compact, this.retry});
 
   final bool compact;
+  final VoidCallback? retry;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -175,15 +184,22 @@ class _SplashBrand extends StatelessWidget {
         ),
       ),
       SizedBox(height: compact ? 18 : 28),
-      const SizedBox(
-        width: 48,
-        child: LinearProgressIndicator(
-          color: AppColors.primary,
-          backgroundColor: AppColors.secondary,
-          minHeight: 2,
-          semanticsLabel: 'Loading Velora',
+      if (retry != null) ...[
+        const Text(
+          'Velora could not restore your session.',
+          textAlign: TextAlign.center,
         ),
-      ),
+        TextButton(onPressed: retry, child: const Text('Try again')),
+      ] else
+        const SizedBox(
+          width: 48,
+          child: LinearProgressIndicator(
+            color: AppColors.primary,
+            backgroundColor: AppColors.secondary,
+            minHeight: 2,
+            semanticsLabel: 'Loading Velora',
+          ),
+        ),
     ],
   );
 }

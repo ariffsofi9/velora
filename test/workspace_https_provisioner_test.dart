@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:velora/services/workspace_https_provisioner.dart';
+import 'package:velora/services/real_workspace_origin.dart';
 import 'package:velora/services/workspace_provisioning_service.dart';
 import 'workspace_inventory_https_transport_test.dart' show CancelStream;
 
@@ -34,10 +35,14 @@ http.StreamedResponse response(
   int status = 200,
   String? raw,
   String contentType = 'application/json',
+  String? validationField,
 }) => http.StreamedResponse(
   Stream.value(utf8.encode(raw ?? jsonEncode(data))),
   status,
-  headers: {'content-type': contentType},
+  headers: {
+    'content-type': contentType,
+    if (validationField != null) 'x-velora-setup-field': validationField,
+  },
 );
 http.StreamedResponse success({bool created = true}) =>
     response({'cafeId': 'new-cafe', 'created': created});
@@ -87,7 +92,7 @@ class _Fixture {
   }
 }
 
-Matcher failure({
+TypeMatcher<WorkspaceHttpsProvisioningException> failure({
   bool uncertain = true,
   WorkspaceProvisioningFailure? kind,
   String? code,
@@ -114,6 +119,48 @@ WorkspaceHttpsProvisioner testConstructor(
 );
 
 void main() {
+  test(
+    'only the opted-in localhost origin widens workspace and staff access',
+    () {
+      expect(
+        isApprovedWorkspaceFrontendOrigin(
+          realWorkspaceOrigin,
+          enableLocalFrontend: false,
+        ),
+        isTrue,
+      );
+      expect(
+        isApprovedWorkspaceFrontendOrigin(
+          'http://localhost:58561',
+          enableLocalFrontend: false,
+        ),
+        isFalse,
+      );
+      expect(
+        isApprovedWorkspaceFrontendOrigin(
+          'http://localhost:58561',
+          enableLocalFrontend: true,
+        ),
+        isTrue,
+      );
+      expect(
+        isApprovedWorkspaceBrowserOrigin('http://localhost:58561'),
+        isFalse,
+      );
+      for (final origin in [
+        'http://localhost:58562',
+        'http://127.0.0.1:58561',
+        'http://localhost.example.com:58561',
+        'https://localhost:58561',
+        'null',
+      ]) {
+        expect(
+          isApprovedWorkspaceFrontendOrigin(origin, enableLocalFrontend: true),
+          isFalse,
+        );
+      }
+    },
+  );
   test(
     'construction is inert and rejects invalid endpoint/project/budget configuration',
     () {
@@ -162,7 +209,8 @@ void main() {
     test(
       'canonical ${created ? 'creation' : 'existing acknowledgement'} uses exact POST without client authority or new IDs',
       () async {
-        final f = _Fixture(), input = request();
+        final f = _Fixture();
+        final input = request(type: created ? 'Food Truck' : 'cafe');
         f.client.handler = (_) async => success(created: created);
         expect((await f.adapter.createWorkspace(input)).created, created);
         expect(f.client.calls, hasLength(1));
@@ -285,12 +333,40 @@ void main() {
       f.client.handler = (_) async =>
           response({'error': entry.key}, status: entry.value);
       await expectLater(
-        f.adapter.createWorkspace(request()),
+        f.adapter.createWorkspace(request(type: 'Other')),
         throwsA(failure(uncertain: false, code: entry.key)),
       );
       expect(f.client.calls, hasLength(1));
     });
   }
+  test('only a known field on a definite validation error is shown', () async {
+    final f = _Fixture();
+    for (final (code, status, field, message) in [
+      (
+        'invalid-argument',
+        400,
+        'businessType',
+        'Select a supported Workspace category.',
+      ),
+      ('invalid-argument', 400, 'PRIVATE', null),
+      ('already-exists', 409, 'businessType', null),
+    ]) {
+      f.client.handler = (_) async =>
+          response({'error': code}, status: status, validationField: field);
+      await expectLater(
+        f.adapter.createWorkspace(
+          request(name: 'Catering Adi', type: 'Catering'),
+        ),
+        throwsA(
+          failure(uncertain: false, code: code).having(
+            (e) => e.validationMessage,
+            'safe validation message',
+            message,
+          ),
+        ),
+      );
+    }
+  });
   for (final data in [
     {'error': 'unavailable', 'outcomeUnknown': true},
     {'error': 'permission-denied', 'details': 'PRIVATE'},

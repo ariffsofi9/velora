@@ -2,6 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:velora/services/saved_recipe_https.dart';
+import 'package:velora/services/platform_journal_store.dart';
+import 'platform_journal_store_test.dart' as journal_fixture;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/saved_recipe.dart';
@@ -223,6 +229,15 @@ AndroidPilotPolicy _pilotPolicy(bool invalid) => AndroidPilotPolicy.parse(
 );
 
 void main() {
+  test(
+    'REAL Staff lost save survives repository replacement and reconciles without redispatch',
+    () async {
+      final store = journal_fixture.store(
+        journal_fixture.FakeTransactionalJournalEngine(),
+      );
+      await verifyLostSave(store);
+    },
+  );
   for (final invalid in [false, true]) {
     for (final action in ['list', 'get', 'reconcile', 'save', 'lifecycle']) {
       test(
@@ -782,7 +797,7 @@ void main() {
     });
   }
   for (final invalid in [
-    session(project: 'velora-73222'),
+    session(project: 'unapproved-project'),
     session(verified: false),
     session(uid: 'staff'),
     session(generation: -1),
@@ -980,9 +995,113 @@ void main() {
       await expectLater(f.repository.get(rid()), throwsA(failure(kind)));
       await expectLater(
         f.repository.reconcile(intent()),
-        throwsA(failure(kind, unknown: true)),
+        throwsA(
+          failure(
+            kind == SavedRecipeFailure.permission
+                ? SavedRecipeFailure.session
+                : kind,
+            unknown: true,
+          ),
+        ),
       );
-      expect(f.ports.calls.length, 2);
+      expect(
+        f.ports.calls.length,
+        kind == SavedRecipeFailure.permission ? 1 : 2,
+      );
     });
   }
+}
+
+Future<void> verifyLostSave(
+  PlatformJournalStore store, {
+  Future<PlatformJournalStore> Function()? reopen,
+}) async {
+  final context = session(
+    project: 'velora-73222',
+    uid: 'employee',
+    role: CafeRole.staff,
+  );
+  final events = StreamController<SavedRecipeSession?>.broadcast();
+  addTearDown(events.close);
+  final original = intent();
+  final calls = <String>[];
+  final contentHash = await store.sha256(
+    jsonEncode([
+      'velora.saved-recipe.content.v1',
+      content()['title'],
+      [
+        ['item', 0.125, 'kg'],
+      ],
+      content()['steps'],
+      content()['whyRecommended'],
+    ]),
+  );
+  final receipt = {
+    ...ack(),
+    'contentDigest': contentHash,
+    'recipeId':
+        'recipe_${await store.sha256(jsonEncode(['velora.saved-recipe.id.v1', context.projectId, 'cafe', contentHash]))}',
+    'requestHash': await store.sha256(
+      jsonEncode([
+        'velora.saved-recipe.request.v1',
+        context.projectId,
+        context.uid,
+        'cafe',
+        original.request['idempotencyKey'],
+      ]),
+    ),
+    'payloadHash': await store.sha256(
+      jsonEncode([
+        'velora.saved-recipe.payload.v1',
+        ['save', 'cafe', 7, contentHash, 'claimed-ai', 'groq', null],
+      ]),
+    ),
+  };
+  var committed = false;
+  final client = MockClient((req) async {
+    expect(req.url.host, 'rest-api.velora-smart-inventory.workers.dev');
+    calls.add(req.url.path);
+    if (req.url.path == '/recipes/save') throw StateError('lost response');
+    expect(jsonDecode(req.body), {
+      'operation': 'save',
+      'request': original.request,
+    });
+    return http.Response(
+      jsonEncode({
+        'schemaVersion': 1,
+        'status': committed ? 'committed' : 'unknown',
+        if (committed) 'result': receipt,
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  });
+  final port = SavedRecipeHttps(client, () => context, () async => 'offline');
+  WorkspaceSavedRecipeRepository open() => WorkspaceSavedRecipeRepository(
+    pilotPolicy: _normalPolicy,
+    readPort: port,
+    observationPort: port,
+    mutationPort: port,
+    journal: store,
+    currentSession: () => context,
+    sessionChanges: events.stream,
+  );
+  final first = open();
+  await expectLater(
+    first.save(original),
+    throwsA(failure(SavedRecipeFailure.unavailable, unknown: true)),
+  );
+  await first.dispose();
+  if (reopen != null) store = await reopen();
+  final second = open();
+  await expectLater(
+    second.save(original),
+    throwsA(failure(SavedRecipeFailure.conflict, unknown: true)),
+  );
+  expect(await second.recoverPending(), true);
+  committed = true;
+  expect(await second.recoverPending(), false);
+  expect(await second.recoverPending(), false);
+  expect(calls, ['/recipes/save', '/recipes/reconcile', '/recipes/reconcile']);
+  await second.dispose();
 }

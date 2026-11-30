@@ -45,7 +45,7 @@ class ItemDetailsPage extends StatelessWidget {
 
   bool get _hasVerifiedContext =>
       workspaceSession != null &&
-      workspaceSession!.isActive &&
+      workspaceSession!.canReadCached &&
       (repository == null || identical(repository!.session, workspaceSession));
 
   void _showMutationsUnavailable(BuildContext context) {
@@ -101,7 +101,9 @@ class ItemDetailsPage extends StatelessWidget {
   }
 
   Future<void> _goToEdit(BuildContext context) async {
-    if (!_hasVerifiedContext || item.id.trim().isEmpty) {
+    if (workspaceSession?.limitedOffline == true ||
+        !_hasVerifiedContext ||
+        item.id.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Editing requires a verified workspace item.'),
@@ -131,7 +133,9 @@ class ItemDetailsPage extends StatelessWidget {
     BuildContext context,
     StockAdjustmentType type,
   ) async {
-    if (!_hasVerifiedContext || item.id.trim().isEmpty) {
+    if (workspaceSession?.limitedOffline == true ||
+        !_hasVerifiedContext ||
+        item.id.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Stock adjustments require a verified workspace item.'),
@@ -201,7 +205,12 @@ class ItemDetailsPage extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: workspaceSession ?? const AlwaysStoppedAnimation<bool>(true),
+    builder: (context, _) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) {
     if (workspaceSession != null && !_hasVerifiedContext) {
       return Scaffold(
         appBar: AppBar(title: const Text('Item Details')),
@@ -240,7 +249,7 @@ class ItemDetailsPage extends StatelessWidget {
               isSmall ? 16 : 22,
               8,
               isSmall ? 16 : 22,
-              210,
+              24 + MediaQuery.paddingOf(context).bottom,
             ),
             children: [
               ItemDetailHero(
@@ -326,7 +335,8 @@ class ItemDetailsPage extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar: item.isArchived
+      bottomNavigationBar:
+          item.isArchived || workspaceSession?.limitedOffline == true
           ? null
           : SafeArea(
               minimum: const EdgeInsets.only(top: 8, bottom: 14),

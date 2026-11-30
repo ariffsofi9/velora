@@ -46,7 +46,7 @@ class _EditItemPageState extends State<EditItemPage> {
   bool _policyBlocked = false;
   bool get _allowed =>
       !_policyBlocked &&
-      widget.workspaceSession?.isActive != false &&
+      widget.workspaceSession?.canReadCached != false &&
       (_policy.state == AndroidPilotState.normal ||
           _policy.permits(AndroidPilotCapability.inventoryMutations));
   bool get _current => mounted && _allowed;
@@ -83,7 +83,11 @@ class _EditItemPageState extends State<EditItemPage> {
   bool _hasConflict = false;
   bool _confirmationPending = false;
   bool get _editable =>
-      !_isSaving && !_isRefreshing && !_hasConflict && !_confirmationPending;
+      widget.workspaceSession?.isActive != false &&
+      !_isSaving &&
+      !_isRefreshing &&
+      !_hasConflict &&
+      !_confirmationPending;
   String? _submissionFingerprint;
   String? _idempotencyKey;
 
@@ -336,7 +340,13 @@ class _EditItemPageState extends State<EditItemPage> {
   String _formatDate(DateTime date) => '${date.day}/${date.month}/${date.year}';
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable:
+        widget.workspaceSession ?? const AlwaysStoppedAnimation<bool>(true),
+    builder: (context, _) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) {
     if (!_allowed) return const PilotAccessBlockedPage();
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -348,6 +358,7 @@ class _EditItemPageState extends State<EditItemPage> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: EdgeInsets.symmetric(
             horizontal: ((MediaQuery.sizeOf(context).width - 640) / 2).clamp(
               20.0,

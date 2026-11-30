@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../repositories/firestore_inventory_mutations.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show appFlavor;
@@ -14,11 +16,15 @@ import '../../widgets/dashboard/dashboard_style.dart';
 import '../../logic/low_stock_policy.dart';
 import '../../services/android_pilot_policy.dart';
 import '../../services/mutation_recovery_service.dart';
+import '../../services/real_workspace_origin.dart';
 import '../../services/real_inventory_journal.dart'
     if (dart.library.js_interop) '../../services/real_inventory_journal_web.dart';
 import '../../services/workspace_inventory_firebase_token_provider.dart';
 import '../../services/workspace_inventory_https_transport.dart';
 import '../../services/workspace_session.dart';
+import '../../services/secure_ai_https_transport.dart';
+import '../../services/secure_ai_service.dart';
+import '../../services/saved_recipe_https.dart';
 import '../../repositories/workspace_activity_repository.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart';
@@ -114,7 +120,7 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _selectedIndex = 0;
 
   late List<Widget> _pages;
@@ -124,9 +130,13 @@ class _HomePageState extends State<HomePage> {
       StreamController<InventoryHttpsSession?>.broadcast(sync: true);
   HttpsWorkspaceInventory? _inventoryMutations;
   HttpsWorkspaceInventory? _realInventory;
+  String? _inventoryUnavailableMessage;
   http.Client? _realInventoryClient;
+  SecureAiService? _recipeService;
+  WorkspaceSavedRecipeRepository? _realSavedRecipes;
   int _realInventoryRevision = 0;
   AndroidPilotPolicy? _policy;
+  WorkspaceSession? _recoverySession;
   late final _buildPolicy = AndroidPilotPolicy.fromBuildConfiguration(
     isWeb: kIsWeb,
     platform: defaultTargetPlatform,
@@ -136,6 +146,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _configureRepositories();
   }
 
@@ -184,12 +195,15 @@ class _HomePageState extends State<HomePage> {
 
   void _configureInventoryMutations() {
     _invalidateInventoryMutations();
+    _inventoryUnavailableMessage = null;
     final config = widget.offlineInventoryRest;
     final workspace = widget.workspaceSession;
     final policy = _policy;
     if (policy == null ||
         policy.state != AndroidPilotState.normal ||
         _buildPolicy.state != AndroidPilotState.normal) {
+      _inventoryUnavailableMessage =
+          'Inventory changes are unavailable in this app configuration.';
       return;
     }
     if (config == null) {
@@ -220,15 +234,31 @@ class _HomePageState extends State<HomePage> {
     AndroidPilotPolicy policy,
   ) {
     const project = HttpsWorkspaceInventory.realProject;
+    // Keep the explicit false build for rollback and historical REST recovery.
+    const direct = bool.fromEnvironment(
+      'VELORA_FIRESTORE_INVENTORY',
+      defaultValue: true,
+    );
+    final restOrigin =
+        !kIsWeb || isApprovedWorkspaceBrowserOrigin(Uri.base.origin);
+    if (!direct && !restOrigin) {
+      _inventoryUnavailableMessage =
+          'Open Velora on its approved web address or use the REAL Android app to change inventory.';
+      return;
+    }
     final FirebaseAuth auth;
     try {
       auth = FirebaseAuth.instance;
     } catch (_) {
+      _inventoryUnavailableMessage =
+          'Inventory changes require the configured REAL app and a verified session.';
       return;
     }
-    if (auth.app.options.projectId != project) return;
-    final store = realInventoryJournal(workspace);
-    if (store == null) return;
+    if (auth.app.options.projectId != project) {
+      _inventoryUnavailableMessage =
+          'Inventory changes are unavailable for this Firebase project.';
+      return;
+    }
     final session = InventoryHttpsSession(
       workspace: workspace,
       projectId: project,
@@ -236,10 +266,10 @@ class _HomePageState extends State<HomePage> {
       emailVerified: true,
       revision: ++_realInventoryRevision,
     );
-    late final HttpsWorkspaceInventory adapter;
+    late final client = _realInventoryClient = http.Client();
     InventoryHttpsSession? currentSession() {
       final user = auth.currentUser;
-      return identical(_realInventory, adapter) &&
+      return _realInventoryRevision == session.revision &&
               workspace.isActive &&
               user?.uid == workspace.uid &&
               user?.emailVerified == true
@@ -247,30 +277,129 @@ class _HomePageState extends State<HomePage> {
           : null;
     }
 
-    final client = http.Client();
-    adapter = HttpsWorkspaceInventory(
+    late final tokenProvider = WorkspaceInventoryFirebaseTokenProvider(
+      auth: auth,
+      projectId: project,
+      currentSession: currentSession,
+    );
+    final store = realInventoryJournal(workspace, directFirestore: direct);
+    if (restOrigin &&
+        const bool.fromEnvironment('VELORA_SAVED_RECIPES') &&
+        currentSession() != null) {
+      final savedSession = SavedRecipeSession(
+        projectId: project,
+        uid: session.uid,
+        revision: session.revision,
+        emailVerified: true,
+        workspace: workspace,
+      );
+      SavedRecipeSession? currentSaved() =>
+          _realInventoryRevision == session.revision &&
+              workspace.canReadCached &&
+              auth.currentUser?.uid == workspace.uid &&
+              auth.currentUser?.emailVerified == true
+          ? savedSession
+          : null;
+      final port = SavedRecipeHttps(
+        client,
+        currentSaved,
+        () => tokenProvider.call(session),
+      );
+      _realSavedRecipes = WorkspaceSavedRecipeRepository(
+        pilotPolicy: policy,
+        currentSession: currentSaved,
+        sessionChanges: _inventorySessionChanges.stream.map((_) => null),
+        readPort: port,
+        observationPort: port,
+        mutationPort: port,
+        journal: store,
+      );
+    }
+    if (store != null) {
+      _realInventory = direct
+          ? WorkspaceInventoryTransport.firestore(
+              repository: FirestoreInventoryMutations.sdk(
+                FirebaseFirestore.instanceFor(app: auth.app),
+                store.sha256,
+              ),
+              pilotPolicy: policy,
+              currentSession: currentSession,
+              sessionChanges: _inventorySessionChanges.stream,
+              guardedStore: store,
+            )
+          : HttpsWorkspaceInventory(
+              pilotPolicy: policy,
+              endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+              projectId: project,
+              endpointProjectId: project,
+              client: client,
+              currentSession: currentSession,
+              sessionChanges: _inventorySessionChanges.stream,
+              idToken: tokenProvider.call,
+              guardedStore: store,
+            );
+      if (direct) {
+        _recoverySession = workspace;
+        workspace.addListener(_recoverInventory);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && identical(_recoverySession, workspace))
+            _recoverInventory();
+        });
+      }
+    } else {
+      _inventoryUnavailableMessage =
+          'Inventory changes require durable storage on a supported device or browser.';
+    }
+    if (!restOrigin ||
+        direct && !const bool.fromEnvironment('VELORA_DISCOVER_AI')) {
+      return;
+    }
+    final aiSession = SecureAiHttpsSession(
+      uid: session.uid,
+      projectId: project,
+      revision: session.revision,
+      emailVerified: true,
+      workspace: workspace,
+    );
+    final recipeTransport = SecureAiHttpsTransport(
       pilotPolicy: policy,
       endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
       projectId: project,
       endpointProjectId: project,
       client: client,
-      currentSession: currentSession,
-      sessionChanges: _inventorySessionChanges.stream,
-      idToken: WorkspaceInventoryFirebaseTokenProvider(
-        auth: auth,
-        projectId: project,
-        currentSession: currentSession,
-      ).call,
-      guardedStore: store,
+      currentSession: () => currentSession() == null ? null : aiSession,
+      sessionChanges: _inventorySessionChanges.stream.map((_) => null),
+      sessionScope: workspace,
+      now: () => DateTime.now().millisecondsSinceEpoch,
+      idToken: (captured) async =>
+          identical(captured, aiSession) && currentSession() != null
+          ? tokenProvider.call(session)
+          : null,
+      enabled: const bool.fromEnvironment('VELORA_DISCOVER_AI'),
+      timeout: const Duration(seconds: 30),
     );
-    _realInventoryClient = client;
-    _realInventory = adapter;
+    _recipeService = SecureAiService(
+      pilotPolicy: policy,
+      currentSession: () => currentSession()?.workspace,
+      transport: recipeTransport,
+      timeout: const Duration(seconds: 40),
+    );
   }
 
   void _invalidateInventoryMutations() {
-    if (_inventoryMutations == null && _realInventory == null) return;
+    _recoverySession?.removeListener(_recoverInventory);
+    _recoverySession = null;
+    if (_inventoryMutations == null &&
+        _realInventory == null &&
+        _realInventoryClient == null) {
+      return;
+    }
+    ++_realInventoryRevision;
     _inventoryMutations = null;
     _realInventory = null;
+    _recipeService = null;
+    unawaited(_realSavedRecipes?.dispose());
+    _realSavedRecipes = null;
     _inventorySessionChanges.add(null);
     _realInventoryClient?.close();
     _realInventoryClient = null;
@@ -278,9 +407,21 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _invalidateInventoryMutations();
     unawaited(_inventorySessionChanges.close());
     super.dispose();
+  }
+
+  void _recoverInventory() {
+    if (_recoverySession?.isActive == true) {
+      unawaited(_realInventory?.recoverPending());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _recoverInventory();
   }
 
   void _configureRepositories() {
@@ -295,10 +436,12 @@ class _HomePageState extends State<HomePage> {
   void _configurePages() {
     _pages = [
       DashboardPage(
+        aiService: _recipeService,
         workspaceSession: widget.workspaceSession,
         inventoryRepository: _inventoryRepository,
         activityRepository: _activityRepository,
-        savedRecipesRepository: widget.savedRecipesRepository,
+        savedRecipesRepository:
+            widget.savedRecipesRepository ?? _realSavedRecipes,
         onAddTap: _openAddItem,
         onInventoryTap: () => setState(() => _selectedIndex = 1),
         onAlertTap: _openAlerts,
@@ -307,6 +450,7 @@ class _HomePageState extends State<HomePage> {
       ),
       InventoryPage(
         workspaceSession: widget.workspaceSession,
+        mutationsUnavailableMessage: _inventoryUnavailableMessage,
         repository: _inventoryRepository,
         inventoryCreator: _realInventory ?? _inventoryMutations,
         inventoryUpdater: _realInventory ?? _inventoryMutations,
@@ -314,10 +458,12 @@ class _HomePageState extends State<HomePage> {
         lifecycleManager: _realInventory ?? _inventoryMutations,
       ),
       const SizedBox(),
-      SuggestionsPage(
+      SuggestionsPage.discover(
+        aiService: _recipeService,
         workspaceSession: widget.workspaceSession,
         repository: _inventoryRepository,
-        savedRecipesRepository: widget.savedRecipesRepository,
+        savedRecipesRepository:
+            widget.savedRecipesRepository ?? _realSavedRecipes,
       ),
       SettingsPage(workspaceSession: widget.workspaceSession),
     ];
@@ -332,22 +478,38 @@ class _HomePageState extends State<HomePage> {
     setState(() => _selectedIndex = index);
   }
 
+  Route<void>? _featureRoute;
+
+  void _openFeature(WidgetBuilder builder) {
+    if (!widget.workspaceSession.canReadCached ||
+        _featureRoute?.isActive == true) {
+      return;
+    }
+    final route = MaterialPageRoute<bool>(builder: builder);
+    _featureRoute = route;
+    unawaited(Navigator.of(context).push<bool>(route));
+  }
+
   void _openAddItem() {
     final creator = _realInventory ?? _inventoryMutations;
     final session = widget.workspaceSession;
+    if (session.limitedOffline) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Reconnect to Firebase to add an item.')),
+      );
+      return;
+    }
     if (creator != null && session.isActive) {
-      Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) =>
-              AddItemPage(workspaceSession: session, creator: creator),
-        ),
+      _openFeature(
+        (_) => AddItemPage(workspaceSession: session, creator: creator),
       );
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Inventory changes are unavailable until secure workspace updates are enabled.',
+          _inventoryUnavailableMessage ??
+              'Inventory changes are unavailable until secure workspace updates are enabled.',
         ),
       ),
     );
@@ -356,30 +518,23 @@ class _HomePageState extends State<HomePage> {
   void _openAlerts({StockAttention? stockAttention}) {
     final workspace = widget.workspaceSession;
     final repository = _inventoryRepository;
-    if (!workspace.isActive || !identical(repository.session, workspace)) {
+    if (!workspace.canReadCached || !identical(repository.session, workspace)) {
       return;
     }
     final mutations = _realInventory ?? _inventoryMutations;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AlertsPage(
-          workspaceSession: workspace,
-          repository: repository,
-          inventoryMutations: mutations,
-          initialStockAttention: stockAttention,
-        ),
+    _openFeature(
+      (_) => AlertsPage(
+        workspaceSession: workspace,
+        repository: repository,
+        inventoryMutations: mutations,
+        initialStockAttention: stockAttention,
       ),
     );
   }
 
   void _openActivity() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ActivityPage(workspaceSession: widget.workspaceSession),
-      ),
-    );
+    final session = widget.workspaceSession;
+    _openFeature((_) => ActivityPage(workspaceSession: session));
   }
 
   @override
@@ -390,7 +545,7 @@ class _HomePageState extends State<HomePage> {
       onTap: _changePage,
       side: side,
     );
-    final content = widget.workspaceSession.isActive
+    final content = widget.workspaceSession.canReadCached
         ? KeyedSubtree(
             key: ObjectKey(widget.workspaceSession),
             child: _pages[_selectedIndex],

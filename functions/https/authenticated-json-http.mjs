@@ -2,6 +2,10 @@
 export const DOMAIN_HTTP_STATUSES = Object.freeze({'unauthenticated': 401, 'permission-denied': 403,
   'invalid-argument': 400, 'already-exists': 409, 'failed-precondition': 409,
   'resource-exhausted': 429, 'not-found': 404});
+export const WORKSPACE_VALIDATION_HEADER = 'x-velora-setup-field';
+export const INVITATION_REASON_HEADER = 'x-velora-invitation-reason';
+const workspaceFields = new Set(['businessName', 'businessType', 'address',
+  'inventoryUnit', 'lowStockAlerts', 'expiryReminders', 'reminderDays']);
 const reply = (status, body) => Response.json(body, {status,
   headers: {'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}});
 class PreDomainFailure extends Error {
@@ -130,13 +134,21 @@ export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyId
       if (error instanceof PreDomainFailure) return reply(error.status, {error: error.code});
       // Store failures (even with a domain-looking code) cannot prove noncommit.
       if (!error?.uncertain && errorTypes.some(Type => error instanceof Type) && Object.hasOwn(statuses, error.code)) {
-        // A trusted composition may select this single public reason. Never
+        // A trusted composition may select an allowlisted public reason. Never
         // serialize arbitrary messages, details, or callback return values.
         let reason;
         try { reason = domainReason(error); } catch { /* no public details */ }
-        return reply(statuses[error.code], {error: error.code,
-          ...(error.code === 'failed-precondition' && reason === 'insufficient-stock'
-            ? {reason: 'insufficient-stock'} : {})});
+        const response = reply(statuses[error.code], {error: error.code,
+          ...((error.code === 'failed-precondition' && reason === 'insufficient-stock') ||
+            (error.code === 'resource-exhausted' && ['quota-exhausted', 'workspace-busy', 'inventory-capacity'].includes(reason))
+            ? {reason} : {})});
+        if (error.code === 'invalid-argument' && workspaceFields.has(reason)) {
+          response.headers.set(WORKSPACE_VALIDATION_HEADER, reason);
+        }
+        if (error.code === 'failed-precondition' && reason === 'invitation-pending') {
+          response.headers.set(INVITATION_REASON_HEADER, reason);
+        }
+        return response;
       }
       return reply(503, {error: 'unavailable', outcomeUnknown: true});
     }

@@ -86,8 +86,9 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('AI Suggestions'), 150);
-        await tester.tap(find.text('AI Suggestions'));
+        expect(find.text('AI Tips'), findsNothing);
+        await tester.scrollUntilVisible(find.text('Discover'), 150);
+        await tester.tap(find.text('Discover'));
         await tester.pumpAndSettle();
         expect(
           tester
@@ -122,7 +123,7 @@ void main() {
         outer.pop();
         await tester.pumpAndSettle();
         expect(find.byType(SuggestionsPage), findsNothing);
-        expect(find.text('Cafe-shared library'), findsNothing);
+        expect(find.text('Shared workspace library'), findsNothing);
         if (replacement == 'repository') {
           expect(source.paths.length, watches);
         }
@@ -315,48 +316,60 @@ void main() {
     },
   );
 
-  testWidgets('Dashboard reads only the verified cafe inventory path', (
-    tester,
-  ) async {
-    final source = DashboardInventorySource(
-      Stream.value([
-        WorkspaceInventoryDocument(
-          id: 'milk-a',
-          data: {
-            'name': 'Milk',
-            'category': 'Dairy',
-            'quantity': 2,
-            'unit': 'L',
-            'expiryDate': DateTime.now().add(const Duration(days: 2)),
-            'imageUrl': '',
-            'createdAt': DateTime.now(),
-          },
+  testWidgets(
+    'Staff Dashboard shows verified identity and uses its business ID',
+    (tester) async {
+      final session = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          cafeId: 'dashboard-cafe',
+          uid: 'staff-a',
+          ownerUid: 'owner-a',
+          role: CafeRole.staff,
+          businessName: 'Bakery Faris',
+          businessType: 'Bakery',
         ),
-      ]),
-    );
-    final repository = WorkspaceInventoryRepository(
-      session: dashboardSession,
-      dataSource: source,
-    );
+      );
+      final source = DashboardInventorySource(
+        Stream.value([
+          WorkspaceInventoryDocument(
+            id: 'milk-a',
+            data: {
+              'name': 'Milk',
+              'category': 'Dairy',
+              'quantity': 2,
+              'unit': 'L',
+              'expiryDate': DateTime.now().add(const Duration(days: 2)),
+              'imageUrl': '',
+              'createdAt': DateTime.now(),
+            },
+          ),
+        ]),
+      );
+      final repository = WorkspaceInventoryRepository(
+        session: session,
+        dataSource: source,
+      );
 
-    await tester.pumpWidget(
-      app(
-        DashboardPage(
-          workspaceSession: dashboardSession,
-          inventoryRepository: repository,
-          firestore: dashboardFirestore(),
-          onCheckNotifications: () {},
+      await tester.pumpWidget(
+        app(
+          DashboardPage(
+            workspaceSession: session,
+            inventoryRepository: repository,
+            firestore: dashboardFirestore(),
+            onCheckNotifications: () {},
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(source.watchedPath, 'cafes/dashboard-cafe/inventory');
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('total-count'))).data,
-      '1',
-    );
-  });
+      expect(source.watchedPath, 'cafes/dashboard-cafe/inventory');
+      expect(find.text('Bakery Faris · Bakery'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('total-count'))).data,
+        '1',
+      );
+    },
+  );
 
   testWidgets(
     'AI shortcut builds Discover with the original verified context',
@@ -379,10 +392,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('AI Suggestions'), 150);
-      await tester.ensureVisible(find.text('AI Suggestions'));
+      await tester.scrollUntilVisible(find.text('Discover'), 150);
+      await tester.ensureVisible(find.text('Discover'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('AI Suggestions'));
+      await tester.tap(find.text('Discover'));
       await tester.pumpAndSettle();
       final destination = tester.widget<SuggestionsPage>(
         find.byType(SuggestionsPage),
@@ -443,9 +456,9 @@ void main() {
           return;
         }
         session.invalidate();
-        await tester.scrollUntilVisible(find.text('AI Suggestions'), 150);
-        await tester.ensureVisible(find.text('AI Suggestions'));
-        await tester.tap(find.text('AI Suggestions'));
+        await tester.scrollUntilVisible(find.text('Discover'), 150);
+        await tester.ensureVisible(find.text('Discover'));
+        await tester.tap(find.text('Discover'));
         await tester.pumpAndSettle();
         expect(observer.latest, same(initialRoute));
         expect(find.byType(SuggestionsPage), findsNothing);
@@ -530,7 +543,7 @@ void main() {
           await tester.scrollUntilVisible(find.text('Recent Activity'), 250);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          for (final label in ['Home', 'Inventory', 'AI Tips', 'Profile']) {
+          for (final label in ['Home', 'Inventory', 'Discover', 'Profile']) {
             await tester.tap(
               find.descendant(
                 of: find.byType(VeloraBottomBar),

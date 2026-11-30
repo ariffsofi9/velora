@@ -2,7 +2,7 @@ import '../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 class InventoryEmptyState extends StatelessWidget {
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
 
   const InventoryEmptyState({super.key, required this.onAdd});
 

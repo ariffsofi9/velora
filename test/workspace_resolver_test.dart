@@ -82,6 +82,23 @@ Matcher _failure(WorkspaceFailure failure) =>
     );
 
 void main() {
+  test(
+    'a canonical Staff tombstone reports removed access without reading the old workspace',
+    () async {
+      final store = _fixture();
+      store.docs['user_cafe_memberships/staff-a']!.addAll({
+        'status': 'inactive',
+        'membershipGeneration': 1,
+        'removedBy': 'owner-a',
+        'removalEventId': 'remove_${'a' * 64}',
+      });
+      await expectLater(
+        WorkspaceResolver(auth: _Auth('staff-a'), store: store).resolve(),
+        throwsA(_failure(WorkspaceFailure.accessRemoved)),
+      );
+      expect(store.reads, ['user_cafe_memberships/staff-a']);
+    },
+  );
   for (final uid in ['owner-a', 'staff-a']) {
     for (final value in [0, 4, 9007199254740991]) {
       test('verified $uid generation $value', () async {
@@ -128,6 +145,11 @@ void main() {
     test('Resolves valid ${role.name} links in one read transaction', () async {
       final uid = role == CafeRole.owner ? 'owner-a' : 'staff-a';
       final store = _fixture();
+      store.docs['cafes/cafe-a']!.addAll({
+        'name': ' Market Kitchen ',
+        'businessType': 'Food Truck',
+        'address': ' 12 Market Street ',
+      });
       final workspace = await WorkspaceResolver(
         auth: _Auth(uid),
         store: store,
@@ -136,10 +158,28 @@ void main() {
       expect(workspace.cafeId, 'cafe-a');
       expect(workspace.ownerUid, 'owner-a');
       expect(workspace.role, role);
+      expect(workspace.businessName, 'Market Kitchen');
+      expect(workspace.businessType, 'Food Truck');
+      expect(workspace.businessAddress, '12 Market Street');
       expect(store.transactions, 1);
       expect(store.reads, isNot(contains('users/$uid')));
     });
   }
+
+  test(
+    'missing or malformed optional metadata keeps verified membership',
+    () async {
+      final store = _fixture();
+      store.docs['cafes/cafe-a']!.addAll({'name': ' ', 'businessType': 42});
+      final workspace = await WorkspaceResolver(
+        auth: _Auth('staff-a'),
+        store: store,
+      ).resolve();
+      expect(workspace.role, CafeRole.staff);
+      expect(workspace.businessName, isNull);
+      expect(workspace.businessType, isNull);
+    },
+  );
 
   test('Signed-out resolution does not access Firestore', () async {
     final store = _fixture();

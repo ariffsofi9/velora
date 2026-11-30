@@ -1,5 +1,6 @@
 import {BackendError, requireBackendProject} from './backend-errors.mjs';
 import {recordAdmission} from './admission-telemetry.mjs';
+import {WORKSPACE_VALIDATION_HEADER, INVITATION_REASON_HEADER} from '../https/authenticated-json-http.mjs';
 
 export function exactHttpsOrigin(value) {
   try {
@@ -11,7 +12,7 @@ const reply = (status, error, unknown = false) => Response.json({error,
   ...(unknown ? {outcomeUnknown: true} : {})}, {status});
 
 const routeHeaders = ['authorization', 'content-type'];
-const localFrontendRoutes = new Set(['/workspace/create', '/staff/list', '/staff/remove',
+const localFrontendRoutes = new Set(['/workspace/create', '/staff/list', '/staff/remove', '/staff/remove/reconcile',
   '/staff/create', '/staff/revoke', '/staff/redeem', '/staff/reconcile']);
 const securityHeaders = new Set([...routeHeaders, 'host', 'origin',
   'access-control-request-method', 'access-control-request-headers']);
@@ -56,6 +57,8 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
     result.set('vary', vary.join(', '));
     if (originAllowed) {
       result.set('access-control-allow-origin', origin);
+      const exposed = [WORKSPACE_VALIDATION_HEADER, INVITATION_REASON_HEADER].filter(name => result.has(name));
+      if (exposed.length) result.set('access-control-expose-headers', exposed.join(', '));
       if (preflight) {
         result.set('access-control-allow-methods', 'POST');
         result.set('access-control-allow-headers', 'authorization, content-type');
@@ -93,10 +96,16 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
         return headers(new Response(null, {status: 204}), origin, true, originAllowed);
       }
       if (request.method !== 'POST') return headers(reply(405, 'method-not-allowed'), origin, false, originAllowed);
+      const admissionScope = url.pathname === '/workspace/create' ? 'workspace-create' :
+        url.pathname.startsWith('/staff/') ? 'staff' : undefined;
+      const recordRequestDenial = stage => {
+        if (realWorker && admissionScope) recordAdmission(stage, undefined, admissionScope);
+      };
       const {signal} = request;
       if (signal?.aborted) return headers(reply(408, 'deadline-exceeded'), origin, false, originAllowed);
       if (active >= maxConcurrent) {
         if (realWorker) recordAdmission('worker-local-limit', () => ({active, limit: maxConcurrent}));
+        recordRequestDenial('request-local-limit');
         return headers(reply(429, 'resource-exhausted'), origin, false, originAllowed);
       }
       // Keep admission independent of all proxy/IP/identity header claims.
@@ -117,7 +126,10 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
         }
         permit = result;
         if (signal?.aborted) return headers(reply(408, 'deadline-exceeded'), origin, false, originAllowed);
-        if (permit === null) return headers(reply(429, 'resource-exhausted'), origin, false, originAllowed);
+        if (permit === null) {
+          recordRequestDenial('request-shared-limit');
+          return headers(reply(429, 'resource-exhausted'), origin, false, originAllowed);
+        }
         pending = new Set();
       }
       const preAuth = permit?.preAuth;
@@ -128,7 +140,11 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
         body: request.body, signal, ...(permit ? {admission: {
           preAuth,
           acquireOAuth: permit.acquireOAuth,
-          attribute: uid => permit.attribute(uid, signal),
+          async attribute(uid) {
+            const result = await permit.attribute(uid, signal);
+            if (result === false) recordRequestDenial('request-uid-limit');
+            return result;
+          },
           track(work) {
             pending.add(work);
             const settled = () => pending.delete(work);

@@ -14,6 +14,8 @@ import '../../models/cafe_workspace.dart';
 import '../../services/workspace_resolver.dart';
 import '../../services/team_members_service.dart';
 import '../../services/staff_https_service.dart';
+import '../../services/staff_invitation_service.dart';
+import '../../services/real_workspace_origin.dart';
 import '../../services/workspace_session.dart';
 import 'team_management_widgets.dart';
 import 'staff_invitation_page.dart';
@@ -61,8 +63,9 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
   final List<String?> _previousCursors = [];
   String? _cursor;
   StaffHttpsService? _rest;
+  Future<StaffInvitationPageResult>? _pendingInvitations;
+  String _rosterSetupFailure = 'invalid-configuration';
   http.Client? _rosterClient;
-  final Map<String, StaffRemovalRequest> _pendingRemovals = {};
   bool _removing = false;
 
   FirebaseAuth get _auth => widget.auth ?? FirebaseAuth.instance;
@@ -82,7 +85,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     _generation++;
     final binding = ++_bindingRevision;
     _rosterIdentityVerified = false;
-    _pendingRemovals.clear();
+    _rosterSetupFailure = 'invalid-configuration';
     _removing = false;
     unawaited(_authChanges?.cancel());
     _authChanges = null;
@@ -92,7 +95,11 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     final initialIdentity = Completer<void>();
     var active = true;
     bool currentBinding() => mounted && binding == _bindingRevision;
+    final unsupportedOrigin =
+        kIsWeb && !isApprovedWorkspaceFrontendOrigin(Uri.base.origin);
+    if (unsupportedOrigin) _rosterSetupFailure = 'unsupported-origin';
     if (widget.members == null &&
+        !unsupportedOrigin &&
         workspace?.isActive == true &&
         widget.rosterOrigin.isNotEmpty) {
       try {
@@ -135,7 +142,6 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
       if (!currentBinding()) return;
       active = false;
       _rosterIdentityVerified = false;
-      _pendingRemovals.clear();
       _removing = false;
       _closeRosterClient();
       if (!initialIdentity.isCompleted) {
@@ -169,6 +175,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
 
   void _closeRosterClient() {
     _rest = null;
+    _pendingInvitations = null;
     _rosterClient?.close();
     _rosterClient = null;
   }
@@ -190,8 +197,9 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
       final approved = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
+          scrollable: true,
           title: const Text('Remove Staff access?'),
-          content: Text('${member.name} will lose access to this workspace.'),
+          content: Text('${member.name} will lose access to this business.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -210,33 +218,27 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
           !workspace.isActive) {
         return;
       }
-      final key =
-          '${workspace.uid}/${workspace.cafeId}/${workspace.membershipGeneration}/${member.uid}/$generation';
-      final request = _pendingRemovals.putIfAbsent(key, () {
-        final random = Random.secure();
-        return StaffRemovalRequest(
-          targetUid: member.uid,
-          expectedCafeId: workspace.cafeId,
-          expectedGeneration: generation,
-          expectedActorGeneration: workspace.membershipGeneration,
-          idempotencyKey: List.generate(
-            24,
-            (_) => random.nextInt(16).toRadixString(16),
-          ).join(),
-        );
-      });
+      final random = Random.secure();
+      final request = StaffRemovalRequest(
+        targetUid: member.uid,
+        expectedCafeId: workspace.cafeId,
+        expectedGeneration: generation,
+        expectedActorGeneration: workspace.membershipGeneration,
+        idempotencyKey: List.generate(
+          24,
+          (_) => random.nextInt(16).toRadixString(16),
+        ).join(),
+      );
       try {
-        await service.remove(request);
-        _pendingRemovals.remove(key);
+        await service.removeOrRecover(request);
         if (mounted && identical(service, _rest)) _retry();
       } on StaffHttpsException catch (error) {
-        if (!error.outcomeUnknown) _pendingRemovals.remove(key);
         if (!mounted || !identical(service, _rest)) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               error.outcomeUnknown
-                  ? 'Removal may have completed. Refresh the roster before retrying.'
+                  ? 'Removal is unconfirmed. Refresh the roster or select this member again to check the original request.'
                   : error.code == 'resource-exhausted'
                   ? 'The team service is busy. Wait a moment, then retry.'
                   : 'Staff access could not be removed. Refresh the roster.',
@@ -290,7 +292,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     if (service == null) {
       throw StaffHttpsException(
         session?.isActive == true && _auth.currentUser?.uid == session?.uid
-            ? 'unavailable'
+            ? _rosterSetupFailure
             : 'session-changed',
         outcomeUnknown: false,
       );
@@ -343,6 +345,11 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
         outcomeUnknown: false,
       );
     }
+    if (cursor == null &&
+        workspace.role == CafeRole.owner &&
+        _rest == service) {
+      _pendingInvitations = _rest!.loadInvitationStatuses()..ignore();
+    }
     return roster;
   }
 
@@ -360,8 +367,9 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     return user?.uid == session.uid && user?.emailVerified == true;
   }
 
-  void _openInvitations(int binding, Future<TeamRoster> request) {
+  Future<void> _openInvitations(int binding, Future<TeamRoster> request) async {
     if (!mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
         binding != _bindingRevision ||
         !identical(request, _workspace) ||
         !_canInvite) {
@@ -376,7 +384,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
       role: session.role,
       membershipGeneration: session.membershipGeneration,
     );
-    Navigator.of(context).push<void>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => StaffInvitationPage(
           ownerMode: true,
@@ -386,13 +394,30 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
         ),
       ),
     );
+    if (mounted &&
+        binding == _bindingRevision &&
+        identical(_workspace, request)) {
+      _refreshInvitations();
+    }
   }
 
-  void _retry() {
-    if (!mounted || !_allowed) return;
+  void _refreshInvitations() {
+    if (!_canInvite) return;
+    setState(() {
+      _pendingInvitations = _rest!.loadInvitationStatuses()..ignore();
+    });
+  }
+
+  void _retry([Future<TeamRoster>? previous]) {
+    if (!mounted ||
+        !_allowed ||
+        (previous != null && !identical(previous, _workspace))) {
+      return;
+    }
     setState(() {
       _previousCursors.clear();
       _cursor = null;
+      _pendingInvitations = null;
       _workspace = _load();
       // Auth errors can complete before the next build attaches FutureBuilder.
       // Mark handled here; FutureBuilder still receives the original error.
@@ -453,7 +478,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
               builder: (context, snapshot) {
                 if (widget.workspaceSession?.isActive == false) {
                   return _NoTrustedTeam(
-                    onRetry: _retry,
+                    onRetry: () => _retry(request),
                     error: const StaffHttpsException(
                       'session-changed',
                       outcomeUnknown: false,
@@ -462,7 +487,10 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
                 }
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
+                    child: CircularProgressIndicator(
+                      color: AppColors.primary,
+                      semanticsLabel: 'Loading team membership',
+                    ),
                   );
                 }
 
@@ -478,7 +506,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
                       ].contains(error.code) &&
                       _canInvite;
                   return _NoTrustedTeam(
-                    onRetry: _retry,
+                    onRetry: () => _retry(request),
                     error: error,
                     onInvite: canOpenInvitations
                         ? () => _openInvitations(binding, request)
@@ -488,7 +516,11 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
 
                 return _VerifiedTeamView(
                   roster: workspace,
-                  onRefresh: _retry,
+                  pendingInvitations: _pendingInvitations,
+                  onRefreshInvitations: _refreshInvitations,
+                  businessIdentity:
+                      widget.workspaceSession?.businessIdentityLabel,
+                  onRefresh: () => _retry(request),
                   onPrevious: hasPrevious
                       ? () => _goToPage(request, previousCursor, previous: true)
                       : null,
@@ -523,6 +555,9 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
 
 class _VerifiedTeamView extends StatelessWidget {
   final TeamRoster roster;
+  final Future<StaffInvitationPageResult>? pendingInvitations;
+  final VoidCallback onRefreshInvitations;
+  final String? businessIdentity;
   final VoidCallback onRefresh;
   final VoidCallback? onPrevious, onNext;
   final VoidCallback? onInvite;
@@ -530,6 +565,9 @@ class _VerifiedTeamView extends StatelessWidget {
 
   const _VerifiedTeamView({
     required this.roster,
+    required this.pendingInvitations,
+    required this.onRefreshInvitations,
+    required this.businessIdentity,
     required this.onRefresh,
     required this.onPrevious,
     required this.onNext,
@@ -544,7 +582,11 @@ class _VerifiedTeamView extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
       children: [
-        _TeamHeader(role: role, onInvite: onInvite),
+        _TeamHeader(
+          role: role,
+          businessIdentity: businessIdentity,
+          onInvite: onInvite,
+        ),
         const SizedBox(height: 24),
         Text(
           'Verified Members (${roster.members.length})',
@@ -574,7 +616,7 @@ class _VerifiedTeamView extends StatelessWidget {
                 member.membershipGeneration != null)
               TextButton(
                 onPressed: onRemove == null ? null : () => onRemove!(member),
-                child: const Text('Remove access'),
+                child: const Text('Remove'),
               ),
             const SizedBox(height: 10),
           ],
@@ -583,6 +625,46 @@ class _VerifiedTeamView extends StatelessWidget {
           icon: const Icon(Icons.refresh_rounded),
           label: const Text('Refresh members'),
         ),
+        if (pendingInvitations != null && onPrevious == null) ...[
+          const SizedBox(height: 24),
+          Text(
+            'Pending invitations',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          FutureBuilder<StaffInvitationPageResult>(
+            future: pendingInvitations,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Text('Loading invitations…');
+              }
+              if (snapshot.hasError) {
+                return TextButton(
+                  onPressed: onRefreshInvitations,
+                  child: const Text('Could not load invitations. Retry'),
+                );
+              }
+              final page = snapshot.requireData;
+              final pending = page.invitations.where(
+                (invitation) =>
+                    invitation.status == 'pending' &&
+                    invitation.expiresAt.isAfter(DateTime.now()),
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (pending.isEmpty && page.nextCursor == null)
+                    const Text('No pending invitations.'),
+                  for (final invitation in pending) Text(invitation.email),
+                  if (page.nextCursor != null && onInvite != null)
+                    TextButton(
+                      onPressed: onInvite,
+                      child: const Text('See all invitations'),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
         if (onPrevious != null || onNext != null)
           Wrap(
             spacing: 12,
@@ -602,7 +684,7 @@ class _VerifiedTeamView extends StatelessWidget {
         if (roster.workspace.role == CafeRole.staff)
           const TeamBackendNotice(
             message:
-                'Staff can view their own membership and the workspace owner.',
+                'Staff can view their own membership and the business owner.',
           ),
       ],
     );
@@ -611,9 +693,14 @@ class _VerifiedTeamView extends StatelessWidget {
 
 class _TeamHeader extends StatelessWidget {
   final String role;
+  final String? businessIdentity;
   final VoidCallback? onInvite;
 
-  const _TeamHeader({required this.role, required this.onInvite});
+  const _TeamHeader({
+    required this.role,
+    required this.businessIdentity,
+    required this.onInvite,
+  });
 
   @override
   Widget build(BuildContext context) => Container(
@@ -644,7 +731,7 @@ class _TeamHeader extends StatelessWidget {
               ),
             ),
             const Text(
-              'Your Café Team',
+              'Your business team',
               style: TextStyle(
                 color: AppColors.textPrimary,
                 fontSize: 20,
@@ -654,6 +741,7 @@ class _TeamHeader extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 10),
+        if (businessIdentity case final identity?) Text(identity),
         Text(
           role == 'Owner'
               ? 'Your owner membership is verified.'
@@ -762,6 +850,10 @@ class _NoTrustedTeam extends StatelessWidget {
       'Your sign-in could not be verified for the team list. Return to Profile and reopen Team Management. Sign in again if the session has expired.',
     StaffHttpsException(code: 'permission-denied') =>
       'The service denied access to this workspace’s team list.',
+    StaffHttpsException(code: 'invalid-configuration') =>
+      'Team Management requires the configured REAL app and its approved service address.',
+    StaffHttpsException(code: 'unsupported-origin') =>
+      'Open Velora on its approved web address or use the REAL Android app to view the team.',
     StaffHttpsException(code: 'resource-exhausted') =>
       'The team service is busy. Wait a moment, then retry.',
     StaffHttpsException(code: 'network-unavailable') =>

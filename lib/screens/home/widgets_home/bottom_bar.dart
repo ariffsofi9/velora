@@ -28,7 +28,19 @@ class VeloraBottomBar extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, color: color, size: 22),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? DashboardStyle.border
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: SizedBox(
+                    width: 44,
+                    height: 30,
+                    child: Icon(icon, color: color, size: 22),
+                  ),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   label,
@@ -78,7 +90,7 @@ class VeloraBottomBar extends StatelessWidget {
       _item(0, 'Home', Icons.home_rounded),
       _item(1, 'Inventory', Icons.inventory_2_outlined),
       _add(),
-      _item(3, 'AI Tips', Icons.tips_and_updates_outlined),
+      _item(3, 'Discover', Icons.explore_outlined),
       _item(4, 'Profile', Icons.person_outline_rounded),
     ];
     return side

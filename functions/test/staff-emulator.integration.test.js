@@ -41,7 +41,7 @@ test('isolated Owner/Staff inventory, invitation workflow and Rules', {timeout:1
  const other=(await call('createWorkspace',second,setup)).result;assert.ok(other?.cafeId);
  await t.test('second workspace rejected and new unsupported business types rejected',async()=>{
   assert.equal((await call('createWorkspace',owner,{...setup,businessName:'Second Workspace'})).error.status,'ALREADY_EXISTS');
-  assert.equal((await call('createWorkspace',wrong,{...setup,businessType:'Catering'})).error.status,'INVALID_ARGUMENT');
+  assert.equal((await call('createWorkspace',wrong,{...setup,businessType:'Unsupported'})).error.status,'INVALID_ARGUMENT');
  });
  let number=0;
  const create=(who=owner,email=staff.email)=>call('createStaffInvitation',who,{email,requestId:`staff-integration-${++number}-${randomUUID()}`});

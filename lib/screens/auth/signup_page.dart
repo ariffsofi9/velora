@@ -6,13 +6,24 @@ import '../../widgets/auth/auth_layout.dart';
 
 import 'login_page.dart';
 import '../../services/auth_service.dart';
+import '../../services/workspace_resolver.dart';
 import 'workspace_gate.dart';
 import '../../services/android_pilot_policy.dart';
 
 class SignUpPage extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
   final AuthService? authService;
-  const SignUpPage({super.key, this.authService, this.pilot});
+  final WorkspaceResolver? workspaceResolver;
+  final bool joiningWithInvitation;
+  final String? invitedEmail;
+  const SignUpPage({
+    super.key,
+    this.authService,
+    this.pilot,
+    this.workspaceResolver,
+    this.joiningWithInvitation = false,
+    this.invitedEmail,
+  });
 
   @override
   State<SignUpPage> createState() => _SignUpPageState();
@@ -25,6 +36,7 @@ class _SignUpPageState extends State<SignUpPage> {
       _pilot?.allows(AndroidPilotCapability.registration) ?? true;
   final nameController = TextEditingController();
   final emailController = TextEditingController();
+  final invitationController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
 
@@ -34,9 +46,16 @@ class _SignUpPageState extends State<SignUpPage> {
   bool isLoading = false;
 
   @override
+  void initState() {
+    super.initState();
+    emailController.text = widget.invitedEmail ?? '';
+  }
+
+  @override
   void dispose() {
     nameController.dispose();
     emailController.dispose();
+    invitationController.dispose();
     passwordController.dispose();
     confirmPasswordController.dispose();
     super.dispose();
@@ -52,7 +71,9 @@ class _SignUpPageState extends State<SignUpPage> {
     if (name.isEmpty ||
         email.isEmpty ||
         password.isEmpty ||
-        confirmPassword.isEmpty) {
+        confirmPassword.isEmpty ||
+        (widget.joiningWithInvitation &&
+            invitationController.text.trim().isEmpty)) {
       showMessage('Please complete all fields.', true);
       return;
     }
@@ -89,15 +110,26 @@ class _SignUpPageState extends State<SignUpPage> {
       await (pilot?.authService ?? widget.authService ?? AuthService())
           .register(name: name, email: email, password: password);
       if (!mounted || !identical(pilot, _pilot)) return;
+      final joining = widget.joiningWithInvitation;
+      final code = joining ? invitationController.text.trim() : null;
+      final authService = widget.authService;
+      final resolver = widget.workspaceResolver;
+      passwordController.clear();
+      confirmPasswordController.clear();
+      invitationController.clear();
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
           builder: (_) => LoginPage(
             pilot: pilot,
-            authService: widget.authService,
+            authService: authService,
+            workspaceResolver: resolver,
+            joiningWithInvitation: joining,
+            invitedEmail: joining ? email : null,
+            invitationCode: code,
             message:
-                'Account created. Check your inbox for a verification '
-                'email, then log in to check or resend it.',
+                'Account created. Check your inbox for a verification email, '
+                'then log in to check or resend it.',
           ),
         ),
         (route) => false,
@@ -145,26 +177,59 @@ class _SignUpPageState extends State<SignUpPage> {
         onPressed: toggle,
       );
 
+  void _returnToLogin() {
+    if (isLoading || ModalRoute.of(context)?.isCurrent != true) return;
+    final navigator = Navigator.of(context);
+    if (widget.joiningWithInvitation) {
+      final pilot = _pilot;
+      final authService = widget.authService;
+      final resolver = widget.workspaceResolver;
+      final email = emailController.text.trim();
+      final enteredCode = invitationController.text.trim();
+      navigator.pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => LoginPage(
+            pilot: pilot,
+            authService: authService,
+            workspaceResolver: resolver,
+            joiningWithInvitation: true,
+            invitedEmail: email,
+            invitationCode: email.isEmpty || enteredCode.isEmpty
+                ? null
+                : enteredCode,
+          ),
+        ),
+      );
+      return;
+    }
+    if (navigator.canPop()) {
+      navigator.pop();
+      return;
+    }
+    final pilot = _pilot;
+    navigator.pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            LoginPage(pilot: pilot, authService: widget.authService),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => !_canRegister
       ? const PilotAccessBlockedPage()
       : AuthLayout(
-          title: 'Create an Owner Account',
-          subtitle: "Let's get started with Velora.",
+          title: widget.joiningWithInvitation
+              ? 'Join with an Invitation'
+              : 'Create an Owner Account',
+          subtitle: widget.joiningWithInvitation
+              ? 'Use the email address and code from your invitation.'
+              : "Let's get started with Velora.",
           onBack: isLoading
               ? null
-              : () {
-                  final pilot = _pilot;
-                  Navigator.pushReplacement(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => LoginPage(
-                        pilot: pilot,
-                        authService: widget.authService,
-                      ),
-                    ),
-                  );
-                },
+              : widget.joiningWithInvitation
+              ? () => Navigator.of(context).maybePop()
+              : _returnToLogin,
           children: [
             AuthField(
               label: 'Full name',
@@ -172,11 +237,20 @@ class _SignUpPageState extends State<SignUpPage> {
               enabled: !isLoading,
             ),
             AuthField(
-              label: 'Email address',
+              label: widget.joiningWithInvitation
+                  ? 'Invited email address'
+                  : 'Email address',
               controller: emailController,
               enabled: !isLoading,
               keyboardType: TextInputType.emailAddress,
             ),
+            if (widget.joiningWithInvitation)
+              AuthField(
+                label: 'Invitation code',
+                controller: invitationController,
+                enabled: !isLoading,
+                obscure: true,
+              ),
             AuthField(
               label: 'Password',
               controller: passwordController,
@@ -224,26 +298,8 @@ class _SignUpPageState extends State<SignUpPage> {
             const SizedBox(height: 24),
             AuthAccountLink(
               prompt: 'Already have an account?',
-              label: 'Log in',
-              onPressed: isLoading
-                  ? null
-                  : () {
-                      final pilot = _pilot;
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => LoginPage(
-                            pilot: pilot,
-                            authService: widget.authService,
-                          ),
-                        ),
-                      );
-                    },
-            ),
-            const Text(
-              'Google sign-in is currently unavailable.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+              label: widget.joiningWithInvitation ? 'Log in to join' : 'Log in',
+              onPressed: isLoading ? null : _returnToLogin,
             ),
           ],
         );

@@ -4,7 +4,7 @@ import '../../core/theme/app_tokens.dart';
 
 class AppearancePage extends StatefulWidget {
   final bool initialDarkModePreference;
-  final ValueChanged<bool> onPreferenceChanged;
+  final Future<bool> Function(bool) onPreferenceChanged;
 
   const AppearancePage({
     super.key,
@@ -25,9 +25,25 @@ class _AppearancePageState extends State<AppearancePage> {
     _darkPreview = widget.initialDarkModePreference;
   }
 
-  void _selectPreview(bool dark) {
-    setState(() => _darkPreview = dark);
-    widget.onPreferenceChanged(dark);
+  bool _saving = false;
+  String? _saveError;
+
+  Future<void> _selectPreview(bool dark) async {
+    if (_saving || _darkPreview == dark) return;
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    final saved = await widget.onPreferenceChanged(dark);
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      if (saved) {
+        _darkPreview = dark;
+      } else {
+        _saveError = 'Preference could not be saved. Please retry.';
+      }
+    });
   }
 
   @override
@@ -58,20 +74,14 @@ class _AppearancePageState extends State<AppearancePage> {
                       label: 'Light',
                       icon: Icons.light_mode_outlined,
                       selected: !_darkPreview,
-                      onTap: () => _selectPreview(false),
+                      onTap: _saving ? null : () => _selectPreview(false),
                     ),
                     _ThemeChoice(
                       key: const ValueKey('appearance-dark'),
                       label: 'Dark',
                       icon: Icons.dark_mode_outlined,
                       selected: _darkPreview,
-                      onTap: () => _selectPreview(true),
-                    ),
-                    const _ThemeChoice(
-                      label: 'System',
-                      icon: Icons.desktop_windows_outlined,
-                      selected: false,
-                      onTap: null,
+                      onTap: _saving ? null : () => _selectPreview(true),
                     ),
                   ];
                   if (narrow) {
@@ -103,25 +113,14 @@ class _AppearancePageState extends State<AppearancePage> {
               ),
               const SizedBox(height: 12),
               _PreviewNotice(darkPreview: _darkPreview),
+              if (_saving) const LinearProgressIndicator(),
+              if (_saveError != null)
+                Semantics(liveRegion: true, child: Text(_saveError!)),
               const SizedBox(height: 24),
               const _SectionTitle('Brand Colors'),
               const SizedBox(height: 10),
               const _ColorPreview(),
               const SizedBox(height: 24),
-              const _SectionTitle('Font Size'),
-              const SizedBox(height: 10),
-              const _UnsupportedOptions(
-                labels: ['Small', 'Medium', 'Large'],
-                selected: 'Medium',
-              ),
-              const SizedBox(height: 24),
-              const _SectionTitle('Accessibility'),
-              const SizedBox(height: 10),
-              const _DisabledSetting(
-                icon: Icons.motion_photos_off_outlined,
-                title: 'Reduced Motion',
-                subtitle: 'Not supported in the current app theme',
-              ),
             ],
           ),
         ),
@@ -195,15 +194,6 @@ class _ThemeChoice extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            if (onTap == null)
-              const Text(
-                'Unavailable',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
           ],
         ),
       ),
@@ -217,31 +207,36 @@ class _PreviewNotice extends StatelessWidget {
   const _PreviewNotice({required this.darkPreview});
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: AppColors.nude.withValues(alpha: 0.5),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: AppColors.border),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Icon(Icons.info_outline_rounded, color: AppColors.primary),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            '${darkPreview ? 'Dark' : 'Light'} preview preference is saved locally. Velora remains in Light mode until theme switching is implemented.',
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              height: 1.4,
-              fontWeight: FontWeight.w400,
+  Widget build(BuildContext context) {
+    final colors = darkPreview
+        ? const ColorScheme.dark()
+        : Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline_rounded, color: colors.primary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '${darkPreview ? 'Dark' : 'Light'} preview is selected. Velora remains in Light mode.',
+              style: TextStyle(
+                color: colors.onSurface,
+                height: 1.4,
+                fontWeight: FontWeight.w400,
+              ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _ColorPreview extends StatelessWidget {
@@ -289,86 +284,6 @@ class _ColorSwatch extends StatelessWidget {
           textAlign: TextAlign.center,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
-      ],
-    ),
-  );
-}
-
-class _UnsupportedOptions extends StatelessWidget {
-  final List<String> labels;
-  final String selected;
-
-  const _UnsupportedOptions({required this.labels, required this.selected});
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: labels.map((label) {
-      final active = label == selected;
-      return Container(
-        constraints: const BoxConstraints(minWidth: 84, minHeight: 48),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: active ? AppColors.nude : AppColors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active ? AppColors.primary : AppColors.border,
-          ),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      );
-    }).toList(),
-  );
-}
-
-class _DisabledSetting extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  const _DisabledSetting({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: AppColors.border),
-    ),
-    child: Row(
-      children: [
-        Icon(icon, color: AppColors.textSecondary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const Switch(value: false, onChanged: null),
       ],
     ),
   );

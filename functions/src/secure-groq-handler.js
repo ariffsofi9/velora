@@ -6,6 +6,7 @@ const {mutationEpisode} = require('./mutation-episode');
 const {assertResponseBytes} = require('./secure-ai-callable-contract');
 // Pure shape/quantity validation only; demo isolation and provider code stay intact.
 const {validateRecipes} = require('../ai1/recipe-service');
+const GROQ_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const MODEL = 'openai/gpt-oss-20b';
 const MODEL_VERSION = 1;
 class SecureGroqError extends Error {
@@ -102,7 +103,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret, now =
           controller.abort(); reject(new SecureGroqError('deadline-exceeded'));
         }, timeoutMs); }),
         (async () => {
-          const response = await transport('https://api.groq.com/openai/v1/chat/completions', {
+          const response = await transport(GROQ_COMPLETIONS_URL, {
             method: 'POST', headers: {'Content-Type': 'application/json', Authorization: `Bearer ${key}`},
             body, redirect: 'error', signal: controller.signal,
           });
@@ -206,4 +207,4 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret, now =
     }
   };
 }
-module.exports = {createSecureGroqHandler, SecureGroqError};
+module.exports = {createSecureGroqHandler, SecureGroqError, GROQ_COMPLETIONS_URL};

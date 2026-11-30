@@ -13,6 +13,7 @@ abstract final class AppColors {
   static const border = nude;
   static const lavender = secondary;
   static const success = Color(0xFF15803D);
+  static const verified = Color(0xFF2563EB);
   static const warning = Color(0xFFB45309);
   static const danger = Color(0xFFB91C1C);
   static const successSurface = Color(0xFFDCFCE7);

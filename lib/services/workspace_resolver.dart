@@ -96,6 +96,16 @@ class WorkspaceResolver {
       }
       final cafeId = mapping['cafeId'];
       if (cafeId is! String || !_validId(cafeId)) _invalid();
+      if (isRemovalTombstone(mapping, uid, cafeId)) {
+        if (_uid != uid) {
+          throw const WorkspaceResolutionException(
+            WorkspaceFailure.sessionChanged,
+          );
+        }
+        throw const WorkspaceResolutionException(
+          WorkspaceFailure.accessRemoved,
+        );
+      }
       _validateLink(mapping, uid, cafeId);
 
       operation = 'validate-workspace';
@@ -135,6 +145,9 @@ class WorkspaceResolver {
         ownerUid: ownerUid,
         role: role,
         membershipGeneration: generation,
+        businessName: _optionalText(cafe['name']),
+        businessType: _optionalText(cafe['businessType']),
+        businessAddress: _optionalText(cafe['address']),
       );
       operation = 'verify-session-unchanged';
       if (_uid != uid) {
@@ -161,9 +174,22 @@ class WorkspaceResolver {
           errorType: error.runtimeType.toString(),
         );
       }
+      if (error is FirebaseException &&
+          [
+            'unavailable',
+            'deadline-exceeded',
+            'network-request-failed',
+          ].contains(error.code)) {
+        throw const WorkspaceNetworkUnavailable();
+      }
       // Do not expose backend details or fall back to stale/local memberships.
       throw const WorkspaceResolutionException(WorkspaceFailure.unavailable);
     }
+  }
+
+  static String? _optionalText(Object? value) {
+    if (value is! String || value.trim().isEmpty) return null;
+    return value.trim();
   }
 
   void _diagnose(
@@ -221,6 +247,30 @@ class WorkspaceResolver {
       data['status'] == 'active' &&
       data['schemaVersion'] == 1;
 
+  static final _removalEventId = RegExp(r'^remove_[a-f0-9]{64}$');
+
+  static bool isRemovalTombstone(
+    Map<String, dynamic> data,
+    String uid,
+    String cafeId,
+  ) {
+    final generation = data['membershipGeneration'];
+    final actor = data['removedBy'];
+    final event = data['removalEventId'];
+    return data['uid'] == uid &&
+        data['cafeId'] == cafeId &&
+        data['status'] == 'inactive' &&
+        data['schemaVersion'] == 1 &&
+        generation is int &&
+        generation > 0 &&
+        generation <= 9007199254740991 &&
+        actor is String &&
+        actor != uid &&
+        _validId(actor) &&
+        event is String &&
+        _removalEventId.hasMatch(event);
+  }
+
   static int validateGenerationPair(
     Map<String, dynamic> mapping,
     Map<String, dynamic> member,
@@ -263,4 +313,8 @@ class _WorkspaceDocuments {
     this.ownerMember,
     this.ownerMapping,
   });
+}
+
+class WorkspaceNetworkUnavailable extends WorkspaceResolutionException {
+  const WorkspaceNetworkUnavailable() : super(WorkspaceFailure.unavailable);
 }

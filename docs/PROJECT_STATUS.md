@@ -1,23 +1,143 @@
 # VELORA project status
 
-Repository inspection date: **2026-11-02 (Asia/Kuala_Lumpur)**. This is a source/history snapshot, not production certification.
+## Current checkpoint, 2026-12-01 MYT
 
-## Checkpoint
+| Checkpoint | Verified state |
+| --- | --- |
+| Repository | `main` at `bdb49275d672a598af60a9ae0f18762c8359a6d8`, with existing uncommitted work. The release is a separately identified application snapshot. |
+| REAL project and package | Firebase `velora-73222`, Android `com.example.velora`. |
+| Production Worker | Deployment readback recorded `rest-api` version `190ca9e2-9609-4e64-8175-021355af9d71` at 100% in deployment `a3d6226d-1bad-4a87-926b-0eead0c5b42a`. |
+| Current milestone | **REAL acceptance.** The user reported 8 Web Staff Removal passes, 0 failures and 1 result not verified. Android phone and tablet acceptance remain open. |
+| Next milestone | Manual GitHub checkpoint after REAL acceptance, then **Hallmark UI/UX Redesign and Dark Mode**. |
+
+The [master roadmap](ROADMAP.md#development-sequence) places Hallmark before repository cleanup, legacy retirement and Groq AI.
+
+The shared Flutter app uses Firebase Authentication, business-scoped Firestore and SDK inventory transactions. It includes setup, dashboard, inventory search, filters and sorting, stock and activity histories, profile, scoped CSV export where supported, verified Team Management and Limited Offline Mode. The Worker handles protected provisioning and Staff operations, Brevo sends transactional invitations, and journals preserve uncertain outcomes. See the [architecture](ARCHITECTURE.md), [specification](SPEC.md) and [roadmap](ROADMAP.md).
+
+Version `1733924d-addf-4749-b534-8691d130e971` remains the recorded Worker rollback checkpoint.
+
+The user reported completing Brevo sender verification, key generation and Dashboard configuration. Active version metadata confirms the bindings `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` and `BREVO_SENDER_NAME`. The user subsequently confirmed REAL Brevo inbox receipt. The user manages provider credentials manually, including the planned Groq key before activation.
+
+## Session Stability and Staff Removal, 2026-12-01 MYT
+
+- **REAL Web, user-reported.** 8 PASS, 0 FAIL, 1 NOT VERIFIED on the [corrected Web build](../.dart_tool/staff-removal-journal-fix/web/index.html). The roster refreshed, online Staff lost access, relogin granted no former workspace access, Owner inventory was preserved and exactly one Brevo removal email reached the Staff inbox. The report did not map the remaining result to a specific check. Consumed-invitation and offline Staff revocation evidence remain open.
+- **Android build verified locally.** The [REAL APK](../.dart_tool/staff-removal-journal-fix/velora-real-staff-removal-journal-fix.apk) includes the same Staff Removal journal fix. Package, prior signer, Firebase project, REST endpoint and direct Firestore inventory configuration passed verification. Install in place with `adb install -r` to retain local app data and recovery journals. See the [verification record](../.dart_tool/staff-removal-journal-fix/android-build-verification.json).
+
+- **LOCAL PASS.** An SDK-shaped Auth stream regression dispatched only the first roster request. Team operations now request fresh subscriptions. Workspace startup authority timeouts display a connection retry. A confirmed Staff tombstone clears the workspace session and routes to Login with **Workspace access removed**. The intermittent device symptom and the previously attempted REAL removal remain **NOT VERIFIED**.
+- **LOCAL PASS.** The Owner flow journals the removal before dispatch. **Remove** on the same target episode checks the original receipt after an unconfirmed outcome. A missing receipt leaves the journal pending. The Worker uses the new canonical removal receipt to permit a single post-commit Brevo attempt. Provider acceptance, rejection and an unknown response have distinct log outcomes. Inbox delivery requires its own check. If the commit acknowledgement is lost before dispatch, later observation can confirm removal and leaves email delivery unattempted.
+- **LOCAL PASS.** Matching REAL artifacts are recorded in the [release manifest](../.dart_tool/session-removal-release/build-manifest.json). The [Android APK](../.dart_tool/session-removal-release/velora-real-session-removal.apk) uses the existing package and signer. The [acceptance Web build](../.dart_tool/session-removal-release/web/index.html) allows the approved localhost origin. Direct Firestore inventory is enabled on both. Earlier user-reported onboarding, synchronization and offline-read results remain historical evidence.
+- **LOCAL PASS.** Final checks passed 396 focused Flutter tests, 348 focused backend tests and 405 standard backend tests. The backend counts cover separate invocations. Dart analysis found no issues in the changed files.
+- **Worker deployed.** The [deployment readback](../.dart_tool/session-removal-release/worker/deployment-readback.json) records the candidate digest, deployment and rollback version. The journal fix is client-side.
+- **REAL acceptance pending.** On Android phone and physical tablet, verify cold start, restored login, background and resume, cached inventory, and reconnect. Recover any pending stock operation by checking its original result. Verify that the original consumed invitation cannot grant access. Use a separately approved active Staff account for an offline revocation test. Open inventory online, disconnect Staff, confirm one removal from the Owner session, then reconnect Staff and verify return to Login and denial of former workspace access.
+
+## Team Management and Brevo, 2026-11-29 MYT
+
+- **REAL failure, user-reported.** Chrome at `http://localhost:58561` showed the generic invitation error for the Café business `adasda`. The email field stayed populated and the pending list was empty. Read-only Firestore found one matching active business, with zero invitations and zero issuance receipts. Cloudflare served version `f96b9bf2-0aa0-440f-8b95-69af207c8130` at 100%. Retained Worker events showed roster requests and did not identify the reported create attempt.
+- **LOCAL PASS for the pre-dispatch fix.** The user later reported no observed OPTIONS or POST for invitation creation. The client regression reproduced the same generic failure after the initial invitation list. Firebase Auth closes the reused stream when the list's last listener cancels. The next Send interpreted the closed stream as a session change before recovery preparation or HTTP. Each invitation operation now opens its own Auth stream. Genuine session changes before dispatch receive specific guidance. The fixed regression passed the initial list plus two explicit sends, and the focused Flutter suites passed 224 tests with 29 skips. Signed-in REAL testing of the corrected build and inbox delivery remain open.
+- **Corrected builds.** The [Android APK](../.dart_tool/team-invitations-auth-stream/velora-real-team-invitations-auth-stream.apk) and [localhost Web release](../.dart_tool/team-invitations-auth-stream/web/index.html) use the same source snapshot in the [updated build manifest](../.dart_tool/team-invitations-auth-stream/build-manifest.json). The APK retains package and signer compatibility. A local-only headless Chrome probe reproduced the stream cancellation and verified fresh subscriptions. The Flutter Chrome test launcher stalled before the test body. Backend deployment and REAL acceptance remain distinct.
+- **REAL, user-reported.** One verified Owner opened Team Management and saw the Owner entry, `Verified Members (1)` and Invite Staff. A different verified Owner could open Profile and the existing business but saw “Team members unavailable” and “The team service is busy.” The user also observed a pending, email-bound invitation record in REAL Firestore. That record establishes issuance only.
+- **DEPLOYED baseline.** Cloudflare confirmed `rest-api` version `0c8cb4cb-2a6b-4241-ace6-a7044df28995` at 100% in deployment `00381562-7142-4524-b789-203992b12df0`. Matching trace IDs tie three Staff roster calls at 23:14:52, 23:15:54 and 23:19:57 MYT on 2026-11-28 to per-account admission denials. When denied, two attributed permits were over a minute past their replay window. Shared project and pre-authentication counts were below their limits. The server returns HTTP 429 for that admission denial. The Owner account and reason those permits were left open remain unverified.
+- **LOCAL implementation.** The Worker reclaims attributed capacity two minutes after the existing 30-second replay window. It retains the existing project, pre-authentication and account limits, the pre-authentication repair and tracked OAuth settlement. The shared Flutter app presents the verified business and category, active membership and pending invitations. Owners use one email field and Send Invitation. Each pending entry can be revoked after confirmation, and a Staff entry can be removed after confirmation.
+- **LOCAL email integration.** A committed invitation is eligible for one Brevo request. The Worker reports provider acceptance, rejection, uncertainty or unavailable configuration separately from issuance. After any confirmed issuance the email field clears. When sending is unavailable, rejected or uncertain, the page offers private code sharing. A matching active address in the same business is rejected transactionally. Each invitation keeps its own 24-hour expiry, hashed credential and single-use redemption. The existing journal still prevents automatic replay when issuance is uncertain.
+- **LOCAL PASS.** Focused checks passed 535 backend and 351 Flutter tests, with 29 Flutter skips. The Android APK and local REAL Web artifact built from the same application snapshot. Android package `com.example.velora` retains the previous signer. The Worker candidate passed Wrangler dry-run.
+- **DEPLOYED AND VERIFIED.** On 2026-11-29 at 01:52:23 MYT, `rest-api` version `f96b9bf2-0aa0-440f-8b95-69af207c8130` took 100% of traffic in deployment `7cda638c-9642-430e-906a-c4ab23cbca49`. The downloaded module matched the approved SHA-256 `6EA681F57DAB107DCF19A49CD9DC79042475B12B552E7A4BBB1DBBEF5AE79906`. The candidate inherited the Brevo secret from undeployed Dashboard Save version `f38fa676-75ff-4cd1-b90f-85181bd8fe55`; both sender values matched. The existing limits, namespace, migration tag, token-source binding, runtime and observability matched baseline. The rollback version is `0c8cb4cb-2a6b-4241-ace6-a7044df28995`.
+- **HTTP PASS.** Localhost preflights returned 204 and GETs returned 405 for `/staff/list`, `/staff/create` and `/workspace/create`. An external-origin Staff preflight returned 403.
+- **REAL Chrome issuance PASS for Cafe D Mana.** The corrected client cleared the email field and showed the pending invitation, code and expiration. Read-only Firestore confirmed one pending invitation and matching issuance receipt at 02:31:05 MYT on 2026-11-29. The invitation expires at 02:31:05 MYT on 2026-11-30. The UI reported uncertain email status. The recipient did not receive the email, and the user reported zero Brevo transactional logs for the window.
+- **Brevo root cause confirmed.** The deployed module used `redirect: "error"`. Native Workers fetch throws a TypeError before HTTP dispatch, which the adapter classified as uncertain. Cloudflare retained a nearby roster event. Per-invocation logging and traces were disabled, so there is no retained create or outbound trace for the attempt. Workerd reproduced the deployed behavior with zero outbound requests. [Cloudflare Workers Request API](https://developers.cloudflare.com/workers/runtime-apis/request/)
+- **LOCAL fix verified.** The adapter uses `redirect: "manual"`. Workerd reached the simulated Brevo endpoint once and treated a redirect as uncertain without following it. All 214 focused tests passed. The [Worker candidate](../.dart_tool/team-invitations-brevo-redirect/build-manifest.json) passed Wrangler dry-run and changes only the redirect setting and its comment. The corrected Android and Web artifacts are reused.
+- **BREVO FIX DEPLOYED AND VERIFIED.** At 02:44:52 MYT on 2026-11-29, version `1733924d-addf-4749-b534-8691d130e971` took 100% of traffic in deployment `e745e2c0-682d-42e3-bc00-c7e228239005`. The downloaded module SHA-256 matches the approved `a2b2612962d218e30d6a7f8dcaaa1327132873dabafb02de18f4b0ad6d58845c`. Cloudflare readback confirmed the same secret binding, sender and runtime variables, service binding, Durable Object namespace, migration tag, admission limits and observability settings. The rollback checkpoint is version `f96b9bf2-0aa0-440f-8b95-69af207c8130` from deployment `7cda638c-9642-430e-906a-c4ab23cbca49`.
+- **REAL Brevo inbox delivery PASS, user-confirmed.** The user confirmed actual delivery following deployment. REAL signed-in roster reliability and Staff lifecycle acceptance remain open.
+
+## Staff account onboarding, 2026-12-01 MYT
+
+- **Root cause.** The Login invitation action called password sign-in before opening redemption. Registration was available only through the Owner flow.
+- **Shared Flutter fix.** **Join with an Invitation** opens the shared registration form with an invited email and code. Existing invitees can choose **Log in to join**. The existing Firebase registration flow sends verification and requires sign-in. The code stays in memory through verification and is available for explicit redemption. After an app restart, re-enter it from the original invitation. After redemption, the canonical workspace gate resolves Staff membership and opens the invited business. Normal **Log In** still resolves Owner or Staff membership from email and password.
+- **Matching REAL builds.** The [Android APK](../.dart_tool/staff-onboarding-release/velora-real-staff-onboarding.apk) and [localhost Web artifact](../.dart_tool/staff-onboarding-release/web/index.html) share the same application snapshot. The APK retains package `com.example.velora` and the prior signer. Details are in the [build manifest](../.dart_tool/staff-onboarding-release/build-manifest.json).
+- **Focused verification.** The new registration and post-redemption routing regressions passed. Across the selected Flutter tests, 329 passed and 29 skipped. One Stock Out recovery assertion failed and reproduced with the pre-onboarding gate. The 166 invitation and Staff backend tests and seven offline inventory Rules source checks passed.
+- **REAL acceptance pending.** Use the corrected clients to register with a fresh private invitation, verify the email, and redeem. Check the Dashboard business name and category, ordinary inventory access, password-only relogin, and access denial after removal. Record Web, Android phone and physical tablet separately.
+
+## Permanent cross-platform requirement
+
+Android phones, Android tablets and Web are equal VELORA targets. Every shared feature milestone implements and verifies both Android and Web, including authentication, workspace and business settings, dashboard, inventory and histories, staff, session and offline recovery, saved recipes, Brevo, Groq, and UI and Dark Mode. Shared behavior lives in Flutter. Platform adapters handle storage, lifecycle and notifications where required. Report build checks and REAL functional acceptance separately for each platform.
+
+The REAL Chrome profiles explicitly opt in to Workspace and Staff access from `http://localhost:58561`. Production builds keep that opt-in off. Workspace creation uses the existing IndexedDB recovery journal on Web and SQLite on Android. Both use the same authenticated Worker provisioning path and direct Firestore inventory. Journals stay in their original device or browser origin.
+
+The consolidated recovery APK and Web output were built from source snapshot `01FDB0F57E02F09D89DA1C43FA4A7368C0E6A82251F2D5F1AE0FB5079E07D638`. The Chrome IndexedDB probe and Worker preflights passed. The Flutter Chrome journal suite stalled before executing cases. The prior REAL Android inventory, history, dashboard and restart readbacks remain accepted.
+
+### REAL Android and Web functional acceptance
+
+The user reported **PASS** for installing the latest recovery APK, signing in as Owner, opening an existing workspace, saving a fresh uniquely named item, seeing Stock History and Activity History update, minimizing and resuming, temporarily disconnecting, viewing cached data offline and restoring internet connectivity. The earlier Android Add failure did not recur in this independent submission.
+
+The user also reported **PASS** for Inventory Recovery **Check outcome** and Android–Web inventory data synchronization. Earlier Chrome inventory passes still stand.
+
+The user reported that the Android offline notification clears automatically within several seconds of internet restoration. Automatic recovery of workspace authorization remains unverified. The existing Chrome workspace can be used now for Settings persistence, reconnection, and Staff lifecycle acceptance while Android Workspace Creation remains open. See the [REAL acceptance record](../.dart_tool/cross-platform-recovery/acceptance.md).
+
+Verified active Owners and Staff share ordinary inventory access in their workspace through the deployed Rules. Protected workspace administration and team mutations remain Owner-only. A pending Add protects the same normalized item name and its deterministic document, while other pending inventory changes protect their item document. An overlap rejected before dispatch leaves the new form editable and preserves the original recovery record.
+
+### Workspace category and business identity
+
+In the shared Flutter app, **Workspace** displays the verified F&B category and **Business Name** displays the individual business name in Profile. Setup and its summary use the Workspace category label. Dashboard, Team Management, and the Owner invitation screen display the current business and its category from the verified session when available. Existing businesses and legacy category values display without a Firestore migration.
+
+Different verified Owner accounts can each create a business in the same category. The creation transaction checks the account's canonical membership and creates a unique business ID and Owner membership. The category is a display classification. Inventory, histories, Staff access, and recovery remain scoped to the unique business ID. An account retains one active business membership.
+
+Local verification passed 353 Flutter checks with 29 skipped and 169 backend cases. It covered all nine categories, legacy aliases, Owner and Staff identity display, separate same-category businesses, scoped inventory operations, invitation and removal behavior, and recovery. REAL category display, same-category creation, and the remaining Staff lifecycle are tracked in the [acceptance record](../.dart_tool/cross-platform-recovery/acceptance.md#workspace-category-and-multiple-business-acceptance).
+
+## Local inventory milestone, 2026-11-28
+
+The Firebase-first inventory implementation uses the existing verified workspace, durable journal and deterministic operation addresses. Direct Firestore is the REAL client's default for Add, metadata edit, archive, restore and stock adjustments. `VELORA_FIRESTORE_INVENTORY=false` retains the REST rollback build and original recovery path. Deployed Rules authorize verified active Owners and Staff in their own workspace.
+
+VELORA applies High Security to authentication, account protection, workspace privacy and membership integrity. Standard Security covers inventory, history and normal workspace operations, including Owner-only staff administration. Basic Security covers local search, filters and preferences. Critical Security covers API keys, backend credentials and privileged service identities. These are project design classifications.
+
+The user reported all seven REAL Chrome Add checks passed. Read-only Firestore verification found exactly one item, one initial stock movement and one creation activity for the accepted `milk` operation at 3 kg. Full membership ruleset `87a5470a-6169-4049-9afe-2996fc4bf923` is active in `velora-73222`. Its verified source hash is `028B08BC09CE0492BF7EE26EB46C065C173C0E821A166D25E583B9C6C4C7244F`, which passed the compiler and all 52 mocked semantic cases. The restricted Add ruleset `7416287f-a465-4260-80c9-8e8351a91ca3` is the preserved rollback.
+
+The user reported REAL Owner acceptance for Add, Edit, Stock In, Stock Out, both histories, Archive, Restore, Dashboard and reload persistence. The test item was renamed to Fresh Milk and ended at 4 kg. Substring search and its empty state passed. Prior coverage for category, stock and expiry filters and sorting remains unconfirmed.
+
+Workspace creation remains on the protected Worker. Setup waits for durable recovery before enabling submission. A definite existing-membership response switches setup to canonical access recheck. The historical Rembayang attempt returned HTTP 429 and read-only reconciliation found no exact-name workspace or canonical membership for that account. Its rejecting layer remains unknown.
+
+The fresh Android Workspace Creation attempt on 2026-11-28 MYT failed with “Workspace setup is busy. Wait a moment, then try again.” Its exact time, HTTP status and request correlation are unverified. Read-only application logs from `rest-api` revision `0300dec2-a99d-4ce5-9e40-b1d7692475d3` show `shared-pre-auth-limit` at 19:14:37.767 and 20:21:46.873 MYT. Both events showed two of two pre-authentication slots occupied. All four running permits were at least a minute past the replay window. The configured project limit of eight and per-account limit of two were not the rejecting checks in those events.
+
+The Worker repair uses the existing 30-second permit window to recover expired unattributed slots and fences late attribution before protected dispatch. Attributed work remains held until settlement. The current checkout also retains tracked OAuth work awaiting settlement. The targeted offline admission and Workspace Creation suites passed 95 cases.
+
+On 2026-11-28 at 20:41:09 MYT, the approved `rest-api` version `6fdc4d69-90b4-4566-a751-17c51610014c` went active at 100% under deployment `7873f5b9-d4d2-4906-990d-8f6a379dd51a`. The downloaded module matched SHA-256 `516FAE5875D522412D9CC15A71F599A5A788E9A4DB81DCA5828AB37136F86E27`. Runtime, bindings, Durable Object namespace and migration tag, and logging settings matched baseline. The Chrome CORS preflight returned 204 and GET returned the expected 405. Rollback version `0300dec2-a99d-4ce5-9e40-b1d7692475d3` remains available.
+
+The user reported **REAL PASS** for Chrome Workspace Creation on 2026-11-28 MYT after the Worker repair. The exact submission time was not recorded. Original automatic Dashboard routing, Owner access after reload, and Business Settings and inventory preference persistence remain **NOT VERIFIED**. Android Workspace Creation after the repair and its Dashboard and persistence checks are **NOT VERIFIED**. The [REAL acceptance record](../.dart_tool/cross-platform-recovery/acceptance.md) lists the remaining checks for each platform.
+
+The user later reported a separate **REAL FAIL** for the Catering Adi creation attempt in Chrome. Its timestamp, response, and account eligibility were unavailable. An offline execution of the previously deployed provisioning function reproduced the matching `invalid-argument` when the account had no membership. The first validator accepted Catering, then a second allowlist permitted only Café, Restaurant, and Bakery for new workspaces. The first validator also omitted Beverage Shop, Food Stall / Kiosk, and Food Truck. The reported preferences and an omitted or blank address passed validation. Workspace eligibility is checked by canonical user mapping, with no app-wide workspace count check.
+
+The validation repair replaces the two allowlists with one canonical list and adds optional field feedback for updated clients. Existing clients retain the same HTTP status and JSON response contract. On 2026-11-28 at 22:45:48 MYT, Cloudflare activated Worker version `0c8cb4cb-2a6b-4241-ace6-a7044df28995` at 100% under deployment `00381562-7142-4524-b789-203992b12df0`. The deployed module matched SHA-256 `4C7CEC18374F44D61853FF41F78BE7A1A9B5C7C59D17014710C78A5091614D38`. The admission coordinator, bindings, Durable Object namespace and migration tag, runtime, and logging matched the baseline. Read-only Workspace Creation OPTIONS and GET returned 204 and 405 respectively. Version `6fdc4d69-90b4-4566-a751-17c51610014c` is available for rollback. REAL Catering creation, Dashboard routing and persistence on Chrome and Android remain open.
+
+The user also reported **REAL PASS** for opening the Owner Staff Invitation page, creating an invitation, and seeing a one-time code and expiry in Chrome. Redemption, revocation and denied redemption, removal and access denial, and Android parity are **NOT VERIFIED**. Revoke the invitation whose code appeared in a screenshot before issuing a replacement.
+
+Normal workspace sessions preserve access across minimize and resume. Reverification shares one in-flight check and uses bounded recovery for transient network interruptions. Direct Firestore inventory now checks original receipts automatically after an uncertain acknowledgement and sweeps pending records on verified reconnect or resume. Add can close automatically when its original receipt is found. Other open forms retain their manual fallback if acknowledgement arrives after their submission returns. The original Android chicken operation remains unresolved pending journal-based verification. The updated Android and Web builds passed locally and require REAL reliability acceptance.
+
+Exact historical results for `chicken`, `ikan` and `agagag` have not been supplied. Their outcomes remain unknown. Preserve the existing recovery records.
+
+Limited Offline Mode retains confirmed inventory, history, activity and available recipe reads in the same verified session. Mutations require online authority and a successful Firebase server preflight. Reconnection refreshes Auth claims and resolves canonical membership. A new outage invalidates earlier pending verification results. Read cache is bounded in memory and cleared when that session is invalidated. Durable journals retain unresolved operations across restart.
+
+Local verification during resumption passed 2,683 Flutter tests with 92 skips, 126 final focused Flutter regressions, 401 standard backend tests and 242 additional backend contracts. The focused and broad counts overlap. Final Dart analysis reports zero errors, zero warnings and five existing informational lints. Offline Android release and local REAL Web release builds passed. APK identity, checksum and exact commands are recorded in the inventory runbook. The Rules checks exercise source contracts. Rules compilation, deployed enforcement, live reconciliation and Android/HTTPS Web acceptance require the owner's controlled review.
+
+The repository remains on `main` at `bdb49275d672a598af60a9ae0f18762c8359a6d8`. Existing uncommitted work was preserved. The manual cutover procedure covers deployed baseline preservation, prior uncertain operations, older clients and rollback. [Inventory deployment and acceptance runbook](firebase/inventory-cutover.md)
+
+## Historical source and verification snapshot, 2026-11-02 MYT
+
+Earlier source and acceptance evidence follows. Current behavior and rollout evidence are above.
+
+### Checkpoint
 
 - Branch: `main`.
 - HEAD: `03e853ad54960e022568d3e8647d34f73ff06d18` (`03e853a`), `fix: improve inventory integrity and expiry consistency` (Phase 2.4C).
 - Locally recorded `origin/main` matches HEAD; no remote fetch was performed.
 - Working tree was clean before this documentation task. Current next phase: **2.4D**, not started by this task.
 
-## Implemented in source
+### Implemented in source at that checkpoint
 
-### Workspace and trusted backend
+#### Workspace and trusted backend
 
 Firebase Auth feeds `WorkspaceGate` and a read-only transactional resolver. Missing membership routes to business setup; invalid or unavailable membership fails closed. `createWorkspace` atomically creates cafe, owner membership and account-to-cafe mapping, with verified retry behavior. Mapping, member, cafe and owner consistency determine access; a personal profile role is not authority. Owner and staff inventory operations are supported for valid memberships.
 
 Four callable exports in `functions/src/index.js` run in `asia-southeast1`: `createWorkspace`, `createInventoryItem`, `updateInventoryItem`, `adjustInventoryStock`. Backend transactions derive the actor from Auth and resolve the cafe server-side rather than accepting client authority fields.
 
-### Inventory and stock
+#### Inventory and stock
 
 - Scoped reads use `cafes/{cafeId}/inventory`. Home passes a verified session/repository to Inventory, Dashboard, Alerts and AI Insights.
 - Add Item supports name, category, integer quantity, unit and expiry date through the create callable. Creation atomically writes the item, an `initial_stock` movement and an activity event, with request/payload-based idempotency.
@@ -28,18 +148,18 @@ Four callable exports in `functions/src/index.js` run in `asia-southeast1`: `cre
 
 History evidence: `b956b00` introduced secure cafe inventory operations; `9fa2456` fixed stock confirmation; `f1606b2` added Stock History; `531ce1d` hardened history validation/pagination. This does not imply secure deletion/archive is implemented.
 
-### Phase 2.4B: containment (`d5308c8`)
+#### Phase 2.4B: containment (`d5308c8`)
 
 Removed legacy Cook Now stock mutation paths. The older `CookNowService` throws before mutation; `CookNowDeductionService.isSupported` is false and returns an unavailable result. Recipe detail handling guards the workflow. Containment tests cover these entry points.
 
-### Phase 2.4C: inventory integrity (`03e853a`)
+#### Phase 2.4C: inventory integrity (`03e853a`)
 
 - Strict required-field/schema parsing replaces fabricated defaults for malformed inventory; repository parsing failures become safe errors. Supported absent legacy unit/version fields default to `pcs`/`1`; schema version may be absent, but unsupported explicit versions fail.
 - Firestore expiry timestamps preserve canonical UTC date components. Shared calendar-day classification/labels apply across Inventory, Dashboard, Alerts and relevant suggestion helpers: near expiry is **today through day 3 inclusive**, excluding expired items.
 - Add Item photo and purchase-price inputs were removed because they were not supported by that UI's create workflow.
 - Added integrity and safe-error tests and updated presentation fixtures/expectations.
 
-## Verification record
+### Verification record at that checkpoint
 
 | Evidence | Status as of 2026-11-02 |
 | --- | --- |
@@ -48,7 +168,7 @@ Removed legacy Cook Now stock mutation paths. The older `CookNowService` throws 
 | Phase 2.4C manual Chrome acceptance | **User-reported PASS** across all eight previously agreed checklist sections: Inventory; Near Expiry; Dashboard & Alerts; AI Insights; Item Details; Add Item; Stock In/Out; Reload. The user confirms this was reported before commit `03e853a`. Codex did not independently verify the browser results during documentation setup. |
 | Documentation checks | Run `git diff --check` and inspect final status for this task; no app or emulator execution required. |
 
-## Limits, risks and review gaps
+### Limits, risks and review gaps at that checkpoint
 
 - AI Insights displays scoped near-expiry items (up to four) and local restock suggestions. AI generation, quota, cache and saved recipes remain unavailable; secure Recipe Details and Cook Now deduction are not complete.
 - Inventory list search is case-insensitive **prefix** search on name/category, with All Items/Low Stock/Near Expiry filters and fixed expiry ordering. Contains-search, a dedicated category filter, user-selectable sorting and list error retry are Phase 2.4D work; current list errors show a generic message.

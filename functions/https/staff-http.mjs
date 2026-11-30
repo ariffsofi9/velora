@@ -3,6 +3,7 @@ import removal from '../src/membership-removal.js';
 import invitations from '../src/workspace-invitations.js';
 import {BackendError, REAL_PROJECT_ID, bounded, validBudget} from '../backend/backend-errors.mjs';
 import {createAuthenticatedJsonHttp, DOMAIN_HTTP_STATUSES} from './authenticated-json-http.mjs';
+import {dispatchStaffEmail} from '../backend/staff-invitation-email.mjs';
 
 const id = value => typeof value === 'string' && value.length > 0 && value.length <= 128 &&
   value.trim() === value && !['.', '..'].includes(value) && !/[\\/\p{Cc}]/u.test(value);
@@ -53,11 +54,41 @@ function accountBatch(getAccount, timeoutMs) {
 
 export function createStaffHttp({projectId, storeProjectId, verifyIdentity, store, timestamp, getAccount,
   accountTimeoutMs = 5000, verificationTimeoutMs = 5000, bodyTimeoutMs = 5000,
-  cleanupTimeoutMs = 100, scheduleTimeout} = {}) {
+  cleanupTimeoutMs = 100, scheduleTimeout, now, emailDispatch, onRemovalEmail} = {}) {
   if (typeof store?.runTransaction !== 'function' || store.projectId !== projectId || store.capabilities?.serverTimestamps !== true ||
       typeof timestamp !== 'function' || typeof getAccount !== 'function' || getAccount.projectId !== projectId ||
       !validBudget(accountTimeoutMs)) throw Error('Explicit project-bound Staff dependencies required');
   const accounts = accountBatch(getAccount, accountTimeoutMs);
+  async function remove({auth, data}) {
+    const {businessName, ...result} = await removal.removeStaffMember({
+      auth, data, store, timestamp, notify: true,
+    });
+    // Only the transaction that created the durable receipt may attempt delivery.
+    if (result.changed) {
+      let outcome = 'not-attempted';
+      if (emailDispatch && typeof businessName === 'string' && businessName.trim() &&
+          businessName.length <= 160 && !/\p{Cc}/u.test(businessName)) {
+        try {
+          const [staff] = await accounts([result.targetUid]);
+          if (staff?.uid === result.targetUid) {
+            outcome = await dispatchStaffEmail(emailDispatch, {
+              to: staff.email,
+              subject: 'Your VELORA workspace access has been removed',
+              text: [
+                'Workspace Access Removed', '',
+                `Your staff access to ${businessName.trim()} has been removed by the business owner.`,
+                "You no longer have access to this business's inventory, saved recipes or workspace information.",
+                '', 'Your VELORA account remains active. Please contact your business owner if you believe this was a mistake.',
+                '', 'VELORA — AI Smart Inventory',
+              ].join('\n'),
+            }, `staff-removal/${result.eventId.slice(7)}`);
+          }
+        } catch { /* Account lookup failure leaves the committed removal intact. */ }
+      }
+      try { onRemovalEmail?.(outcome); } catch { /* Telemetry cannot change removal. */ }
+    }
+    return result;
+  }
   return createAuthenticatedJsonHttp({projectId, storeProjectId, verifyIdentity,
     verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs,
     ...(scheduleTimeout === undefined ? {} : {scheduleTimeout}),
@@ -66,11 +97,12 @@ export function createStaffHttp({projectId, storeProjectId, verifyIdentity, stor
     domainErrorTypes: [team.TeamMembersError, removal.MembershipRemovalError, invitations.InvitationError],
     routes: new Map([
       ['/staff/list', ({auth, data}) => projectId === REAL_PROJECT_ID && data?.view === 'invitations'
-        ? invitations.listStaffInvitations({auth, data, store})
+        ? invitations.listStaffInvitations({auth, data, store, now})
         : team.listTeamMembers({auth, data, store, accounts,
           requireWorkspaceBinding: projectId === REAL_PROJECT_ID})],
       // Preserve expectedActorGeneration and expectedGeneration as independent
       // canonical preconditions; do not translate them to inventory envelopes.
-      ['/staff/remove', ({auth, data}) => removal.removeStaffMember({auth, data, store, timestamp})],
+      ['/staff/remove', remove],
+      ['/staff/remove/reconcile', ({auth, data}) => removal.removeStaffMember({auth, data, store, observe: true})],
     ])});
 }

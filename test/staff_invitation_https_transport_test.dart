@@ -141,6 +141,7 @@ class _Harness {
       'synthetic.jwt.token';
   Future<http.StreamedResponse> Function(http.BaseRequest)? response;
   Stream<InvitationHttpsSession?>? eventStream;
+  Stream<InvitationHttpsSession?> Function()? watchSession;
   late final client = _Client((request) async {
     calls++;
     requests.add(request as http.Request);
@@ -162,7 +163,7 @@ class _Harness {
       sessionReads++;
       return session;
     },
-    sessionChanges: eventStream ?? events.stream,
+    sessionChanges: watchSession ?? () => eventStream ?? events.stream,
     idToken: (s) => token(s),
     sessionScope: scopeOverride ?? scope,
     requestId: () {
@@ -267,6 +268,40 @@ void main() {
     requestId: 'request_123456789',
     expectedCafeId: 'cafe',
     expectedMembershipGeneration: 7,
+  );
+  test(
+    'Owner can send two invitations after the initial invitation list',
+    () async {
+      final h = _Harness();
+      addTearDown(h.close);
+      // Firebase Auth cancels the upstream subscription after its last listener.
+      var streams = 0;
+      h.watchSession = () {
+        streams++;
+        return StreamController<InvitationHttpsSession?>().stream
+            .asBroadcastStream(
+              onCancel: (subscription) => subscription.cancel(),
+            );
+      };
+      h.response = (request) async => _response(
+        request.url.path == '/staff/list' ? {'invitations': []} : _creation,
+      );
+      final service = h.service();
+      await service.listInvitations(_workspace);
+      await service.create('first@example.test', workspace: _workspace);
+      h.nextRequestId = 'request_123456790';
+      await service.create('second@example.test', workspace: _workspace);
+      expect(streams, 3);
+      expect(h.requests.map((request) => request.url.path), [
+        '/staff/list',
+        '/staff/create',
+        '/staff/create',
+      ]);
+      expect(
+        h.requests.skip(1).map((request) => jsonDecode(request.body)['email']),
+        ['first@example.test', 'second@example.test'],
+      );
+    },
   );
   test(
     'journal persistence completes before create dispatch and contains no secrets',
@@ -749,7 +784,7 @@ void main() {
           endpointProjectId: 'velora-spark-test',
           client: h.client,
           currentSession: () => h.session,
-          sessionChanges: h.events.stream,
+          sessionChanges: () => h.events.stream,
           idToken: h.token,
           sessionScope: h.scope,
           requestId: () => 'request_123456789',
@@ -771,7 +806,7 @@ void main() {
         endpointProjectId: 'velora-73222',
         client: h.client,
         currentSession: () => h.session,
-        sessionChanges: h.events.stream,
+        sessionChanges: () => h.events.stream,
         idToken: h.token,
         sessionScope: h.scope,
         requestId: () => 'request_123456789',

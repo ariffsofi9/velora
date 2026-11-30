@@ -20,7 +20,6 @@ import 'package:velora/screens/settings/settings_page.dart';
 import 'package:velora/screens/settings/appearance_page.dart';
 import 'package:velora/screens/settings/widgets_settings/edit_profile_dialog.dart';
 import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
-import 'package:velora/screens/settings/widgets_settings/notification_settings_card.dart';
 import 'package:velora/screens/settings/widgets_settings/preferences_settings_card.dart';
 import 'package:velora/screens/settings/widgets_settings/logout_card.dart';
 import 'package:velora/services/android_pilot_policy.dart';
@@ -294,7 +293,6 @@ class _Fixture {
   SettingsPage settings({WorkspaceSession? workspace}) => SettingsPage(
     workspaceSession: workspace ?? session,
     auth: auth,
-    profileService: profiles,
     preferences: () async {
       preferenceLookups++;
       return preferences;
@@ -440,26 +438,10 @@ void main() {
         scoped(f.dependencies(AndroidPilotState.restricted), f.settings()),
       );
       await frames(tester);
-      // Call callbacks directly, including those under IgnorePointer.
-      await tester.scrollUntilVisible(
-        find.byType(NotificationSettingsCard),
-        150,
-      );
-      final notifications = tester.widget<NotificationSettingsCard>(
-        find.byType(NotificationSettingsCard),
-      );
-      notifications.onNearExpiryChanged(false);
-      notifications.onLowStockChanged(false);
-      notifications.onActivityChanged(true);
-      await tester.scrollUntilVisible(
-        find.byType(PreferencesSettingsCard),
-        150,
-      );
-      tester
-          .widget<PreferencesSettingsCard>(find.byType(PreferencesSettingsCard))
-          .onOpenAppearance();
-      for (final name in ['Team Management', 'Menu Management']) {
-        await tester.scrollUntilVisible(find.text(name), -120);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.byType(PreferencesSettingsCard), findsNothing);
+      for (final name in ['Team Management']) {
+        await tester.scrollUntilVisible(find.text(name), 120);
         expect(
           tester.widget<ListTile>(find.widgetWithText(ListTile, name)).onTap,
           isNull,
@@ -493,19 +475,12 @@ void main() {
           .widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard))
           .onEdit!;
       final callbacks = <VoidCallback>[];
-      for (final name in ['Team Management', 'Menu Management']) {
+      for (final name in ['Team Management']) {
         await tester.scrollUntilVisible(find.text(name), 100);
         callbacks.add(
           tester.widget<ListTile>(find.widgetWithText(ListTile, name)).onTap!,
         );
       }
-      await tester.scrollUntilVisible(
-        find.byType(NotificationSettingsCard),
-        150,
-      );
-      final notifications = tester.widget<NotificationSettingsCard>(
-        find.byType(NotificationSettingsCard),
-      );
       await tester.scrollUntilVisible(
         find.byType(PreferencesSettingsCard),
         150,
@@ -521,7 +496,6 @@ void main() {
       for (final callback in callbacks) {
         callback();
       }
-      notifications.onNearExpiryChanged(false);
       await frames(tester);
       expect(find.byType(MenuPage), findsNothing);
       expect(find.byType(TeamManagementPage), findsNothing);
@@ -860,24 +834,24 @@ void main() {
     );
   }
   pilotTest(
-    'normal Settings retains profile setup and local preference persistence',
+    'normal Settings reads Auth identity and persists the supported preview',
     (tester) async {
       await tester.pumpWidget(
         scoped(f.dependencies(AndroidPilotState.normal), f.settings()),
       );
       await frames(tester);
-      expect(f.profiles.creates, 1);
+      expect(f.profiles.creates, 0);
       expect(f.preferenceLookups, 1);
       expect(find.byType(ProfileHeaderCard), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.byType(NotificationSettingsCard),
+        find.byType(PreferencesSettingsCard),
         150,
       );
       tester
-          .widget<NotificationSettingsCard>(
-            find.byType(NotificationSettingsCard),
-          )
-          .onNearExpiryChanged(true);
+          .widget<PreferencesSettingsCard>(find.byType(PreferencesSettingsCard))
+          .onOpenAppearance();
+      await frames(tester);
+      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
       await frames(tester);
       expect(f.preferences.writes, 1);
       await tester.pumpWidget(const SizedBox());
@@ -953,14 +927,15 @@ void main() {
       find.byType(TextField).at(0),
       'Synthetic changed name',
     );
-    await tester.enterText(find.byType(TextField).at(1), 'synthetic-photo');
+    const photo = 'https://photo.invalid/synthetic-photo';
+    await tester.enterText(find.byType(TextField).at(1), photo);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
     await frames(tester);
     expect(f.user.names, 1);
     expect(f.user.photos, 1);
     expect(f.user.reloads, 1);
     expect(f.user.displayName, 'Synthetic changed name');
-    expect(f.user.photoURL, 'synthetic-photo');
+    expect(f.user.photoURL, photo);
     await tester.pumpWidget(const SizedBox());
   });
   for (final action in ['logout', 'membership revocation']) {

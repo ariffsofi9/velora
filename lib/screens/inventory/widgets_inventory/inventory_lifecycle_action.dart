@@ -46,7 +46,7 @@ class _InventoryLifecycleActionButtonState
   bool _policyBlocked = false;
   bool get _allowed =>
       !_policyBlocked &&
-      widget.workspaceSession?.isActive != false &&
+      widget.workspaceSession?.canReadCached != false &&
       (_policy.state == AndroidPilotState.normal ||
           _policy.permits(AndroidPilotCapability.inventoryMutations));
   bool get _current => mounted && _allowed;
@@ -90,7 +90,9 @@ class _InventoryLifecycleActionButtonState
   }
 
   Future<void> _submit() async {
-    if (!mounted || !_current) return;
+    if (!mounted || !_current || widget.workspaceSession?.isActive == false) {
+      return;
+    }
     final manager = widget.manager;
     if (manager == null ||
         _loading ||
@@ -108,6 +110,7 @@ class _InventoryLifecycleActionButtonState
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(archived ? 'Restore item?' : 'Archive item?'),
         content: Text(
           archived
@@ -129,7 +132,11 @@ class _InventoryLifecycleActionButtonState
       ),
     );
     _confirming = false;
-    if (confirmed != true || !_current) return;
+    if (confirmed != true ||
+        !_current ||
+        widget.workspaceSession?.isActive == false) {
+      return;
+    }
     setState(() => _loading = true);
     try {
       _key ??= _newKey();
@@ -186,7 +193,13 @@ class _InventoryLifecycleActionButtonState
   ).showSnackBar(SnackBar(content: Text(message)));
 
   @override
-  Widget build(BuildContext context) => !_allowed
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable:
+        widget.workspaceSession ?? const AlwaysStoppedAnimation<bool>(true),
+    builder: (context, _) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) => !_allowed
       ? const Text(
           'Inventory changes are unavailable under the Android pilot policy.',
         )
@@ -215,7 +228,9 @@ class _InventoryLifecycleActionButtonState
           key: ValueKey(
             widget.item.isArchived ? 'restore-item' : 'archive-item',
           ),
-          onPressed: _loading ? null : _submit,
+          onPressed: _loading || widget.workspaceSession?.isActive == false
+              ? null
+              : _submit,
           icon: _loading
               ? const SizedBox.square(
                   dimension: 18,

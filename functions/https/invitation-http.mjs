@@ -1,7 +1,8 @@
 // Offline composition only: no listener, identity/store defaults or credentials.
 import invitations from '../src/workspace-invitations.js';
 import {createAuthenticatedJsonHttp} from './authenticated-json-http.mjs';
-import {BackendError, bounded, requireTestProject, validBudget} from '../backend/backend-errors.mjs';
+import {BackendError, REAL_PROJECT_ID, bounded, requireTestProject, validBudget} from '../backend/backend-errors.mjs';
+import {createStaffInvitationEmail} from '../backend/staff-invitation-email.mjs';
 
 // Internal factory, never an HTTP enumeration route. Email only locates a UID;
 // the existing fresh, project-bound account directory validates that exact UID.
@@ -38,7 +39,8 @@ export function createInvitationAccountResolver({projectId, http, accessToken, g
 
 export function createInvitationHttp({projectId, storeProjectId, verifyIdentity, store, now,
   allowRejoin = false, resolveAccount, accountTimeoutMs = 5000,
-  verificationTimeoutMs = 5000, bodyTimeoutMs = 5000, cleanupTimeoutMs = 100, scheduleTimeout}) {
+  verificationTimeoutMs = 5000, bodyTimeoutMs = 5000, cleanupTimeoutMs = 100, scheduleTimeout,
+  emailDispatch, emailTimeoutMs}) {
   if (typeof store?.runTransaction !== 'function' || typeof now !== 'function') {
     throw Error('Explicit invitation dependencies required');
   }
@@ -52,12 +54,23 @@ export function createInvitationHttp({projectId, storeProjectId, verifyIdentity,
     if (!(time instanceof Date) || !Number.isFinite(time.getTime())) throw Error('Invalid clock');
     return time;
   }, allowRejoin, ...(resolve === undefined ? {} : {resolveAccount: resolve})});
+  const issueWithEmail = emailDispatch === undefined ? undefined :
+    createStaffInvitationEmail({dispatch: emailDispatch, timeoutMs: emailTimeoutMs});
+  const create = compose(async options => {
+    if (issueWithEmail) {
+      const {invitation, delivery} = await issueWithEmail(options);
+      return {...invitation, delivery};
+    }
+    return {...await invitations.createStaffInvitation(options), ...(projectId === REAL_PROJECT_ID
+      ? {delivery: 'unavailable'} : {})};
+  });
   return createAuthenticatedJsonHttp({
     projectId, storeProjectId, verifyIdentity, verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs,
     ...(scheduleTimeout === undefined ? {} : {scheduleTimeout}),
     maxRequestBytes: 2048, domainErrorTypes: [invitations.InvitationError],
+    domainReason: error => error.reason,
     routes: new Map([
-      ['/staff/create', compose(invitations.createStaffInvitation)],
+      ['/staff/create', create],
       ['/staff/revoke', compose(invitations.revokeStaffInvitation)],
       ['/staff/redeem', compose(invitations.redeemStaffInvitation)],
       ['/staff/reconcile', compose(invitations.reconcileStaffInvitation)],

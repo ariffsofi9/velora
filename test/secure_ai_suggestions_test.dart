@@ -13,14 +13,54 @@ import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/recipe_suggestions_content.dart';
 import 'secure_ai_service_test.dart' as fixtures;
+import 'package:velora/models/saved_recipe.dart';
+import 'package:velora/repositories/workspace_saved_recipe_repository.dart';
+import 'workspace_saved_recipe_repository_test.dart' as recipe_fixtures;
+
+class _SaveRecipe extends Fake implements WorkspaceSavedRecipeRepository {
+  final SavedRecipeSession session;
+  final requests = <SavedRecipeSaveIntent>[];
+  final response = Completer<SavedRecipeAcknowledgement>();
+  _SaveRecipe(this.session);
+  @override
+  bool get canMutate => true;
+  @override
+  SavedRecipeSession? Function() get currentSession =>
+      () => session;
+  @override
+  Stream<void> get sessionChanges => const Stream.empty();
+  @override
+  Future<SavedRecipeAcknowledgement> save(SavedRecipeSaveIntent intent) {
+    requests.add(intent);
+    return response.future;
+  }
+}
 
 class _Inventory extends Fake implements WorkspaceInventoryRepository {
   @override
   final WorkspaceSession session;
-  _Inventory(this.session);
+  final Stream<List<InventoryItem>>? inventory;
+  _Inventory(this.session, [this.inventory]);
 
   @override
-  Stream<List<InventoryItem>> watchItems() => Stream.value(const []);
+  Stream<List<InventoryItem>> watchItems() =>
+      inventory ?? Stream.value(const []);
+}
+
+class _RecipeTransport implements SecureAiTransport {
+  final requests = <Map<String, Object>>[];
+  final completion = Completer<Object?>();
+
+  @override
+  bool get available => true;
+  @override
+  bool get isDemo => false;
+
+  @override
+  Future<Object?> call(Map<String, Object> data) async {
+    requests.add(data);
+    return data['operation'] == 'issue' ? fixtures.issued() : completion.future;
+  }
 }
 
 final _normalPolicy = AndroidPilotPolicy.parse(
@@ -42,6 +82,140 @@ AndroidPilotPolicy _pilotPolicy(bool invalid) => AndroidPilotPolicy.parse(
 );
 
 void main() {
+  testWidgets(
+    'Staff save uses generated ingredients and waits for acknowledgement',
+    (tester) async {
+      final workspace = fixtures.session('cafe', 7);
+      final repo = _SaveRecipe(
+        SavedRecipeSession(
+          projectId: 'velora-73222',
+          uid: workspace.uid,
+          revision: 1,
+          emailVerified: true,
+          workspace: workspace,
+        ),
+      );
+      final transport = _RecipeTransport();
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => workspace,
+        transport: transport,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                SecureAiSuggestions(
+                  workspaceSession: workspace,
+                  service: service,
+                  savedRecipes: repo,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Generate Recipes'));
+      transport.completion.complete(fixtures.result());
+      await tester.pumpAndSettle();
+      final submit = tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Save Recipe'),
+          )
+          .onPressed!;
+      submit();
+      submit();
+      await tester.pump();
+      final request = repo.requests.single.request;
+      expect(request['expectedCafeId'], 'cafe');
+      expect(request['expectedMembershipGeneration'], 7);
+      expect((request['recipe'] as Map)['ingredients'], [
+        {'itemId': 'egg', 'quantity': 1, 'unit': 'pcs'},
+      ]);
+      expect((request['attribution'] as Map)['ticketId'], fixtures.ticket);
+      expect(find.text('Saved'), findsNothing);
+      repo.response.complete(
+        SavedRecipeAcknowledgement.parse(
+          recipe_fixtures.ack(),
+          cafeId: 'cafe',
+          operation: 'save',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Saved to the workspace library.'), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Saved'),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets('Discover uses canonical item identity and rechecks its stock', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final session = fixtures.session();
+    final transport = _RecipeTransport();
+    final changes = StreamController<List<InventoryItem>>();
+    addTearDown(changes.close);
+    final service = SecureAiService(
+      pilotPolicy: _normalPolicy,
+      currentSession: () => session,
+      transport: transport,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SuggestionsPage.discover(
+          workspaceSession: session,
+          repository: _Inventory(session, changes.stream),
+          aiService: service,
+        ),
+      ),
+    );
+    InventoryItem egg(String id) => InventoryItem(
+      id: id,
+      name: 'Free-range eggs',
+      category: 'Other',
+      quantity: 2,
+      expiryDate: DateTime.now().add(const Duration(days: 7)),
+      imageUrl: '',
+      createdAt: DateTime.now(),
+    );
+
+    changes.add([egg('egg')]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Generate Recipes'));
+    await tester.pump();
+    expect(transport.requests.map((data) => data['operation']), [
+      'issue',
+      'generate',
+    ]);
+    expect(
+      transport.requests.every((data) => !data.containsKey('inventory')),
+      isTrue,
+    );
+    expect(transport.requests.first['expectedCafeId'], session.cafeId);
+    transport.completion.complete(fixtures.result());
+    await tester.pumpAndSettle();
+    expect(find.text('Free-range eggs: 1 pcs'), findsOneWidget);
+    expect(find.text('Mock dish'), findsOneWidget);
+
+    // Same display name and quantity cannot substitute for the selected item.
+    changes.add([egg('different-egg')]);
+    await tester.pumpAndSettle();
+    expect(find.text('Mock dish'), findsNothing);
+    expect(
+      find.textContaining('Available ingredients changed'),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final invalid in [false, true]) {
     testWidgets(
       'AI widget invalid=$invalid does not consult session or unrestricted transport',
@@ -217,7 +391,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
-  for (final width in [320.0, 1280.0]) {
+  for (final width in [320.0, 393.0, 768.0, 1280.0]) {
     testWidgets('secure mock panel fits $width at doubled text', (
       tester,
     ) async {

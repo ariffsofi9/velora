@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign, X509Certificate} from 'node:crypto';
 import {createApplication} from '../backend/application.mjs';
+import {createPreAuthSettlement} from '../backend/pre-auth-settlement.mjs';
 import {CERTIFICATE_URL, OAUTH_URL} from '../backend/google-http.mjs';
 import {createWorkloadAccessToken} from '../backend/workload-access-token.mjs';
+import {createRealWorkerAccess, REAL_PROJECT_ID} from '../backend/backend-errors.mjs';
 import {createRestFake} from './helpers/shared-firestore-rest-fake.cjs';
 
 globalThis.fetch = () => { throw Error('Unexpected network'); };
@@ -30,7 +32,8 @@ const pem = `-----BEGIN CERTIFICATE-----\n${certificate.toString('base64').match
 assert.equal(new X509Certificate(pem).verify(pair.publicKey), true);
 
 function records(generation) {
-  const seed = {'cafes/cafe': {ownerUid: 'owner', status: 'active', schemaVersion: 1},
+  const seed = {'cafes/cafe': {ownerUid: 'owner', status: 'active', schemaVersion: 1,
+    name: 'Example Bakery', businessType: 'Bakery'},
     'cafes/cafe/inventory/item': {cafeId: 'cafe', name: 'Rice', category: 'Dry', quantity: 5, unit: 'kg',
       version: 1, schemaVersion: 1, expiryDate: new Date('2030-01-02T00:00:00Z')}};
   for (const uid of ['owner', 'staff']) {
@@ -45,9 +48,10 @@ function records(generation) {
   };
   return seed;
 }
-function fixture({generation = 0, ...overrides} = {}) {
+function fixture({generation = 0, real = false, ...overrides} = {}) {
+  const projectId = real ? REAL_PROJECT_ID : 'velora-spark-test';
   let time = initial;
-  const fake = createRestFake(records(generation)), wireCalls = [], accounts = Object.fromEntries(
+  const fake = createRestFake(records(generation), projectId), wireCalls = [], accounts = Object.fromEntries(
     ['owner', 'staff', 'joiner', 'outsider'].map(uid => [uid, {localId: uid, email: `${uid}@example.test`,
       emailVerified: true, disabled: false, validSince: String(initial / 1000 - 1)}]));
   const hooks = {};
@@ -71,6 +75,19 @@ function fixture({generation = 0, ...overrides} = {}) {
   const config = {projectId, publicOrigin, allowedOrigins: [origin], transport, now: () => time,
     credential: {projectId, email: `synthetic@${projectId}.iam.gserviceaccount.com`,
       sign: async bytes => sign('RSA-SHA256', bytes, pair.privateKey)}, ...overrides};
+  if (real) {
+    delete config.credential;
+    const acquire = Object.assign(async () => {
+      hooks.onTokenSourceCall?.();
+      return {access_token: 'synthetic-access', token_type: 'Bearer', expires_in: 300};
+    }, {projectId});
+    config.admission = {projectId, acquire: async () => ({
+      ...(overrides.enableSavedRecipes ? {preAuth: createPreAuthSettlement()} : {}),
+      attribute: async () => true, finish: async () => {},
+    })};
+    config.realWorker = createRealWorkerAccess({projectId, acquire, admission: config.admission});
+    config.createRealAccessToken = createWorkloadAccessToken;
+  }
   const app = createApplication(config);
   const token = (uid = 'owner', changes = {}) => {
     const head = Buffer.from(JSON.stringify({alg: 'RS256', kid: 'synthetic', typ: 'JWT'})).toString('base64url');
@@ -106,6 +123,46 @@ const savedInput = (context, key = 'saved-composed-request-0001') => ({...contex
     steps: ['Cook safely.'], whyRecommended: 'Uses rice.'},
   attribution: {kind: 'unspecified', provider: null, ticketId: null}});
 const recipePaths = ['save', 'list', 'get', 'lifecycle', 'reconcile'].map(op => `/recipes/${op}`);
+
+test('REAL shared recipes authorize both roles and keep pagination and recovery within Free budget', async t => {
+  const f = fixture({real: true, enableSavedRecipes: true});
+  let tokenSourceCalls = 0;
+  f.hooks.onTokenSourceCall = () => { tokenSourceCalls++; };
+  const call = async (operation, data, uid, status = 200) => {
+    const start = f.wireCalls.length;
+    const previousCalls = tokenSourceCalls;
+    const response = await f.call('/recipes/' + operation, data, {uid});
+    assert.equal(response.status, status);
+    const count = f.wireCalls.length - start;
+    const acquisitions = tokenSourceCalls - previousCalls;
+    assert.equal(acquisitions, 1);
+    // A cold private Token Source can dispatch one additional external OAuth exchange.
+    t.diagnostic(`${uid} ${operation} ${status}: ${count} REST external requests + ${acquisitions} private acquisition`);
+    assert.ok(count + acquisitions <= 35);
+    return response.body;
+  };
+  const original = savedInput(f.context);
+  const first = await call('save', original, 'staff');
+  const other = savedInput(f.context,'saved-composed-second-0001');
+  other.recipe.title = 'Second dish';
+  await call('save', other, 'owner');
+  f.fake.commitModes.push('abort');
+  await call('save', other, 'owner');
+  const list = {...f.context, mode:'active', limit:1, cursor:null};
+  const page = await call('list',list,'owner');
+  assert.ok(page.nextCursor);
+  const next = await call('list',{...list,cursor:page.nextCursor},'owner');
+  assert.notEqual(next.items[0].recipeId,page.items[0].recipeId);
+  assert.equal((await call('get',{...f.context,recipeId:first.recipeId},'owner')).item.createdBy,'staff');
+  await call('get',{...f.context,expectedCafeId:'other',recipeId:first.recipeId},'owner',409);
+  const action = {...f.context,idempotencyKey:'saved-lifecycle-budget-001',recipeId:first.recipeId,expectedVersion:1,action:'archive'};
+  await call('lifecycle',action,'staff',403);
+  await call('lifecycle',action,'owner');
+  await call('lifecycle',{...action,expectedVersion:2,action:'restore',idempotencyKey:'saved-lifecycle-budget-002'},'owner');
+  const observed = await call('reconcile',{operation:'save',request:original},'staff');
+  assert.deepEqual(observed.result,{...first,replayed:true});
+  assert.ok(commits(f).flatMap(c => c.body.writes).every(w => /\/saved_recipe(s|_requests)\//.test(w.update.name)));
+});
 
 test('Saved Recipes stays default-off including preflight; trusted opt-in is boolean and inert', async () => {
   const f = fixture();
@@ -205,6 +262,75 @@ function aiFixture(options = {}) {
     issueAi: (data = {}, auth) => f.call('/ai/issue', {...f.context, ...data}, auth),
     generateAi: (ticketId, data = {}, auth) => f.call('/ai/generate', {...f.context, ticketId, ...data}, auth)};
 }
+
+for (const mode of ['timeout', 'invalid-output', 'exhausted']) test(`REAL Discover ${mode} budget`, async t => {
+  const f = aiFixture({real: true}), actor = {uid: 'staff'};
+  const id = (await f.issueAi({}, actor)).body.ticketId;
+  if (mode === 'exhausted') {
+    const path = 'ai_usage_users/staff';
+    f.fake.replace(path, {...f.fake.snapshot()[path], admitted: 10});
+  } else {
+    f.provider(mode === 'timeout' ? () => new Promise(() => {}) : async () => Response.json({}));
+  }
+  const start = f.wireCalls.length;
+  const result = await f.generateAi(id, {}, actor);
+  const count = f.wireCalls.length - start + f.providerCalls.length;
+  t.diagnostic(`${mode}: ${count} external requests`);
+  assert.ok(count <= 40);
+  if (mode === 'exhausted') {
+    assert.deepEqual(result, {status: 429, body: {error: 'resource-exhausted', reason: 'quota-exhausted'}});
+    assert.equal(f.providerCalls.length, 0);
+  } else {
+    assert.equal(result.status, 503);
+    assert.equal(f.fake.snapshot()[`ai_generation_tickets/${id}`].state, 'quarantined');
+    assert.equal(f.providerCalls.length, 1);
+  }
+});
+
+test('REAL issue recovers only expired undispatched quota and never charges or dispatches twice', async t => {
+  const f = aiFixture({real: true}), actor = {uid: 'staff'};
+  const id = (await f.issueAi({}, actor)).body.ticketId;
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await f.generateAi(id, {}, actor)).status, 503);
+  assert.equal(f.fake.snapshot()[`ai_generation_tickets/${id}`].state, 'admitted');
+  assert.equal((await f.issueAi({}, actor)).status, 429);
+  f.advance(120001);
+  const start = f.wireCalls.length;
+  assert.equal((await f.issueAi({}, actor)).status, 200);
+  t.diagnostic(`abandoned admission recovery and issue: ${f.wireCalls.length - start} external requests`);
+  assert.ok(f.wireCalls.length - start <= 40);
+  assert.equal(f.fake.snapshot()[`ai_generation_tickets/${id}`].state, 'abandoned');
+  assert.equal((await f.generateAi(id, {}, actor)).status, 409);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 1);
+  assert.equal(f.providerCalls.length, 0);
+});
+
+for (const uid of ['owner', 'staff']) test(`REAL Discover external request budget for ${uid}`, async t => {
+  const f = aiFixture({real: true});
+  const measure = async (label, request, status) => {
+    const start = f.wireCalls.length + f.providerCalls.length;
+    const response = await request();
+    assert.equal(response.status, status);
+    const count = f.wireCalls.length + f.providerCalls.length - start;
+    t.diagnostic(`${label}: ${count} external requests`);
+    assert.ok(count <= 40, 'reserve at least ten external subrequests');
+    return response.body;
+  };
+  const issue = () => f.issueAi({}, {uid});
+  const ticket = await measure('issue', issue, 200);
+  const generate = () => f.generateAi(ticket.ticketId, {}, {uid});
+  await measure('generate', generate, 200);
+  await measure('replay', generate, 409);
+  assert.equal(f.providerCalls.length, 1);
+  await measure('wrong workspace', () => f.issueAi({expectedCafeId: 'other'}, {uid}), 409);
+  const interrupted = await issue();
+  f.provider(async () => { throw Error('offline provider unavailable'); });
+  await measure('lost provider reply', () => f.generateAi(interrupted.body.ticketId, {}, {uid}), 503);
+  f.advance(120001);
+  await measure('quarantined recovery', issue, 429);
+  assert.equal(f.fake.snapshot()[`ai_generation_tickets/${interrupted.body.ticketId}`].state, 'quarantined');
+  assert.equal(f.providerCalls.length, 2);
+});
 
 test('AI stays unavailable without explicit dependencies; configured composition is inert and rejects invalid wiring', async () => {
   const f = fixture();
@@ -599,6 +725,52 @@ test('Staff cannot issue/revoke/observe invitations or elevate through client fl
   }
 });
 
+test('REAL composition isolates consecutive invitations and rejects an active recipient duplicate', async () => {
+  const sent = [];
+  const f = fixture({real: true, emailDispatch: async message => { sent.push(message); return 'accepted'; }});
+  const first = await invite(f);
+  const second = await f.call('/staff/create', {...f.context, email: 'other@example.test',
+    requestId: 'request_123456790'});
+  const duplicate = await f.app.fetch(new Request(publicOrigin + '/staff/create', {
+    method: 'POST', headers: {authorization: `Bearer ${f.token()}`,'content-type': 'application/json', origin},
+    body: JSON.stringify({...f.context, email: ' JOINER@example.test ', requestId: 'request_123456791'}),
+  }));
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(first.body.delivery, 'accepted');
+  assert.equal(second.body.delivery, 'accepted');
+  assert.notEqual(first.body.code, second.body.code);
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.headers.get('x-velora-invitation-reason'), 'invitation-pending');
+  assert.equal(duplicate.headers.get('access-control-expose-headers'), 'x-velora-invitation-reason');
+  assert.deepEqual(await duplicate.json(), {error: 'failed-precondition'});
+  assert.deepEqual(sent.map(message => message.to), ['joiner@example.test', 'other@example.test']);
+  assert.match(sent[0].text, /Example Bakery/);
+  assert.match(sent[0].text, /Workspace category: Bakery/);
+  assert.ok(sent[0].text.includes(first.body.code));
+  assert.ok(!JSON.stringify(f.fake.snapshot()).includes(first.body.code));
+  const revoke = await f.call('/staff/revoke', {...f.context, invitationId: second.body.invitationId});
+  assert.deepEqual(revoke, {status: 200, body: {revoked: true}});
+  const list = await f.call('/staff/list', {...f.context, view: 'invitations'});
+  assert.deepEqual(Object.fromEntries(list.body.invitations.map(row => [row.email, row.status])),
+    {'joiner@example.test': 'pending', 'other@example.test': 'revoked'});
+  const joined = await f.call('/staff/redeem', {code: first.body.code}, {uid: 'joiner'});
+  assert.deepEqual(joined, {status: 200, body: {joined: true, cafeId: 'cafe'}});
+  assert.equal((await f.call('/staff/create', {...f.context, email: 'other@example.test',
+    requestId: 'request_123456792'})).status, 200);
+});
+
+test('REAL composition preserves issuance when Brevo config is missing or sending fails', async () => {
+  for (const delivery of ['unavailable', 'rejected', 'unknown']) {
+    const emailDispatch = delivery === 'unavailable' ? undefined : async () => delivery;
+    const f = fixture({real: true, emailDispatch});
+    const response = await invite(f);
+    assert.equal(response.status, 200);
+    assert.equal(response.body.delivery, delivery);
+    assert.equal(f.fake.snapshot()[`workspace_invitations/${response.body.invitationId}`].status, 'pending');
+  }
+});
+
 test('invitation duplicate ID, issuer generation and absent receipt retain safe semantics', async () => {
   const f = fixture(); await invite(f);
   assert.deepEqual(await invite(f), {status: 409, body: {error: 'already-exists'}});
@@ -840,7 +1012,7 @@ test('new workspace route uses fresh signed identity without requiring membershi
   assert.equal((await f.call('/workspace/create', {...setupData, ownerUid: 'owner'}, {uid: 'joiner'})).status, 400);
 });
 
-for (const path of ['/workspace/create', '/staff/list', '/staff/remove']) {
+for (const path of ['/workspace/create', '/staff/list', '/staff/remove', '/staff/remove/reconcile']) {
   test(`new route ${path} has exact-origin preflight and requires verified identity`, async () => {
     const f = fixture();
     assert.equal((await f.call(path, {}, {method: 'OPTIONS', bearer: null,

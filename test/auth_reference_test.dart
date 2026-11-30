@@ -124,14 +124,20 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_app(const LoginPage()));
-    await tester.ensureVisible(find.text('Sign up'));
-    await tester.tap(find.text('Sign up'));
+    final originalLogin = tester.state(find.byType(LoginPage));
+    await tester.ensureVisible(find.text('Owner sign-up'));
+    await tester.tap(find.text('Owner sign-up'));
     await tester.pumpAndSettle();
     expect(find.byType(SignUpPage), findsOneWidget);
     await tester.ensureVisible(find.text('Log in'));
     await tester.tap(find.text('Log in'));
     await tester.pumpAndSettle();
     expect(find.byType(LoginPage), findsOneWidget);
+    expect(tester.state(find.byType(LoginPage)), same(originalLogin));
+    expect(
+      Navigator.of(tester.element(find.byType(LoginPage))).canPop(),
+      isFalse,
+    );
   });
 
   testWidgets('Register retains the Terms validation before account creation', (

@@ -182,6 +182,10 @@ class SecureAiIngredient {
   final double quantity;
   final String unit;
   const SecureAiIngredient(this.itemId, this.quantity, this.unit);
+
+  String get quantityLabel => quantity == quantity.truncateToDouble()
+      ? quantity.toInt().toString()
+      : quantity.toString();
 }
 
 class SecureAiRecipe {

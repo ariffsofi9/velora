@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createAiHttp} from '../https/ai-http.mjs';
+import {createWorkerGroqDependencies} from '../runtime/discover-groq-dependencies.mjs';
 import {createGoogleHttp} from '../backend/google-http.mjs';
 import {createFirestoreStore} from '../backend/firestore-store.mjs';
 import {createRestFake} from './helpers/shared-firestore-rest-fake.cjs';
@@ -14,16 +15,19 @@ const recipe = {title: 'Rice dish', ingredients: [{itemId: 'i1', quantity: 1, un
   steps: ['Cook rice safely.'], whyRecommended: 'Uses available rice.'};
 const completion = (recipes = [recipe]) => Response.json({choices: [{finish_reason: 'stop',
   message: {content: JSON.stringify({recipes})}}]});
-function fixture(overrides = {}) {
+function fixture(overrides = {}, useWorkerProvider = false) {
   const identity = fakes.fixture(), fake = createRestFake(identity.store.snapshot()), providers = [];
   const http = createGoogleHttp({projectId, transport: fake.transport});
   const store = createFirestoreStore({projectId, http, now: identity.now, sleep: async () => {},
     accessToken: Object.assign(async () => 'synthetic-access', {projectId})});
   let provider = async () => completion();
   const getAccount = Object.assign(async uid => structuredClone(identity.accounts[uid]), {projectId});
+  const fetcher = async (url, request) => { providers.push({url, ...request}); return provider(url, request); };
+  const providerDependencies = useWorkerProvider
+    ? createWorkerGroqDependencies({VELORA_GROQ_API_KEY: secret}, fetcher)
+    : {getSecret: () => secret, transport: fetcher};
   const options = {projectId, storeProjectId: projectId, verifyIdentity: createIdentity(identity.identity), store,
-    now: identity.now, getAccount, getSecret: () => secret,
-    transport: async (url, request) => { providers.push({url, ...request}); return provider(url, request); }, ...overrides};
+    now: identity.now, getAccount, ...providerDependencies, ...overrides};
   const handler = createAiHttp(options);
   const call = async (op, data = {}, {uid = 'owner', token = identity.token(uid), method = 'POST', raw} = {}) => {
     const result = await handler(new Request(`https://offline.invalid/ai/${op}`, {method,
@@ -50,8 +54,58 @@ test('construction is inert, TEST/project-bound and requires injected provider, 
     {accountTimeoutMs: 0}, {now: null}]) assert.throws(() => createAiHttp({...f.options, ...patch}));
 });
 
+test('Worker provider uses the existing gated recipe contract without disclosing credentials or mutating inventory', async () => {
+  const f = fixture({}, true), before = f.fake.snapshot();
+  assert.equal((await f.issue({}, {uid: 'outsider'})).status, 403);
+  const noProvider = await f.issue();
+  assert.equal(noProvider.status, 200);
+  assert.equal(f.providers.length, 0);
+  const result = await f.generate(noProvider.body.ticketId);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.recipes[0].ingredients[0].itemId, 'item');
+  assert.equal(f.providers.length, 1);
+  const request = f.providers[0];
+  assert.deepEqual(Object.keys(request.headers).sort(), ['Authorization', 'Content-Type']);
+  assert.equal(request.headers.Authorization, `Bearer ${secret}`);
+  assert.equal(request.redirect, 'manual');
+  assert.equal(request.body.includes(secret), false);
+  assert.deepEqual(JSON.parse(JSON.parse(request.body).messages[1].content).inventory[0],
+    {id: 'i1', name: 'Rice', quantity: 5, unit: 'pcs'});
+  assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], before['cafes/cafe/inventory/item']);
+  assert.equal(JSON.stringify(f.fake.snapshot()).includes(secret), false);
+});
+
+test('Worker provider rejects untrusted destinations, redirects, aborted work and absent secret before fetch', async () => {
+  const env = {};
+  let calls = 0;
+  const dependencies = createWorkerGroqDependencies(env, async () => {
+    calls++;
+    throw Error(secret);
+  });
+  const url = 'https://api.groq.com/openai/v1/chat/completions';
+  const controller = new AbortController();
+  const request = {method: 'POST', redirect: 'error', body: '{}', signal: controller.signal,
+    headers: {Authorization: `Bearer ${secret}`}};
+  assert.equal(dependencies.getSecret(), null);
+  await assert.rejects(dependencies.transport(url, request), /^Error: Recipe provider unavailable$/);
+  env.VELORA_GROQ_API_KEY = secret;
+  for (const [target, init] of [['https://evil.invalid', request],
+    [url, {...request, redirect: 'follow'}],
+    [url, {...request, body: JSON.stringify({secret})}],
+    [url, {...request, signal: AbortSignal.abort()}],
+    [url, {...request, headers: {Authorization: 'Bearer invalid'}}]]) {
+    await assert.rejects(dependencies.transport(target, init), /^Error: Recipe provider unavailable$/);
+  }
+  assert.equal(calls, 0);
+  await assert.rejects(dependencies.transport(url, request), /^Error: Recipe provider unavailable$/);
+  assert.equal(calls, 1);
+});
+
 for (const uid of ['owner', 'staff']) test(`${uid} issue/generate uses atomic quota and scoped inventory; replay never redispatches`, async () => {
-  const f = fixture(), before = f.fake.snapshot();
+  const f = fixture();
+  const businessType = uid === 'owner' ? 'Food Truck' : 'Other';
+  f.fake.replace('cafes/cafe', {...f.fake.snapshot()['cafes/cafe'], businessType});
+  const before = f.fake.snapshot();
   const issued = await f.issue({}, {uid}); assert.equal(issued.status, 200);
   const id = issued.body.ticketId;
   assert.match(id, /^[a-f0-9]{64}$/); assert.match(ticket(f, id).payloadDigest, /^[a-f0-9]{64}$/);
@@ -74,6 +128,7 @@ for (const uid of ['owner', 'staff']) test(`${uid} issue/generate uses atomic qu
   assert.equal(body.model, 'openai/gpt-oss-20b'); assert.equal(body.max_completion_tokens, 2048);
   assert.equal(JSON.parse(body.messages[1].content).inventory[0].id, 'i1');
   assert.equal(request.body.includes(secret), false); assert.equal(request.body.includes('cafe'), false);
+  assert.equal(request.body.includes(businessType), false);
   assert.ok(f.fake.calls.filter(c => c.method === 'runQuery').every(c => c.url.endsWith('/cafes/cafe:runQuery') &&
     c.body.structuredQuery.limit === 101));
   assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], before['cafes/cafe/inventory/item']);

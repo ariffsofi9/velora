@@ -1,4 +1,5 @@
 import 'android_pilot_policy.dart';
+import '../repositories/firestore_inventory_mutations.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -9,6 +10,7 @@ import 'workspace_inventory_lifecycle_service.dart';
 import 'workspace_session.dart';
 import 'mutation_recovery_service.dart';
 import 'platform_journal_store.dart';
+import 'real_workspace_origin.dart';
 
 /// Trusted composition snapshot, never a source of server authorization.
 /// revision must advance on EVERY identity/workspace transition, including
@@ -89,52 +91,58 @@ bool _identifier(Object? value) =>
 Never _invalidResponse() =>
     throw const InventoryHttpsFailure('invalid-response', outcomeUnknown: true);
 
-/// Provider-independent adapters for the existing inventory interfaces.
-/// The caller owns client lifetime and must inject a client honoring redirects
-/// disabled on Request (no retrying/redirecting wrapper). No Firebase SDK access,
-/// live client construction, privileged writes, or automatic mutation retries.
-/// endpointProjectId is trusted deployment metadata, not remote attestation.
-class HttpsWorkspaceInventory
+/// Compatibility name for the shared inventory transport. The default
+/// constructor uses caller-owned HTTP with redirects and automatic retries
+/// disabled. The firestore constructor uses an injected SDK repository.
+/// Both paths share session checks, durable journals and explicit recovery.
+typedef HttpsWorkspaceInventory = WorkspaceInventoryTransport;
+
+class WorkspaceInventoryTransport
     implements
         WorkspaceInventoryCreator,
         WorkspaceInventoryUpdater,
         WorkspaceInventoryStockAdjuster,
         WorkspaceInventoryLifecycleManager {
   static const realProject = 'velora-73222';
-  static const realHost = 'rest-api.velora-smart-inventory.workers.dev';
+  static const realHost = realWorkspaceHost;
 
   final AndroidPilotPolicy pilotPolicy;
-  final Uri endpoint;
+  final Uri? endpoint;
+  final FirestoreInventoryMutations? _firestore;
   final String projectId;
-  final http.Client client;
+  final http.Client? client;
   final InventoryHttpsSession? Function() currentSession;
   final Stream<InventoryHttpsSession?> sessionChanges;
-  final Future<String?> Function(InventoryHttpsSession) idToken;
+  final Future<String?> Function(InventoryHttpsSession)? idToken;
   final Duration timeout, cleanupTimeout;
   final int maxResponseBytes;
   final MutationRecoveryJournal? journal;
   final PlatformJournalStore? _guardedStore;
+  final _observing = <String, Future<Map<String, Object>?>>{};
+  bool _recovering = false;
+  bool get automaticallyConfirms => _firestore?.readOnly != null;
   bool get isGuarded => _guardedStore != null;
   Duration get completionBudget =>
       timeout +
       cleanupTimeout +
       (journal == null ? Duration.zero : journal!.timeout * 4 + cleanupTimeout);
 
-  HttpsWorkspaceInventory({
+  WorkspaceInventoryTransport({
     required this.pilotPolicy,
-    required this.endpoint,
+    required Uri this.endpoint,
     required this.projectId,
     required String endpointProjectId,
-    required this.client,
+    required http.Client this.client,
     required this.currentSession,
     required this.sessionChanges,
-    required this.idToken,
+    required Future<String?> Function(InventoryHttpsSession) this.idToken,
     this.timeout = const Duration(seconds: 15),
     this.cleanupTimeout = const Duration(milliseconds: 100),
     this.maxResponseBytes = 65536,
     MutationRecoveryJournal? journal,
     PlatformJournalStore? guardedStore,
-  }) : _guardedStore = guardedStore,
+  }) : _firestore = null,
+       _guardedStore = guardedStore,
        journal = guardedStore == null
            ? journal
            : MutationRecoveryJournal(
@@ -142,23 +150,24 @@ class HttpsWorkspaceInventory
                sha256: guardedStore.sha256,
                timeout: guardedStore.timeout,
              ) {
+    final destination = endpoint!;
     if ((guardedStore != null &&
             (journal != null ||
-                (projectId == realProject && endpoint.host != realHost))) ||
+                (projectId == realProject && destination.host != realHost))) ||
         !['velora-spark-test', 'velora-73222'].contains(projectId) ||
         endpointProjectId != projectId ||
-        endpoint.scheme != 'https' ||
-        endpoint.host.length > 253 ||
+        destination.scheme != 'https' ||
+        destination.host.length > 253 ||
         !RegExp(
           r'^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$',
-        ).hasMatch(endpoint.host) ||
-        endpoint.authority.contains('@') ||
-        endpoint.userInfo.isNotEmpty ||
-        endpoint.hasQuery ||
-        endpoint.hasFragment ||
-        (endpoint.path != '' && endpoint.path != '/') ||
-        endpoint.port != 443 ||
-        endpoint.host.endsWith('.localhost') ||
+        ).hasMatch(destination.host) ||
+        destination.authority.contains('@') ||
+        destination.userInfo.isNotEmpty ||
+        destination.hasQuery ||
+        destination.hasFragment ||
+        (destination.path != '' && destination.path != '/') ||
+        destination.port != 443 ||
+        destination.host.endsWith('.localhost') ||
         timeout <= Duration.zero ||
         timeout > const Duration(seconds: 30) ||
         cleanupTimeout <= Duration.zero ||
@@ -171,6 +180,27 @@ class HttpsWorkspaceInventory
       );
     }
   }
+
+  WorkspaceInventoryTransport.firestore({
+    required this.pilotPolicy,
+    required this.currentSession,
+    required this.sessionChanges,
+    required FirestoreInventoryMutations repository,
+    required PlatformJournalStore guardedStore,
+  }) : _firestore = repository,
+       _guardedStore = guardedStore,
+       journal = MutationRecoveryJournal(
+         guardedStore.guardedMutations,
+         sha256: guardedStore.sha256,
+         timeout: guardedStore.timeout,
+       ),
+       projectId = realProject,
+       client = null,
+       endpoint = null,
+       idToken = null,
+       timeout = const Duration(seconds: 30),
+       cleanupTimeout = const Duration(milliseconds: 100),
+       maxResponseBytes = 65536;
 
   void _requirePolicy({bool outcomeUnknown = false}) {
     if (pilotPolicy.state != AndroidPilotState.normal &&
@@ -267,6 +297,7 @@ class HttpsWorkspaceInventory
     StreamSubscription<InventoryHttpsSession?>? subscription;
     StreamSubscription<List<int>>? reader;
     InventoryHttpsSession? session;
+    int? authorityRevision;
     T? result;
     InventoryHttpsFailure? failure;
     void check() {
@@ -281,6 +312,7 @@ class HttpsWorkspaceInventory
           changed ||
           observedSessionChanged?.call() == true ||
           captured == null ||
+          captured.workspace.authorityRevision != authorityRevision ||
           !captured.matches(current) ||
           !captured.workspace.isActive) {
         throw InventoryHttpsFailure(
@@ -315,6 +347,7 @@ class HttpsWorkspaceInventory
           outcomeUnknown: false,
         );
       }
+      authorityRevision = current.workspace.authorityRevision;
       session = _httpsEpisodes[operation] ?? current;
       if (!session!.matches(current)) {
         throw const InventoryHttpsFailure(
@@ -347,24 +380,39 @@ class HttpsWorkspaceInventory
           outcomeUnknown: false,
         );
       }
-      final token = await idToken(session!);
-      check();
-      if (token == null ||
-          !RegExp(r'^[A-Za-z0-9_.-]{1,8192}$').hasMatch(token)) {
-        throw const InventoryHttpsFailure(
-          'unauthenticated',
-          outcomeUnknown: false,
-        );
+      final sdk = _firestore;
+      http.Request? request;
+      if (sdk != null) {
+        try {
+          await sdk.checkServer(session!.workspace);
+        } on DirectInventoryFailure catch (error) {
+          throw InventoryHttpsFailure(
+            error.code,
+            outcomeUnknown: false,
+            reason: error.reason,
+          );
+        }
+        check();
+      } else {
+        final token = await idToken!(session!);
+        check();
+        if (token == null ||
+            !RegExp(r'^[A-Za-z0-9_.-]{1,8192}$').hasMatch(token)) {
+          throw const InventoryHttpsFailure(
+            'unauthenticated',
+            outcomeUnknown: false,
+          );
+        }
+        request = http.Request('POST', endpoint!.resolve(path))
+          ..followRedirects = false
+          ..maxRedirects = 0
+          ..headers.addAll({
+            'authorization': 'Bearer $token',
+            'content-type': 'application/json',
+          })
+          ..body = body;
+        check();
       }
-      final request = http.Request('POST', endpoint.resolve(path))
-        ..followRedirects = false
-        ..maxRedirects = 0
-        ..headers.addAll({
-          'authorization': 'Bearer $token',
-          'content-type': 'application/json',
-        })
-        ..body = body;
-      check();
       if (!observation && journal != null) {
         permit = await journal!.prepare(
           projectId: projectId,
@@ -377,95 +425,121 @@ class HttpsWorkspaceInventory
         check();
       }
       dispatched = true;
-      final response = await client.send(request);
-      if (!active) {
-        // An arbitrary injected client may finish after timeout. Consume no late
-        // result; attempt bounded cancellation without closing the shared client.
-        await Future<void>.sync(
-          () => response.stream.listen(null, onError: (Object _) {}).cancel(),
-        ).timeout(cleanupTimeout);
-        check();
-      }
-      final bytes = <int>[];
-      final done = Completer<void>();
-      unawaited(done.future.then<void>((_) {}, onError: (Object _) {}));
-      reader = response.stream.listen(
-        (chunk) {
-          if (done.isCompleted) return;
-          try {
-            check();
-            if (bytes.length + chunk.length > maxResponseBytes) {
-              _invalidResponse();
-            }
-            bytes.addAll(chunk);
-          } catch (error, stack) {
-            done.completeError(error, stack);
-          }
-        },
-        onError: (Object error, StackTrace stack) {
-          if (!done.isCompleted) done.completeError(error, stack);
-        },
-        onDone: () {
-          if (!done.isCompleted) done.complete();
-        },
-      );
-      check();
-      if (response.statusCode >= 300 && response.statusCode < 400) {
-        throw const InventoryHttpsFailure(
-          'redirect-rejected',
-          outcomeUnknown: true,
-        );
-      }
-      if ((response.contentLength ?? 0) > maxResponseBytes ||
-          !RegExp(
-            r'^application/json(?:\s*;\s*charset=utf-8)?$',
-            caseSensitive: false,
-          ).hasMatch(response.headers['content-type'] ?? '')) {
-        _invalidResponse();
-      }
-      await done.future;
-      check();
       Map<String, dynamic> decoded;
-      try {
-        final value = jsonDecode(utf8.decode(bytes));
-        if (value is! Map<String, dynamic>) _invalidResponse();
-        decoded = value;
-      } catch (_) {
-        _invalidResponse();
-      }
-      if (response.statusCode != 200) {
-        const statuses = {
-          'unauthenticated': 401,
-          'permission-denied': 403,
-          'invalid-argument': 400,
-          'already-exists': 409,
-          'aborted': 409,
-          'failed-precondition': 409,
-          'out-of-range': 409,
-          'resource-exhausted': 429,
-          'not-found': 404,
-          'deadline-exceeded': 408,
-          'too-large': 413,
-          'method-not-allowed': 405,
-        };
-        final code = decoded['error'];
-        final reason = decoded['reason'];
-        final stockReason =
-            path == '/inventory/adjust-stock' &&
-            code == 'failed-precondition' &&
-            reason == 'insufficient-stock';
-        if (code is String &&
-            statuses[code] == response.statusCode &&
-            decoded.keys.every(
-              (key) => key == 'error' || (key == 'reason' && stockReason),
-            )) {
+      if (sdk != null) {
+        try {
+          decoded = await sdk.execute(
+            observation
+                ? data['operation'] as String
+                : path.substring('/inventory/'.length),
+            observation
+                ? Map<String, Object>.from(data['request'] as Map)
+                : payload,
+            session!.workspace,
+            check,
+            observe: observation,
+          );
+          check();
+        } on DirectInventoryFailure catch (failure) {
           throw InventoryHttpsFailure(
-            code,
-            outcomeUnknown: false,
-            reason: stockReason ? 'insufficient-stock' : null,
+            failure.code,
+            outcomeUnknown: failure.uncertain,
+            reason: failure.reason,
           );
         }
-        throw const InventoryHttpsFailure('unavailable', outcomeUnknown: true);
+      } else {
+        final response = await client!.send(request!);
+        if (!active) {
+          // An arbitrary injected client may finish after timeout. Consume no late
+          // result; attempt bounded cancellation without closing the shared client.
+          await Future<void>.sync(
+            () => response.stream.listen(null, onError: (Object _) {}).cancel(),
+          ).timeout(cleanupTimeout);
+          check();
+        }
+        final bytes = <int>[];
+        final done = Completer<void>();
+        unawaited(done.future.then<void>((_) {}, onError: (Object _) {}));
+        reader = response.stream.listen(
+          (chunk) {
+            if (done.isCompleted) return;
+            try {
+              check();
+              if (bytes.length + chunk.length > maxResponseBytes) {
+                _invalidResponse();
+              }
+              bytes.addAll(chunk);
+            } catch (error, stack) {
+              done.completeError(error, stack);
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            if (!done.isCompleted) done.completeError(error, stack);
+          },
+          onDone: () {
+            if (!done.isCompleted) done.complete();
+          },
+        );
+        check();
+        if (response.statusCode >= 300 && response.statusCode < 400) {
+          throw const InventoryHttpsFailure(
+            'redirect-rejected',
+            outcomeUnknown: true,
+          );
+        }
+        if ((response.contentLength ?? 0) > maxResponseBytes ||
+            !RegExp(
+              r'^application/json(?:\s*;\s*charset=utf-8)?$',
+              caseSensitive: false,
+            ).hasMatch(response.headers['content-type'] ?? '')) {
+          _invalidResponse();
+        }
+        await done.future;
+        check();
+        try {
+          final value = jsonDecode(utf8.decode(bytes));
+          if (value is! Map<String, dynamic>) _invalidResponse();
+          decoded = value;
+        } catch (_) {
+          _invalidResponse();
+        }
+        if (response.statusCode != 200) {
+          const statuses = {
+            'unauthenticated': 401,
+            'permission-denied': 403,
+            'invalid-argument': 400,
+            'already-exists': 409,
+            'aborted': 409,
+            'failed-precondition': 409,
+            'out-of-range': 409,
+            'resource-exhausted': 429,
+            'not-found': 404,
+            'deadline-exceeded': 408,
+            'too-large': 413,
+            'method-not-allowed': 405,
+          };
+          final code = decoded['error'];
+          final reason = decoded['reason'];
+          final stockReason =
+              path == '/inventory/adjust-stock' &&
+              code == 'failed-precondition' &&
+              reason == 'insufficient-stock';
+          if (code is String &&
+              statuses[code] == response.statusCode &&
+              decoded.keys.every(
+                (key) => key == 'error' || (key == 'reason' && stockReason),
+              )) {
+            throw InventoryHttpsFailure(
+              code,
+              outcomeUnknown: false,
+              reason: stockReason ? 'insufficient-stock' : null,
+            );
+          }
+          throw const InventoryHttpsFailure(
+            'unavailable',
+            outcomeUnknown: true,
+          );
+        }
       }
       if ((!observation && decoded['cafeId'] != session!.workspace.cafeId) ||
           decoded.containsKey('error') ||
@@ -491,7 +565,7 @@ class HttpsWorkspaceInventory
     } on InventoryOperationPending {
       failure = const InventoryHttpsFailure(
         'inventory-operation-pending',
-        outcomeUnknown: true,
+        outcomeUnknown: false,
       );
     } catch (error) {
       failure = error is InventoryHttpsFailure
@@ -531,6 +605,24 @@ class HttpsWorkspaceInventory
           );
         }
       }
+      final captured = session;
+      if (!observation &&
+          permit != null &&
+          failure.outcomeUnknown &&
+          cleaned &&
+          automaticallyConfirms &&
+          captured != null &&
+          captured.matches(currentSession())) {
+        final recovered = await confirmOperation(
+          path.substring('/inventory/'.length),
+          data['idempotencyKey'] as String,
+        );
+        if (recovered != null &&
+            captured.matches(currentSession()) &&
+            captured.workspace.authorityRevision == authorityRevision) {
+          return parse(Map<String, dynamic>.from(recovered));
+        }
+      }
       throw failure;
     }
     if (!cleaned) {
@@ -545,6 +637,63 @@ class HttpsWorkspaceInventory
       active = false;
     }
     return result as T;
+  }
+
+  /// Bounded, server-only observation. Only a durable acknowledgement can
+  /// resolve a previously dispatched mutation.
+  Future<Map<String, Object>?> confirmOperation(
+    String operation,
+    String key,
+  ) async {
+    final captured = currentSession();
+    if (!automaticallyConfirms ||
+        captured == null ||
+        !captured.workspace.isActive)
+      return null;
+    final authority = captured.workspace.authorityRevision;
+    bool current() =>
+        captured.matches(currentSession()) &&
+        captured.workspace.isActive &&
+        captured.workspace.authorityRevision == authority;
+    final address = '$operation/$key';
+    final task = _observing.putIfAbsent(address, () async {
+      try {
+        final pending = await journal!.load(
+          projectId,
+          captured.uid,
+          operation,
+          key,
+        );
+        if (!current() ||
+            pending == null ||
+            pending.request['expectedCafeId'] != captured.workspace.cafeId ||
+            pending.request['expectedMembershipGeneration'] !=
+                captured.workspace.membershipGeneration)
+          return null;
+        if (!pending.unresolved) return pending.result;
+        if (pending.state == 'prepared') return null;
+        return (await reconcile(pending)).result;
+      } catch (_) {
+        return null;
+      }
+    });
+    final result = await task;
+    if (identical(_observing[address], task)) _observing.remove(address);
+    return current() ? result : null;
+  }
+
+  Future<void> recoverPending() async {
+    if (!automaticallyConfirms || _recovering) return;
+    _recovering = true;
+    try {
+      for (final pending in (await pendingInventory()).take(4)) {
+        await confirmOperation(pending.operation, pending.stableKey);
+      }
+    } catch (_) {
+      // Keep the durable hold for the next verified session or manual check.
+    } finally {
+      _recovering = false;
+    }
   }
 
   /// Explicit observation only. Reconstructed records never acquire a dispatch

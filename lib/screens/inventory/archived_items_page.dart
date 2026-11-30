@@ -48,7 +48,7 @@ class _ArchivedItemsPageState extends State<ArchivedItemsPage> {
   }
 
   bool get _hasVerifiedContext =>
-      widget.workspaceSession.isActive &&
+      widget.workspaceSession.canReadCached &&
       identical(widget.repository.session, widget.workspaceSession);
 
   Stream<List<InventoryItem>> _watchArchivedItems() => _hasVerifiedContext

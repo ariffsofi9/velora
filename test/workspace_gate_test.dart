@@ -14,6 +14,7 @@ import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/splash_page.dart';
 import 'package:velora/screens/auth/workspace_gate.dart';
+import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
 import 'package:velora/screens/inventory/stock/stock_adjustment_page.dart';
 import 'package:velora/services/auth_service.dart';
@@ -458,7 +459,7 @@ void _inventoryUiCases() {
       'authorization denial',
       403,
       'permission-denied',
-      'Your workspace access could not be verified.',
+      'You do not have permission to add an item to this workspace.',
     ),
     ('validation error', 400, 'invalid-argument', 'Check the item details'),
     ('network failure', 0, '', 'Check your connection'),
@@ -720,8 +721,14 @@ void _inventoryUiCases() {
       );
       await _submitInventory(tester, find.byKey(_stockConfirm));
       expect(
-        find.textContaining('Review the original stock adjustment'),
+        find.text(
+          'Confirmation pending. Return to Inventory and open Inventory recovery.',
+        ),
         findsOneWidget,
+      );
+      expect(
+        tester.widget<ElevatedButton>(find.byKey(_stockConfirm)).onPressed,
+        isNull,
       );
       expect(reopened.requests, isEmpty);
       expect(movements, hasLength(1));
@@ -1033,6 +1040,51 @@ void main() {
     expect(find.byType(WorkspaceGate), findsOneWidget);
     expect(find.text('Verifying your workspace…'), findsOneWidget);
     expect(resolver.calls, 1);
+    await tester.pump(const Duration(seconds: 15));
+    expect(find.text('Workspace unavailable'), findsOneWidget);
+  });
+
+  testWidgets('an acknowledged join waits for canonical Staff membership', (
+    tester,
+  ) async {
+    final auth = _Auth(_FirebaseAuth(_User(uid: staff.uid)));
+    final resolver = _Resolver(
+      () async => throw const WorkspaceResolutionException(
+        WorkspaceFailure.missingMembership,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WorkspaceGate(
+          authService: auth,
+          resolver: resolver,
+          allowOwnerSetup: false,
+          setupBuilder: (_) => const Text('Owner setup'),
+          homeBuilder: (_, session) => Scaffold(
+            body: Text(
+              '${session.cafeId} ${session.role.name} ${session.businessIdentityLabel}',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Owner setup'), findsNothing);
+    const staffHome = 'cafe-a staff Invited Business · Caf\u00e9';
+    expect(find.text(staffHome), findsNothing);
+
+    resolver.result = () async => const CafeWorkspace(
+      cafeId: 'cafe-a',
+      uid: 'staff-a',
+      ownerUid: 'owner-a',
+      role: CafeRole.staff,
+      businessName: 'Invited Business',
+      businessType: 'cafe',
+    );
+    await tester.tap(find.byKey(const ValueKey('workspace-retry')));
+    await tester.pumpAndSettle();
+    expect(find.text(staffHome), findsOneWidget);
+    expect(find.text('Owner setup'), findsNothing);
   });
 
   for (final restored in [false, true]) {
@@ -1153,6 +1205,81 @@ void main() {
     expect(find.byKey(const ValueKey('workspace-retry')), findsOneWidget);
     expect(find.textContaining('Verified Home'), findsNothing);
     expect(find.text('Setup Preview'), findsNothing);
+  });
+
+  testWidgets(
+    'initial authority timeout reports workspace failure and offers retry',
+    (tester) async {
+      final auth = _Auth();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceSessionBoundary(
+            authService: auth,
+            session: WorkspaceSession.fromVerified(owner),
+            authority: const Stream<bool>.empty(),
+            resolve: () async => owner,
+            child: const Text('Protected Home'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 15));
+      await tester.pumpAndSettle();
+      expect(find.text('Workspace unavailable'), findsOneWidget);
+      expect(find.byKey(const ValueKey('workspace-retry')), findsOneWidget);
+      expect(find.text('Protected Home'), findsNothing);
+      expect(auth.firebaseAuth.currentUser?.uid, owner.uid);
+    },
+  );
+
+  testWidgets('revocation closes protected routes and returns Staff to Login', (
+    tester,
+  ) async {
+    final auth = _Auth(_FirebaseAuth(_User(uid: staff.uid)));
+    final authority = StreamController<bool>();
+    addTearDown(authority.close);
+    final session = WorkspaceSession.fromVerified(staff);
+    final nav = GlobalKey<NavigatorState>();
+    var removed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: nav,
+        home: WorkspaceSessionBoundary(
+          authService: auth,
+          session: session,
+          authority: authority.stream,
+          resolve: () async {
+            if (removed) {
+              throw const WorkspaceResolutionException(
+                WorkspaceFailure.accessRemoved,
+              );
+            }
+            return staff;
+          },
+          child: const Scaffold(body: Text('Protected Home')),
+        ),
+      ),
+    );
+    authority.add(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Protected Home'), findsOneWidget);
+    session.remember('inventory', 'cached');
+    unawaited(
+      nav.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('Protected detail')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    removed = true;
+    authority.add(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.text('Workspace access removed'), findsOneWidget);
+    expect(find.text('Protected detail'), findsNothing);
+    expect(nav.currentState!.canPop(), isFalse);
+    expect(session.cached<String>('inventory'), isNull);
+    expect(auth.firebaseAuth.currentUser, isNull);
   });
 
   for (final failure in [

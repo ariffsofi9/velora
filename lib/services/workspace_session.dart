@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../models/cafe_workspace.dart';
 
 final _requestEpisodes = Expando<WorkspaceSession>(
@@ -29,18 +30,56 @@ WorkspaceSession captureMutationSession(
 ///
 /// This is routing context, not an authorization token. Firestore Rules must
 /// still validate the authenticated member on every request.
-class WorkspaceSession {
+class WorkspaceSession extends ChangeNotifier {
   final String cafeId;
   final String uid;
   final String ownerUid;
   final CafeRole role;
   final int membershipGeneration;
+  final String? businessName;
+  final String? businessType;
+  final String? businessAddress;
   bool _active = true;
   bool _awaitingAuthority = false;
   bool get isActive => _active && !_awaitingAuthority;
-  void suspendAuthority() => _awaitingAuthority = true;
-  void resumeAuthority() => _awaitingAuthority = false;
-  void invalidate() => _active = false;
+  bool get canReadCached => _active;
+  bool get limitedOffline => _active && _awaitingAuthority;
+  int _authorityRevision = 0;
+  int get authorityRevision => _authorityRevision;
+  DateTime? lastDataSync;
+  final _readCache = <Object, Object>{};
+
+  T? cached<T>(Object key) => _active ? _readCache[key] as T? : null;
+
+  T remember<T extends Object>(Object key, T value) {
+    if (!isActive) throw StateError('Current server authority required.');
+    if (_readCache.length >= 100 && !_readCache.containsKey(key)) {
+      _readCache.remove(_readCache.keys.first);
+    }
+    _readCache[key] = value;
+    lastDataSync = DateTime.now();
+    return value;
+  }
+
+  void suspendAuthority() {
+    if (!_active || _awaitingAuthority) return;
+    _awaitingAuthority = true;
+    _authorityRevision++;
+    notifyListeners();
+  }
+
+  void resumeAuthority() {
+    if (!_active || !_awaitingAuthority) return;
+    _awaitingAuthority = false;
+    notifyListeners();
+  }
+
+  void invalidate() {
+    _active = false;
+    _readCache.clear();
+    lastDataSync = null;
+  }
+
   void requireActive() {
     if (!_active) throw StateError('Workspace session invalidated.');
   }
@@ -59,6 +98,9 @@ class WorkspaceSession {
     required this.ownerUid,
     required this.role,
     required this.membershipGeneration,
+    required this.businessName,
+    required this.businessType,
+    required this.businessAddress,
   });
 
   factory WorkspaceSession.fromVerified(CafeWorkspace workspace) =>
@@ -68,7 +110,21 @@ class WorkspaceSession {
         ownerUid: workspace.ownerUid,
         role: workspace.role,
         membershipGeneration: workspace.membershipGeneration,
+        businessName: workspace.businessName,
+        businessType: workspace.businessType,
+        businessAddress: workspace.businessAddress,
       );
 
   bool get isOwner => role == CafeRole.owner;
+
+  String? get workspaceCategory => CafeWorkspace.categoryLabelFor(businessType);
+
+  String? get businessIdentityLabel {
+    if (!canReadCached) return null;
+    final name = businessName;
+    final category = workspaceCategory;
+    return name != null && category != null
+        ? '$name · $category'
+        : name ?? category;
+  }
 }

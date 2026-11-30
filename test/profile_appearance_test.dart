@@ -6,6 +6,7 @@ import 'package:velora/screens/settings/appearance_page.dart';
 import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
 
 class _ProfileUser extends Fake implements User {
+  _ProfileUser({this.emailVerified = true});
   @override
   String? get displayName => 'Sarah Parker';
 
@@ -14,6 +15,9 @@ class _ProfileUser extends Fake implements User {
 
   @override
   String? get photoURL => null;
+
+  @override
+  final bool emailVerified;
 }
 
 Widget _app(Widget child, {double textScale = 1}) => MaterialApp(
@@ -47,6 +51,21 @@ void main() {
     expect(edits, 1);
   });
 
+  testWidgets('unverified Profile never shows Verified', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: ProfileHeaderCard(
+            user: _ProfileUser(emailVerified: false),
+            onEdit: null,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Email unverified'), findsOneWidget);
+    expect(find.text('Verified'), findsNothing);
+  });
+
   testWidgets('appearance saves only the supported local preview preference', (
     tester,
   ) async {
@@ -55,7 +74,10 @@ void main() {
       _app(
         AppearancePage(
           initialDarkModePreference: false,
-          onPreferenceChanged: changes.add,
+          onPreferenceChanged: (value) async {
+            changes.add(value);
+            return true;
+          },
         ),
       ),
     );
@@ -64,15 +86,10 @@ void main() {
     await tester.pump();
 
     expect(changes, [true]);
-    expect(find.textContaining('Dark preview preference is saved'), findsOne);
+    expect(find.textContaining('Dark preview is selected'), findsOne);
     expect(find.textContaining('Velora remains in Light mode'), findsOne);
-    expect(find.text('Unavailable'), findsOne);
-    await tester.scrollUntilVisible(
-      find.text('Not supported in the current app theme'),
-      250,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('Not supported in the current app theme'), findsOne);
+    expect(find.text('System'), findsNothing);
+    expect(find.text('Reduced Motion'), findsNothing);
   });
 
   for (final size in [
@@ -92,7 +109,7 @@ void main() {
         _app(
           AppearancePage(
             initialDarkModePreference: false,
-            onPreferenceChanged: (_) {},
+            onPreferenceChanged: (_) async => true,
           ),
           textScale: 2,
         ),
@@ -101,11 +118,11 @@ void main() {
 
       expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
-        find.text('Reduced Motion'),
+        find.text('Brand Colors'),
         250,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text('Reduced Motion'), findsOneWidget);
+      expect(find.text('Brand Colors'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

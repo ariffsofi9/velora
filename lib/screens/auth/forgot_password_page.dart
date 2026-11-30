@@ -196,6 +196,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.all(constraints.maxWidth < 360 ? 16 : 24),
               child: Center(
                 child: ConstrainedBox(

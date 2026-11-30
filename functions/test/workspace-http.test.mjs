@@ -25,11 +25,41 @@ function fixture(overrides = {}) {
       headers: {'content-type': 'application/json', ...(token === null ? {} : {authorization: `Bearer ${token}`})},
       ...(method === 'POST' ? {body: raw ?? JSON.stringify(body)} : {})}));
     assert.equal(response.headers.get('cache-control'), 'no-store');
-    return {status: response.status, body: await response.json()};
+    const field = response.headers.get('x-velora-setup-field');
+    return {status: response.status, body: await response.json(), ...(field ? {field} : {})};
   };
   return {identity, fake, store, options, call, ids: () => ids};
 }
 const commits = f => f.fake.calls.filter(call => call.method === 'commit');
+
+test('Catering Adi and other eligible accounts create separate atomic workspaces', async () => {
+  let nextId = 0;
+  const f = fixture({idFactory: () => `new-cafe-${++nextId}`});
+  const catering = {businessName: 'Catering Adi', businessType: 'Catering', inventoryUnit: 'kg',
+    lowStockAlerts: true, expiryReminders: true, reminderDays: 3};
+  const accounts = ['joiner', 'owner', 'outsider'];
+  for (const [index, uid] of accounts.entries()) {
+    const cafeId = `new-cafe-${index + 1}`;
+    const businessName = index === 0 ? catering.businessName : `Catering ${uid}`;
+    assert.deepEqual(await f.call({...catering, businessName}, {token: f.identity.token(uid)}),
+      {status: 200, body: {cafeId, created: true}});
+    const state = f.fake.snapshot();
+    assert.equal(state[`cafes/${cafeId}`].name, businessName);
+    assert.equal(state[`cafes/${cafeId}`].businessType, 'Catering');
+    assert.equal(state[`cafes/${cafeId}`].address, '');
+    assert.deepEqual(state[`cafes/${cafeId}`].inventoryPreferences,
+      {unit: 'kg', lowStockAlerts: true, expiryReminders: true, reminderDays: 3});
+    assert.equal(state[`cafes/${cafeId}/members/${uid}`].role, 'owner');
+    assert.equal(state[`user_cafe_memberships/${uid}`].cafeId, cafeId);
+    for (const otherUid of accounts.filter(account => account !== uid)) {
+      assert.equal(state[`cafes/${cafeId}/members/${otherUid}`], undefined);
+    }
+    assert.equal(commits(f).at(-1).body.writes.length, 3);
+  }
+  assert.deepEqual(await f.call({...catering, address: ''}),
+    {status: 200, body: {cafeId: 'new-cafe-1', created: false}});
+  assert.deepEqual(commits(f).at(-1).body.writes, []);
+});
 
 test('requires compatible project/store/transform and validates without I/O', () => {
   const f = fixture(); assert.equal(f.fake.calls.length, 0);
@@ -57,10 +87,28 @@ test('duplicate unchanged onboarding is read-only; changed ownership input never
   const f = fixture(); await f.call();
   const before = f.fake.snapshot();
   assert.deepEqual(await f.call(), {status: 200, body: {cafeId: 'new-cafe', created: false}});
+  assert.deepEqual(await f.call({...data, businessType: 'Café'}), {status: 200, body: {cafeId: 'new-cafe', created: false}});
   assert.deepEqual(commits(f).at(-1).body.writes, []);
   assert.deepEqual(await f.call({...data, businessName: 'Another cafe'}), {status: 409, body: {error: 'already-exists'}});
   assert.deepEqual(f.fake.snapshot(), before);
 });
+
+for (const businessType of ['Restaurant', 'Café', 'Bakery', 'Beverage Shop', 'Catering',
+  'Food Stall / Kiosk', 'Food Truck', 'Cloud Kitchen', 'Other']) {
+  test(`verified workspace creation and retry use canonical type ${businessType}`, async () => {
+    const f = fixture();
+    const request = {...data, businessType};
+    assert.deepEqual(await f.call(request), {status: 200, body: {cafeId: 'new-cafe', created: true}});
+    const state = f.fake.snapshot();
+    assert.equal(state['cafes/new-cafe'].businessType, businessType);
+    assert.equal(state['cafes/new-cafe/members/joiner'].role, 'owner');
+    assert.equal(Object.keys(state).length, 3);
+    assert.equal(commits(f)[0].body.writes.length, 3);
+    assert.deepEqual(await f.call(request), {status: 200, body: {cafeId: 'new-cafe', created: false}});
+    assert.deepEqual(commits(f).at(-1).body.writes, []);
+    assert.deepEqual(f.fake.snapshot(), state);
+  });
+}
 
 test('native contention keeps the ID stable across callback retries', async () => {
   const f = fixture(); f.fake.commitModes.push('abort');
@@ -94,9 +142,15 @@ for (const kind of ['missing', 'unverified', 'disabled', 'revoked', 'project', '
   assert.equal(f.ids(), 0); assert.equal(f.fake.calls.length, 0);
 });
 
-for (const body of [{...data, ownerUid: 'other'}, {...data, cafeId: 'other'}, {...data, role: 'owner'},
-  {...data, businessName: ''}, {...data, businessType: 'unknown'}]) test(`strict onboarding rejects ${JSON.stringify(body)}`, async () => {
-  const f = fixture(); assert.deepEqual(await f.call(body), {status: 400, body: {error: 'invalid-argument'}});
+for (const [field, value, exposed] of [
+  ['ownerUid', 'other'], ['cafeId', 'other'], ['role', 'owner'],
+  ['businessName', '', true], ['address', 'a'.repeat(201), true], ['inventoryUnit', 'lb', true],
+  ['lowStockAlerts', 'true', true], ['expiryReminders', 1, true], ['reminderDays', 2, true],
+  ...['unknown', 42, {}, 'Other F&B Business', 'Food Truck\u0000'].map(value => ['businessType', value, true]),
+]) test(`strict onboarding rejects ${field}=${JSON.stringify(value)}`, async () => {
+  const f = fixture();
+  assert.deepEqual(await f.call({...data, [field]: value}),
+    {status: 400, body: {error: 'invalid-argument'}, ...(exposed ? {field} : {})});
   assert.equal(f.fake.calls.length, 0);
 });
 
@@ -106,7 +160,7 @@ test('existing Staff and malformed Owner linkage cannot create or overwrite a wo
   f.fake.replace('cafes/existing', {ownerUid: 'other', status: 'active', schemaVersion: 1});
   f.fake.replace('cafes/existing/members/joiner', {uid: 'joiner', cafeId: 'existing', role: 'staff', status: 'active', schemaVersion: 1});
   const before = f.fake.snapshot();
-  assert.deepEqual(await f.call(), {status: 409, body: {error: 'already-exists'}});
+  assert.deepEqual(await f.call({...data, businessType: 'Food Truck'}), {status: 409, body: {error: 'already-exists'}});
   assert.deepEqual(f.fake.snapshot(), before); assert.equal(commits(f).length, 0);
 });
 

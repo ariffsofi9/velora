@@ -8,7 +8,7 @@ import '../../repositories/workspace_saved_recipe_repository.dart'
 
 const _expired = 'Workspace access changed. Reopen Saved Recipes.';
 
-/// Standalone offline/injected view. Caller owns the repository and its lifetime.
+/// The workspace session owns the repository and its lifetime.
 class SavedRecipesPage extends StatefulWidget {
   final WorkspaceSavedRecipeRepository repository;
   const SavedRecipesPage({super.key, required this.repository});
@@ -29,7 +29,7 @@ abstract class _ReadState<W extends StatefulWidget> extends State<W> {
       return mounted &&
           !expired &&
           identical(captured, repository) &&
-          session?.valid == true &&
+          session?.validForCachedRead == true &&
           session!.matches(repository.currentSession());
     } catch (_) {
       return false;
@@ -118,6 +118,8 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   List<SavedRecipeSummary> _items = [];
   SessionSavedRecipeCursor? _cursor;
   bool _loading = false;
+  bool _pending = false;
+  bool _retryMore = false;
   String? _error;
   final _details = <ValueNotifier<bool>>{};
   void _closeDetails() {
@@ -138,6 +140,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   @override
   void clearData() {
     _items = [];
+    _pending = false;
     _cursor = null;
     _loading = false;
     _error = null;
@@ -170,6 +173,18 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
     _error = null;
     refresh();
     try {
+      if (!more && source.canMutate) {
+        try {
+          final pending = await source.recoverPending();
+          if (!accepts(requestRevision)) return;
+          _pending = pending;
+        } catch (error) {
+          if (!accepts(requestRevision) || rejectAccess(error)) return;
+          // Recovery remains available even when a receipt cannot be observed.
+          _pending = true;
+        }
+        if (!accepts(requestRevision)) return;
+      }
       final page = await source.list(mode: mode, limit: 20, cursor: cursor);
       if (!accepts(requestRevision) ||
           !identical(source, repository) ||
@@ -184,6 +199,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
       if (!mounted || requestRevision != revision) return;
       if (rejectAccess(error)) return;
       _loading = false;
+      _retryMore = more;
       _error = 'Saved recipes could not be loaded. Please try again.';
       refresh();
     }
@@ -217,6 +233,9 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
             recipeId: item.recipeId,
             access: access,
             parentCurrent: parentCurrent,
+            onChanged: () {
+              if (parentCurrent()) _load();
+            },
           ),
         ),
       );
@@ -238,7 +257,19 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
               child: ListView(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 children: [
-                  const Text('Cafe-shared library'),
+                  const Text('Shared workspace library'),
+                  if (_pending) ...[
+                    Semantics(
+                      liveRegion: true,
+                      child: const Text(
+                        'A recipe change is awaiting confirmation.',
+                      ),
+                    ),
+                    OutlinedButton(
+                      onPressed: _loading ? null : () => _load(),
+                      child: const Text('Check confirmation'),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
@@ -288,12 +319,12 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                       ),
                     ),
                   if (_error != null) ...[
-                    Text(_error!),
+                    Semantics(liveRegion: true, child: Text(_error!)),
                     OutlinedButton(
                       key: const ValueKey('saved-read-retry'),
                       onPressed: _loading
                           ? null
-                          : () => _load(more: _items.isNotEmpty),
+                          : () => _load(more: _retryMore),
                       child: const Text('Retry'),
                     ),
                   ],
@@ -313,6 +344,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
 }
 
 class _SavedRecipeDetailsPage extends StatefulWidget {
+  final VoidCallback onChanged;
   final WorkspaceSavedRecipeRepository repository;
   final String recipeId;
   final ValueNotifier<bool> access;
@@ -322,12 +354,45 @@ class _SavedRecipeDetailsPage extends StatefulWidget {
     required this.recipeId,
     required this.access,
     required this.parentCurrent,
+    required this.onChanged,
   });
   @override
   State<_SavedRecipeDetailsPage> createState() => _SavedRecipeDetailsState();
 }
 
 class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
+  bool _changing = false;
+  Future<void> _change(SavedRecipe item) async {
+    if (_changing || !ensureCurrent() || !session!.workspace.isOwner) return;
+    final epoch = revision;
+    setState(() {
+      _changing = true;
+      _error = null;
+    });
+    try {
+      await repository.lifecycle(
+        SavedRecipeLifecycleIntent(
+          expectedCafeId: item.cafeId,
+          expectedMembershipGeneration: session!.workspace.membershipGeneration,
+          idempotencyKey: newSavedRecipeKey(),
+          recipeId: item.recipeId,
+          expectedVersion: item.version,
+          action: item.isArchived ? 'restore' : 'archive',
+        ),
+      );
+      if (!accepts(epoch)) return;
+      widget.onChanged();
+      await _load();
+    } catch (e) {
+      if (!accepts(epoch) || rejectAccess(e)) return;
+      _error = e is SavedRecipeException && e.outcomeUnknown
+          ? 'Confirmation pending. Reopen Saved Recipes to check.'
+          : 'Change failed. Reopen the recipe to refresh its version.';
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
+
   @override
   WorkspaceSavedRecipeRepository get repository => widget.repository;
   @override
@@ -416,6 +481,18 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     Text(item.isArchived ? 'Archived' : 'Active'),
+                    if (session!.workspace.isOwner && repository.canMutate)
+                      OutlinedButton(
+                        onPressed: _changing ? null : () => _change(item),
+                        child: Text(
+                          _changing
+                              ? 'Updating…'
+                              : item.isArchived
+                              ? 'Restore'
+                              : 'Archive',
+                        ),
+                      ),
+                    if (_error != null) Text(_error!),
                     _Provenance(item.provenance),
                     const SizedBox(height: 16),
                     Text(item.recipe.whyRecommended),
@@ -518,7 +595,7 @@ class _Loading extends StatelessWidget {
       children: [
         const CircularProgressIndicator(),
         const SizedBox(height: 16),
-        Text(message),
+        Text(message, textAlign: TextAlign.center),
       ],
     ),
   );

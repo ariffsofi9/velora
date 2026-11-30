@@ -332,6 +332,11 @@ class AuthService {
         return false;
       }
     }
-    return _auth.currentUser != null;
+    // Firebase Auth may still be restoring persisted credentials at startup.
+    final restored = await _auth
+        .authStateChanges()
+        .timeout(const Duration(seconds: 15))
+        .first;
+    return restored != null && restored.uid == _auth.currentUser?.uid;
   }
 }

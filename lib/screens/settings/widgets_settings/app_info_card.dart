@@ -58,7 +58,7 @@ class _InfoRow extends StatelessWidget {
           color: AppColors.textPrimary,
         ),
       ),
-      trailing: Text(
+      subtitle: Text(
         value,
         style: const TextStyle(
           fontSize: 13,

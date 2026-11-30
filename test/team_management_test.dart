@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -70,6 +71,11 @@ class _RosterAuth extends _Auth {
     : _app = _RosterApp(project) {
     user = account;
   }
+
+  @override
+  Stream<User?> authStateChanges() => super
+      .authStateChanges()
+      .asBroadcastStream(onCancel: (subscription) => subscription.cancel());
 }
 
 class _RosterUser extends _User {
@@ -343,6 +349,8 @@ void main() {
     uid: 'owner-a',
     ownerUid: 'owner-a',
     role: CafeRole.owner,
+    businessName: 'Bakery Faris',
+    businessType: 'Bakery',
   );
 
   Widget app(Widget child, {double scale = 1}) => MaterialApp(
@@ -363,6 +371,41 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'REAL Team distinguishes localhost from an unavailable native endpoint',
+    (tester) async {
+      final user = _RosterUser(ownerWorkspace.uid);
+      final auth = _RosterAuth(user);
+      var clients = 0;
+      await tester.pumpWidget(
+        app(
+          TeamManagementPage(
+            auth: auth,
+            workspaceSession: WorkspaceSession.fromVerified(ownerWorkspace),
+            createRosterClient: () {
+              clients++;
+              return MockClient(
+                (_) async => http.Response(
+                  '{"error":"unavailable"}',
+                  503,
+                  headers: {'content-type': 'application/json'},
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      auth.changes.add(user);
+      await settleRoster(tester);
+      expect(find.text('Team members unavailable'), findsOneWidget);
+      expect(
+        find.textContaining('approved web address'),
+        kIsWeb ? findsOneWidget : findsNothing,
+      );
+      expect(clients, kIsWeb ? 0 : 1);
+    },
+  );
 
   Map<String, Object> row(String uid, String name, CafeRole role) => {
     'uid': uid,
@@ -390,6 +433,7 @@ void main() {
     (tester) async {
       final user = _RosterUser(ownerWorkspace.uid),
           requests = <Map<String, dynamic>>[];
+      var invitationRequests = 0;
       final workspace = CafeWorkspace(
         cafeId: ownerWorkspace.cafeId,
         uid: ownerWorkspace.uid,
@@ -410,6 +454,23 @@ void main() {
               expect(request.followRedirects, isFalse);
               final body = jsonDecode(request.body) as Map<String, dynamic>;
               requests.add(body);
+              if (body['view'] == 'invitations') {
+                if (++invitationRequests == 1) return http.Response('', 503);
+                return http.Response(
+                  jsonEncode({
+                    'invitations': [
+                      {
+                        'id': 'a' * 32,
+                        'email': 'pending@example.test',
+                        'status': 'pending',
+                        'expiresAt': '2030-01-01T00:00:00.000Z',
+                      },
+                    ],
+                  }),
+                  200,
+                  headers: {'content-type': 'application/json'},
+                );
+              }
               return body['cursor'] == null
                   ? rosterResponse(workspace, [
                       row(workspace.uid, 'REAL Owner', CafeRole.owner),
@@ -425,23 +486,49 @@ void main() {
       await settleRoster(tester);
       expect(find.text('REAL Owner'), findsOneWidget);
       expect(find.text('No verified Staff members are listed.'), findsNothing);
+      final retryInvitations = find.text('Could not load invitations. Retry');
+      await tester.ensureVisible(retryInvitations);
+      await tester.tap(retryInvitations);
+      await settleRoster(tester);
+      expect(find.text('pending@example.test'), findsOneWidget);
+      await tester.ensureVisible(find.text('Next page'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Next page'));
       await settleRoster(tester);
+      expect(requests, hasLength(4));
       expect(find.text('REAL Staff'), findsOneWidget);
       expect(requests, [
         {'expectedCafeId': workspace.cafeId, 'expectedMembershipGeneration': 7},
+        {
+          'view': 'invitations',
+          'expectedCafeId': workspace.cafeId,
+          'expectedMembershipGeneration': 7,
+        },
+        {
+          'view': 'invitations',
+          'expectedCafeId': workspace.cafeId,
+          'expectedMembershipGeneration': 7,
+        },
         {
           'cursor': 'page_two',
           'expectedCafeId': workspace.cafeId,
           'expectedMembershipGeneration': 7,
         },
       ]);
-      expect(user.refreshes, [false, false]);
+      expect(user.refreshes, [false, false, false, false]);
+      for (var index = 0; index < 2; index++) {
+        final refresh = find.text('Refresh members');
+        await tester.ensureVisible(refresh);
+        await tester.tap(refresh);
+        await settleRoster(tester);
+        expect(find.text('REAL Owner'), findsOneWidget);
+      }
+      expect(requests, hasLength(8));
       auth.changes.add(user);
       await tester.pumpAndSettle();
       expect(find.text('REAL Staff'), findsNothing);
       expect(find.text('Team members unavailable'), findsOneWidget);
-      expect(requests, hasLength(2));
+      expect(requests, hasLength(8));
     },
   );
 
@@ -469,6 +556,7 @@ void main() {
     auth.changes.add(user);
     await settleRoster(tester);
     expect(find.text('Verified Owner'), findsOneWidget);
+    expect(find.text('Bakery Faris · Bakery'), findsOneWidget);
     final invite = tester
         .widget<FilledButton>(find.byKey(const ValueKey('invite-staff-button')))
         .onPressed!;
@@ -477,9 +565,10 @@ void main() {
     invite();
     await tester.pumpAndSettle();
     expect(find.text('Verified Owner'), findsNothing);
+    expect(find.text('Bakery Faris · Bakery'), findsNothing);
     expect(find.byType(StaffInvitationPage), findsNothing);
     expect(find.byKey(const ValueKey('invite-staff-button')), findsNothing);
-    expect(requests, 1);
+    expect(requests, 2);
   });
 
   testWidgets('REAL Staff response cannot include an unrelated Staff user', (
@@ -490,6 +579,8 @@ void main() {
       uid: 'staff-a',
       ownerUid: 'owner-a',
       role: CafeRole.staff,
+      businessName: 'Bakery Faris',
+      businessType: 'Bakery',
     );
     final replies = <Map<String, Object>>[
       row(workspace.ownerUid, 'REAL Owner', CafeRole.owner),
@@ -512,6 +603,8 @@ void main() {
     await settleRoster(tester);
     expect(find.text('REAL Owner'), findsOneWidget);
     expect(find.text('REAL Staff'), findsOneWidget);
+    expect(find.text('Bakery Faris · Bakery'), findsOneWidget);
+    expect(find.byKey(const ValueKey('invite-staff-button')), findsNothing);
     expect(find.text('Next page'), findsNothing);
     replies.add(row('other-staff', 'Other Staff', CafeRole.staff));
     await tester.tap(find.text('Refresh members'));
@@ -563,6 +656,9 @@ void main() {
       auth.changes.add(user);
       await settleRoster(tester);
       expect(find.text('Team members unavailable'), findsOneWidget);
+      if (failure == 'missing origin' || failure == 'wrong project') {
+        expect(find.textContaining('configured REAL app'), findsOneWidget);
+      }
       expect(calls, failure == 'REST 503' ? 1 : 0);
     });
   }
@@ -616,12 +712,14 @@ void main() {
     testWidgets('REAL roster classifies $code independently', (tester) async {
       final user = _RosterUser(ownerWorkspace.uid);
       final auth = _RosterAuth(user);
+      var calls = 0;
       await tester.pumpWidget(
         app(
           TeamManagementPage(
             auth: auth,
             workspaceSession: WorkspaceSession.fromVerified(ownerWorkspace),
             createRosterClient: () => MockClient((request) async {
+              calls++;
               expect(request.url.path, '/staff/list');
               if (status == 0) throw http.ClientException('Offline fixture');
               return http.Response(
@@ -636,12 +734,15 @@ void main() {
       auth.changes.add(user);
       await settleRoster(tester);
       expect(find.textContaining(message), findsOneWidget);
+      expect(calls, 1);
       expect(find.textContaining('Verified Members'), findsNothing);
       final invite = find.byKey(const ValueKey('invite-staff-button'));
       if ([429, 503, 0].contains(status)) {
         expect(tester.widget<FilledButton>(invite).onPressed, isNotNull);
         if (status == 429) {
-          await tester.tap(invite);
+          final open = tester.widget<FilledButton>(invite).onPressed!;
+          open();
+          open();
           await tester.pumpAndSettle();
           expect(
             tester
@@ -649,6 +750,23 @@ void main() {
                 .ownerMode,
             isTrue,
           );
+          await tester.pageBack();
+          await tester.pumpAndSettle();
+          expect(find.byType(StaffInvitationPage), findsNothing);
+          final retry = tester
+              .widget<OutlinedButton>(
+                find.ancestor(
+                  of: find.text('Check Again'),
+                  matching: find.byWidgetPredicate(
+                    (widget) => widget is OutlinedButton,
+                  ),
+                ),
+              )
+              .onPressed!;
+          retry();
+          retry();
+          await settleRoster(tester);
+          expect(calls, 3);
         }
       } else {
         expect(invite, findsNothing);
@@ -829,7 +947,7 @@ void main() {
     expect(find.text('staff@example.test'), findsOneWidget);
     expect(find.text('sarah@example.test'), findsOneWidget);
     expect(find.text('Invite Staff'), findsNothing);
-    expect(find.text('Remove access'), findsNothing);
+    expect(find.text('Remove'), findsNothing);
     expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
   });
 

@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'android_pilot_policy.dart';
 import 'firebase_startup_config.dart';
 import 'owner_email_verification.dart';
 import 'workspace_provisioning_service.dart';
+import 'workspace_creation_recovery.dart';
+import 'real_workspace_origin.dart';
 
 /// Trusted identity snapshot, not server authority. Revision advances on every
 /// identity transition, including sign-out/back to the same UID. No membership
@@ -31,12 +34,27 @@ class WorkspaceProvisioningIdentity {
 
 class WorkspaceHttpsProvisioningException
     extends WorkspaceProvisioningException {
+  static const _fieldMessages = {
+    'businessName': 'Enter a business name between 2 and 80 characters.',
+    'businessType': 'Select a supported Workspace category.',
+    'address':
+        'Enter an address of 200 characters or fewer, or leave it blank.',
+    'inventoryUnit': 'Select a default inventory unit.',
+    'lowStockAlerts': 'Check the Low Stock Alerts setting.',
+    'expiryReminders': 'Check the Expiry Reminders setting.',
+    'reminderDays': 'Select a reminder timing of 1, 3, or 7 days.',
+  };
   final String code;
+  final String? validationField;
   const WorkspaceHttpsProvisioningException(
     super.failure,
     this.code, {
     required super.outcomeUncertain,
+    this.validationField,
   });
+  String? get validationMessage => code == 'too-large'
+      ? 'Setup details are too large. Shorten the business name or address.'
+      : _fieldMessages[validationField];
   @override
   String toString() => 'Workspace HTTPS provisioning unavailable: $code';
 }
@@ -63,8 +81,7 @@ bool _id(Object? value) =>
 /// Endpoint project metadata is trusted configuration, not remote attestation.
 /// Bindings are in-memory only, not a durable crash journal or resend permission.
 class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
-  static const _realOrigin =
-      'https://rest-api.velora-smart-inventory.workers.dev';
+  static const _realOrigin = realWorkspaceOrigin;
   final Uri endpoint;
   final String projectId;
   final http.Client client;
@@ -122,7 +139,15 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
     required FirebaseOptions selectedProfile,
     required FirebaseAuth auth,
     required WorkspaceCreationRequest request,
+    required WorkspaceCreationRecovery recovery,
   }) async {
+    if (kIsWeb && !isApprovedWorkspaceFrontendOrigin(Uri.base.origin)) {
+      throw const WorkspaceHttpsProvisioningException(
+        WorkspaceProvisioningFailure.invalidProfile,
+        'unsupported-origin',
+        outcomeUncertain: false,
+      );
+    }
     try {
       FirebaseStartupProfile.validateActiveApp(
         selectedProfile,
@@ -140,7 +165,9 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
       );
     }
     final uid = auth.currentUser?.uid;
-    if (uid == null) {
+    if (uid == null ||
+        recovery.uid != uid ||
+        recovery.projectId != selectedProfile.projectId) {
       throw const WorkspaceProvisioningException(
         WorkspaceProvisioningFailure.unauthenticated,
         outcomeUncertain: false,
@@ -164,7 +191,7 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
         revision: 0,
         emailVerified: true,
       );
-      return await WorkspaceHttpsProvisioner(
+      final provisioner = WorkspaceHttpsProvisioner(
         endpoint: Uri.parse(_realOrigin),
         projectId: selectedProfile.projectId,
         endpointProjectId: AndroidPilotPolicy.approvedProject,
@@ -176,7 +203,8 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
         identityChanges: auth.authStateChanges().skip(1).map((_) => null),
         idToken: (_) async => token,
         timeout: const Duration(seconds: 30),
-      ).createWorkspace(request);
+      );
+      return await recovery.create(() => provisioner.createWorkspace(request));
     } on OwnerVerificationException catch (error) {
       throw WorkspaceProvisioningException(
         error.failure == OwnerVerificationFailure.changed ||
@@ -209,10 +237,12 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
       String code,
       WorkspaceProvisioningFailure kind, {
       bool? uncertain,
+      String? validationField,
     }) => WorkspaceHttpsProvisioningException(
       kind,
       code,
       outcomeUncertain: binding?.uncertain == true || (uncertain ?? dispatched),
+      validationField: validationField,
     );
     void check() {
       WorkspaceProvisioningIdentity? current;
@@ -384,7 +414,18 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
           'deadline-exceeded' => WorkspaceProvisioningFailure.timedOut,
           _ => WorkspaceProvisioningFailure.unavailable,
         };
-        throw error(code, kind, uncertain: false);
+        final field = response.headers['x-velora-setup-field'];
+        throw error(
+          code,
+          kind,
+          uncertain: false,
+          validationField:
+              code == 'invalid-argument' &&
+                  WorkspaceHttpsProvisioningException._fieldMessages
+                      .containsKey(field)
+              ? field
+              : null,
+        );
       }
       if (decoded.length != 2 ||
           !_id(decoded['cafeId']) ||

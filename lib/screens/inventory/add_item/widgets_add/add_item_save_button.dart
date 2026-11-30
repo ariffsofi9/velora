@@ -1,4 +1,3 @@
-import '../../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 class AddItemSaveButton extends StatelessWidget {
@@ -15,43 +14,20 @@ class AddItemSaveButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: isSaving || !enabled ? null : onTap,
-      child: Container(
-        height: 54,
-        width: double.infinity,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: !isSaving && !enabled
-              ? AppColors.primary.withValues(alpha: .45)
-              : AppColors.primary,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: .03),
-              blurRadius: 16,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Center(
-          child: isSaving
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2.4,
-                  ),
-                )
-              : const Text(
-                  'Save Item',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton(
+        style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
+        onPressed: isSaving || !enabled ? null : onTap,
+        child: isSaving
+            ? const SizedBox.square(
+                dimension: 22,
+                child: CircularProgressIndicator(
+                  semanticsLabel: 'Saving item',
+                  strokeWidth: 2.4,
                 ),
-        ),
+              )
+            : const Text('Save Item'),
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../../logic/inventory_expiry_policy.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart';
 import '../../services/workspace_session.dart';
+import '../../services/secure_ai_service.dart';
 import '../../widgets/dashboard/dashboard_content.dart';
 import '../../widgets/dashboard/dashboard_style.dart';
 import '../../widgets/dashboard/inventory_health_card.dart';
@@ -17,6 +18,7 @@ import '../home/widgets_home/recent_activity_card.dart';
 import '../suggestions/suggestions_page.dart';
 
 class DashboardPage extends StatefulWidget {
+  final SecureAiService? aiService;
   final WorkspaceSession workspaceSession;
   final WorkspaceSavedRecipeRepository? savedRecipesRepository;
   final WorkspaceInventoryRepository? inventoryRepository;
@@ -32,6 +34,7 @@ class DashboardPage extends StatefulWidget {
   const DashboardPage({
     super.key,
     required this.workspaceSession,
+    this.aiService,
     this.savedRecipesRepository,
     this.inventoryRepository,
     this.firestore,
@@ -64,7 +67,8 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void didUpdateWidget(covariant DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
+    if (!identical(oldWidget.aiService, widget.aiService) ||
+        !identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(
           oldWidget.savedRecipesRepository,
           widget.savedRecipesRepository,
@@ -103,7 +107,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   bool get _hasVerifiedInventory =>
-      widget.workspaceSession.isActive &&
+      widget.workspaceSession.canReadCached &&
       identical(_inventoryRepository.session, widget.workspaceSession);
 
   int _nearExpiryCount(List<InventoryItem> items) => items
@@ -137,7 +141,8 @@ class _DashboardPageState extends State<DashboardPage> {
               onPopInvokedWithResult: (didPop, _) {
                 if (!didPop && navigator.mounted) navigator.pop();
               },
-              child: SuggestionsPage(
+              child: SuggestionsPage.discover(
+                aiService: widget.aiService,
                 workspaceSession: session,
                 repository: inventory,
                 savedRecipesRepository: savedRecipes,
@@ -203,6 +208,7 @@ class _DashboardPageState extends State<DashboardPage> {
             return DashboardContent(
               firstName: user?.displayName,
               photoUrl: user?.photoURL,
+              businessIdentity: widget.workspaceSession.businessIdentityLabel,
               totalItems: items.length,
               nearExpiry: _nearExpiryCount(items),
               lowStock: lowStock,

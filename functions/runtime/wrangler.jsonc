@@ -23,6 +23,11 @@
       "name": "rest-api",
       "workers_dev": true,
       "preview_urls": false,
+      "observability": {
+        "enabled": true,
+        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false },
+        "traces": { "enabled": false }
+      },
       "vars": {
         "VELORA_ENVIRONMENT": "real",
         "VELORA_FIREBASE_PROJECT": "velora-73222",

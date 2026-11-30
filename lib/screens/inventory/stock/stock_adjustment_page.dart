@@ -101,7 +101,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
   bool _policyBlocked = false;
   bool get _allowed =>
       !_policyBlocked &&
-      widget.workspaceSession?.isActive != false &&
+      widget.workspaceSession?.canReadCached != false &&
       (_policy.state == AndroidPilotState.normal ||
           _policy.permits(AndroidPilotCapability.inventoryMutations));
   bool get _current => mounted && _allowed;
@@ -185,7 +185,11 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
 
   Future<void> submit() async {
     final adjuster = widget.adjuster;
-    if (!_current || adjuster == null) return;
+    if (!_current ||
+        widget.workspaceSession?.isActive == false ||
+        adjuster == null) {
+      return;
+    }
     setState(() => touched = true);
     if (!verified) return message('A verified workspace item is required.');
     if (saving ||
@@ -235,8 +239,12 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
       if (!mounted || !_current) return;
       final outcomeUnknown =
           error is InventoryHttpsStockException && error.outcomeUnknown;
+      final operationPending =
+          error is InventoryHttpsStockException &&
+          error.transport.code == 'inventory-operation-pending';
       final reload =
           !outcomeUnknown &&
+          !operationPending &&
           (error.failure == WorkspaceInventoryStockFailure.stale ||
               error.failure ==
                   WorkspaceInventoryStockFailure.insufficientStock);
@@ -244,7 +252,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
         saving = false;
         needsReload = reload;
         pending =
-            outcomeUnknown &&
+            (outcomeUnknown || operationPending) &&
             adjuster is HttpsWorkspaceInventory &&
             adjuster.isGuarded;
       });
@@ -323,7 +331,13 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable:
+        widget.workspaceSession ?? const AlwaysStoppedAnimation<bool>(true),
+    builder: (context, _) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) {
     if (!_allowed) return const PilotAccessBlockedPage();
     final horizontal = MediaQuery.sizeOf(context).width < 370 ? 16.0 : 20.0;
     return Scaffold(
@@ -409,11 +423,15 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                   const SizedBox(height: 8),
                 ],
                 SizedBox(
-                  height: 52,
+                  width: double.infinity,
                   child: ElevatedButton(
                     key: const ValueKey('stock-confirm-button'),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(48, 52),
+                    ),
                     onPressed:
-                        widget.adjuster == null ||
+                        widget.workspaceSession?.isActive == false ||
+                            widget.adjuster == null ||
                             saving ||
                             pending ||
                             needsReload ||
@@ -426,6 +444,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                             child: CircularProgressIndicator(
                               color: Colors.white,
                               strokeWidth: 2,
+                              semanticsLabel: 'Saving stock adjustment',
                             ),
                           )
                         : Text('Confirm $title'),

@@ -306,7 +306,9 @@ void main() {
             ValueKey(archive ? 'archive-item' : 'restore-item'),
           );
           await tester.scrollUntilVisible(action, 160);
-          await tester.tap(action);
+          await Scrollable.ensureVisible(tester.element(action), alignment: .5);
+          await tester.pumpAndSettle();
+          await tester.tap(action.hitTestable());
           await tester.pumpAndSettle();
           await tester.tap(find.byKey(const ValueKey('lifecycle-confirm')));
           await _settleMutation(tester);

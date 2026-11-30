@@ -28,7 +28,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
 
   bool get _valid =>
       widget.workspaceSession != null &&
-      widget.workspaceSession!.isActive &&
+      widget.workspaceSession!.canReadCached &&
       identical(widget.activityRepository?.session, widget.workspaceSession);
 
   @override

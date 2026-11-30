@@ -80,6 +80,7 @@ class RecipePresentation {
   factory RecipePresentation.fromSecure(
     SecureAiRecipe recipe, {
     required bool isDemo,
+    Map<String, String>? ingredientNames,
   }) => RecipePresentation(
     title: recipe.title,
     description: recipe.whyRecommended,
@@ -89,8 +90,9 @@ class RecipePresentation {
     ingredients: [
       for (final ingredient in recipe.ingredients)
         RecipeIngredientPresentation(
-          'Ingredient ID: ${ingredient.itemId}',
-          ingredient.quantity.toString(),
+          ingredientNames?[ingredient.itemId] ??
+              'Ingredient ID: ${ingredient.itemId}',
+          ingredient.quantityLabel,
           ingredient.unit,
         ),
     ],

@@ -70,9 +70,9 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
     const denied = WorkspaceMovementException(
       WorkspaceMovementFailure.permissionDenied,
     );
-    if (!workspace.isActive) throw denied;
+    if (!workspace.canReadCached) throw denied;
     final page = await _reader.getItemMovements(widget.item.id, cursor: cursor);
-    if (!workspace.isActive) throw denied;
+    if (!workspace.canReadCached) throw denied;
     return page;
   }
 
@@ -159,7 +159,9 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
     if (_loading && _movements.isEmpty) {
       return const Center(
         key: ValueKey('stock-history-loading'),
-        child: CircularProgressIndicator(),
+        child: CircularProgressIndicator(
+          semanticsLabel: 'Loading stock history',
+        ),
       );
     }
     if (_failure != null && _movements.isEmpty) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../team/staff_invitation_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -5,6 +7,9 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/cafe_workspace.dart';
 import '../../services/firebase_startup_config.dart';
+import '../../services/real_inventory_journal.dart'
+    if (dart.library.js_interop) '../../services/real_inventory_journal_web.dart';
+import '../../services/workspace_creation_recovery.dart';
 import '../../services/workspace_provisioning_service.dart';
 import '../../services/workspace_https_provisioner.dart';
 import '../../services/workspace_resolver.dart';
@@ -25,6 +30,7 @@ import '../../services/android_pilot_policy.dart';
 class BusinessSetupPage extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
   final WorkspaceProvisioner? provisioner;
+  final WorkspaceCreationRecovery? creationRecovery;
   final WorkspaceResolver? resolver;
   final OwnerEmailVerification? verification;
   final Stream<String?>? sessionIdentities;
@@ -36,6 +42,7 @@ class BusinessSetupPage extends StatefulWidget {
     super.key,
     this.pilot,
     this.provisioner,
+    this.creationRecovery,
     this.resolver,
     this.verification,
     this.sessionIdentities,
@@ -61,6 +68,20 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   bool _leaving = false;
   bool _creationAccepted = false;
   bool _creationUncertain = false;
+  bool _existingMembership = false;
+  bool get _recheckOnly =>
+      _creationAccepted || _creationUncertain || _existingMembership;
+  bool _recoveryInitialized = false;
+  bool _recoveryRequired = false;
+  bool _recoveryLoaded = false;
+  bool get _checkingRecovery => _recoveryRequired && !_recoveryLoaded;
+  bool _restoredHold = false;
+  bool _recoveryIdentityChanged = false;
+  WorkspaceCreationRecovery? _recovery;
+  EmailVerificationSession? _recoverySession;
+  StreamSubscription<User?>? _recoveryIdentity;
+  static const _recoveryUnavailable =
+      'Workspace recovery storage is unavailable. Return to sign-in before trying again.';
   String? _submissionError;
   late final OwnerEmailVerification _verification =
       widget.verification ??
@@ -71,7 +92,83 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   bool _needsVerification = false;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_recoveryInitialized) return;
+    _recoveryInitialized = true;
+    final projectId = FirebaseStartupProfile.read(context)?.projectId;
+    _recoveryRequired =
+        widget.creationRecovery != null ||
+        (widget.provisioner == null &&
+            projectId == AndroidPilotPolicy.approvedProject);
+    if (_recoveryRequired) unawaited(_restoreRecovery(projectId));
+  }
+
+  Future<void> _restoreRecovery(String? projectId) async {
+    try {
+      final injected = widget.creationRecovery;
+      if (injected != null) {
+        _recovery = injected;
+      } else {
+        final auth = _pilot?.auth ?? FirebaseAuth.instance;
+        final uid = auth.currentUser?.uid;
+        if (uid == null || auth.app.options.projectId != projectId) {
+          throw StateError('Invalid workspace recovery scope.');
+        }
+        final session = _recoverySession = EmailVerificationSession(auth, uid);
+        _recoveryIdentity = auth
+            .authStateChanges()
+            .skip(1)
+            .listen(
+              (_) {
+                if (mounted) setState(() => _recoveryIdentityChanged = true);
+              },
+              onError: (Object _) {
+                if (mounted) setState(() => _recoveryIdentityChanged = true);
+              },
+            );
+        await session.ready(FirebaseOwnerEmailVerification.defaultTimeout);
+        final engine = workspaceCreationJournalEngine(
+          projectId!,
+          uid,
+          session.requireCurrent,
+        );
+        if (engine == null) {
+          throw StateError('Workspace recovery storage is unavailable.');
+        }
+        _recovery = WorkspaceCreationRecovery(
+          engine: engine,
+          projectId: projectId,
+          uid: uid,
+          requireCurrent: session.requireCurrent,
+        );
+      }
+      final pending = await _recovery!.pending();
+      if (!mounted || _recoveryIdentityChanged) return;
+      if (pending != null) {
+        setState(() {
+          _step = 2;
+          _restoredHold = true;
+          _creationUncertain = true;
+        });
+      }
+    } catch (_) {
+      _recovery = null;
+      if (!mounted || _recoveryIdentityChanged) return;
+      setState(() {
+        _step = 2;
+        _restoredHold = true;
+        _submissionError = _recoveryUnavailable;
+      });
+    } finally {
+      if (mounted) setState(() => _recoveryLoaded = true);
+    }
+  }
+
+  @override
   void dispose() {
+    unawaited(_recoveryIdentity?.cancel());
+    unawaited(_recoverySession?.close());
     _name.dispose();
     _address.dispose();
     _scroll.dispose();
@@ -88,7 +185,7 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   void _back() {
     if (!mounted || _submitting || _leaving) return;
     FocusScope.of(context).unfocus();
-    if (_step > 0) {
+    if (_step > 0 && !_restoredHold && !_recheckOnly) {
       _goToStep(_step - 1);
       return;
     }
@@ -131,15 +228,27 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   );
 
   Future<void> _submit() async {
-    if (!mounted || _submitting || !_canSetup) return;
+    if (!mounted || _submitting || !_canSetup || _checkingRecovery) return;
     final pilot = _pilot;
-    bool current() => mounted && identical(pilot, _pilot) && _canSetup;
+    bool current() =>
+        mounted &&
+        identical(pilot, _pilot) &&
+        _canSetup &&
+        !_recoveryIdentityChanged &&
+        (_recoverySession?.isCurrent ?? true);
     setState(() {
       _submitting = true;
       _submissionError = null;
     });
     try {
-      if (!_creationAccepted && !_creationUncertain) {
+      final recovery = _recovery;
+      if (_recoveryRequired && recovery == null) {
+        throw StateError(_recoveryUnavailable);
+      }
+      var operationId = await recovery?.pending();
+      if (!current()) return;
+      if (operationId != null) setState(() => _creationUncertain = true);
+      if (!_recheckOnly) {
         final request = _request.normalized();
         final provisioner = widget.provisioner;
         // The built-in provisioner verifies inside the same Auth episode as
@@ -158,24 +267,43 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
             selectedProfile: startupOptions,
             auth: pilot?.auth ?? FirebaseAuth.instance,
             request: request,
+            recovery: recovery!,
           );
         } else {
-          await (provisioner ??
-                  FirebaseWorkspaceProvisioner(
-                    auth: pilot?.auth,
-                    pilotPolicy: pilot?.policy,
-                    resolveProfile: startupOptions == null
-                        ? null
-                        : () => startupOptions,
-                    verification: widget.verification,
-                  ))
-              .createWorkspace(request);
+          final target =
+              provisioner ??
+              FirebaseWorkspaceProvisioner(
+                auth: pilot?.auth,
+                pilotPolicy: pilot?.policy,
+                resolveProfile: startupOptions == null
+                    ? null
+                    : () => startupOptions,
+                verification: widget.verification,
+              );
+          if (recovery == null) {
+            await target.createWorkspace(request);
+          } else {
+            await recovery.create(() => target.createWorkspace(request));
+          }
         }
         if (!mounted || !current()) return;
         setState(() => _creationAccepted = true);
+        operationId = await recovery?.pending();
       }
-      final workspace = await (widget.resolver ?? WorkspaceResolver())
-          .resolve();
+      final workspace =
+          await (widget.resolver ?? WorkspaceResolver(auth: pilot?.auth))
+              .resolve();
+      if (!current()) return;
+      if (operationId != null) {
+        if (workspace.uid != recovery!.uid ||
+            workspace.ownerUid != workspace.uid ||
+            workspace.role != CafeRole.owner) {
+          throw const WorkspaceResolutionException(
+            WorkspaceFailure.inconsistentMembership,
+          );
+        }
+        await recovery.confirmOwnerAccess(operationId);
+      }
       if (!mounted || !current()) return;
       final session = WorkspaceSession.fromVerified(workspace);
       Navigator.pushReplacement(
@@ -194,13 +322,21 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
           settings: const RouteSettings(name: '/workspace-home'),
         ),
       );
+    } on WorkspaceCreationPending {
+      if (!current()) return;
+      setState(() => _creationUncertain = true);
     } on WorkspaceProvisioningException catch (error) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
+        if (error.failure == WorkspaceProvisioningFailure.existingMembership &&
+            !error.outcomeUncertain) {
+          _existingMembership = true;
+        }
         // A lost/invalid response does not establish that the transaction failed.
         _creationUncertain =
             error.outcomeUncertain &&
-            (const {
+            (error is WorkspaceHttpsProvisioningException ||
+                const {
                   WorkspaceProvisioningFailure.unavailable,
                   WorkspaceProvisioningFailure.timedOut,
                   WorkspaceProvisioningFailure.internal,
@@ -209,14 +345,24 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
                     error.failure ==
                         WorkspaceProvisioningFailure.unauthenticated));
         _submissionError =
-            !error.outcomeUncertain &&
-                const {
-                  WorkspaceProvisioningFailure.unavailable,
-                  WorkspaceProvisioningFailure.timedOut,
-                  WorkspaceProvisioningFailure.internal,
-                }.contains(error.failure)
+            _creationUncertain && error is WorkspaceHttpsProvisioningException
+            ? 'The creation outcome is still unknown. Recheck access or contact support before submitting another creation request.'
+            : error is WorkspaceHttpsProvisioningException &&
+                  error.code == 'resource-exhausted'
+            ? 'Workspace setup is busy. Wait a moment, then try again.'
+            : !error.outcomeUncertain &&
+                  const {
+                    WorkspaceProvisioningFailure.unavailable,
+                    WorkspaceProvisioningFailure.timedOut,
+                    WorkspaceProvisioningFailure.internal,
+                  }.contains(error.failure)
             ? 'Workspace creation was not started. Check your connection and try again.'
-            : _provisioningMessage(error.failure);
+            : _existingMembership
+            ? 'This account already belongs to a workspace. Recheck workspace access to continue.'
+            : (error is WorkspaceHttpsProvisioningException
+                      ? error.validationMessage
+                      : null) ??
+                  _provisioningMessage(error.failure);
         _needsVerification =
             error.failure == WorkspaceProvisioningFailure.emailUnverified;
       });
@@ -236,13 +382,16 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
             ? 'The creation outcome is still unknown. Recheck access or contact support before submitting another creation request.'
             : _creationAccepted
             ? 'Workspace creation was accepted, but secure access could not yet be verified. Recheck without creating another workspace.'
+            : _existingMembership
+            ? 'Workspace access could not be verified. Recheck access or sign in again.'
             : 'Workspace access could not be verified. Please try again.';
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _submissionError =
-            'Secure workspace setup is temporarily unavailable. Please try again.';
+        _submissionError = _recoveryRequired
+            ? _recoveryUnavailable
+            : 'Secure workspace setup is temporarily unavailable. Please try again.';
       });
     } finally {
       if (mounted) setState(() => _submitting = false);
@@ -308,12 +457,8 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
     ),
     _ => SetupCompleteStep(
       draft: _draft,
-      onEditBusiness: (_creationAccepted || _creationUncertain)
-          ? null
-          : () => _goToStep(0),
-      onEditPreferences: (_creationAccepted || _creationUncertain)
-          ? null
-          : () => _goToStep(1),
+      onEditBusiness: _recheckOnly ? null : () => _goToStep(0),
+      onEditPreferences: _recheckOnly ? null : () => _goToStep(1),
     ),
   };
 
@@ -348,14 +493,22 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
       children: [
         FilledButton(
           key: const ValueKey('setup-dashboard'),
-          onPressed: _submitting || _needsVerification ? null : _submit,
+          onPressed:
+              _submitting ||
+                  _checkingRecovery ||
+                  _needsVerification ||
+                  (_recoveryRequired && _recovery == null)
+              ? null
+              : _submit,
           child: _submitting
               ? const SizedBox.square(
                   dimension: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : Text(
-                  (_creationAccepted || _creationUncertain)
+                  _checkingRecovery
+                      ? 'Checking workspace recovery…'
+                      : _recheckOnly
                       ? 'Recheck Workspace'
                       : 'Create Workspace',
                 ),
@@ -386,7 +539,7 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   };
 
   @override
-  Widget build(BuildContext context) => !_canSetup
+  Widget build(BuildContext context) => !_canSetup || _recoveryIdentityChanged
       ? const PilotAccessBlockedPage()
       : PopScope(
           canPop:
@@ -415,6 +568,8 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
             body: SafeArea(
               child: LayoutBuilder(
                 builder: (context, size) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   controller: _scroll,
                   padding: EdgeInsets.all(size.maxWidth < 360 ? 20 : 24),
                   child: Center(
@@ -447,31 +602,49 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
                                     ),
                                   ),
                                   Expanded(child: SetupProgress(step: _step)),
-                                  SizedBox(
-                                    width: 48,
-                                    height: 48,
-                                    child: IconButton(
-                                      tooltip: 'Join with invite',
-                                      icon: const Icon(
-                                        Icons.group_add_outlined,
-                                      ),
-                                      onPressed: () {
-                                        if (!_canSetup) return;
-                                        final pilot = _pilot;
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) => StaffInvitationPage(
-                                              pilot: pilot,
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    ),
-                                  ),
+                                  const SizedBox(width: 48),
                                 ],
                               ),
                               const SizedBox(height: 24),
-                              _stepBody(),
+                              if (_restoredHold)
+                                Text(
+                                  _creationUncertain
+                                      ? 'Recheck whether your Workspace is available before submitting another creation request.'
+                                      : 'Workspace setup is unavailable.',
+                                )
+                              else
+                                _stepBody(),
+                              if (_step == 0 &&
+                                  !_checkingRecovery &&
+                                  !_restoredHold &&
+                                  FirebaseStartupProfile.read(
+                                        context,
+                                      )?.projectId ==
+                                      AndroidPilotPolicy.approvedProject &&
+                                  (_pilot?.allows(
+                                        AndroidPilotCapability.teamCallables,
+                                      ) ??
+                                      true))
+                                TextButton(
+                                  onPressed: _submitting || _leaving
+                                      ? null
+                                      : () {
+                                          if (!_canSetup ||
+                                              _recoveryIdentityChanged) {
+                                            return;
+                                          }
+                                          final pilot = _pilot;
+                                          Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  StaffInvitationPage(
+                                                    pilot: pilot,
+                                                  ),
+                                            ),
+                                          );
+                                        },
+                                  child: const Text('Join with an Invitation'),
+                                ),
                             ],
                           ),
                           if (_step < 2)

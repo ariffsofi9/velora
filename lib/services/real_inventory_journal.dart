@@ -5,7 +5,22 @@ import 'platform_journal_store.dart';
 import 'workspace_inventory_https_transport.dart';
 import 'workspace_session.dart';
 
-PlatformJournalStore? realInventoryJournal(WorkspaceSession workspace) {
+TransactionalJournalEngine? workspaceCreationJournalEngine(
+  String projectId,
+  String uid,
+  void Function() requireCurrent,
+) => defaultTargetPlatform == TargetPlatform.android
+    ? AndroidSqliteJournalEngine.forWorkspaceCreation(
+        uid: uid,
+        firebaseProjectId: projectId,
+        requireCurrent: requireCurrent,
+      )
+    : null;
+
+PlatformJournalStore? realInventoryJournal(
+  WorkspaceSession workspace, {
+  bool directFirestore = false,
+}) {
   if (defaultTargetPlatform != TargetPlatform.android) return null;
   final engine = AndroidSqliteJournalEngine(
     workspace: workspace,

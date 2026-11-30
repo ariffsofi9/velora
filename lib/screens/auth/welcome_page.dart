@@ -70,7 +70,7 @@ class WelcomePage extends StatelessWidget {
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              'Your Caf\u00e9 Inventory Partner',
+                              'AI Smart Inventory for F&B',
                               textAlign: TextAlign.center,
                               style: text.bodyMedium?.copyWith(color: _mocha),
                             ),
@@ -86,7 +86,7 @@ class WelcomePage extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'Smarter Inventory\nfor a Better Caf\u00e9',
+                            'Smarter Inventory\nfor Your Business',
                             textAlign: TextAlign.center,
                             style: text.headlineSmall?.copyWith(
                               fontSize: 26,

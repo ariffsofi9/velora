@@ -16,6 +16,7 @@ final class IndexedDbJournalEngine implements TransactionalJournalEngine {
   static const databaseName = 'velora-synthetic-inventory-recovery-v1';
   static const invitationDatabase = 'velora-real-staff-invitation-v1';
   static const inventoryDatabase = 'velora-real-inventory-recovery-v1';
+  static const workspaceCreationDatabase = 'velora-real-workspace-recovery-v1';
   static const journalStore = 'journal';
   static const receiptStore = 'synthetic_receipt';
   static const snapshotKey = 'snapshot';
@@ -34,7 +35,9 @@ final class IndexedDbJournalEngine implements TransactionalJournalEngine {
   }) async {
     try {
       final production =
-          name == invitationDatabase || name == inventoryDatabase;
+          name == invitationDatabase ||
+          name == inventoryDatabase ||
+          name == workspaceCreationDatabase;
       if ((!name.startsWith(databaseName) && !production) ||
           (production && store != journalStore) ||
           (store != journalStore && store != receiptStore)) {

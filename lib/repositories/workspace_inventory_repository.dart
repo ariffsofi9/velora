@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/inventory_item.dart';
@@ -66,9 +67,14 @@ class FirestoreWorkspaceInventoryDataSource
 
   List<WorkspaceInventoryDocument> _documents(
     QuerySnapshot<Map<String, dynamic>> snapshot,
-  ) => snapshot.docs
-      .map((doc) => WorkspaceInventoryDocument(id: doc.id, data: doc.data()))
-      .toList(growable: false);
+  ) {
+    if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites) {
+      throw const WorkspaceInventoryDataException();
+    }
+    return snapshot.docs
+        .map((doc) => WorkspaceInventoryDocument(id: doc.id, data: doc.data()))
+        .toList(growable: false);
+  }
 }
 
 /// Read-only inventory access scoped to a resolver-verified workspace.
@@ -86,16 +92,77 @@ class WorkspaceInventoryRepository {
     return 'cafes/${session.cafeId}/inventory';
   }
 
-  Stream<List<InventoryItem>> watchItems() => _dataSource
-      .watchCollection(collectionPath)
-      .map((documents) => _items(documents, archived: false));
+  Stream<List<InventoryItem>> watchItems() => _watch(false);
+  Stream<List<InventoryItem>> watchArchivedItems() => _watch(true);
+  Stream<List<InventoryItem>> _watch(bool archived) {
+    final path = collectionPath;
+    return Stream.multi((controller) {
+      StreamSubscription<List<WorkspaceInventoryDocument>>? sub;
+      var revision = 0;
+      void listen() {
+        final epoch = ++revision;
+        unawaited(sub?.cancel());
+        if (!session.canReadCached) return;
+        if (session.limitedOffline) {
+          final cached = session.cached<List<InventoryItem>>('inventory');
+          if (cached == null) {
+            controller.addError(const WorkspaceInventoryDataException());
+          } else {
+            controller.add(
+              cached.where((i) => i.isArchived == archived).toList(),
+            );
+          }
+          return;
+        }
+        sub = _dataSource
+            .watchCollection(path)
+            .listen(
+              (docs) {
+                if (epoch != revision || !session.isActive) return;
+                try {
+                  final all = session.remember(
+                    'inventory',
+                    List<InventoryItem>.unmodifiable(_allItems(docs)),
+                  );
+                  controller.add(
+                    all.where((i) => i.isArchived == archived).toList(),
+                  );
+                } catch (e) {
+                  controller.addError(e);
+                }
+              },
+              onError: (Object e) {
+                if (epoch == revision) controller.addError(e);
+              },
+              onDone: () {
+                if (epoch == revision) controller.close();
+              },
+            );
+      }
 
-  Stream<List<InventoryItem>> watchArchivedItems() => _dataSource
-      .watchCollection(collectionPath)
-      .map((documents) => _items(documents, archived: true));
+      session.addListener(listen);
+      controller.onCancel = () {
+        revision++;
+        session.removeListener(listen);
+        return sub?.cancel();
+      };
+      listen();
+    });
+  }
 
-  Future<List<InventoryItem>> getItems() async =>
-      _items(await _dataSource.readCollection(collectionPath), archived: false);
+  Future<List<InventoryItem>> getItems() async {
+    if (session.limitedOffline) {
+      final cached = session.cached<List<InventoryItem>>('inventory');
+      if (cached == null) throw const WorkspaceInventoryDataException();
+      return cached.where((i) => !i.isArchived).toList();
+    }
+    final docs = await _dataSource.readCollection(collectionPath);
+    final all = session.remember(
+      'inventory',
+      List<InventoryItem>.unmodifiable(_allItems(docs)),
+    );
+    return all.where((i) => !i.isArchived).toList();
+  }
 
   Future<List<InventoryItem>> getAllItems() async {
     final source = _dataSource;
@@ -109,26 +176,17 @@ class WorkspaceInventoryRepository {
     );
   }
 
-  List<InventoryItem> _items(
-    List<WorkspaceInventoryDocument> documents, {
-    required bool archived,
-  }) {
-    session.requireActive();
-    try {
-      return documents
-          .map((doc) => InventoryItem.fromMap(doc.id, doc.data))
-          .where((item) => item.isArchived == archived)
-          .toList(growable: false);
-    } on FormatException {
-      throw const WorkspaceInventoryDataException();
-    }
-  }
-
   List<InventoryItem> _allItems(List<WorkspaceInventoryDocument> documents) {
     session.requireActive();
     try {
       return documents
-          .map((doc) => InventoryItem.fromMap(doc.id, doc.data))
+          .map((doc) {
+            if (doc.data.containsKey('cafeId') &&
+                doc.data['cafeId'] != session.cafeId) {
+              throw const FormatException('Invalid inventory scope.');
+            }
+            return InventoryItem.fromMap(doc.id, doc.data);
+          })
           .toList(growable: false);
     } on FormatException {
       throw const WorkspaceInventoryDataException();

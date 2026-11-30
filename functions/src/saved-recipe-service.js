@@ -28,7 +28,7 @@ function acknowledgement(receipt, replayed) {
 /** Offline factory only: no Firebase imports, credentials, provider or I/O defaults.
  * verifyIdentity(token) is a trusted project-bound verifier: signature/time/aud/iss,
  * verified email AND fresh disabled/revocation checks. It returns {uid, token}.
- * Both verifyIdentity.projectId and store.projectId must match the TEST project.
+ * Both verifyIdentity.projectId and store.projectId must match the selected project.
  * store.runTransaction(callback) must preserve callback exception identity, read
  * authority and data in one isolated transaction, atomically commit create/update,
  * and retry ONLY definite transport aborts. Domain performs ONE invocation.
@@ -41,7 +41,7 @@ function acknowledgement(receipt, replayed) {
  * E4 must enforce request deadlines, cancellation/admission and no retry policies.
  */
 function createSavedRecipeService({projectId, store, verifyIdentity, timestamp} = {}) {
-  if (projectId !== 'velora-spark-test' || store?.projectId !== projectId || verifyIdentity?.projectId !== projectId ||
+  if (!['velora-spark-test', 'velora-73222'].includes(projectId) || store?.projectId !== projectId || verifyIdentity?.projectId !== projectId ||
       typeof store?.runTransaction !== 'function' || typeof verifyIdentity !== 'function' || typeof timestamp !== 'function') {
     throw new m.SavedRecipeError('failed-precondition');
   }

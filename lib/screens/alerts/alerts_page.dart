@@ -64,14 +64,14 @@ class _AlertsPageState extends State<AlertsPage> {
     final session = widget.workspaceSession;
     _repository =
         widget.repository ??
-        (session != null && session.isActive
+        (session != null && session.canReadCached
             ? WorkspaceInventoryRepository(session: session)
             : null);
     _itemsStream = _hasVerifiedInventory ? _repository!.watchItems() : null;
   }
 
   bool get _hasVerifiedInventory =>
-      widget.workspaceSession?.isActive == true &&
+      widget.workspaceSession?.canReadCached == true &&
       identical(_repository?.session, widget.workspaceSession);
 
   static const _accessUnavailable = Center(
@@ -162,7 +162,10 @@ class _AlertsPageState extends State<AlertsPage> {
           }
           if (!snapshot.hasData) {
             return const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
+              child: CircularProgressIndicator(
+                color: AppColors.primary,
+                semanticsLabel: 'Loading alerts',
+              ),
             );
           }
 

@@ -27,7 +27,7 @@ class BusinessInformationStep extends StatelessWidget {
       children: [
         const SetupHeading(
           title: 'Set Up Your Business',
-          subtitle: 'Tell us about your F&B business',
+          subtitle: 'Name your business and choose its Workspace category',
         ),
         const SizedBox(height: 28),
         const SetupLabel('Business Name'),
@@ -41,23 +41,31 @@ class BusinessInformationStep extends StatelessWidget {
               WorkspaceCreationRequest.validateBusinessName(value ?? ''),
         ),
         const SizedBox(height: 24),
-        const SetupLabel('Business Type'),
+        const SetupLabel('Workspace category'),
         FormField<String>(
           initialValue: draft.businessType,
-          validator: (value) => BusinessSetupDraft.businessTypes.contains(value)
+          validator: (value) =>
+              WorkspaceCreationRequest.businessTypeLabels.containsKey(value)
               ? null
-              : 'Please select a business type.',
+              : 'Please select a Workspace category.',
           builder: (field) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SetupChoices(
-                group: 'type',
-                options: BusinessSetupDraft.businessTypes,
-                selected: draft.businessType,
-                columns: 3,
-                onSelected: (value) {
-                  field.didChange(value);
-                  onTypeChanged(value);
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final labels = WorkspaceCreationRequest.businessTypeLabels;
+                  final scaledText = MediaQuery.textScalerOf(context).scale(12);
+                  return SetupChoices(
+                    group: 'type',
+                    options: labels.keys.toList(),
+                    labels: labels,
+                    selected: draft.businessType,
+                    columns: constraints.maxWidth >= 25 * scaledText ? 3 : 2,
+                    onSelected: (value) {
+                      field.didChange(value);
+                      onTypeChanged(value);
+                    },
+                  );
                 },
               ),
               if (field.hasError)

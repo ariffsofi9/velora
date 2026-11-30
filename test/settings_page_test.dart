@@ -5,15 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/core/theme/app_tokens.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/auth/login_page.dart';
-import 'package:velora/screens/menu/menu_page.dart';
+import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/screens/settings/widgets_settings/edit_profile_dialog.dart';
 import 'package:velora/screens/settings/settings_page.dart';
 import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
-import 'package:velora/screens/settings/widgets_settings/notification_settings_card.dart';
-import 'package:velora/services/user_profile_service.dart';
 import 'package:velora/services/workspace_session.dart';
 
 class _User extends Fake implements User {
@@ -21,16 +20,30 @@ class _User extends Fake implements User {
   final String uid;
   @override
   final bool emailVerified;
-  _User(this.uid, {this.emailVerified = true});
+  final bool optionalFields;
+  String? editedName;
+  Completer<void>? pendingName;
+  int nameUpdates = 0, photoUpdates = 0;
+  _User(this.uid, {this.emailVerified = true, this.optionalFields = true});
   // A display name claiming ownership must never influence role presentation.
   @override
-  String get displayName => 'Owner display metadata';
+  String? get displayName =>
+      editedName ?? (optionalFields ? 'Owner display metadata' : null);
   @override
-  String get email => '$uid@example.test';
+  String? get email => optionalFields ? '$uid@example.test' : null;
   @override
   String? get photoURL => null;
   @override
   Future<void> reload() async {}
+  @override
+  Future<void> updateDisplayName(String? value) async {
+    nameUpdates++;
+    await pendingName?.future;
+    editedName = value;
+  }
+
+  @override
+  Future<void> updatePhotoURL(String? value) async => photoUpdates++;
 }
 
 class _Auth extends Fake implements FirebaseAuth {
@@ -53,21 +66,6 @@ class _Auth extends Fake implements FirebaseAuth {
   }
 }
 
-class _Profiles extends UserProfileService {
-  int calls = 0;
-  bool fail = false;
-  Completer<void>? gate;
-  @override
-  Future<void> createUserProfileIfNeeded(
-    User user, {
-    String? initialUsername,
-  }) async {
-    calls++;
-    await gate?.future;
-    if (fail) throw StateError('PRIVATE FAILURE');
-  }
-}
-
 class _RejectedPreferences extends Fake implements SharedPreferences {
   @override
   bool? getBool(String key) => null;
@@ -85,6 +83,9 @@ class _Routes extends NavigatorObserver {
 WorkspaceSession _session({
   CafeRole role = CafeRole.owner,
   int generation = 7,
+  String? businessName = 'Market Kitchen',
+  String? businessType = 'Food Truck',
+  String? businessAddress,
 }) => WorkspaceSession.fromVerified(
   CafeWorkspace(
     cafeId: 'cafe',
@@ -92,12 +93,14 @@ WorkspaceSession _session({
     ownerUid: role == CafeRole.owner ? 'actor' : 'owner',
     role: role,
     membershipGeneration: generation,
+    businessName: businessName,
+    businessType: businessType,
+    businessAddress: businessAddress,
   ),
 );
 
 Widget _app(
   _Auth auth,
-  _Profiles profiles,
   WorkspaceSession? session, {
   Future<SharedPreferences> Function()? preferences,
 }) => MaterialApp(
@@ -105,7 +108,6 @@ Widget _app(
   home: SettingsPage(
     workspaceSession: session,
     auth: auth,
-    profileService: profiles,
     preferences: preferences,
   ),
 );
@@ -123,33 +125,39 @@ void main() {
     testWidgets(
       'verified ${role.name} uses session authority and authenticated profile',
       (tester) async {
-        final auth = _Auth(),
-            profiles = _Profiles(),
-            session = _session(role: role);
-        await tester.pumpWidget(_app(auth, profiles, session));
+        final auth = _Auth(), session = _session(role: role);
+        await tester.pumpWidget(_app(auth, session));
         await tester.pumpAndSettle();
+        expect(find.text('actor@example.test'), findsOneWidget);
+        final verified = tester.widget<Text>(find.text('Verified'));
+        expect(verified.style?.color, const Color(0xFF2563EB));
+        final contrast =
+            (AppColors.surface.computeLuminance() + .05) /
+            (AppColors.verified.computeLuminance() + .05);
+        expect(contrast, greaterThanOrEqualTo(4.5));
         await tester.scrollUntilVisible(find.text('Account Role'), 100);
         expect(
-          find.text(
-            'Verified workspace role: ${role == CafeRole.owner ? 'Owner' : 'Staff'}',
+          find.descendant(
+            of: find.widgetWithText(ListTile, 'Account Role'),
+            matching: find.text(role == CafeRole.owner ? 'Owner' : 'Staff'),
           ),
           findsOneWidget,
         );
         expect(find.textContaining('by default'), findsNothing);
-        expect(profiles.calls, 1);
         expect(session.membershipGeneration, 7);
+        await tester.scrollUntilVisible(find.text('Team Management'), 100);
         expect(
-          tester
-              .widget<ListTile>(
-                find.widgetWithText(ListTile, 'Team Management'),
-              )
-              .onTap,
-          isNotNull,
+          find.text(
+            role == CafeRole.owner
+                ? 'Manage staff and invitations'
+                : 'View your membership',
+          ),
+          findsOneWidget,
         );
         expect(
           tester
               .widget<ListTile>(
-                find.widgetWithText(ListTile, 'Menu Management'),
+                find.widgetWithText(ListTile, 'Team Management'),
               )
               .onTap,
           isNotNull,
@@ -160,18 +168,161 @@ void main() {
     );
   }
 
+  for (final type in const {
+    'Restaurant': 'Restaurant',
+    'Café': 'Café',
+    'Bakery': 'Bakery',
+    'Beverage Shop': 'Beverage Shop',
+    'Catering': 'Catering',
+    'Food Stall / Kiosk': 'Food Stall / Kiosk',
+    'Food Truck': 'Food Truck',
+    'Cloud Kitchen': 'Cloud Kitchen',
+    'Other': 'Other F&B Business',
+    'cafe': 'Café',
+    'restaurant': 'Restaurant',
+    'bakery': 'Bakery',
+  }.entries) {
+    testWidgets('verified workspace displays ${type.value}', (tester) async {
+      final auth = _Auth();
+      await tester.pumpWidget(_app(auth, _session(businessType: type.key)));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(type.value), 100);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Workspace'),
+          matching: find.text(type.value),
+        ),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(find.text('Business Name'), 100);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Business Name'),
+          matching: find.text('Market Kitchen'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Business Type'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await auth.changes.close();
+    });
+  }
+
+  testWidgets('missing optional fields keep the verified account usable', (
+    tester,
+  ) async {
+    final auth = _Auth()..user = _User('actor', optionalFields: false);
+    await tester.pumpWidget(
+      _app(auth, _session(businessName: null, businessType: null)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No display name'), findsOneWidget);
+    expect(find.text('No email connected'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Workspace category unavailable'),
+      100,
+    );
+    expect(find.text('Business name unavailable'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await auth.changes.close();
+  });
+
+  testWidgets('settings shows the verified workspace business address', (
+    tester,
+  ) async {
+    final auth = _Auth();
+    await tester.pumpWidget(
+      _app(auth, _session(businessAddress: '12 Market Street')),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('12 Market Street'), 100);
+    expect(find.text('Business Address'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await auth.changes.close();
+  });
+
+  for (final width in [320.0, 393.0, 768.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets(
+        'Profile and editor at $width with ${scale}x text and keyboard',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 568);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetViewInsets);
+          final auth = _Auth()
+            ..user = (_User('actor')
+              ..editedName = 'Alexandria Noor Rose of the Market Kitchen');
+          const business =
+              'North Market Bakery and Catering at the Riverside Food Hall';
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              ),
+              home: SettingsPage(
+                auth: auth,
+                workspaceSession: _session(businessName: business),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final edit = tester
+              .widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard))
+              .onEdit!;
+          edit();
+          edit();
+          await tester.pumpAndSettle();
+          expect(
+            find.byType(EditProfileDialog, skipOffstage: false),
+            findsOneWidget,
+          );
+          tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField).first, 'Market Owner');
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          tester.view.resetViewInsets();
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Cancel').hitTestable());
+          await tester.pumpAndSettle();
+          final businessLabel = find.text(business);
+          await tester.scrollUntilVisible(businessLabel, 100);
+          await Scrollable.ensureVisible(
+            tester.element(businessLabel),
+            alignment: .5,
+          );
+          await tester.pumpAndSettle();
+          final viewport = tester.getRect(find.byType(ListView));
+          final label = tester.getRect(businessLabel);
+          expect(label.top, greaterThanOrEqualTo(viewport.top));
+          expect(label.bottom, lessThanOrEqualTo(viewport.bottom));
+          expect(tester.widget<Text>(businessLabel).maxLines, isNull);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+          await auth.changes.close();
+        },
+      );
+    }
+  }
+
   for (final kind in ['missing', 'invalidated', 'wrong-user', 'unverified']) {
     testWidgets('$kind authority has no Owner fallback or workspace actions', (
       tester,
     ) async {
-      final auth = _Auth(), profiles = _Profiles();
+      final auth = _Auth();
       final session = kind == 'missing' ? null : _session();
       if (kind == 'invalidated') session!.invalidate();
       if (kind == 'wrong-user') auth.user = _User('other');
       if (kind == 'unverified') {
         auth.user = _User('actor', emailVerified: false);
       }
-      await tester.pumpWidget(_app(auth, profiles, session));
+      await tester.pumpWidget(_app(auth, session));
       await tester.pumpAndSettle();
       expect(
         tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).onEdit,
@@ -179,52 +330,32 @@ void main() {
       );
       await tester.scrollUntilVisible(find.text('Account Role'), 100);
       expect(find.text('Workspace access not verified'), findsOneWidget);
-      expect(find.textContaining('Verified workspace role:'), findsNothing);
+      expect(find.text('Business Name'), findsNothing);
+      if (kind == 'unverified') {
+        expect(find.text('Email unverified'), findsOneWidget);
+        expect(find.text('Verified'), findsNothing);
+      }
+      await tester.scrollUntilVisible(find.text('Team Management'), 100);
       expect(
         tester
             .widget<ListTile>(find.widgetWithText(ListTile, 'Team Management'))
             .onTap,
         isNull,
       );
-      expect(
-        tester
-            .widget<ListTile>(find.widgetWithText(ListTile, 'Menu Management'))
-            .onTap,
-        isNull,
-      );
-      expect(profiles.calls, 0);
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     });
   }
 
-  testWidgets('notification preferences persist locally with honest copy', (
+  testWidgets('unsupported notification switches and Menu are absent', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({'nearExpiryAlerts': false});
-    final auth = _Auth(), profiles = _Profiles();
-    await tester.pumpWidget(_app(auth, profiles, _session()));
+    final auth = _Auth();
+    await tester.pumpWidget(_app(auth, _session()));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.byType(NotificationSettingsCard), 180);
-    expect(
-      find.textContaining('Scheduling and delivery are not enabled'),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .widget<NotificationSettingsCard>(
-            find.byType(NotificationSettingsCard),
-          )
-          .nearExpiryAlerts,
-      false,
-    );
-    await _tap(tester, 'Near Expiry Alerts');
-    await tester.pumpAndSettle();
-    expect(
-      (await SharedPreferences.getInstance()).getBool('nearExpiryAlerts'),
-      true,
-    );
-    expect(profiles.calls, 1);
+    await tester.scrollUntilVisible(find.text('Sign Out'), 180);
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.text('Menu Management'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await auth.changes.close();
   });
@@ -232,12 +363,11 @@ void main() {
   testWidgets('preference load failure is safe and retry can recover', (
     tester,
   ) async {
-    final auth = _Auth(), profiles = _Profiles();
+    final auth = _Auth();
     var fail = true;
     await tester.pumpWidget(
       _app(
         auth,
-        profiles,
         _session(),
         preferences: () async {
           if (fail) throw StateError('PRIVATE FAILURE');
@@ -260,12 +390,11 @@ void main() {
   testWidgets(
     'preference save failure restores displayed choice and reports failure',
     (tester) async {
-      final auth = _Auth(), profiles = _Profiles();
+      final auth = _Auth();
       var calls = 0;
       await tester.pumpWidget(
         _app(
           auth,
-          profiles,
           _session(),
           preferences: () async {
             if (++calls > 1) throw StateError('PRIVATE FAILURE');
@@ -274,20 +403,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, 'Near Expiry Alerts');
+      await _tap(tester, 'App Appearance');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
       await tester.pumpAndSettle();
       expect(
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(
-        tester
-            .widget<NotificationSettingsCard>(
-              find.byType(NotificationSettingsCard),
-            )
-            .nearExpiryAlerts,
-        true,
-      );
+      expect(find.textContaining('Light preview is selected'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },
@@ -296,8 +420,8 @@ void main() {
   testWidgets(
     'appearance remains a locally saved preview and profile edit remains reachable',
     (tester) async {
-      final auth = _Auth(), profiles = _Profiles();
-      await tester.pumpWidget(_app(auth, profiles, _session()));
+      final auth = _Auth();
+      await tester.pumpWidget(_app(auth, _session()));
       await tester.pumpAndSettle();
       expect(
         tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).onEdit,
@@ -325,16 +449,15 @@ void main() {
   );
 
   testWidgets(
-    'logout ignores pending preference/profile completions and clears routes',
+    'logout ignores pending preference completion and clears routes',
     (tester) async {
-      final auth = _Auth(), profiles = _Profiles()..gate = Completer<void>();
+      final auth = _Auth();
       final session = _session(), pending = Completer<SharedPreferences>();
       var calls = 0;
       auth.signOutGate = Completer<void>();
       await tester.pumpWidget(
         _app(
           auth,
-          profiles,
           session,
           preferences: () {
             return ++calls == 1
@@ -344,8 +467,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, 'Near Expiry Alerts');
+      await _tap(tester, 'App Appearance');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
       await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await _tap(tester, 'Sign Out');
       await tester.pump();
       expect(session.isActive, false);
@@ -358,10 +485,9 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(SettingsPage), findsNothing);
       pending.complete(await SharedPreferences.getInstance());
-      profiles.gate!.complete();
       await tester.pumpAndSettle();
       expect(
-        (await SharedPreferences.getInstance()).getBool('nearExpiryAlerts'),
+        (await SharedPreferences.getInstance()).getBool('darkModePrep'),
         isNull,
       );
       expect(tester.takeException(), isNull);
@@ -373,10 +499,8 @@ void main() {
   testWidgets(
     'failed logout reports failure without restoring Owner authority',
     (tester) async {
-      final auth = _Auth()..failSignOut = true,
-          profiles = _Profiles(),
-          session = _session();
-      await tester.pumpWidget(_app(auth, profiles, session));
+      final auth = _Auth()..failSignOut = true, session = _session();
+      await tester.pumpWidget(_app(auth, session));
       await tester.pumpAndSettle();
       await _tap(tester, 'Sign Out');
       await tester.pumpAndSettle();
@@ -393,10 +517,10 @@ void main() {
   testWidgets(
     'account replacement invalidates session while preferences are pending',
     (tester) async {
-      final auth = _Auth(), profiles = _Profiles(), session = _session();
+      final auth = _Auth(), session = _session();
       final pending = Completer<SharedPreferences>();
       await tester.pumpWidget(
-        _app(auth, profiles, session, preferences: () => pending.future),
+        _app(auth, session, preferences: () => pending.future),
       );
       await tester.pump();
       auth.user = _User('other');
@@ -413,67 +537,38 @@ void main() {
     },
   );
 
-  testWidgets('profile failure is sanitized rather than unhandled', (
-    tester,
-  ) async {
-    final auth = _Auth(), profiles = _Profiles()..fail = true;
-    await tester.pumpWidget(_app(auth, profiles, _session()));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Profile could not be loaded. Please retry later.'),
-      findsOneWidget,
-    );
-    expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox());
-    await auth.changes.close();
-  });
-
   testWidgets(
     'a rejected storage acknowledgement is reported as an unsuccessful save',
     (tester) async {
-      final auth = _Auth(), profiles = _Profiles();
+      final auth = _Auth();
       await tester.pumpWidget(
-        _app(
-          auth,
-          profiles,
-          _session(),
-          preferences: () async => _RejectedPreferences(),
-        ),
+        _app(auth, _session(), preferences: () async => _RejectedPreferences()),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, 'Near Expiry Alerts');
+      await _tap(tester, 'App Appearance');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
       await tester.pumpAndSettle();
       expect(
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(
-        tester
-            .widget<NotificationSettingsCard>(
-              find.byType(NotificationSettingsCard),
-            )
-            .nearExpiryAlerts,
-        true,
-      );
+      expect(find.textContaining('Light preview is selected'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },
   );
 
-  for (final destination in ['Team Management', 'Menu Management']) {
+  for (final destination in ['Team Management']) {
     testWidgets(
       '$destination retains its existing independently verified destination',
       (tester) async {
-        final auth = _Auth(), profiles = _Profiles(), observer = _Routes();
+        final auth = _Auth(), observer = _Routes();
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.light,
             navigatorObservers: [observer],
-            home: SettingsPage(
-              workspaceSession: _session(),
-              auth: auth,
-              profileService: profiles,
-            ),
+            home: SettingsPage(workspaceSession: _session(), auth: auth),
           ),
         );
         await tester.pumpAndSettle();
@@ -481,10 +576,7 @@ void main() {
         // Inspect navigation without starting the destination's Firebase defaults.
         final route = observer.latest! as MaterialPageRoute<dynamic>;
         final page = route.builder(tester.element(find.byType(SettingsPage)));
-        expect(
-          page.runtimeType,
-          destination == 'Team Management' ? TeamManagementPage : MenuPage,
-        );
+        expect(page, isA<TeamManagementPage>());
         await tester.pumpWidget(const SizedBox());
         await auth.changes.close();
       },
@@ -494,12 +586,105 @@ void main() {
   testWidgets('authenticated profile card still opens the existing editor', (
     tester,
   ) async {
-    final auth = _Auth(), profiles = _Profiles();
-    await tester.pumpWidget(_app(auth, profiles, _session()));
+    final auth = _Auth();
+    await tester.pumpWidget(_app(auth, _session()));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(ProfileHeaderCard));
     await tester.pumpAndSettle();
     expect(find.byType(EditProfileDialog), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Updated account');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Updated account'), findsOneWidget);
+    expect((auth.user! as _User).nameUpdates, 1);
+    expect((auth.user! as _User).photoUpdates, 0);
+    await tester.pumpWidget(const SizedBox());
+    await auth.changes.close();
+  });
+
+  testWidgets('membership loss dismisses editor and fences a pending edit', (
+    tester,
+  ) async {
+    const verified = CafeWorkspace(
+      cafeId: 'cafe',
+      uid: 'actor',
+      ownerUid: 'owner',
+      role: CafeRole.staff,
+      businessName: 'Private Kitchen',
+    );
+    final session = WorkspaceSession.fromVerified(verified);
+    final auth = _Auth();
+    final user = auth.user! as _User;
+    user.pendingName = Completer<void>();
+    final authority = StreamController<bool>.broadcast(sync: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: WorkspaceSessionBoundary(
+          session: session,
+          identities: Stream.value('actor'),
+          authority: authority.stream,
+          resolve: () async => verified,
+          child: SettingsPage(auth: auth, workspaceSession: session),
+        ),
+      ),
+    );
+    authority.add(true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(ProfileHeaderCard));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Pending update');
+    await tester.enterText(
+      find.byType(TextField).last,
+      'https://photo.invalid/a',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(user.nameUpdates, 1);
+    authority.add(false);
+    await tester.pumpAndSettle();
+    user.pendingName!.complete();
+    await tester.pumpAndSettle();
+    expect(session.isActive, false);
+    expect(user.photoUpdates, 0);
+    expect(find.byType(EditProfileDialog), findsNothing);
+    expect(find.text('Private Kitchen'), findsNothing);
+    expect(find.byType(SettingsPage), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await authority.close();
+    await auth.changes.close();
+  });
+
+  testWidgets('same-account workspace replacement removes prior presentation', (
+    tester,
+  ) async {
+    final auth = _Auth();
+    var session = _session(businessName: 'Prior workspace');
+    late StateSetter replace;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            replace = setState;
+            return SettingsPage(auth: auth, workspaceSession: session);
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Prior workspace'), 100);
+    expect(find.text('Prior workspace'), findsOneWidget);
+    replace(
+      () => session = _session(
+        role: CafeRole.staff,
+        generation: 8,
+        businessName: 'Current workspace',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Prior workspace'), findsNothing);
+    expect(find.text('Current workspace'), findsOneWidget);
+    expect(find.text('Staff'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await auth.changes.close();
   });

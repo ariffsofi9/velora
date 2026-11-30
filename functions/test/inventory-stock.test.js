@@ -166,6 +166,18 @@ test('stock in updates quantity/version and atomically writes both audits', asyn
   assert.equal(activities[0][1].type, 'inventory_stock_adjusted');
 });
 
+test('legacy REST stock operation fails closed on the same SDK receipt address', async () => {
+  const store = new MemoryStore(seed());
+  await invoke({store});
+  for (const collection of ['inventory_movements', 'activities']) {
+    const [[path, row]] = auditDocs(store, collection);
+    store.docs.set(path, {...row, payloadHash: 'firestore-v1'});
+  }
+  const before = structuredClone([...store.docs]);
+  await assert.rejects(invoke({store}), errorCode('already-exists'));
+  assert.deepEqual([...store.docs], before);
+});
+
 test('stock out supports an exact-zero result', async () => {
   const store = new MemoryStore(seed());
   const result = await invoke({

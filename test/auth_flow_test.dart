@@ -1,30 +1,41 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/screens/auth/login_page.dart';
+import 'package:velora/screens/auth/owner_email_verification_page.dart';
 import 'package:velora/screens/auth/signup_page.dart';
 import 'package:velora/screens/auth/splash_page.dart';
 import 'package:velora/screens/auth/welcome_page.dart';
+import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/services/auth_service.dart';
+import 'package:velora/services/firebase_startup_config.dart';
 import 'package:velora/services/user_profile_service.dart';
 
 class _User extends Fake implements User {
   final List<String> events;
   final Future<void> Function()? onSend;
   String? name;
-  _User(this.events, [this.onSend]);
+  final String address;
+  bool verified = false;
+  _User(this.events, [this.onSend, this.address = 'owner@example.test']);
   @override
   String get uid => 'registered-user';
   @override
-  String get email => 'owner@example.test';
+  String get email => address;
   @override
   String? get displayName => name;
   @override
-  bool get emailVerified => false;
+  bool get emailVerified => verified;
+  @override
+  Future<void> reload() async {}
+  @override
+  Future<IdTokenResult> getIdTokenResult([bool forceRefresh = false]) async =>
+      _VerifiedToken();
   @override
   Future<void> updateDisplayName(String? value) async {
     name = value;
@@ -37,6 +48,23 @@ class _User extends Fake implements User {
     events.add('sendVerification');
     await onSend?.call();
   }
+}
+
+class _VerifiedToken extends Fake implements IdTokenResult {
+  @override
+  Map<String, dynamic> get claims => {'email_verified': true};
+}
+
+const _realOptions = FirebaseOptions(
+  projectId: 'velora-73222',
+  appId: 'fixture',
+  messagingSenderId: 'fixture',
+  apiKey: 'fixture',
+);
+
+class _App extends Fake implements FirebaseApp {
+  @override
+  FirebaseOptions get options => _realOptions;
 }
 
 class _Credential extends Fake implements UserCredential {
@@ -52,17 +80,23 @@ class _Auth extends Fake implements FirebaseAuth {
   bool failCreate = false;
   bool nullCredential = false;
   bool failSignOut = false;
+  bool verifiedOnLogin = false;
   int creates = 0;
   Future<void> Function()? onSignOut;
   Future<void> Function()? onSend;
+  Stream<User?>? restoration;
   _Auth(this.events);
   @override
   User? get currentUser => user;
   @override
-  Stream<User?> authStateChanges() => Stream<User?>.multi((events) {
-    events.onCancel = () async {};
-    events.addSync(user);
-  });
+  FirebaseApp get app => _App();
+  @override
+  Stream<User?> authStateChanges() =>
+      restoration ??
+      Stream<User?>.multi((events) {
+        events.onCancel = () async {};
+        events.addSync(user);
+      });
 
   @override
   Future<UserCredential> createUserWithEmailAndPassword({
@@ -73,7 +107,7 @@ class _Auth extends Fake implements FirebaseAuth {
     events.add('create');
     if (failCreate) throw FirebaseAuthException(code: 'email-already-in-use');
     if (nullCredential) return _Credential(null);
-    user = _User(events, onSend);
+    user = _User(events, onSend, email);
     return _Credential(user);
   }
 
@@ -83,7 +117,7 @@ class _Auth extends Fake implements FirebaseAuth {
     required String password,
   }) async {
     events.add('login');
-    user = _User(events);
+    user = _User(events, null, email)..verified = verifiedOnLogin;
     return _Credential(user);
   }
 
@@ -380,6 +414,113 @@ void main() {
     expect(auth.currentUser, isNull);
   });
 
+  Future<void> openInvitationRegistration(WidgetTester tester) async {
+    await tester.pumpWidget(
+      FirebaseStartupProfile(
+        options: _realOptions,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: LoginPage(authService: service),
+        ),
+      ),
+    );
+    final join = find.text('Join with an Invitation');
+    await tester.ensureVisible(join);
+    await tester.tap(join);
+    await tester.pumpAndSettle();
+    expect(find.byType(SignUpPage), findsOneWidget);
+    expect(events, isEmpty);
+  }
+
+  Finder field(String label) => find.byWidgetPredicate(
+    (widget) => widget is TextField && widget.decoration?.labelText == label,
+  );
+
+  Future<void> enter(WidgetTester tester, String label, String value) async {
+    final input = field(label);
+    await tester.ensureVisible(input);
+    await tester.enterText(input, value);
+  }
+
+  Future<void> submit(WidgetTester tester, String label) async {
+    await tester.pumpAndSettle();
+    final button = find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+    );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('new Staff retain the code through verified email and sign-in', (
+    tester,
+  ) async {
+    const code = 'fixture-invitation-code';
+    const password = 'fixture-password';
+    await openInvitationRegistration(tester);
+    await enter(tester, 'Full name', 'Cafe Staff');
+    await enter(tester, 'Invited email address', 'staff@example.test');
+    await enter(tester, 'Invitation code', code);
+    await enter(tester, 'Password', password);
+    await enter(tester, 'Confirm password', password);
+    await submit(tester, 'Create Account');
+    expect(auth.creates, 1);
+    expect(profiles.submittedName, 'Cafe Staff');
+    expect(events, [
+      'create',
+      'name',
+      'profile',
+      'profileSaved',
+      'sendVerification',
+      'signOut',
+    ]);
+    expect(
+      tester.widget<TextField>(field('Password')).controller!.text,
+      isEmpty,
+    );
+    expect(
+      tester.widget<TextField>(field('Email address')).controller!.text,
+      'staff@example.test',
+    );
+
+    await enter(tester, 'Password', password);
+    await submit(tester, 'Log in to join');
+    expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
+    expect(find.byType(StaffInvitationPage), findsNothing);
+    (auth.currentUser! as _User).verified = true;
+    await submit(tester, 'Check again');
+    expect(find.byType(StaffInvitationPage), findsOneWidget);
+    expect(
+      tester.widget<TextField>(field('Invitation code')).controller!.text,
+      code,
+    );
+    expect(
+      tester.widget<TextField>(field('Invitation code')).obscureText,
+      isTrue,
+    );
+    final preferences = await SharedPreferences.getInstance();
+    expect(
+      preferences.getKeys().map(preferences.get),
+      everyElement(isNot(isA<String>())),
+    );
+  });
+
+  testWidgets('an existing invited account can sign in without registering', (
+    tester,
+  ) async {
+    auth.verifiedOnLogin = true;
+    await openInvitationRegistration(tester);
+    await enter(tester, 'Invited email address', 'staff@example.test');
+    await submit(tester, 'Log in to join');
+    await enter(tester, 'Password', 'fixture-password');
+    await submit(tester, 'Log in to join');
+    expect(find.byType(StaffInvitationPage), findsOneWidget);
+    expect(events, ['login', 'profile', 'profileSaved']);
+    expect(auth.creates, 0);
+  });
+
   testWidgets(
     'Splash never restores an unfinished registration, even if sign-out fails',
     (tester) async {
@@ -401,4 +542,24 @@ void main() {
       expect(find.byType(LoginPage), findsOneWidget);
     },
   );
+
+  testWidgets('Splash waits for Auth restoration before showing Welcome', (
+    tester,
+  ) async {
+    final restoration = StreamController<User?>.broadcast(sync: true);
+    auth.restoration = restoration.stream;
+    await tester.pumpWidget(
+      MaterialApp(home: SplashPage(authService: service)),
+    );
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    expect(restoration.hasListener, isTrue);
+    expect(find.byType(SplashPage), findsOneWidget);
+    expect(find.byType(WelcomePage), findsNothing);
+    restoration.add(null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(WelcomePage), findsOneWidget);
+    await restoration.close();
+  });
 }

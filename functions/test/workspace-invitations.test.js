@@ -49,6 +49,166 @@ function setOwnerGeneration(f, generation) {
 }
 const redeem = (f, invite) => invitations.redeemStaffInvitation({...f.base, auth: f.staff, data: {code: invite.code}});
 
+const approvedLanding = 'https://invite.example.invalid/staff/accept';
+const emailDelivery = import('../backend/staff-invitation-email.mjs');
+function emailFixture() {
+  const f = fixture();
+  f.store.docs.get('cafes/a').name = 'Example Bakery';
+  const options = {...f.base, auth: {uid: 'owner', token: {email_verified: true}},
+    data: {expectedCafeId: 'a', expectedMembershipGeneration: 0,
+      email: ' STAFF@example.test ', requestId: 'invitation-email-request-01'}};
+  return {f, options};
+}
+
+test('email preparation dispatches only a freshly committed invitation to its canonical recipient', async () => {
+  const {createStaffInvitationEmail, parseStaffInvitationLink} = await emailDelivery;
+  const {f, options} = emailFixture();
+  let dispatches = 0;
+  let body;
+  let key;
+  const dispatch = async (message, request) => {
+    dispatches++;
+    assert.equal(message.to, 'staff@example.test');
+    assert.equal(message.subject, 'Your VELORA Staff invitation');
+    assert.ok(message.text.includes('Example Bakery'));
+    assert.ok(message.text.includes('Accept Invitation:'));
+    assert.ok([...f.store.docs.keys()].some(path => path.startsWith('workspace_invitations/')));
+    body = message.text;
+    key = request.idempotencyKey;
+    return 'accepted';
+  };
+  const issue = createStaffInvitationEmail({approvedLanding, dispatch});
+  const results = await Promise.allSettled([issue(options), issue(options)]);
+  assert.equal(dispatches, 1);
+  const created = results.find(result => result.status === 'fulfilled').value;
+  assert.equal(created.delivery, 'accepted');
+  assert.equal(results.find(result => result.status === 'rejected').reason.code, 'already-exists');
+  const {invitation} = created;
+  const link = body.split('\n').find(line => line.startsWith('Accept Invitation: ')).slice(19);
+  assert.ok(parseStaffInvitationLink(link, approvedLanding) === invitation.code);
+  assert.ok(body.includes(invitation.expiresAt) && body.includes(invitation.code));
+  assert.ok(key === `staff-invitation/${invitation.invitationId}`);
+  assert.ok(!JSON.stringify([...f.store.docs.values()]).includes(invitation.code));
+  const requestTarget = new URL(link);
+  requestTarget.hash = '';
+  assert.equal(requestTarget.href, approvedLanding);
+  assert.equal(parseStaffInvitationLink(requestTarget.href, approvedLanding), null);
+  assert.equal(f.store.docs.has('user_cafe_memberships/new-staff'), false);
+  const joined = await redeem(f, invitation);
+  assert.equal(joined.cafeId, 'a');
+});
+
+for (const [defect, expectedCode] of [
+  ['unverified', 'unauthenticated'],
+  ['staff', 'permission-denied'],
+  ['other workspace', 'failed-precondition'],
+]) {
+  test(`email preparation denies ${defect} before commit or dispatch`, async () => {
+    const {createStaffInvitationEmail} = await emailDelivery;
+    const {f, options} = emailFixture();
+    if (defect === 'unverified') options.auth.token.email_verified = false;
+    if (defect === 'staff') options.auth.uid = 'existing';
+    if (defect === 'other workspace') options.data.expectedCafeId = 'other';
+    const before = structuredClone(f.store.docs);
+    let dispatches = 0;
+    const issue = createStaffInvitationEmail({
+      approvedLanding, dispatch: async () => { dispatches++; },
+    });
+    await assert.rejects(issue(options), {code: expectedCode});
+    assert.equal(dispatches, 0);
+    assert.deepEqual(f.store.docs, before);
+  });
+}
+
+test('a legacy business without a name still creates a shareable invitation', async () => {
+  const {createStaffInvitationEmail} = await emailDelivery;
+  const {f, options} = emailFixture();
+  delete f.store.docs.get('cafes/a').name;
+  const {delivery, invitation} = await createStaffInvitationEmail({
+    dispatch: () => assert.fail('Missing business name must not dispatch'),
+  })(options);
+  assert.equal(delivery, 'unavailable');
+  assert.equal((await redeem(f, invitation)).cafeId, 'a');
+});
+
+for (const [mode, expected] of [
+  ['reject', 'rejected'], ['throw', 'unknown'], ['timeout', 'unknown'],
+  ['ambiguous', 'unknown'], ['expired before send', 'not-attempted'],
+]) {
+  test(`email ${mode} keeps one invitation and receipt observation across restart`, async () => {
+    const {createStaffInvitationEmail} = await emailDelivery;
+    const {f, options} = emailFixture();
+    let dispatches = 0;
+    let aborted = false;
+    if (mode === 'expired before send') {
+      let reads = 0;
+      options.now = () => new Date(reads++ === 0 ? '2030-01-01Z' : '2030-01-03Z');
+    }
+    const create = () => createStaffInvitationEmail({
+      approvedLanding, timeoutMs: 5,
+      dispatch: async (_, {signal}) => {
+        dispatches++;
+        if (mode === 'reject') return 'rejected';
+        if (mode === 'throw') throw Error('Provider diagnostic is private');
+        if (mode === 'ambiguous') return {accepted: true};
+        return new Promise(resolve => signal.addEventListener('abort', () => {
+          aborted = true;
+          resolve('accepted'); // Late result never upgrades the timeout.
+        }, {once: true}));
+      },
+    });
+    const result = await create()(options);
+    assert.equal(result.delivery, expected);
+    await assert.rejects(create()(options), {code: 'already-exists'});
+    assert.equal(dispatches, mode === 'expired before send' ? 0 : 1);
+    assert.equal(aborted, mode === 'timeout');
+    assert.equal([...f.store.docs.keys()].filter(path => path.startsWith('workspace_invitations/')).length, 1);
+    const observation = await invitations.reconcileStaffInvitation({...options, data: {
+      expectedCafeId: 'a', expectedMembershipGeneration: 0,
+      requestId: options.data.requestId,
+    }});
+    assert.deepEqual(observation, {state: 'committed',
+      invitationState: mode === 'expired before send' ? 'expired' : 'pending'});
+  });
+}
+
+for (const state of ['revoked', 'redeemed', 'expired']) {
+  test(`a restarted email sender cannot reissue a ${state} invitation`, async () => {
+    const {createStaffInvitationEmail} = await emailDelivery;
+    const {f, options} = emailFixture();
+    let sends = 0;
+    const settings = {approvedLanding, dispatch: async () => { sends++; return 'unknown'; }};
+    const {invitation} = await createStaffInvitationEmail(settings)(options);
+    const episode = {expectedCafeId: 'a', expectedMembershipGeneration: 0};
+    if (state === 'expired') f.advance();
+    if (state === 'revoked') await invitations.revokeStaffInvitation({...options,
+      data: {...episode, invitationId: invitation.invitationId}});
+    if (state === 'redeemed') await redeem(f, invitation);
+    const observed = await invitations.reconcileStaffInvitation({...options,
+      data: {...episode, requestId: options.data.requestId}});
+    assert.deepEqual(observed, {state: 'committed', invitationState: state});
+    await assert.rejects(createStaffInvitationEmail(settings)(options));
+    assert.equal(sends, 1);
+  });
+}
+
+test('invitation link parser accepts only the exact approved HTTPS path and fragment', async () => {
+  const {createStaffInvitationEmail, parseStaffInvitationLink} = await emailDelivery;
+  const sample = `${'a'.repeat(32)}.${'b'.repeat(64)}`;
+  const fragment = `#invite=${sample}`;
+  assert.ok(parseStaffInvitationLink(approvedLanding + fragment, approvedLanding) === sample);
+  for (const untrusted of [
+    approvedLanding, approvedLanding + '?invite=' + sample,
+    approvedLanding + '/extra' + fragment, approvedLanding + fragment + '&extra=1',
+    approvedLanding.replace('https:', 'http:') + fragment,
+    approvedLanding.replace('invite.', 'otro.') + fragment,
+    approvedLanding.replace('https://', 'https://user@') + fragment,
+    approvedLanding + '#invite=bad',
+  ]) assert.equal(parseStaffInvitationLink(untrusted, approvedLanding), null);
+  assert.throws(() => createStaffInvitationEmail({approvedLanding: 'http://example.invalid/accept',
+    dispatch: async () => 'accepted'}), /Canonical HTTPS/);
+});
+
 for (const action of ['create', 'revoke']) {
   const invoke = (f, data) => invitations[action === 'create' ? 'createStaffInvitation' : 'revokeStaffInvitation'](
     {...f.base, auth: f.owner, data});
@@ -229,16 +389,12 @@ test('rate limits enforce creation and failed redemption attempts',async()=>{
   for(let n=0;n<10;n++)await assert.rejects(invitations.redeemStaffInvitation({...g.base,auth:{...g.staff,token:{email_verified:true,email:'wrong@example.test'}},data:{code:invite.code}}));
   await assert.rejects(invitations.redeemStaffInvitation({...g.base,auth:g.staff,data:{code:invite.code}}),code('resource-exhausted'));
 });
-test('new business types constrained; historical records preserved; second creation rejected',async()=>{
+test('historical business aliases and stored types preserve idempotency',async()=>{
   const data={businessName:'Cafe One',businessType:'Restaurant',address:'',inventoryUnit:'kg',lowStockAlerts:true,expiryReminders:true,reminderDays:3};
   for(const [type,expected] of [['cafe','Caf\u00e9'],['Caf\u00e9','Caf\u00e9'],['restaurant','Restaurant'],['bakery','Bakery']]){
     const store=new Store({});
     await createWorkspace({auth:{uid:'owner',token:{email_verified:true}},data:{...data,businessType:type},store,idFactory:()=> 'a',timestamp:()=>new Date()});
     assert.equal(store.docs.get('cafes/a').businessType,expected);
-  }
-  for(const type of ['Catering','Cloud Kitchen','Other']){
-    const store=new Store({});await assert.rejects(createWorkspace({auth:{uid:'owner',token:{email_verified:true}},data:{...data,businessType:type},store,idFactory:()=> 'a',timestamp:()=>new Date()}),code('invalid-argument'));
-    assert.equal(store.docs.size,0);
   }
   const store=new Store({});const args={auth:{uid:'owner',token:{email_verified:true}},data,store,idFactory:()=> 'a',timestamp:()=>new Date()};
   await createWorkspace(args);await assert.rejects(createWorkspace({...args,data:{...data,businessName:'Second'}}),code('already-exists'));

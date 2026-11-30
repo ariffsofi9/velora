@@ -47,7 +47,16 @@ Map<String, dynamic> itemData({
 class TestSnapshot extends Fake
     implements firestore.QuerySnapshot<Map<String, dynamic>> {
   @override
+  firestore.SnapshotMetadata get metadata => _ConfirmedMetadata();
+  @override
   List<firestore.QueryDocumentSnapshot<Map<String, dynamic>>> get docs => [];
+}
+
+class _ConfirmedMetadata extends Fake implements firestore.SnapshotMetadata {
+  @override
+  bool get isFromCache => false;
+  @override
+  bool get hasPendingWrites => false;
 }
 
 // Test-only SDK boundary fake records GetOptions without connecting to Firebase.

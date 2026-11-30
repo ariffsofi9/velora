@@ -14,7 +14,25 @@
       "deviceId": "chrome",
       "args": [
         "--dart-define=VELORA_FIREBASE_PROJECT=velora-73222",
+        "--dart-define=VELORA_PUBLIC_ORIGIN=https://rest-api.velora-smart-inventory.workers.dev",
+        "--dart-define=VELORA_FIRESTORE_INVENTORY=true",
+        "--dart-define=VELORA_ENABLE_LOCAL_FRONTEND=true",
+        "--web-hostname=localhost",
         "--web-port=58561"
+      ]
+    },
+    {
+      "name": "Velora Chrome (REAL Firestore Add pilot)",
+      "request": "launch",
+      "type": "dart",
+      "deviceId": "chrome",
+      "args": [
+        "--web-port=58561",
+        "--web-hostname=localhost",
+        "--dart-define=VELORA_ENABLE_LOCAL_FRONTEND=true",
+        "--dart-define=VELORA_FIREBASE_PROJECT=velora-73222",
+        "--dart-define=VELORA_PUBLIC_ORIGIN=https://rest-api.velora-smart-inventory.workers.dev",
+        "--dart-define=VELORA_FIRESTORE_INVENTORY=true"
       ]
     }
   ]

@@ -5,11 +5,13 @@ class DashboardHeader extends StatelessWidget {
   final Widget notificationBell;
   final String? firstName;
   final String? photoUrl;
+  final String? businessIdentity;
   const DashboardHeader({
     super.key,
     required this.notificationBell,
     this.firstName,
     this.photoUrl,
+    this.businessIdentity,
   });
 
   @override
@@ -75,7 +77,7 @@ class DashboardHeader extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Your inventory at a glance.',
+                businessIdentity ?? 'Your inventory at a glance.',
                 style: text.bodySmall?.copyWith(
                   color: DashboardStyle.secondary,
                 ),

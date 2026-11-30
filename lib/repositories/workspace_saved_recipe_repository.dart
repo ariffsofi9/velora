@@ -1,6 +1,10 @@
-import '../services/android_pilot_policy.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
 import '../models/saved_recipe.dart';
+import '../services/android_pilot_policy.dart';
+import '../services/platform_journal_store.dart';
 import '../services/workspace_session.dart';
 
 enum SavedRecipeFailure {
@@ -42,11 +46,12 @@ class SavedRecipeSession {
       revision == other.revision &&
       emailVerified == other.emailVerified &&
       identical(workspace, other.workspace);
-  bool get valid =>
-      projectId == 'velora-spark-test' &&
+  bool get valid => workspace.isActive && validForCachedRead;
+  bool get validForCachedRead =>
+      (projectId == 'velora-spark-test' || projectId == 'velora-73222') &&
       emailVerified &&
       SavedRecipeValidation.integer(revision) &&
-      workspace.isActive &&
+      workspace.canReadCached &&
       SavedRecipeValidation.id(uid) &&
       uid == workspace.uid &&
       SavedRecipeValidation.id(workspace.cafeId) &&
@@ -72,6 +77,15 @@ abstract interface class SavedRecipeObservationPort {
   );
 }
 
+abstract interface class SavedRecipeMutationPort {
+  Future<Object?> mutate(SavedRecipeSession session, SavedRecipeIntent intent);
+}
+
+String newSavedRecipeKey() {
+  final random = Random.secure();
+  return base64Url.encode(List.generate(24, (_) => random.nextInt(256)));
+}
+
 class SessionSavedRecipeCursor {
   final SavedRecipeCursor wire;
   final SavedRecipeSession _session;
@@ -84,12 +98,19 @@ class SavedRecipesPage {
   SavedRecipesPage._(this.items, this.nextCursor);
 }
 
-/// One session episode only. No HTTP/Firebase initialization, retries, digest
-/// computation or durable recovery claims. Mutations always fail before I/O.
+/// Workspace-scoped reads and optional journal-backed mutations for one session.
 class WorkspaceSavedRecipeRepository {
   final AndroidPilotPolicy pilotPolicy;
   final SavedRecipeReadPort readPort;
   final SavedRecipeObservationPort observationPort;
+  final SavedRecipeMutationPort? mutationPort;
+  final PlatformJournalStore? journal;
+  bool get canMutate =>
+      !_invalid &&
+      _session.workspace.isActive &&
+      mutationPort != null &&
+      journal != null &&
+      pilotPolicy.state == AndroidPilotState.normal;
   final SavedRecipeSession? Function() currentSession;
   final Duration timeout;
   late final SavedRecipeSession _session;
@@ -101,6 +122,8 @@ class WorkspaceSavedRecipeRepository {
     required this.pilotPolicy,
     required this.readPort,
     required this.observationPort,
+    this.mutationPort,
+    this.journal,
     required this.currentSession,
     required Stream<SavedRecipeSession?> sessionChanges,
     this.timeout = const Duration(seconds: 15),
@@ -137,6 +160,13 @@ class WorkspaceSavedRecipeRepository {
     if (!_changes.isClosed) _changes.add(null);
   }
 
+  void _checkDenial(SavedRecipeException error) {
+    if (error.failure == SavedRecipeFailure.permission ||
+        error.failure == SavedRecipeFailure.session) {
+      _invalidate();
+    }
+  }
+
   void _requirePolicy(
     AndroidPilotCapability capability, {
     bool observation = false,
@@ -148,6 +178,9 @@ class WorkspaceSavedRecipeRepository {
   }
 
   void _check() {
+    if (_readingCache) {
+      throw const SavedRecipeException(SavedRecipeFailure.unavailable);
+    }
     _requirePolicy(AndroidPilotCapability.savedRecipesReads);
     bool valid;
     try {
@@ -183,6 +216,7 @@ class WorkspaceSavedRecipeRepository {
       _check();
       return result;
     } on SavedRecipeException catch (error) {
+      _checkDenial(error);
       throw SavedRecipeException(
         error.failure,
         outcomeUnknown: observation || error.outcomeUnknown,
@@ -214,12 +248,18 @@ class WorkspaceSavedRecipeRepository {
     }
   }
 
+  bool get _readingCache =>
+      !_invalid &&
+      _session.validForCachedRead &&
+      _session.workspace.limitedOffline &&
+      _session.matches(currentSession());
+
   Future<SavedRecipesPage> list({
     required String mode,
     required int limit,
     SessionSavedRecipeCursor? cursor,
   }) async {
-    _check();
+    if (!_readingCache) _check();
     if (!['active', 'archived', 'all'].contains(mode) ||
         limit < 1 ||
         limit > 20 ||
@@ -239,45 +279,61 @@ class WorkspaceSavedRecipeRepository {
       'limit': limit,
       'cursor': cursor?.wire.data,
     });
-    return _perform(() => readPort.read(_session, 'list', request), (raw) {
-      final d = SavedRecipeValidation.fields(raw, [
-        'schemaVersion',
-        'cafeId',
-        'items',
-        'nextCursor',
-      ]);
-      if (d['schemaVersion'] != 1 ||
-          d['cafeId'] != _session.workspace.cafeId ||
-          d['items'] is! List ||
-          (d['items'] as List).length > limit) {
-        SavedRecipeValidation.invalid();
-      }
-      final items = (d['items'] as List).map(SavedRecipeSummary.parse).toList();
-      var previous = cursor?.wire.afterId ?? '';
-      for (final item in items) {
-        if (item.recipeId.compareTo(previous) <= 0 ||
-            (mode != 'all' && item.isArchived != (mode == 'archived'))) {
+    final key = ('saved-list', mode, limit, cursor?.wire.afterId);
+    if (_readingCache) {
+      return _session.workspace.cached<SavedRecipesPage>(key) ??
+          (throw const SavedRecipeException(SavedRecipeFailure.unavailable));
+    }
+    final page = await _perform(
+      () => readPort.read(_session, 'list', request),
+      (raw) {
+        final d = SavedRecipeValidation.fields(raw, [
+          'schemaVersion',
+          'cafeId',
+          'items',
+          'nextCursor',
+        ]);
+        if (d['schemaVersion'] != 1 ||
+            d['cafeId'] != _session.workspace.cafeId ||
+            d['items'] is! List ||
+            (d['items'] as List).length > limit) {
           SavedRecipeValidation.invalid();
         }
-        previous = item.recipeId;
-      }
-      final next = d['nextCursor'] == null
-          ? null
-          : SavedRecipeCursor.parse(d['nextCursor']);
-      if (next != null) {
-        _cursor(next, mode, limit);
-        if (items.length != limit || next.afterId != previous) {
-          SavedRecipeValidation.invalid();
+        final items = (d['items'] as List)
+            .map(SavedRecipeSummary.parse)
+            .toList();
+        var previous = cursor?.wire.afterId ?? '';
+        for (final item in items) {
+          if (item.recipeId.compareTo(previous) <= 0 ||
+              (mode != 'all' && item.isArchived != (mode == 'archived'))) {
+            SavedRecipeValidation.invalid();
+          }
+          previous = item.recipeId;
         }
-      }
-      return SavedRecipesPage._(
-        List.unmodifiable(items),
-        next == null ? null : SessionSavedRecipeCursor._(next, _session),
-      );
-    });
+        final next = d['nextCursor'] == null
+            ? null
+            : SavedRecipeCursor.parse(d['nextCursor']);
+        if (next != null) {
+          _cursor(next, mode, limit);
+          if (items.length != limit || next.afterId != previous) {
+            SavedRecipeValidation.invalid();
+          }
+        }
+        return SavedRecipesPage._(
+          List.unmodifiable(items),
+          next == null ? null : SessionSavedRecipeCursor._(next, _session),
+        );
+      },
+    );
+    return _session.workspace.remember(key, page);
   }
 
   Future<SavedRecipe> get(String recipeId) async {
+    final key = ('saved-recipe', recipeId);
+    if (_readingCache) {
+      return _session.workspace.cached<SavedRecipe>(key) ??
+          (throw const SavedRecipeException(SavedRecipeFailure.unavailable));
+    }
     _check();
     if (!SavedRecipeValidation.recipeId(recipeId)) {
       throw const SavedRecipeException(SavedRecipeFailure.invalid);
@@ -286,33 +342,265 @@ class WorkspaceSavedRecipeRepository {
       ..._expectations,
       'recipeId': recipeId,
     });
-    return _perform(() => readPort.read(_session, 'get', request), (raw) {
-      final d = SavedRecipeValidation.fields(raw, [
-        'schemaVersion',
-        'cafeId',
-        'item',
-      ]);
-      if (d['schemaVersion'] != 1 || d['cafeId'] != _session.workspace.cafeId) {
-        SavedRecipeValidation.invalid();
-      }
-      final item = SavedRecipe.parse(
-        d['item'],
-        projectId: _session.projectId,
-        cafeId: _session.workspace.cafeId,
-      );
-      if (item.recipeId != recipeId) SavedRecipeValidation.invalid();
-      return item;
-    });
+    final detail = await _perform(
+      () => readPort.read(_session, 'get', request),
+      (raw) {
+        final d = SavedRecipeValidation.fields(raw, [
+          'schemaVersion',
+          'cafeId',
+          'item',
+        ]);
+        if (d['schemaVersion'] != 1 ||
+            d['cafeId'] != _session.workspace.cafeId) {
+          SavedRecipeValidation.invalid();
+        }
+        final item = SavedRecipe.parse(
+          d['item'],
+          projectId: _session.projectId,
+          cafeId: _session.workspace.cafeId,
+        );
+        if (item.recipeId != recipeId) SavedRecipeValidation.invalid();
+        return item;
+      },
+    );
+    return _session.workspace.remember(key, detail);
   }
 
   Future<SavedRecipeAcknowledgement> save(SavedRecipeSaveIntent intent) async {
-    throw const SavedRecipeException(SavedRecipeFailure.unavailable);
+    return _mutate(intent);
   }
 
   Future<SavedRecipeAcknowledgement> lifecycle(
     SavedRecipeLifecycleIntent intent,
   ) async {
-    throw const SavedRecipeException(SavedRecipeFailure.unavailable);
+    return _mutate(intent);
+  }
+
+  String get _slot {
+    String segment(String value) =>
+        base64Url.encode(utf8.encode(value)).replaceAll('=', '');
+    return 'journal/1/${segment(_session.projectId)}/${segment(_session.uid)}/recipes/'
+        '${segment(_session.workspace.cafeId)}/${_session.workspace.membershipGeneration}';
+  }
+
+  // One outstanding write per actor/workspace episode. The only dispatch grant
+  // is the successful originating transaction. Restart may only observe.
+  static const _cleared = '{"cleared":true}';
+  static const _chunkSize = 12000;
+  ({String hash, int parts}) _head(Object? raw) {
+    final head = SavedRecipeValidation.fields(jsonDecode(raw as String), [
+      'hash',
+      'parts',
+    ]);
+    final parts = head['parts'];
+    if (!SavedRecipeValidation.digest(head['hash']) ||
+        parts is! int ||
+        parts < 1 ||
+        parts > 4) {
+      throw const FormatException();
+    }
+    return (hash: head['hash'] as String, parts: parts);
+  }
+
+  Future<SavedRecipeAcknowledgement> _mutate(SavedRecipeIntent intent) async {
+    if (!canMutate) {
+      throw const SavedRecipeException(SavedRecipeFailure.unavailable);
+    }
+    _check();
+    if (intent.request['expectedCafeId'] != _session.workspace.cafeId ||
+        intent.request['expectedMembershipGeneration'] !=
+            _session.workspace.membershipGeneration ||
+        (intent.operation == 'lifecycle' && !_session.workspace.isOwner)) {
+      throw const SavedRecipeException(SavedRecipeFailure.permission);
+    }
+    final payload = jsonEncode({
+      'operation': intent.operation,
+      'request': intent.request,
+    });
+    final encoded = base64Url.encode(utf8.encode(payload));
+    final hash = await journal!.sha256(payload);
+    _check();
+    final claimed = await journal!.engine.transaction((tx) async {
+      final previous = await tx.read(_slot);
+      if (previous != null && previous != _cleared) return false;
+      // The engines bound each value to 16 KiB. Publish all pieces atomically.
+      for (var start = 0; start < encoded.length; start += _chunkSize) {
+        await tx.put(
+          '$_slot/${start ~/ _chunkSize}',
+          jsonEncode({
+            'data': encoded.substring(
+              start,
+              min(start + _chunkSize, encoded.length),
+            ),
+          }),
+        );
+      }
+      await tx.put(
+        _slot,
+        jsonEncode({
+          'hash': hash,
+          'parts': (encoded.length + _chunkSize - 1) ~/ _chunkSize,
+        }),
+      );
+      return true;
+    });
+    if (!claimed) {
+      throw const SavedRecipeException(
+        SavedRecipeFailure.conflict,
+        outcomeUnknown: true,
+      );
+    }
+    try {
+      _check();
+      final raw = await mutationPort!.mutate(_session, intent);
+      if (!_session.valid || !_session.matches(currentSession()) || _invalid) {
+        throw const SavedRecipeException(
+          SavedRecipeFailure.session,
+          outcomeUnknown: true,
+        );
+      }
+      final ack = await _ack(intent, raw);
+      await _clear(hash);
+      _check();
+      return ack;
+    } on SavedRecipeException catch (e) {
+      _checkDenial(e);
+      if (!e.outcomeUnknown) await _clear(hash);
+      rethrow;
+    } catch (_) {
+      throw const SavedRecipeException(
+        SavedRecipeFailure.unavailable,
+        outcomeUnknown: true,
+      );
+    }
+  }
+
+  Future<SavedRecipeAcknowledgement> _ack(
+    SavedRecipeIntent intent,
+    Object? raw,
+  ) async {
+    final cafe = _session.workspace.cafeId;
+    final ack = SavedRecipeAcknowledgement.parse(
+      raw,
+      cafeId: cafe,
+      operation: intent.operation,
+    );
+    final requestHash = await journal!.sha256(
+      jsonEncode([
+        'velora.saved-recipe.request.v1',
+        _session.projectId,
+        _session.uid,
+        cafe,
+        intent.request['idempotencyKey'],
+      ]),
+    );
+    final r = intent.request;
+    final payload = <Object?>[
+      intent.operation,
+      cafe,
+      r['expectedMembershipGeneration'],
+    ];
+    if (intent is SavedRecipeSaveIntent) {
+      final recipe = SavedRecipeContent.parse(r['recipe']);
+      // Canonical content uses JSON numbers. Normalize integral Dart doubles
+      // before encoding so whole quantities match JSON.stringify.
+      final digest = await journal!.sha256(
+        jsonEncode([
+          'velora.saved-recipe.content.v1',
+          recipe.title,
+          [
+            for (final i in recipe.ingredients)
+              [
+                i.itemId,
+                i.quantity == i.quantity.toInt()
+                    ? i.quantity.toInt()
+                    : i.quantity,
+                i.unit,
+              ],
+          ],
+          recipe.steps,
+          recipe.whyRecommended,
+        ]),
+      );
+      final id = await journal!.sha256(
+        jsonEncode([
+          'velora.saved-recipe.id.v1',
+          _session.projectId,
+          cafe,
+          digest,
+        ]),
+      );
+      if (ack.data['recipeId'] != 'recipe_$id' ||
+          ack.data['contentDigest'] != digest) {
+        throw const FormatException();
+      }
+      final attribution = SavedRecipeAttribution.parse(r['attribution']);
+      payload.addAll([
+        digest,
+        attribution.kind,
+        attribution.provider,
+        attribution.ticketId,
+      ]);
+    } else {
+      payload.addAll([r['recipeId'], r['expectedVersion'], r['action']]);
+    }
+    final payloadHash = await journal!.sha256(
+      jsonEncode(['velora.saved-recipe.payload.v1', payload]),
+    );
+    if (ack.data['requestHash'] != requestHash ||
+        ack.data['payloadHash'] != payloadHash ||
+        (intent.operation == 'lifecycle' &&
+            (ack.data['recipeId'] != intent.request['recipeId'] ||
+                ack.version != (intent.request['expectedVersion'] as int) + 1 ||
+                ack.data['isArchived'] !=
+                    (intent.request['action'] == 'archive')))) {
+      throw const FormatException();
+    }
+    return ack;
+  }
+
+  Future<void> _clear(String hash) => journal!.engine.transaction((tx) async {
+    final head = await tx.read(_slot);
+    if (head == null || head == _cleared) return;
+    final meta = _head(head);
+    if (meta.hash == hash) {
+      for (var i = 0; i < meta.parts; i++) {
+        await tx.put('$_slot/$i', _cleared);
+      }
+      await tx.put(_slot, _cleared);
+    }
+  });
+
+  /// Returns true while an original request still lacks a committed receipt.
+  Future<bool> recoverPending() async {
+    if (!canMutate) return false;
+    _check();
+    final pending = await journal!.engine.transaction((tx) async {
+      final head = await tx.read(_slot);
+      if (head == null || head == _cleared) return null;
+      final meta = _head(head);
+      final pieces = StringBuffer();
+      for (var i = 0; i < meta.parts; i++) {
+        final raw = await tx.read('$_slot/$i') as String;
+        final chunk = SavedRecipeValidation.fields(jsonDecode(raw), ['data']);
+        pieces.write(chunk['data'] as String);
+      }
+      return (meta.hash, utf8.decode(base64Url.decode(pieces.toString())));
+    });
+    _check();
+    if (pending == null) return false;
+    if (await journal!.sha256(pending.$2) != pending.$1) {
+      throw const FormatException();
+    }
+    final data = jsonDecode(pending.$2);
+    final intent = SavedRecipeIntent.fromEnvelope(data);
+    final observed = await reconcile(intent);
+    if (!observed.committed) return true;
+    await _ack(intent, observed.result!.data);
+    _check();
+    await _clear(pending.$1);
+    _check();
+    return false;
   }
 
   Future<SavedRecipeReconciliation> reconcile(

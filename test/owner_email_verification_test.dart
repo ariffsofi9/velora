@@ -96,7 +96,7 @@ void main() {
   );
   test('invalid type/unit/reminder choices fail before transport', () {
     for (final values in [
-      ('Catering', 'kg', 3),
+      ('Hardware Store', 'kg', 3),
       ('Bakery', 'box', 3),
       ('Bakery', 'kg', 2),
     ]) {

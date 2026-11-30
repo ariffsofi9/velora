@@ -1,0 +1,180 @@
+// Inserted inside match /cafes/{cafeId}. The activity create is the single
+// authorization point. Companion grants require that exact activity to be NEW.
+function invItem(id) {
+  return /databases/$(database)/documents/cafes/$(cafeId)/inventory/$(id);
+}
+function invMovement(id) {
+  return /databases/$(database)/documents/cafes/$(cafeId)/inventory_movements/$(id);
+}
+function invActivity(id) {
+  return /databases/$(database)/documents/cafes/$(cafeId)/activities/$(id);
+}
+function invInteger(n, min) { return n is int && n >= min && n <= 9007199254740991; }
+function invText(s, min, max) {
+  return s is string && s.size() >= min && s.size() <= max && s == s.trim() &&
+    s.matches('[^\\x00-\\x1f\\x7f-\\x9f]*');
+}
+function invId(s) {
+  // Only a single document segment can be interpolated into a scoped path.
+  return s is string && s.matches('[^/\\\\]{1,128}') && !(s in ['.', '..']);
+}
+function invUnit(u) { return u in ['kg', 'g', 'L', 'ml', 'pcs']; }
+function invActiveLink(data, uid) {
+  return data.schemaVersion is int && link(data,uid,cafeId);
+}
+function invGenerations(mapping, member) {
+  let generation = mapping.get('membershipGeneration',-1);
+  let memberGeneration = member.get('membershipGeneration',-1);
+  return generation is int && memberGeneration is int && generation == memberGeneration &&
+    (generation == -1 ? !('membershipGeneration' in mapping) && !('membershipGeneration' in member) :
+      generation >= 0 && generation <= 9007199254740991);
+}
+function invOwnerLinks(owner) {
+  let member = get(/databases/$(database)/documents/cafes/$(cafeId)/members/$(owner)).data;
+  let mapping = get(/databases/$(database)/documents/user_cafe_memberships/$(owner)).data;
+  return member.role == 'owner' && invActiveLink(mapping,owner) && invActiveLink(member,owner) &&
+    invGenerations(mapping,member);
+}
+function invMember(generation) {
+  let uid = request.auth.uid;
+  let mapping = get(/databases/$(database)/documents/user_cafe_memberships/$(uid)).data;
+  let membership = get(/databases/$(database)/documents/cafes/$(cafeId)/members/$(uid)).data;
+  let cafe = get(/databases/$(database)/documents/cafes/$(cafeId)).data;
+  let owner = cafe.ownerUid;
+  return cafe.status == 'active' && cafe.schemaVersion is int && cafe.schemaVersion == 1 &&
+    invActiveLink(mapping,uid) && invActiveLink(membership,uid) && invGenerations(mapping,membership) &&
+    (generation == null || generation == mapping.get('membershipGeneration',0)) &&
+    (uid == owner ? membership.role == 'owner' : membership.role == 'staff' && invId(owner) && invOwnerLinks(owner));
+}
+function invAuthorized(generation) {
+  return signedIn() && request.auth.token.email_verified == true && invMember(generation);
+}
+function invRead() { return invAuthorized(null); }
+function invMetadataValues(m) {
+  return invText(m.name,1,100) && invText(m.category,1,60) && invUnit(m.unit) &&
+    invText(m.imageUrl,0,2048) &&
+    (m.imageUrl == '' || m.imageUrl.matches('https://[^/@?#\\s]+([/?#][^\\s]*)?')) &&
+    m.expiryDate is timestamp && m.expiryDate == m.expiryDate.date();
+}
+function invValidMetadata(m) {
+  return m is map && m.keys().hasOnly(['name','category','unit','imageUrl','expiryDate']) && invMetadataValues(m);
+}
+function invMetadataMatches(m, i) {
+  return m == {'name': i.name, 'category': i.category, 'unit': i.unit,
+    'imageUrl': i.imageUrl, 'expiryDate': i.expiryDate};
+}
+function invNewActivity(id, itemId) {
+  return id is string && id.matches('inventory_(create|stock|update|lifecycle)_[0-9a-f]{64}') &&
+    !exists(invActivity(id)) && getAfter(invActivity(id)).data.itemId == itemId;
+}
+function invItemWrite(itemId) {
+  return signedIn() && invNewActivity(request.resource.data.directActivityId, itemId);
+}
+function invMovementWrite(id) {
+  let m = request.resource.data;
+  let initial = m.type == 'initial_stock';
+  return signedIn() && m.requestHash.matches('[0-9a-f]{64}') &&
+    id == (initial ? 'create_' : 'stock_') + m.requestHash &&
+    invNewActivity((initial ? 'inventory_create_' : 'inventory_stock_') + m.requestHash, m.itemId);
+}
+function invBase(a) {
+  return a.cafeId == cafeId && (a.type == 'inventory_created' || invId(a.itemId)) &&
+    a.actorUid == request.auth.uid && a.schemaVersion is int && a.schemaVersion == 1 &&
+    a.createdAt == request.time && a.payloadHash == 'firestore-v1' &&
+    a.operationKey is string && a.operationKey.matches('[A-Za-z0-9_-]{16,128}') &&
+    a.requestHash == hashing.sha256(request.auth.uid + '\u0000' + cafeId + '\u0000' + a.operationKey).toHexString().lower() &&
+    invInteger(a.generation,0);
+}
+function invAuditKeys(a, extra) {
+  return a.keys().hasOnly(['cafeId','itemId','actorUid','schemaVersion','createdAt',
+    'requestHash','operationKey','generation','payloadHash','type'].concat(extra));
+}
+function invCreate(a,id,i) {
+  let path = invMovement('create_' + a.requestHash);
+  let m = getAfter(path).data;
+  let metadata = a.metadata;
+  return id == 'inventory_create_' + a.requestHash && a.itemId == 'item_' + a.requestHash &&
+    !exists(invItem(a.itemId)) && !exists(path) &&
+    invAuditKeys(a,['metadata','itemName','quantity','unit']) &&
+    invValidMetadata(metadata) && a.itemName == metadata.name && a.unit == metadata.unit &&
+    invInteger(a.quantity,0) && i.quantity is int && i.quantity == a.quantity &&
+    i.diff(metadata).affectedKeys().hasOnly(['cafeId','quantity','schemaVersion','createdBy',
+      'createdAt','updatedAt','createRequestHash','createPayloadHash','directActivityId','lifecycleState']) &&
+    i.cafeId == cafeId && i.schemaVersion is int && i.schemaVersion == 1 &&
+    i.createdBy == a.actorUid && i.createdAt == request.time && i.updatedAt == request.time &&
+    i.createRequestHash == a.requestHash && i.createPayloadHash == a.payloadHash &&
+    i.directActivityId == id && i.lifecycleState == 'active' &&
+    m.schemaVersion is int && m.quantity is int && m == {
+      'cafeId': cafeId, 'itemId': a.itemId, 'actorUid': a.actorUid, 'schemaVersion': 1,
+      'createdAt': a.createdAt, 'requestHash': a.requestHash, 'type': 'initial_stock',
+      'quantity': a.quantity, 'unit': a.unit
+    };
+}
+function invAdvance(a,id,i) {
+  return invInteger(i.version,2) && a.resultVersion is int && i.version == a.resultVersion &&
+    i.version == a.fromVersion + 1 && i.updatedAt == a.createdAt &&
+    i.updatedBy == a.actorUid && i.directActivityId == id;
+}
+function invStock(a,id,b,i) {
+  let path = invMovement('stock_' + a.requestHash);
+  let m = getAfter(path).data;
+  let delta = a.direction == 'in' ? a.quantity : -a.quantity;
+  return id == 'inventory_stock_' + a.requestHash && !exists(path) &&
+    invAuditKeys(a,['direction','quantity','unit','reason','previousQuantity','resultingQuantity','fromVersion','resultVersion']) &&
+    b.get('lifecycleState','active') == 'active' && invAdvance(a,id,i) &&
+    i.diff(b).affectedKeys().hasOnly(['quantity','version','updatedAt','updatedBy','directActivityId','lastStockRequestHash']) &&
+    i.lastStockRequestHash == a.requestHash && a.quantity is int && a.quantity > 0 &&
+    a.direction in ['in','out'] && a.reason == a.reason.trim() &&
+    a.reason.matches('[^\\x00-\\x1f\\x7f-\\x9f]{0,200}') && a.unit == b.get('unit','pcs') && invUnit(a.unit) &&
+    a.previousQuantity is int && a.previousQuantity == b.quantity &&
+    a.resultingQuantity is int && invInteger(i.quantity,0) &&
+    i.quantity == b.quantity + delta && a.resultingQuantity == i.quantity &&
+    m.schemaVersion is int && m.quantity is int &&
+    !m.keys().hasAny(['operationKey','generation']) &&
+    m.diff(a).affectedKeys().hasOnly(['operationKey','generation','type','delta']) &&
+    m.type == (delta > 0 ? 'stock_in' : 'stock_out') && m.delta is int && m.delta == delta &&
+    m.fromVersion is int && m.resultVersion is int && m.previousQuantity is int && m.resultingQuantity is int;
+}
+function invEditChanges(a,id,b,i) {
+  let editable = ['name','category','unit','imageUrl','expiryDate'].toSet();
+  let changed = i.diff(b).affectedKeys();
+  let reported = a.changedFields.toSet();
+  return a.updated == true && reported.size() > 0 && reported.size() == a.changedFields.size() &&
+    reported == changed.intersection(editable) && invMetadataValues(a.metadata) &&
+    invAdvance(a,id,i) && i.lastUpdateRequestHash == a.requestHash &&
+    changed.difference(editable).hasOnly(['version','updatedAt','updatedBy','directActivityId','lastUpdateRequestHash']);
+}
+function invEdit(a,id,b,i) {
+  return id == 'inventory_update_' + a.requestHash && b.get('lifecycleState','active') == 'active' &&
+    invAuditKeys(a,['metadata','updated','changedFields','fromVersion','resultVersion']) &&
+    invMetadataMatches(a.metadata,i) && a.changedFields is list &&
+    (a.type == 'inventory_update_noop' ? a.updated == false && a.changedFields == [] &&
+      i == b && a.resultVersion is int && a.resultVersion == a.fromVersion : invEditChanges(a,id,b,i));
+}
+function invLifecycle(a,id,b,i) {
+  let archive = a.type == 'inventory_archived';
+  return id == 'inventory_lifecycle_' + a.requestHash && invAdvance(a,id,i) &&
+    invAuditKeys(a,['fromState','resultState','preservedQuantity','fromVersion','resultVersion']) &&
+    a.fromState == b.get('lifecycleState','active') && a.fromState == (archive ? 'active' : 'archived') &&
+    a.resultState == i.lifecycleState && a.resultState == (archive ? 'archived' : 'active') &&
+    a.preservedQuantity is int && a.preservedQuantity == b.quantity &&
+    i.lastLifecycleRequestHash == a.requestHash &&
+    i.diff(b).affectedKeys().hasOnly(['version','updatedAt','updatedBy','directActivityId','lastLifecycleRequestHash',
+      'lifecycleState','archivedBy','archivedAt']) &&
+    (archive ? i.archivedBy == a.actorUid && i.archivedAt == request.time :
+      !i.keys().hasAny(['archivedBy','archivedAt']));
+}
+function invExisting(a,id,i) {
+  let b = get(invItem(a.itemId)).data;
+  let version = b.get('version',1);
+  return b.get('cafeId',cafeId) == cafeId && b.get('schemaVersion',1) is int && b.get('schemaVersion',1) == 1 &&
+    invInteger(b.quantity,0) && invInteger(version,1) && a.fromVersion is int && a.fromVersion == version &&
+    (a.type == 'inventory_stock_adjusted' ? invStock(a,id,b,i) :
+     (a.type in ['inventory_updated','inventory_update_noop'] ? invEdit(a,id,b,i) :
+      a.type in ['inventory_archived','inventory_restored'] && invLifecycle(a,id,b,i)));
+}
+function invAuthorize(a,id) {
+  return invAuthorized(a.generation) && invBase(a) &&
+    (a.type == 'inventory_created' ? invCreate(a,id,getAfter(invItem(a.itemId)).data) :
+      invExisting(a,id,getAfter(invItem(a.itemId)).data));
+}

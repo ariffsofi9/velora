@@ -62,6 +62,23 @@ Matcher _failedStorage() => throwsA(isA<PlatformJournalFailure>());
 
 void main() {
   test(
+    'workspace recovery database preserves an unresolved record on reopen',
+    () async {
+      const name = IndexedDbJournalEngine.workspaceCreationDatabase;
+      const key = 'synthetic/workspace-reopen';
+      const record = '{"state":"unresolved"}';
+      final journal = await IndexedDbJournalEngine.open(name: name);
+      try {
+        await journal.transaction((tx) => tx.put(key, record));
+      } finally {
+        journal.close();
+      }
+      final reopened = await IndexedDbJournalEngine.open(name: name);
+      addTearDown(reopened.close);
+      expect(await reopened.transaction((tx) => tx.read(key)), record);
+    },
+  );
+  test(
     'REAL inventory database acknowledges a strict write and reopens',
     () async {
       const name = IndexedDbJournalEngine.inventoryDatabase;

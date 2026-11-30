@@ -12,6 +12,7 @@ import '../../services/workspace_inventory_https_transport.dart';
 import '../../services/workspace_session.dart';
 import '../business_setup/business_setup_page.dart';
 import '../home/home_page.dart';
+import '../team/staff_invitation_page.dart';
 import 'workspace_session_boundary.dart';
 import 'owner_email_verification_page.dart';
 import '../../services/owner_email_verification.dart';
@@ -159,6 +160,10 @@ class WorkspaceGate extends StatefulWidget {
   homeBuilder;
   final WidgetBuilder? setupBuilder;
   final bool initiallyBlocked;
+  final WorkspaceFailure initialFailure;
+  final bool joiningWithInvitation;
+  final String? invitationCode;
+  final bool allowOwnerSetup;
   final OwnerEmailVerification? ownerVerification;
   final OfflineVerifiedWorkspaceInventory? offlineInventory;
   final Stream<bool>? offlineAuthority;
@@ -177,6 +182,10 @@ class WorkspaceGate extends StatefulWidget {
     this.homeBuilder,
     this.setupBuilder,
     this.initiallyBlocked = false,
+    this.initialFailure = WorkspaceFailure.sessionChanged,
+    this.joiningWithInvitation = false,
+    this.invitationCode,
+    this.allowOwnerSetup = true,
     this.ownerVerification,
     this.offlineInventory,
     this.offlineAuthority,
@@ -206,9 +215,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
     super.initState();
     if (widget.initiallyBlocked) {
       _loading = false;
-      _failure = const WorkspaceResolutionException(
-        WorkspaceFailure.sessionChanged,
-      );
+      _failure = WorkspaceResolutionException(widget.initialFailure);
     } else {
       _resolve();
     }
@@ -219,6 +226,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
     _resolving = true;
     final revision = ++_revision;
     final pilot = _pilot;
+    final authService = widget.authService;
     final inventory = widget.offlineInventory;
     final offlineBuilder = widget.offlineHomeBuilder;
     final offlineAuthority = widget.offlineAuthority;
@@ -291,13 +299,35 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
         });
         return false;
       }
+      if (widget.joiningWithInvitation) {
+        if (offline ||
+            !(pilot?.allows(AndroidPilotCapability.teamCallables) ?? true)) {
+          throw const WorkspaceResolutionException(
+            WorkspaceFailure.unauthenticated,
+          );
+        }
+        if (ModalRoute.of(context)?.isCurrent == false) return false;
+        final code = widget.invitationCode;
+        _replace(
+          (_) => StaffInvitationPage(
+            pilot: pilot,
+            auth: auth,
+            initialInvitationCode: code,
+          ),
+          '/join-business',
+          bound,
+        );
+        return true;
+      }
       final inventoryRevision = inventory?.revision;
       final resolver = widget.resolver ?? WorkspaceResolver(auth: auth);
-      final workspace = await (pilot != null
-          ? pilot.resolveEligibleWorkspace(
-              resolve: offline ? resolver.resolve : null,
-            )
-          : resolver.resolve());
+      final workspace =
+          await (pilot != null
+                  ? pilot.resolveEligibleWorkspace(
+                      resolve: offline ? resolver.resolve : null,
+                    )
+                  : resolver.resolve())
+              .timeout(FirebaseOwnerEmailVerification.defaultTimeout);
       bound.requireCurrent();
       if (workspace.uid != bound.uid ||
           auth.currentUser?.emailVerified != true) {
@@ -350,6 +380,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
               ? WorkspaceSessionBoundary(
                   session: session,
                   pilot: pilot,
+                  authService: authService,
                   child: child,
                 )
               : child;
@@ -364,7 +395,16 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
       }
       final current = _session?.isCurrent ?? false;
       if (current &&
+          error.failure == WorkspaceFailure.accessRemoved &&
+          pilot?.policy.isRestricted != true &&
+          !offline) {
+        await _logout(message: workspaceAccessRemovedMessage);
+        return false;
+      }
+      if (current &&
           !offline &&
+          widget.allowOwnerSetup &&
+          !widget.joiningWithInvitation &&
           pilot?.policy.isRestricted != true &&
           _auth.currentUser?.emailVerified == true &&
           error.failure == WorkspaceFailure.missingMembership &&
@@ -436,26 +476,41 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
     await _resolve();
   }
 
-  Future<void> _logout() async {
+  Future<void> _logout({String? message}) async {
     final pilot = _pilot;
+    final authService = widget.authService;
     if (_routing) return;
     _revision++;
     _routing = true;
     try {
-      await (pilot?.authService ?? widget.authService ?? AuthService())
-          .signOut();
+      await (pilot?.authService ?? authService ?? AuthService()).signOut();
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
         PageRouteBuilder<void>(
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              LoginPage(pilot: pilot),
+          pageBuilder: (context, animation, secondaryAnimation) => LoginPage(
+            pilot: pilot,
+            authService: authService,
+            message: message,
+          ),
         ),
         (_) => false,
       );
     } catch (_) {
-      if (mounted) setState(() => _routing = false);
+      if (mounted) {
+        setState(() {
+          _routing = false;
+          _resolving = false;
+          if (message != null) {
+            _loading = false;
+            _showVerification = false;
+            _failure = const WorkspaceResolutionException(
+              WorkspaceFailure.accessRemoved,
+            );
+          }
+        });
+      }
     }
   }
 
@@ -493,7 +548,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
   ) {
     _routing = true;
     final pilot = _pilot;
-    final authService = widget.authService;
+    final configuration = widget;
     var admitted = false;
     Navigator.pushReplacement(
       context,
@@ -504,7 +559,16 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
                   bound.auth.currentUser?.emailVerified != true)) {
             return WorkspaceGate(
               pilot: pilot,
-              authService: authService,
+              authService: configuration.authService,
+              resolver: configuration.resolver,
+              homeBuilder: configuration.homeBuilder,
+              setupBuilder: configuration.setupBuilder,
+              allowOwnerSetup:
+                  configuration.allowOwnerSetup &&
+                  !configuration.joiningWithInvitation,
+              offlineInventory: configuration.offlineInventory,
+              offlineAuthority: configuration.offlineAuthority,
+              offlineHomeBuilder: configuration.offlineHomeBuilder,
               initiallyBlocked: true,
             );
           }
@@ -517,6 +581,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
   }
 
   String get _title => switch (_failure?.failure) {
+    WorkspaceFailure.accessRemoved => workspaceAccessRemovedMessage,
     WorkspaceFailure.inconsistentMembership => 'Workspace access not verified',
     WorkspaceFailure.sessionChanged ||
     WorkspaceFailure.unauthenticated => 'Session could not be verified',
@@ -524,6 +589,10 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
   };
 
   String get _message => switch (_failure?.failure) {
+    WorkspaceFailure.accessRemoved =>
+      'Your account remains active. Contact your business owner if you believe this was a mistake.',
+    WorkspaceFailure.missingMembership when !widget.allowOwnerSetup =>
+      'Your membership is not available yet. Try again to check your workspace.',
     WorkspaceFailure.inconsistentMembership =>
       'Your workspace membership is incomplete or inconsistent. Please contact your business owner or support.',
     WorkspaceFailure.sessionChanged || WorkspaceFailure.unauthenticated =>

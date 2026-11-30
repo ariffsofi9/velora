@@ -359,6 +359,48 @@ class SavedRecipeCursor {
 }
 
 sealed class SavedRecipeIntent {
+  factory SavedRecipeIntent.fromEnvelope(Object? raw) {
+    final envelope = SavedRecipeValidation.fields(raw, [
+      'operation',
+      'request',
+    ]);
+    final save = envelope['operation'] == 'save';
+    if (!save && envelope['operation'] != 'lifecycle') {
+      SavedRecipeValidation.invalid();
+    }
+    final r = SavedRecipeValidation.fields(envelope['request'], [
+      'expectedCafeId',
+      'expectedMembershipGeneration',
+      'idempotencyKey',
+      if (save) ...[
+        'recipe',
+        'attribution',
+      ] else ...[
+        'recipeId',
+        'expectedVersion',
+        'action',
+      ],
+    ]);
+    final cafe = r['expectedCafeId'] as String,
+        gen = r['expectedMembershipGeneration'] as int,
+        key = r['idempotencyKey'] as String;
+    return save
+        ? SavedRecipeSaveIntent(
+            expectedCafeId: cafe,
+            expectedMembershipGeneration: gen,
+            idempotencyKey: key,
+            recipe: SavedRecipeContent.parse(r['recipe']),
+            attribution: SavedRecipeAttribution.parse(r['attribution']),
+          )
+        : SavedRecipeLifecycleIntent(
+            expectedCafeId: cafe,
+            expectedMembershipGeneration: gen,
+            idempotencyKey: key,
+            recipeId: r['recipeId'] as String,
+            expectedVersion: r['expectedVersion'] as int,
+            action: r['action'] as String,
+          );
+  }
   final Map<String, Object?> request;
   final String operation;
   SavedRecipeIntent._(this.operation, Map<String, Object?> data)

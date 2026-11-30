@@ -25,6 +25,7 @@ class _Invites implements StaffInvitations {
   int revokes = 0;
   int redeems = 0;
   String? email;
+  StaffInvitationDelivery delivery = StaffInvitationDelivery.unavailable;
   Object? redeemError;
   Object? revokeError;
   Object? revokeResponse = <String, dynamic>{'revoked': true};
@@ -38,10 +39,11 @@ class _Invites implements StaffInvitations {
     capturedCreates.add(workspace);
     creates++;
     email = value;
-    return const StaffInvitation(
+    return StaffInvitation(
       'synthetic-id',
       'synthetic-display-code',
       '2030-01-01',
+      delivery: delivery,
     );
   }
 
@@ -180,13 +182,41 @@ Future<void> _largeViewport(WidgetTester tester) async {
 
 Future<void> _createDisplayed(WidgetTester tester, String label) async {
   await tester.enterText(find.byType(TextField).first, 'private@example.test');
-  await tester.tap(find.text('Create invitation'));
+  await tester.tap(find.text('Send Invitation'));
   await tester.pumpAndSettle();
+  await _showManualCode(tester);
   expect(find.text('code-$label'), findsOneWidget);
   expect(
-    tester.widget<TextField>(find.byType(TextField).last).controller!.text,
-    'id-$label',
+    tester.widget<TextField>(find.byType(TextField)).controller!.text,
+    isEmpty,
   );
+}
+
+Future<void> _showManualCode(WidgetTester tester, [int index = 0]) async {
+  final share = find.text('Share code privately').at(index);
+  await tester.ensureVisible(share);
+  await tester.pumpAndSettle();
+  await tester.tap(share);
+  await tester.pumpAndSettle();
+}
+
+Finder _revokeButton([String? email]) => email == null
+    ? find.widgetWithText(TextButton, 'Revoke').first
+    : find.descendant(
+        of: find.widgetWithText(ListTile, email),
+        matching: find.widgetWithText(TextButton, 'Revoke'),
+      );
+
+Future<void> _confirmRevoke(WidgetTester tester, [String? email]) async {
+  final button = _revokeButton(email);
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 250));
+  await tester.tap(find.widgetWithText(FilledButton, 'Revoke'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 250));
 }
 
 Map<String, dynamic> _creationResponse([String letter = 'a']) {
@@ -273,8 +303,9 @@ void main() {
         find.byType(TextField).first,
         'staff@example.test',
       );
-      await tester.tap(find.text('Create invitation'));
+      await tester.tap(find.text('Send Invitation'));
       await tester.pumpAndSettle();
+      await _showManualCode(tester);
       expect(find.text(_creationResponse()['code']), findsOneWidget);
       session.invalidate();
       await tester.pumpWidget(page());
@@ -284,7 +315,7 @@ void main() {
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Create invitation'),
+              find.widgetWithText(FilledButton, 'Send Invitation'),
             )
             .onPressed,
         isNull,
@@ -704,18 +735,18 @@ void main() {
         final next = _ownerScope('owner-a', 'b', 7);
         final creation = Completer<StaffInvitation>();
         final revocation = Completer<void>();
-        service.creation = creation.future;
         service.revocation = revocation.future;
         await _mountLifecycle(tester, auth, service, first);
         if (action == 'create') {
+          service.creation = creation.future;
           await tester.enterText(
             find.byType(TextField).first,
             'staff@example.test',
           );
-          await tester.tap(find.text('Create invitation'));
+          await tester.tap(find.text('Send Invitation'));
         } else {
-          await tester.enterText(find.byType(TextField).last, 'original-id');
-          await tester.tap(find.text('Revoke invitation'));
+          await _createDisplayed(tester, 'pending');
+          await _confirmRevoke(tester);
         }
         await tester.pump();
         final captures = action == 'create'
@@ -724,7 +755,7 @@ void main() {
         expect(captures.single, same(first));
         await _mountLifecycle(tester, auth, service, next);
         creation.complete(
-          const StaffInvitation('old-id', 'old-private-code', '2030'),
+          const StaffInvitation('old-id', 'old-private-code', '2030-01-01'),
         );
         revocation.complete();
         await tester.pumpAndSettle();
@@ -773,13 +804,7 @@ void main() {
         expect(tester.state(find.byType(StaffInvitationPage)), same(state));
         if (transition == 'equivalent') {
           expect(find.text('code-first'), findsOneWidget);
-          expect(
-            tester
-                .widget<TextField>(find.byType(TextField).last)
-                .controller!
-                .text,
-            'id-first',
-          );
+          expect(find.text('private@example.test'), findsOneWidget);
         } else {
           expect(find.text('code-first'), findsNothing);
           for (final field in tester.widgetList<TextField>(
@@ -819,10 +844,11 @@ void main() {
           if (operation == 'revoke') {
             await _createDisplayed(tester, 'old');
             oldService.revocation = revoke.future;
-            await tester.tap(find.text('Revoke invitation'));
+            await _confirmRevoke(tester);
           } else {
             oldService.creation = create.future;
-            await tester.tap(find.text('Create invitation'));
+            await tester.enterText(find.byType(TextField), 'old@example.test');
+            await tester.tap(find.text('Send Invitation'));
           }
           await tester.pump();
           expect(find.byType(CircularProgressIndicator), findsOneWidget);
@@ -837,12 +863,17 @@ void main() {
           await _createDisplayed(tester, 'new');
           final nextPending = Completer<StaffInvitation>();
           nextService.creation = nextPending.future;
-          await tester.tap(find.text('Create invitation'));
+          await tester.enterText(find.byType(TextField), 'latest@example.test');
+          await tester.tap(find.text('Send Invitation'));
           await tester.pump();
           if (completion == 'success') {
             if (operation == 'create') {
               create.complete(
-                const StaffInvitation('id-stale', 'PRIVATE-OLD-CODE', '2030'),
+                const StaffInvitation(
+                  'id-stale',
+                  'PRIVATE-OLD-CODE',
+                  '2030-01-01',
+                ),
               );
             } else {
               revoke.complete();
@@ -873,13 +904,13 @@ void main() {
             tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
             isNull,
           );
-          expect(find.text('code-new'), findsOneWidget);
+          expect(find.text('private@example.test'), findsOneWidget);
           expect(
             tester
                 .widget<TextField>(find.byType(TextField).last)
                 .controller!
                 .text,
-            'id-new',
+            'latest@example.test',
           );
           expect(find.text('Invitation revoked.'), findsNothing);
           expect(find.textContaining('PRIVATE'), findsNothing);
@@ -894,11 +925,13 @@ void main() {
             false,
           );
           nextPending.complete(
-            const StaffInvitation('id-latest', 'code-latest', '2030'),
+            const StaffInvitation('id-latest', 'code-latest', '2030-01-01'),
           );
           await tester.pumpAndSettle();
           expect(find.byType(CircularProgressIndicator), findsNothing);
+          await _showManualCode(tester);
           expect(find.text('code-latest'), findsOneWidget);
+          expect(find.text('private@example.test'), findsOneWidget);
           expect(nextService.creates, 2);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
@@ -928,19 +961,20 @@ void main() {
         if (operation == 'revoke') {
           await _createDisplayed(tester, 'old');
           service.revocation = action.future;
-          await tester.tap(find.text('Revoke invitation'));
+          await _confirmRevoke(tester);
         } else if (operation == 'redeem') {
           service.redemption = action.future;
           await tester.tap(find.text('Redeem invitation'));
         } else {
           service.creation = create.future;
-          await tester.tap(find.text('Create invitation'));
+          await tester.enterText(find.byType(TextField), 'old@example.test');
+          await tester.tap(find.text('Send Invitation'));
         }
         await tester.pump();
         await tester.pumpWidget(const MaterialApp(home: Text('New screen')));
         if (operation == 'create') {
           create.complete(
-            const StaffInvitation('id-old', 'PRIVATE-CODE', '2030'),
+            const StaffInvitation('id-old', 'PRIVATE-CODE', '2030-01-01'),
           );
         } else {
           action.complete();
@@ -970,13 +1004,21 @@ void main() {
         await _mountLifecycle(tester, auth, service, _ownerScope('owner-a'));
         await _createDisplayed(tester, 'first');
         if (!matching) {
-          await tester.enterText(find.byType(TextField).last, 'unrelated-id');
+          service.creation = Future.value(
+            const StaffInvitation('unrelated-id', 'other-code', '2030-01-01'),
+          );
+          await tester.enterText(find.byType(TextField), 'other@example.test');
+          await tester.tap(find.text('Send Invitation'));
+          await tester.pumpAndSettle();
         }
-        await tester.tap(find.text('Revoke invitation'));
+        await _confirmRevoke(
+          tester,
+          matching ? 'private@example.test' : 'other@example.test',
+        );
         await tester.pumpAndSettle();
         expect(service.revokedId, matching ? 'id-first' : 'unrelated-id');
         expect(
-          find.text('code-first'),
+          find.text('private@example.test'),
           matching ? findsNothing : findsOneWidget,
         );
         expect(find.text('Invitation revoked.'), findsOneWidget);
@@ -993,7 +1035,8 @@ void main() {
       final service = _CreationInvites()
         ..creationError = TimeoutException('PRIVATE');
       await _mountLifecycle(tester, auth, service, _ownerScope('owner-a'));
-      await tester.tap(find.text('Create invitation'));
+      await tester.enterText(find.byType(TextField), 'staff@example.test');
+      await tester.tap(find.text('Send Invitation'));
       await tester.pumpAndSettle();
       final guard = StaffInvitationCreation.forSession(auth, 'owner-a');
       expect(guard.blocked, true);
@@ -1062,10 +1105,7 @@ void main() {
           tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
         );
-        expect(
-          tester.widget<OutlinedButton>(find.byType(OutlinedButton)).onPressed,
-          isNull,
-        );
+        expect(find.widgetWithText(TextButton, 'Revoke'), findsNothing);
         expect(service.creates, 0);
         expect(service.revokes, 0);
         await tester.pumpWidget(const SizedBox());
@@ -1295,8 +1335,9 @@ void main() {
   });
   for (final outcome in ['success', 'permission', 'timeout', 'malformed']) {
     testWidgets(
-      'creation replacement $outcome preserves invitation and paired ID',
+      'consecutive creation $outcome preserves the earlier invitation and correct input',
       (tester) async {
+        await _largeViewport(tester);
         final invites = _CreationInvites();
         await tester.pumpWidget(
           MaterialApp(
@@ -1307,16 +1348,17 @@ void main() {
           find.byType(TextField).first,
           'staff@example.test',
         );
-        await tester.tap(find.text('Create invitation'));
+        await tester.tap(find.text('Send Invitation'));
         await tester.pumpAndSettle();
         final old = _creationResponse();
+        await _showManualCode(tester);
         expect(find.text(old['code']), findsOneWidget);
         expect(
           tester
               .widget<TextField>(find.byType(TextField).last)
               .controller!
               .text,
-          old['invitationId'],
+          isEmpty,
         );
         final pending = Completer<void>();
         invites.creationPending = pending.future;
@@ -1330,6 +1372,7 @@ void main() {
         if (outcome == 'timeout') {
           invites.creationError = TimeoutException('PRIVATE');
         }
+        await tester.enterText(find.byType(TextField), 'other@example.test');
         final callback = tester
             .widget<FilledButton>(find.byType(FilledButton))
             .onPressed!;
@@ -1337,26 +1380,29 @@ void main() {
         callback();
         await tester.pump();
         expect(invites.creates, 2);
-        expect(find.text(old['code']), findsOneWidget);
+        expect(find.text('staff@example.test'), findsOneWidget);
         expect(
           tester
               .widget<TextField>(find.byType(TextField).last)
               .controller!
               .text,
-          old['invitationId'],
+          'other@example.test',
         );
         pending.complete();
         await tester.pumpAndSettle();
         expect(find.byType(CircularProgressIndicator), findsNothing);
         final success = outcome == 'success';
-        final expected = success ? _creationResponse('b') : old;
-        expect(find.text(expected['code']), findsOneWidget);
+        expect(find.text('staff@example.test'), findsOneWidget);
+        expect(
+          find.widgetWithText(ListTile, 'other@example.test'),
+          success ? findsOneWidget : findsNothing,
+        );
         expect(
           tester
               .widget<TextField>(find.byType(TextField).last)
               .controller!
               .text,
-          expected['invitationId'],
+          success ? isEmpty : 'other@example.test',
         );
         expect(find.text('Invitation revoked.'), findsNothing);
         expect(find.textContaining('PRIVATE'), findsNothing);
@@ -1387,23 +1433,11 @@ void main() {
           callback(); // A stale callback may not bypass the unknown guard.
           await tester.pumpAndSettle();
           expect(invites.creates, 2);
-          await tester.scrollUntilVisible(
-            find.text('Revoke invitation'),
-            150,
-            scrollable: find
-                .descendant(
-                  of: find.byType(ListView),
-                  matching: find.byType(Scrollable),
-                )
-                .first,
-          );
-          await tester.ensureVisible(find.text('Revoke invitation'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Revoke invitation'));
+          await _confirmRevoke(tester);
           await tester.pumpAndSettle();
           await tester.drag(find.byType(ListView), const Offset(0, 1000));
           await tester.pumpAndSettle();
-          expect(find.text(old['code']), findsNothing);
+          expect(find.text('staff@example.test'), findsNothing);
           expect(invites.guard.blocked, true);
           expect(
             tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
@@ -1556,8 +1590,9 @@ void main() {
               find.byType(TextField).first,
               'staff@example.test',
             );
-            await tester.tap(find.text('Create invitation'));
+            await tester.tap(find.text('Send Invitation'));
             await tester.pumpAndSettle();
+            await _showManualCode(tester);
           } else {
             await tester.enterText(
               find.byType(TextField).first,
@@ -1589,22 +1624,23 @@ void main() {
               invites.redeemError = failure;
             }
           }
-          final label = ownerMode ? 'Revoke invitation' : 'Redeem invitation';
-          await tester.ensureVisible(find.text(label));
-          final button = ownerMode
-              ? find.byType(OutlinedButton)
-              : find.byType(FilledButton);
-          final callback = tester.widget<ButtonStyleButton>(button).onPressed!;
-          callback();
-          callback(); // A stale callback must still respect the synchronous busy guard.
-          await tester.pump();
+          final button = find.widgetWithText(FilledButton, 'Redeem invitation');
+          if (ownerMode) {
+            await _confirmRevoke(tester);
+          } else {
+            final callback = tester.widget<FilledButton>(button).onPressed!;
+            callback();
+            callback();
+            await tester.pump();
+          }
           expect(ownerMode ? invites.revokes : invites.redeems, 1);
           expect(find.byType(CircularProgressIndicator), findsOneWidget);
           expect(joined, 0);
           pending.complete();
           await tester.pumpAndSettle();
           expect(find.byType(CircularProgressIndicator), findsNothing);
-          expect(tester.widget<ButtonStyleButton>(button).onPressed, isNotNull);
+          if (!ownerMode)
+            expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
           expect(ownerMode ? invites.revokes : invites.redeems, 1);
           final success = outcome == 'acknowledged';
           if (ownerMode) {
@@ -1613,7 +1649,7 @@ void main() {
               success ? findsOneWidget : findsNothing,
             );
             expect(
-              find.text('synthetic-display-code'),
+              find.text('staff@example.test'),
               success ? findsNothing : findsOneWidget,
             );
           } else {
@@ -1744,18 +1780,46 @@ void main() {
         home: _invitationPage(ownerMode: true, invitations: invites),
       ),
     );
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      find.widgetWithText(FilledButton, 'Send Invitation'),
+      findsOneWidget,
+    );
     await tester.enterText(find.byType(TextField).first, 'staff@example.test');
-    await tester.tap(find.text('Create invitation'));
+    await tester.tap(find.text('Send Invitation'));
     await tester.pumpAndSettle();
     expect(invites.creates, 1);
     expect(invites.email, 'staff@example.test');
+    expect(find.textContaining('Email sending is unavailable'), findsOneWidget);
+    expect(find.text('synthetic-display-code'), findsNothing);
+    await _showManualCode(tester);
     expect(find.text('synthetic-display-code'), findsOneWidget);
-    await tester.ensureVisible(find.text('Revoke invitation'));
-    await tester.tap(find.text('Revoke invitation'));
+    await _confirmRevoke(tester);
     await tester.pumpAndSettle();
     expect(invites.revokes, 1);
     expect(find.text('synthetic-display-code'), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('Brevo acceptance clears the email and leaves sharing hidden', (
+    tester,
+  ) async {
+    final invites = _Invites()..delivery = StaffInvitationDelivery.accepted;
+    await tester.pumpWidget(
+      MaterialApp(home: _invitationPage(ownerMode: true, invitations: invites)),
+    );
+    await tester.enterText(find.byType(TextField), 'staff@example.test');
+    await tester.tap(find.text('Send Invitation'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+    expect(
+      find.text('Invitation created. Brevo accepted the email request.'),
+      findsOneWidget,
+    );
+    expect(find.text('staff@example.test'), findsOneWidget);
+    expect(find.text('Share code privately'), findsNothing);
   });
   testWidgets(
     'staff redeems and re-enters gate callback only after service success',

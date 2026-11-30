@@ -5,10 +5,17 @@ const BUSINESS_TYPES = new Set([
   'Restaurant',
   'Café',
   'Bakery',
+  'Beverage Shop',
   'Catering',
+  'Food Stall / Kiosk',
+  'Food Truck',
   'Cloud Kitchen',
   'Other',
-  'cafe', 'restaurant', 'bakery',
+]);
+const BUSINESS_TYPE_ALIASES = new Map([
+  ['cafe', 'Café'],
+  ['restaurant', 'Restaurant'],
+  ['bakery', 'Bakery'],
 ]);
 const INVENTORY_UNITS = new Set(['kg', 'g', 'L', 'ml', 'pcs']);
 const REMINDER_DAYS = new Set([1, 3, 7]);
@@ -30,24 +37,25 @@ const FORBIDDEN_AUTHORITY_FIELDS = new Set([
 ]);
 
 class WorkspaceCreationError extends Error {
-  constructor(code, message) {
+  constructor(code, message, field) {
     super(message);
     this.name = 'WorkspaceCreationError';
     this.code = code;
+    this.field = field;
   }
 }
 
-function invalid(message) {
-  throw new WorkspaceCreationError('invalid-argument', message);
+function invalid(message, field) {
+  throw new WorkspaceCreationError('invalid-argument', message, field);
 }
 
-function cleanText(value, field, {min = 0, max}) {
-  if (typeof value !== 'string') invalid(`${field} must be text.`);
+function cleanText(value, field, label, {min = 0, max}) {
+  if (typeof value !== 'string') invalid(`${label} must be text.`, field);
   const cleaned = value.trim().replace(/\s+/g, ' ');
   if (cleaned.length < min || cleaned.length > max) {
-    invalid(`${field} must be between ${min} and ${max} characters.`);
+    invalid(`${label} must be between ${min} and ${max} characters.`, field);
   }
-  if (/\p{Cc}/u.test(cleaned)) invalid(`${field} contains invalid characters.`);
+  if (/\p{Cc}/u.test(cleaned)) invalid(`${label} contains invalid characters.`, field);
   return cleaned;
 }
 
@@ -62,28 +70,28 @@ function validateInput(raw) {
     if (!ALLOWED_FIELDS.has(key)) invalid(`Unsupported field: ${key}.`);
   }
 
-  const businessName = cleanText(raw.businessName, 'Business name', {
+  const businessName = cleanText(raw.businessName, 'businessName', 'Business name', {
     min: 2,
     max: 80,
   });
-  const businessType = cleanText(raw.businessType, 'Business type', {
-    min: 2,
-    max: 40,
-  });
-  if (!BUSINESS_TYPES.has(businessType)) invalid('Unsupported business type.');
+  const type = typeof raw.businessType === 'string' ? raw.businessType.trim().replace(/\s+/g, ' ') : '';
+  const businessType = BUSINESS_TYPE_ALIASES.get(type) ?? type;
+  if (!BUSINESS_TYPES.has(businessType)) {
+    invalid('Unsupported business type.', 'businessType');
+  }
 
   const address = raw.address == null
     ? ''
-    : cleanText(raw.address, 'Business address', {max: 200});
+    : cleanText(raw.address, 'address', 'Business address', {max: 200});
   const inventoryUnit = raw.inventoryUnit ?? 'kg';
-  if (!INVENTORY_UNITS.has(inventoryUnit)) invalid('Unsupported inventory unit.');
+  if (!INVENTORY_UNITS.has(inventoryUnit)) invalid('Unsupported inventory unit.', 'inventoryUnit');
 
   const lowStockAlerts = raw.lowStockAlerts ?? true;
   const expiryReminders = raw.expiryReminders ?? true;
   const reminderDays = raw.reminderDays ?? 3;
-  if (typeof lowStockAlerts !== 'boolean') invalid('Invalid low-stock setting.');
-  if (typeof expiryReminders !== 'boolean') invalid('Invalid expiry setting.');
-  if (!REMINDER_DAYS.has(reminderDays)) invalid('Invalid reminder timing.');
+  if (typeof lowStockAlerts !== 'boolean') invalid('Invalid low-stock setting.', 'lowStockAlerts');
+  if (typeof expiryReminders !== 'boolean') invalid('Invalid expiry setting.', 'expiryReminders');
+  if (!REMINDER_DAYS.has(reminderDays)) invalid('Invalid reminder timing.', 'reminderDays');
 
   return {
     businessName,
@@ -132,8 +140,6 @@ async function createWorkspace({auth, data, store, idFactory, timestamp}) {
     );
   }
   const input = validateInput(data);
-  const aliases = {cafe: 'Caf\u00e9', restaurant: 'Restaurant', bakery: 'Bakery'};
-  input.businessType = aliases[input.businessType] ?? input.businessType;
   const proposedCafeId = idFactory();
   if (!validId(proposedCafeId)) {
     throw new WorkspaceCreationError('internal', 'Workspace ID generation failed.');
@@ -178,10 +184,6 @@ async function createWorkspace({auth, data, store, idFactory, timestamp}) {
       return {cafeId: existingCafeId, created: false};
     }
 
-    const newTypes = new Map([['cafe', 'Caf\u00e9'], ['restaurant', 'Restaurant'], ['bakery', 'Bakery'],
-      ['Caf\u00e9', 'Caf\u00e9'], ['Restaurant', 'Restaurant'], ['Bakery', 'Bakery']]);
-    if (!newTypes.has(input.businessType)) invalid('Unsupported business type for new workspaces.');
-    input.businessType = newTypes.get(input.businessType);
     const cafeId = proposedCafeId;
     const now = timestamp();
     transaction.create(`cafes/${cafeId}`, {

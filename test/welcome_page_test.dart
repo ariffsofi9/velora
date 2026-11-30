@@ -10,7 +10,7 @@ import 'package:velora/screens/auth/workspace_gate.dart';
 import 'package:velora/services/auth_service.dart';
 
 class _Session extends Fake implements AuthService {
-  final Future<bool> result;
+  Future<bool> result;
   _Session(this.result);
   @override
   Future<bool> canRestoreSession() => result;
@@ -54,7 +54,7 @@ void main() {
         await tester.pumpWidget(_app(const WelcomePage(), scale: scale));
         await tester.pumpAndSettle();
         expect(find.text('Velora'), findsOneWidget);
-        expect(find.text('Your Caf\u00e9 Inventory Partner'), findsOneWidget);
+        expect(find.text('AI Smart Inventory for F&B'), findsOneWidget);
         final button = find.widgetWithText(FilledButton, 'Get Started');
         await tester.ensureVisible(button);
         await tester.pumpAndSettle();
@@ -104,14 +104,19 @@ void main() {
   });
 
   testWidgets(
-    'Session check failure falls back to Welcome without granting access',
+    'Session check failure stays on Splash until a successful explicit retry',
     (tester) async {
       final session = Completer<bool>();
-      await tester.pumpWidget(
-        _app(SplashPage(authService: _Session(session.future))),
-      );
+      final auth = _Session(session.future);
+      await tester.pumpWidget(_app(SplashPage(authService: auth)));
       await tester.pump(const Duration(seconds: 3));
       session.completeError(StateError('offline'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SplashPage), findsOneWidget);
+      expect(find.byType(WelcomePage), findsNothing);
+      expect(find.byType(WorkspaceGate), findsNothing);
+      auth.result = Future.value(false);
+      await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byType(WelcomePage), findsOneWidget);
       expect(find.byType(WorkspaceGate), findsNothing);

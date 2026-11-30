@@ -11,6 +11,7 @@ import 'inventory_health_card.dart';
 class DashboardContent extends StatelessWidget {
   final String? firstName;
   final String? photoUrl;
+  final String? businessIdentity;
   final int expired;
   final int totalItems;
   final int nearExpiry;
@@ -30,6 +31,7 @@ class DashboardContent extends StatelessWidget {
     super.key,
     this.firstName,
     this.photoUrl,
+    this.businessIdentity,
     this.expired = 0,
     required this.totalItems,
     required this.nearExpiry,
@@ -72,6 +74,7 @@ class DashboardContent extends StatelessWidget {
                   notificationBell: notificationBell,
                   firstName: firstName,
                   photoUrl: photoUrl,
+                  businessIdentity: businessIdentity,
                 ),
                 const SizedBox(height: 20),
                 InventoryOverview(
@@ -122,7 +125,7 @@ class DashboardContent extends StatelessWidget {
                           onStockOutTap!,
                         ),
                       _action(
-                        'AI Suggestions',
+                        'Discover',
                         Icons.auto_awesome_outlined,
                         onSuggestionTap,
                       ),

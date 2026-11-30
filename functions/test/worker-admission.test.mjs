@@ -213,7 +213,10 @@ before(async () => {
         const incoming = new Request(request, {headers});
         if (env.USE_FIXTURE_SOURCE) {
           const source = headers.get('x-fixture-fault') === 'binding-removed' ? undefined : fixtureSource;
-          return worker.fetch(incoming, {...env, VELORA_GOOGLE_TOKEN_SOURCE: source}, ctx);
+          const fixtureMode = headers.get('x-fixture-fault');
+          const discover = fixtureMode === 'disabled-secret' || fixtureMode === 'enabled-ai'
+            ? {VELORA_DISCOVER_AI: 'v1', VELORA_GROQ_API_KEY: fixtureMode === 'enabled-ai' ? 'SYNTHETIC_FIXTURE_ONLY' : ''} : {};
+          return worker.fetch(incoming, {...env, ...discover, VELORA_GOOGLE_TOKEN_SOURCE: source}, ctx);
         }
         const fault = request.headers.get('x-fixture-fault');
         const dependencies = {accessToken: token, async transport(url, options) {
@@ -332,6 +335,8 @@ test('REAL Worker uses the existing REST authorization with REAL-only synthetic 
   const bearer = identity.token(owner, {aud: realProject, iss: `https://securetoken.google.com/${realProject}`});
   assert.deepEqual(await postReal(bearer), {status: 403, body: {error: 'permission-denied'}});
   assert.deepEqual(await postReal(bearer, '/ai/generate'), {status: 404, body: {error: 'not-found'}});
+  assert.equal((await postReal(bearer, '/ai/generate', {'x-fixture-fault': 'disabled-secret'})).status, 404);
+  assert.equal((await postReal(bearer, '/ai/generate', {'x-fixture-fault': 'enabled-ai'})).status, 400);
   assert.deepEqual(await postReal(bearer, route, {'x-fixture-fault': 'binding-removed'}),
     {status: 503, body: {error: 'unavailable'}});
   redirectAccount = true;
@@ -421,10 +426,13 @@ test('claims are one-shot and stale releases cannot free another permit', async 
   await finish(second);
 });
 
-test('unclaimed slots expire while claimed slots survive elapsed deadlines and runtime restart', async () => {
+test('unclaimed slots expire while attributed slots survive elapsed deadlines and runtime restart', async () => {
   const running = await reserve('peer', [randomUUID(), Date.now() + 450]);
   assert.equal(await invoke('peer', 'claim', running), true);
+  assert.equal(await invoke('peer', 'attribute', [...running, uidKey(owner)]), true);
   const abandoned = await reserve('test', [randomUUID(), Date.now() + 450]);
+  const secondAbandoned = await reserve('test', [randomUUID(), Date.now() + 450]);
+  assert.ok(secondAbandoned);
   assert.equal(await reserve('test'), null);
   await runtime.dispose();
   await delay(500);
@@ -432,11 +440,16 @@ test('unclaimed slots expire while claimed slots survive elapsed deadlines and r
   const replacement = await reserve('test');
   assert.ok(replacement);
   assert.equal(await invoke('peer', 'claim', abandoned), false);
-  assert.equal(await reserve('peer'), null);
+  assert.equal(await invoke('peer', 'claim', secondAbandoned), false);
+  const persisted = await occupy('peer', owner);
+  const denied = await reserve('peer');
+  assert.ok(denied);
+  assert.equal(await invoke('peer', 'claim', denied), true);
+  assert.equal(await invoke('peer', 'attribute', [...denied, uidKey(owner)]), false);
   await finish(running);
-  const additional = await reserve('peer');
-  assert.ok(additional);
-  await finish(additional);
+  assert.equal(await invoke('peer', 'attribute', [...denied, uidKey(owner)]), true);
+  await finish(denied);
+  await finish(persisted);
   await finish(replacement);
 });
 

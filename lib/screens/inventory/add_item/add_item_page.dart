@@ -3,6 +3,7 @@ import 'package:flutter/services.dart' show appFlavor;
 import '../../../services/android_pilot_policy.dart';
 import '../../auth/workspace_gate.dart';
 import '../../../core/theme/app_tokens.dart';
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -34,7 +35,7 @@ class AddItemPage extends StatefulWidget {
   State<AddItemPage> createState() => _AddItemPageState();
 }
 
-class _AddItemPageState extends State<AddItemPage> {
+class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   late final _buildPolicy = AndroidPilotPolicy.fromBuildConfiguration(
     isWeb: kIsWeb,
     platform: defaultTargetPlatform,
@@ -46,7 +47,7 @@ class _AddItemPageState extends State<AddItemPage> {
   bool _policyBlocked = false;
   bool get _allowed =>
       !_policyBlocked &&
-      widget.workspaceSession?.isActive != false &&
+      widget.workspaceSession?.canReadCached != false &&
       (_policy.state == AndroidPilotState.normal ||
           _policy.permits(AndroidPilotCapability.inventoryMutations));
   bool get _current => mounted && _allowed;
@@ -64,6 +65,7 @@ class _AddItemPageState extends State<AddItemPage> {
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(oldWidget.creator, widget.creator)) {
       _policyBlocked = true;
+      oldWidget.workspaceSession?.removeListener(_onAvailability);
     }
   }
 
@@ -75,7 +77,13 @@ class _AddItemPageState extends State<AddItemPage> {
   DateTime? selectedDate;
   bool isSaving = false;
   bool _confirmationPending = false;
-  bool get _editable => !isSaving && !_confirmationPending;
+  Timer? _confirmationTimer;
+  int _confirmationAttempts = 0;
+  bool _checkingConfirmation = false;
+  bool get _editable =>
+      widget.workspaceSession?.isActive != false &&
+      !isSaving &&
+      !_confirmationPending;
   String? _submissionFingerprint;
   String? _idempotencyKey;
 
@@ -88,13 +96,67 @@ class _AddItemPageState extends State<AddItemPage> {
   void initState() {
     super.initState();
     _boundPolicy = _policy;
+    WidgetsBinding.instance.addObserver(this);
+    widget.workspaceSession?.addListener(_onAvailability);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.workspaceSession?.removeListener(_onAvailability);
+    _confirmationTimer?.cancel();
     itemNameController.dispose();
     quantityController.dispose();
     super.dispose();
+  }
+
+  void _onAvailability() {
+    if (!_current) return;
+    setState(() {});
+    if (widget.workspaceSession?.isActive == true) {
+      _confirmationAttempts = 0;
+      _scheduleConfirmation();
+    } else {
+      _confirmationTimer?.cancel();
+      _confirmationTimer = null;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _onAvailability();
+  }
+
+  void _scheduleConfirmation() {
+    final creator = widget.creator;
+    final key = _idempotencyKey;
+    if (!_current ||
+        !_confirmationPending ||
+        _checkingConfirmation ||
+        _confirmationTimer?.isActive == true ||
+        _confirmationAttempts >= 2 ||
+        widget.workspaceSession?.isActive != true ||
+        key == null ||
+        creator is! HttpsWorkspaceInventory ||
+        !creator.automaticallyConfirms)
+      return;
+    _confirmationTimer = Timer(
+      Duration(seconds: 2 << _confirmationAttempts++),
+      () async {
+        if (!_current || widget.workspaceSession?.isActive != true) return;
+        _checkingConfirmation = true;
+        final result = await creator.confirmOperation('create', key);
+        _checkingConfirmation = false;
+        if (!_current || _idempotencyKey != key || !_confirmationPending)
+          return;
+        if (result != null && ModalRoute.of(context)?.isCurrent == true) {
+          _showMessage('${itemNameController.text.trim()} added successfully');
+          Navigator.pop(context, true);
+        } else {
+          _scheduleConfirmation();
+        }
+      },
+    );
   }
 
   Future<void> _pickExpiryDate() async {
@@ -187,13 +249,33 @@ class _AddItemPageState extends State<AddItemPage> {
         _confirmationPending =
             unknown && creator is HttpsWorkspaceInventory && creator.isGuarded;
       });
-      if (_confirmationPending) return;
+      if (_confirmationPending) {
+        _confirmationAttempts = 0;
+        _scheduleConfirmation();
+        return;
+      }
+      final denialStage =
+          error is InventoryHttpsCreateException &&
+              error.transport.code == 'permission-denied'
+          ? switch (error.transport.reason) {
+              'firestore-preflight' => 'workspace connection check',
+              'firestore-membership' => 'workspace membership check',
+              'firestore-transaction-read' => 'inventory transaction read',
+              'firestore-transaction-commit' => 'inventory transaction commit',
+              _ => null,
+            }
+          : null;
       _showMessage(
-        unknown
+        error is InventoryHttpsCreateException &&
+                error.transport.code == 'inventory-operation-pending'
+            ? 'An earlier change for this item is still pending. Check its outcome in Inventory recovery.'
+            : unknown
             ? 'Item creation could not be confirmed. Check your connection and inventory before another submission.'
             : error is InventoryHttpsCreateException &&
                   error.transport.code == 'resource-exhausted'
             ? 'The inventory service is busy. Try again later.'
+            : denialStage != null
+            ? 'Firestore denied the $denialStage. Your item was not added.'
             : _failureMessage(error.failure),
       );
     } catch (_) {
@@ -242,7 +324,13 @@ class _AddItemPageState extends State<AddItemPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable:
+        widget.workspaceSession ?? const AlwaysStoppedAnimation<bool>(true),
+    builder: (context, _) => _buildContent(context),
+  );
+
+  Widget _buildContent(BuildContext context) {
     if (!_allowed) return const PilotAccessBlockedPage();
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -299,7 +387,7 @@ class _AddItemPageState extends State<AddItemPage> {
                   ),
                   const SizedBox(width: 10),
                   SizedBox(
-                    width: 90,
+                    width: 60 + MediaQuery.textScalerOf(context).scale(14) * 2,
                     child: AddItemDropdown(
                       value: selectedUnit,
                       items: units,

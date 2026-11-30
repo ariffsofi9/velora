@@ -9,24 +9,31 @@ import '../../services/auth_service.dart';
 import '../../services/workspace_resolver.dart';
 import '../../services/android_pilot_policy.dart';
 import '../../services/firebase_startup_config.dart';
-import '../team/staff_invitation_page.dart';
 
 import 'signup_page.dart';
 import 'forgot_password_page.dart';
 import 'welcome_page.dart';
 import 'workspace_gate.dart';
 
+const workspaceAccessRemovedMessage = 'Workspace access removed';
+
 class LoginPage extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
   final String? message;
   final AuthService? authService;
   final WorkspaceResolver? workspaceResolver;
+  final bool joiningWithInvitation;
+  final String? invitedEmail;
+  final String? invitationCode;
   const LoginPage({
     super.key,
     this.pilot,
     this.message,
     this.authService,
     this.workspaceResolver,
+    this.joiningWithInvitation = false,
+    this.invitedEmail,
+    this.invitationCode,
   });
 
   @override
@@ -47,6 +54,7 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
+    emailController.text = widget.invitedEmail ?? '';
     if (widget.message != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showMessage(widget.message!, false);
@@ -61,9 +69,8 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  Future<void> loginUser({bool joinWithInvitation = false}) async {
+  Future<void> loginUser() async {
     if (isLoading) return;
-    if (joinWithInvitation && !_canJoinWithInvitation) return;
     final email = emailController.text.trim();
     final password = passwordController.text.trim();
 
@@ -71,6 +78,7 @@ class _LoginPageState extends State<LoginPage> {
       showMessage('Please enter email and password.', true);
       return;
     }
+    if (widget.joiningWithInvitation && !_canJoinWithInvitation) return;
 
     setState(() => isLoading = true);
 
@@ -81,17 +89,24 @@ class _LoginPageState extends State<LoginPage> {
       await authService.signIn(email: email, password: password);
 
       if (!mounted || !identical(pilot, _pilot)) return;
+      final joining = widget.joiningWithInvitation;
+      final code =
+          widget.invitationCode != null &&
+              authService.firebaseAuth.currentUser?.email?.toLowerCase() ==
+                  widget.invitedEmail?.toLowerCase()
+          ? widget.invitationCode
+          : null;
 
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => joinWithInvitation
-              ? StaffInvitationPage(auth: authService.firebaseAuth)
-              : WorkspaceGate(
-                  pilot: pilot,
-                  authService: authService,
-                  resolver: widget.workspaceResolver,
-                ),
+          builder: (_) => WorkspaceGate(
+            pilot: pilot,
+            authService: authService,
+            resolver: widget.workspaceResolver,
+            joiningWithInvitation: joining,
+            invitationCode: code,
+          ),
         ),
       );
     } on FirebaseAuthException catch (e) {
@@ -161,6 +176,7 @@ class _LoginPageState extends State<LoginPage> {
               label: 'Email address',
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
+              enabled: !isLoading && widget.invitationCode == null,
             ),
             AuthField(
               label: 'Password',
@@ -180,101 +196,90 @@ class _LoginPageState extends State<LoginPage> {
                 },
               ),
             ),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Tooltip(
-                  message: 'Remember Me is currently unavailable.',
-                  child: MergeSemantics(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Checkbox(value: false, onChanged: null),
-                        Flexible(child: Text('Remember Me')),
-                      ],
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed:
-                      isLoading ||
-                          !_allows(AndroidPilotCapability.passwordResetEmail)
-                      ? null
-                      : () {
-                          if (!_allows(
-                            AndroidPilotCapability.passwordResetEmail,
-                          )) {
-                            return;
-                          }
-                          final pilot = _pilot;
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ForgotPasswordPage(
-                                initialEmail: emailController.text.trim(),
-                                authService:
-                                    pilot?.authService ?? widget.authService,
-                              ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                onPressed:
+                    isLoading ||
+                        !_allows(AndroidPilotCapability.passwordResetEmail)
+                    ? null
+                    : () {
+                        if (ModalRoute.of(context)?.isCurrent != true ||
+                            !_allows(
+                              AndroidPilotCapability.passwordResetEmail,
+                            )) {
+                          return;
+                        }
+                        final pilot = _pilot;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ForgotPasswordPage(
+                              initialEmail: emailController.text.trim(),
+                              authService:
+                                  pilot?.authService ?? widget.authService,
                             ),
-                          );
-                        },
-                  child: const Text('Forgot Password?'),
-                ),
-              ],
+                          ),
+                        );
+                      },
+                child: const Text('Forgot Password?'),
+              ),
             ),
             const SizedBox(height: 8),
-            AuthSubmit(label: 'Log In', busy: isLoading, onPressed: loginUser),
-            if (_canJoinWithInvitation)
+            AuthSubmit(
+              label: widget.joiningWithInvitation ? 'Log in to join' : 'Log In',
+              busy: isLoading,
+              onPressed: loginUser,
+            ),
+            if (_canJoinWithInvitation && !widget.joiningWithInvitation)
               TextButton(
                 onPressed: isLoading
                     ? null
-                    : () => loginUser(joinWithInvitation: true),
-                child: const Text('Sign in to join with an invitation'),
+                    : () {
+                        final pilot = _pilot;
+                        final email = emailController.text.trim();
+                        final authService = widget.authService;
+                        final resolver = widget.workspaceResolver;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => SignUpPage(
+                              pilot: pilot,
+                              authService: authService,
+                              workspaceResolver: resolver,
+                              joiningWithInvitation: true,
+                              invitedEmail: email,
+                            ),
+                          ),
+                        );
+                      },
+                child: const Text('Join with an Invitation'),
               ),
             const SizedBox(height: 16),
-            const Row(
-              children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text('or'),
-                ),
-                Expanded(child: Divider()),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const OutlinedButton(
-              onPressed: null,
-              child: Text('Continue with Google', textAlign: TextAlign.center),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Google sign-in is currently unavailable.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            AuthAccountLink(
-              prompt: 'Starting a new workspace?',
-              label: 'Owner sign-up',
-              onPressed:
-                  isLoading || !_allows(AndroidPilotCapability.registration)
-                  ? null
-                  : () {
-                      if (!_allows(AndroidPilotCapability.registration)) return;
-                      final pilot = _pilot;
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SignUpPage(
-                            pilot: pilot,
-                            authService: widget.authService,
+            if (!widget.joiningWithInvitation)
+              AuthAccountLink(
+                prompt: 'Setting up your business?',
+                label: 'Owner sign-up',
+                onPressed:
+                    isLoading || !_allows(AndroidPilotCapability.registration)
+                    ? null
+                    : () {
+                        if (ModalRoute.of(context)?.isCurrent != true ||
+                            !_allows(AndroidPilotCapability.registration)) {
+                          return;
+                        }
+                        final pilot = _pilot;
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => SignUpPage(
+                              pilot: pilot,
+                              authService: widget.authService,
+                            ),
                           ),
-                        ),
-                      );
-                    },
-            ),
+                        );
+                      },
+              ),
           ],
         );
 }
@@ -297,6 +302,8 @@ class _LoginLayout extends StatelessWidget {
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(

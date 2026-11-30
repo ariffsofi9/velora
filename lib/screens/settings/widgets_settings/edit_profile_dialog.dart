@@ -7,8 +7,14 @@ import '../../../services/android_pilot_policy.dart';
 class EditProfileDialog extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
   final User user;
+  final bool Function()? isSessionCurrent;
 
-  const EditProfileDialog({super.key, required this.user, this.pilot});
+  const EditProfileDialog({
+    super.key,
+    required this.user,
+    this.pilot,
+    this.isSessionCurrent,
+  });
 
   @override
   State<EditProfileDialog> createState() => _EditProfileDialogState();
@@ -18,11 +24,13 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
   AndroidPilotAuthDependencies? get _pilot =>
       widget.pilot ?? AndroidPilotAuthScope.read(context);
   bool get _editable =>
-      _pilot?.allows(AndroidPilotCapability.profileWrites) ?? true;
+      (_pilot?.allows(AndroidPilotCapability.profileWrites) ?? true) &&
+      (widget.isSessionCurrent?.call() ?? true);
   late final TextEditingController nameController;
   late final TextEditingController photoController;
 
   bool isSaving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -51,23 +59,42 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
     if (!current()) return;
     final name = nameController.text.trim();
     final photoUrl = photoController.text.trim();
+    final uri = Uri.tryParse(photoUrl);
+    if (photoUrl.isNotEmpty &&
+        (uri == null ||
+            uri.scheme != 'https' ||
+            uri.host.isEmpty ||
+            uri.userInfo.isNotEmpty) &&
+        photoUrl != widget.user.photoURL) {
+      setState(() => _error = 'Enter an HTTPS photo URL.');
+      return;
+    }
 
-    setState(() => isSaving = true);
+    setState(() {
+      isSaving = true;
+      _error = null;
+    });
 
     try {
-      await widget.user.updateDisplayName(name.isEmpty ? null : name);
+      if (name != (widget.user.displayName ?? '')) {
+        await widget.user.updateDisplayName(name.isEmpty ? null : name);
+      }
       if (!current()) return;
-      await widget.user.updatePhotoURL(photoUrl.isEmpty ? null : photoUrl);
+      if (photoUrl != (widget.user.photoURL ?? '')) {
+        await widget.user.updatePhotoURL(photoUrl.isEmpty ? null : photoUrl);
+      }
       if (!current()) return;
       await widget.user.reload();
 
-      if (!mounted) return;
+      if (!mounted || !current() || ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
       Navigator.pop(context, true);
     } catch (_) {
-      if (!mounted) return;
+      if (!current()) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to update profile.')),
+      setState(
+        () => _error = 'Profile changes could not be confirmed. Please retry.',
       );
     } finally {
       if (mounted) {
@@ -90,6 +117,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
       );
     }
     return AlertDialog(
+      scrollable: true,
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       title: const Text(
@@ -104,7 +132,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
         children: [
           _InputField(
             controller: nameController,
-            label: 'Username',
+            label: 'Display name',
             icon: Icons.person_outline_rounded,
           ),
           const SizedBox(height: 12),
@@ -113,11 +141,7 @@ class _EditProfileDialogState extends State<EditProfileDialog> {
             label: 'Photo URL',
             icon: Icons.image_outlined,
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'For now, paste image URL. Firebase Storage upload can be added later.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-          ),
+          if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
         ],
       ),
       actions: [

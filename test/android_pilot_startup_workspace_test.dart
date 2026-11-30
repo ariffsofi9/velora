@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +21,7 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'package:velora/services/auth_service.dart';
 import 'package:velora/services/firebase_startup_config.dart';
 import 'package:velora/services/workspace_resolver.dart';
+import 'package:velora/services/workspace_session.dart';
 import 'package:velora/services/workspace_store.dart';
 
 Map<String, String> configuration() => {
@@ -42,6 +44,7 @@ class _User extends Fake implements User {
   final String uid;
   @override
   final bool emailVerified;
+  bool allowCachedToken = false;
   _User({this.uid = 'synthetic-owner', this.emailVerified = true});
   @override
   String get email => 'synthetic@example.test';
@@ -51,7 +54,7 @@ class _User extends Fake implements User {
 
   @override
   Future<IdTokenResult> getIdTokenResult([bool forceRefresh = false]) async {
-    expect(forceRefresh, isTrue);
+    expect(forceRefresh || allowCachedToken, isTrue);
     return _VerifiedToken(emailVerified);
   }
 }
@@ -70,6 +73,8 @@ class _Credential extends Fake implements UserCredential {
 }
 
 class _Auth extends Fake implements FirebaseAuth {
+  @override
+  FirebaseApp get app => _RealApp();
   User? user;
   int signIns = 0, creates = 0, emails = 0, signOuts = 0, listeners = 0;
   Completer<void>? resetPending;
@@ -129,6 +134,16 @@ class _Auth extends Fake implements FirebaseAuth {
     signOuts++;
     replace(null);
   }
+}
+
+class _RealApp extends Fake implements FirebaseApp {
+  @override
+  FirebaseOptions get options => const FirebaseOptions(
+    apiKey: 'synthetic',
+    appId: 'synthetic',
+    messagingSenderId: 'synthetic',
+    projectId: 'velora-73222',
+  );
 }
 
 class _Record {
@@ -233,6 +248,7 @@ class _Database extends Fake implements FirebaseFirestore {
 
 class _Store implements WorkspaceStore, WorkspaceReader {
   final _Database db;
+  bool networkOffline = false;
   Completer<void>? pending;
   int transactions = 0;
   final paths = <String>[];
@@ -243,6 +259,7 @@ class _Store implements WorkspaceStore, WorkspaceReader {
   ) async {
     transactions++;
     await pending?.future;
+    if (networkOffline) throw const WorkspaceNetworkUnavailable();
     return read(this);
   }
 
@@ -360,6 +377,56 @@ void main() {
   tearDown(() async {
     await f.close();
   });
+
+  testWidgets(
+    'normal REAL Android suspends access until server authority returns',
+    (tester) async {
+      final real = _Fixture(policy: parse(const {}));
+      addTearDown(real.close);
+      (real.auth.user! as _User).allowCachedToken = true;
+      final session = WorkspaceSession.fromVerified(
+        await real.resolver.resolve(),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceSessionBoundary(
+            pilot: real.dependencies,
+            session: session,
+            child: const Scaffold(body: Text('Authorized workspace')),
+          ),
+        ),
+      );
+      await frames(tester);
+      expect(find.text('Authorized workspace'), findsOneWidget);
+      final mapping = real.db.record('user_cafe_memberships/synthetic-owner');
+      real.db.cacheAuthority = true;
+      real.store.networkOffline = true;
+      mapping.changed.add(null);
+      await frames(tester);
+      expect(session.isActive, isFalse);
+      expect(
+        find.byType(WorkspaceSessionBoundary, skipOffstage: false),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 20));
+      expect(find.textContaining('Offline | Cached view'), findsOneWidget);
+      expect(find.text('Authorized workspace'), findsOneWidget);
+      expect(real.auth.signOuts, 0);
+      final verification = real.store.pending = Completer<void>();
+      real.db.cacheAuthority = false;
+      real.store.networkOffline = false;
+      mapping.changed.add(null);
+      await frames(tester);
+      expect(session.isActive, isFalse);
+      verification.complete();
+      await frames(tester);
+      expect(session.isActive, isTrue);
+      expect(find.text('Authorized workspace'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await frames(tester);
+    },
+    variant: TargetPlatformVariant({TargetPlatform.android}),
+  );
 
   for (final invalid in [false, true]) {
     for (final injectUnrestricted in [false, true]) {
@@ -624,7 +691,7 @@ void main() {
     );
   }
 
-  pilotTest('normal app keeps Splash and existing named routes', (
+  pilotTest('normal app starts through Splash even for a feature path', (
     tester,
   ) async {
     await tester.pumpWidget(const app.VeloraApp());
@@ -637,11 +704,18 @@ void main() {
         '/home',
         '/business-setup',
         '/add-item',
-        '/suggestions',
+        '/discover',
         '/alerts',
       ]),
     );
-    expect(material.onGenerateInitialRoutes, isNull);
+    final initial = material.onGenerateInitialRoutes!('/discover');
+    expect(initial, hasLength(1));
+    expect(
+      (initial.single as MaterialPageRoute).builder(
+        tester.element(find.byType(SplashPage)),
+      ),
+      isA<SplashPage>(),
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pump(
       const Duration(seconds: 3),
@@ -682,7 +756,7 @@ void main() {
         tester.widget<LoginPage>(find.byType(LoginPage)).pilot,
         same(f.dependencies),
       );
-      for (final label in ['Sign up', 'Forgot Password?']) {
+      for (final label in ['Owner sign-up', 'Forgot Password?']) {
         final button = find.ancestor(
           of: find.text(label),
           matching: find.byType(TextButton),
@@ -768,7 +842,7 @@ void main() {
   for (final name in [
     '/business-setup',
     '/add-item',
-    '/suggestions',
+    '/discover',
     '/alerts',
     '/signup',
     '/reset',

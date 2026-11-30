@@ -10,9 +10,12 @@ import 'package:velora/screens/business_setup/business_setup_page.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/business_setup/business_setup_widgets.dart';
+import 'package:velora/services/workspace_https_provisioner.dart';
+import 'package:velora/services/workspace_creation_recovery.dart';
 import 'package:velora/services/workspace_provisioning_service.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/owner_email_verification.dart';
+import 'platform_journal_store_test.dart' show FakeTransactionalJournalEngine;
 
 class _Provisioner implements WorkspaceProvisioner {
   final Future<WorkspaceCreationResult> Function(WorkspaceCreationRequest)
@@ -54,6 +57,7 @@ Widget setupApp({
   WorkspaceProvisioner? provisioner,
   WorkspaceResolver? resolver,
   OwnerEmailVerification? verification,
+  WorkspaceCreationRecovery? creationRecovery,
 }) => MaterialApp(
   theme: AppTheme.light,
   builder: (context, child) => MediaQuery(
@@ -66,6 +70,7 @@ Widget setupApp({
   home: BusinessSetupPage(
     verification: verification ?? VerifiedOwnerFake(),
     provisioner: provisioner,
+    creationRecovery: creationRecovery,
     resolver: resolver,
     sessionIdentities: Stream.value(_workspace.uid),
     sessionAuthority: Stream.value(true),
@@ -81,7 +86,11 @@ Future<void> tapSetup(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> enterBusiness(WidgetTester tester, {bool address = true}) async {
+Future<void> enterBusiness(
+  WidgetTester tester, {
+  bool address = true,
+  String businessType = 'Bakery',
+}) async {
   await tester.enterText(
     find.byKey(const ValueKey('business-name')),
     '  Sunrise Cafe  ',
@@ -92,7 +101,8 @@ Future<void> enterBusiness(WidgetTester tester, {bool address = true}) async {
       '12 Market Street',
     );
   }
-  await tapSetup(tester, find.byKey(const ValueKey('type-Bakery')));
+  await tester.pumpAndSettle();
+  await tapSetup(tester, find.byKey(ValueKey('type-$businessType')));
   await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
 }
 
@@ -104,6 +114,72 @@ SetupChoices choices(WidgetTester tester, String group) =>
     );
 
 void main() {
+  testWidgets('lost creation acknowledgement survives setup recreation', (
+    tester,
+  ) async {
+    final engine = FakeTransactionalJournalEngine();
+    WorkspaceCreationRecovery reopen() => WorkspaceCreationRecovery(
+      engine: engine,
+      projectId: 'velora-73222',
+      uid: _workspace.uid,
+      requireCurrent: () {},
+    );
+    final lost = _Provisioner((_) async {
+      throw const WorkspaceHttpsProvisioningException(
+        WorkspaceProvisioningFailure.timedOut,
+        'deadline-exceeded',
+        outcomeUncertain: true,
+      );
+    });
+    await tester.pumpWidget(
+      setupApp(provisioner: lost, creationRecovery: reopen()),
+    );
+    await enterBusiness(tester);
+    await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+    await tapSetup(tester, find.byKey(const ValueKey('setup-dashboard')));
+    expect(lost.requests, hasLength(1));
+    final operationId = await reopen().pending();
+    expect(operationId, isNotNull);
+    await tester.pumpWidget(const SizedBox());
+
+    var visible = false;
+    final resolver = _Resolver(() async {
+      if (!visible) {
+        throw const WorkspaceResolutionException(
+          WorkspaceFailure.missingMembership,
+        );
+      }
+      return _workspace;
+    });
+    final later429 = _Provisioner((_) async {
+      throw const WorkspaceHttpsProvisioningException(
+        WorkspaceProvisioningFailure.unavailable,
+        'resource-exhausted',
+        outcomeUncertain: false,
+      );
+    });
+    await tester.pumpWidget(
+      setupApp(
+        provisioner: later429,
+        creationRecovery: reopen(),
+        resolver: resolver,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(resolver.calls, 0);
+    await tapSetup(tester, find.text('Recheck Workspace'));
+    expect(later429.requests, isEmpty);
+    expect(await reopen().pending(), operationId);
+    visible = true;
+    await tapSetup(tester, find.text('Recheck Workspace'));
+    expect(later429.requests, isEmpty);
+    expect(await reopen().pending(), isNull);
+    expect(
+      engine.values.keys.any((key) => key.endsWith('/$operationId')),
+      isTrue,
+    );
+    expect(find.text('Verified Dashboard cafe-a'), findsOneWidget);
+  });
   testWidgets(
     'verification round trip preserves draft and requires explicit Create tap',
     (tester) async {
@@ -378,6 +454,29 @@ void main() {
       expect(find.textContaining('Verified Dashboard'), findsNothing);
     });
   }
+  testWidgets('existing membership rechecks without another create', (
+    tester,
+  ) async {
+    final provisioner = _Provisioner((_) async {
+      throw const WorkspaceHttpsProvisioningException(
+        WorkspaceProvisioningFailure.existingMembership,
+        'already-exists',
+        outcomeUncertain: false,
+      );
+    });
+    final resolver = _Resolver(() async => _workspace);
+    await tester.pumpWidget(
+      setupApp(provisioner: provisioner, resolver: resolver),
+    );
+    await enterBusiness(tester);
+    await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+    await tapSetup(tester, find.text('Create Workspace'));
+    expect(resolver.calls, 0);
+    await tapSetup(tester, find.text('Recheck Workspace'));
+    expect(provisioner.requests, hasLength(1));
+    expect(resolver.calls, greaterThan(0));
+    expect(find.text('Verified Dashboard cafe-a'), findsOneWidget);
+  });
   testWidgets('newly provisioned home is removed on authority revocation', (
     tester,
   ) async {
@@ -516,6 +615,29 @@ void main() {
       expect(find.textContaining(entry.value), findsOneWidget);
     });
   }
+  testWidgets('a server validation field gives actionable setup feedback', (
+    tester,
+  ) async {
+    final resolver = _Resolver(() async => _workspace);
+    await tester.pumpWidget(
+      setupApp(
+        provisioner: _Provisioner(
+          (_) async => throw const WorkspaceHttpsProvisioningException(
+            WorkspaceProvisioningFailure.invalidInput,
+            'invalid-argument',
+            outcomeUncertain: false,
+            validationField: 'businessType',
+          ),
+        ),
+        resolver: resolver,
+      ),
+    );
+    await enterBusiness(tester);
+    await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+    await tapSetup(tester, find.byKey(const ValueKey('setup-dashboard')));
+    expect(find.text('Select a supported Workspace category.'), findsOneWidget);
+    expect(resolver.calls, 0);
+  });
   testWidgets('Callable error stays fail-closed and allows retry', (
     tester,
   ) async {
@@ -630,33 +752,113 @@ void main() {
       find.text('Business name must be between 2 and 80 characters.'),
       findsOneWidget,
     );
-    expect(find.text('Please select a business type.'), findsOneWidget);
+    expect(find.text('Please select a Workspace category.'), findsOneWidget);
     await enterBusiness(tester, address: false);
     expect(find.text('Set Up Your Inventory'), findsOneWidget);
   });
 
-  testWidgets('Business type chips offer only the three supported new types', (
+  const businessTypes = {
+    'Restaurant': 'Restaurant',
+    'Caf\u00e9': 'Caf\u00e9',
+    'Bakery': 'Bakery',
+    'Beverage Shop': 'Beverage Shop',
+    'Catering': 'Catering',
+    'Food Stall / Kiosk': 'Food Stall / Kiosk',
+    'Food Truck': 'Food Truck',
+    'Cloud Kitchen': 'Cloud Kitchen',
+    'Other': 'Other F&B Business',
+  };
+  for (final type in businessTypes.entries) {
+    testWidgets('Business Setup submits ${type.value} as ${type.key}', (
+      tester,
+    ) async {
+      final provisioner = _Provisioner(
+        (_) async => const WorkspaceCreationResult(created: true),
+      );
+      await tester.pumpWidget(
+        setupApp(
+          provisioner: provisioner,
+          resolver: _Resolver(() async => _workspace),
+        ),
+      );
+      expect(
+        choices(tester, 'type').options,
+        orderedEquals(businessTypes.keys),
+      );
+      expect(find.text(type.value), findsOneWidget);
+      await enterBusiness(tester, businessType: type.key);
+      await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+      expect(find.text(type.value), findsOneWidget);
+      await tapSetup(tester, find.byKey(const ValueKey('setup-dashboard')));
+      expect(
+        provisioner.requests.single.toCallableData()['businessType'],
+        type.key,
+      );
+      expect(find.text('Verified Dashboard cafe-a'), findsOneWidget);
+    });
+  }
+
+  testWidgets('HTTP 429 preserves Food Truck and allows a deliberate retry', (
     tester,
   ) async {
-    await tester.pumpWidget(setupApp());
-    final group = find.byWidgetPredicate(
-      (widget) => widget is SetupChoices && widget.group == 'type',
+    var busy = true;
+    final provisioner = _Provisioner((_) async {
+      if (busy) {
+        throw const WorkspaceHttpsProvisioningException(
+          WorkspaceProvisioningFailure.unavailable,
+          'resource-exhausted',
+          outcomeUncertain: false,
+        );
+      }
+      return const WorkspaceCreationResult(created: true);
+    });
+    final resolver = _Resolver(() async => _workspace);
+    await tester.pumpWidget(
+      setupApp(provisioner: provisioner, resolver: resolver),
     );
+    await enterBusiness(tester, businessType: 'Food Truck');
+    await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+    final submit = find.byKey(const ValueKey('setup-dashboard'));
+    await tapSetup(tester, submit);
+    expect(find.textContaining('Workspace setup is busy'), findsOneWidget);
+    expect(provisioner.requests, hasLength(1));
+    expect(resolver.calls, 0);
+    busy = false;
+    await tapSetup(tester, submit);
+    expect(provisioner.requests.map((request) => request.businessType), [
+      'Food Truck',
+      'Food Truck',
+    ]);
+    expect(find.text('Verified Dashboard cafe-a'), findsOneWidget);
+  });
+
+  testWidgets('HTTP 429 with prior uncertainty only rechecks access', (
+    tester,
+  ) async {
+    final provisioner = _Provisioner((_) async {
+      throw const WorkspaceHttpsProvisioningException(
+        WorkspaceProvisioningFailure.unavailable,
+        'resource-exhausted',
+        outcomeUncertain: true,
+      );
+    });
+    final resolver = _Resolver(() async => _workspace);
+    await tester.pumpWidget(
+      setupApp(provisioner: provisioner, resolver: resolver),
+    );
+    await enterBusiness(tester);
+    await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+    final submit = find.byKey(const ValueKey('setup-dashboard'));
+    await tapSetup(tester, submit);
     expect(
-      find.descendant(of: group, matching: find.byType(Icon)),
-      findsNothing,
+      find.textContaining('creation outcome is still unknown'),
+      findsOneWidget,
     );
-    final positions = [
-      for (final value in ['Restaurant', 'Caf\u00e9', 'Bakery'])
-        tester.getTopLeft(find.byKey(ValueKey('type-$value'))),
-    ];
-    expect(positions[0].dy, positions[1].dy);
-    expect(positions[1].dy, positions[2].dy);
-    expect(find.byKey(const ValueKey('type-Catering')), findsNothing);
-    expect(find.byKey(const ValueKey('type-Cloud Kitchen')), findsNothing);
-    expect(find.byKey(const ValueKey('type-Other')), findsNothing);
-    expect(positions[0].dx, lessThan(positions[1].dx));
-    expect(positions[1].dx, lessThan(positions[2].dx));
+    expect(resolver.calls, 0);
+    await tapSetup(tester, submit);
+    expect(provisioner.requests, hasLength(1));
+    expect(resolver.calls, greaterThanOrEqualTo(1));
+    expect(find.text('Verified Dashboard cafe-a'), findsOneWidget);
   });
 
   testWidgets(
@@ -728,7 +930,7 @@ void main() {
       );
       expect(
         tester
-            .widget<Text>(find.byKey(const ValueKey('summary-Business Type')))
+            .widget<Text>(find.byKey(const ValueKey('summary-Workspace')))
             .data,
         'Bakery',
       );
@@ -780,7 +982,7 @@ void main() {
       );
       expect(
         tester
-            .widget<Text>(find.byKey(const ValueKey('summary-Business Type')))
+            .widget<Text>(find.byKey(const ValueKey('summary-Workspace')))
             .data,
         'Bakery',
       );
@@ -798,19 +1000,29 @@ void main() {
     expect(choices(tester, 'type').selected, 'Bakery');
   });
 
-  testWidgets(
-    'Production named preview route opens without Firebase initialization',
-    (tester) async {
+  for (final route in [
+    '/home',
+    '/business-setup',
+    '/add-item',
+    '/alerts',
+    '/discover',
+  ]) {
+    testWidgets('REAL named route $route requires the workspace flow', (
+      tester,
+    ) async {
       await tester.pumpWidget(const VeloraApp());
-      tester
-          .state<NavigatorState>(find.byType(Navigator))
-          .pushNamed('/business-setup');
-      await tester.pumpAndSettle();
-      expect(find.byType(BusinessSetupPage), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator)).pushNamed(route);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        find.text('Open this feature from your verified workspace.'),
+        findsOneWidget,
+      );
+      expect(find.byType(BusinessSetupPage), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 3));
-    },
-  );
+    });
+  }
 
   for (final width in [320.0, 393.0, 768.0]) {
     for (final scale in [1.0, 2.0]) {
@@ -822,7 +1034,7 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(setupApp(scale: scale, keyboard: 220));
-        await enterBusiness(tester, address: false);
+        await enterBusiness(tester, address: false, businessType: 'Other');
         expect(tester.takeException(), isNull);
         await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
         await tester.ensureVisible(

@@ -12,12 +12,10 @@ import '../../models/user_profile.dart';
 import '../auth/workspace_gate.dart';
 import '../auth/login_page.dart';
 import '../team/team_management_page.dart';
-import '../menu/menu_page.dart';
 import 'appearance_page.dart';
 import 'widgets_settings/app_info_card.dart';
 import 'widgets_settings/edit_profile_dialog.dart';
 import 'widgets_settings/logout_card.dart';
-import 'widgets_settings/notification_settings_card.dart';
 import 'widgets_settings/preferences_settings_card.dart';
 import 'widgets_settings/profile_header_card.dart';
 import 'widgets_settings/settings_section_card.dart';
@@ -26,14 +24,12 @@ class SettingsPage extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
   final WorkspaceSession? workspaceSession;
   final FirebaseAuth? auth;
-  final UserProfileService? profileService;
   final Future<SharedPreferences> Function()? preferences;
   const SettingsPage({
     super.key,
     this.pilot,
     this.workspaceSession,
     this.auth,
-    this.profileService,
     this.preferences,
   });
 
@@ -56,7 +52,9 @@ class _SettingsPageState extends State<SettingsPage> {
   String? _profileError;
   StreamSubscription<User?>? _authChanges;
   int _generation = 0;
+  Route<dynamic>? _destination;
   bool _loggingOut = false, _saving = false, _preferencesReady = false;
+  bool _preferencesLoading = false;
   String? _preferencesError;
   bool get _baseAuthorized =>
       (_pilot?.policy.isValid ?? true) &&
@@ -83,9 +81,6 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  bool nearExpiryAlerts = true;
-  bool lowStockAlerts = true;
-  bool activityUpdates = false;
   bool darkModePrep = false;
 
   @override
@@ -106,19 +101,22 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     final auth = _auth;
     final session = widget.workspaceSession;
+    final pilot = _pilot;
+    bool currentBinding() =>
+        mounted &&
+        identical(auth, _auth) &&
+        identical(session, widget.workspaceSession) &&
+        identical(pilot, _pilot);
+    _preferencesLoading = false;
     var sawIdentity = false;
     _authChanges =
         (_contained ? auth.authStateChanges() : auth.idTokenChanges()).listen(
           (user) {
-            if (!mounted ||
-                !identical(auth, _auth) ||
-                !identical(session, widget.workspaceSession)) {
-              return;
-            }
+            if (!currentBinding()) return;
             if (user?.uid != widget.workspaceSession?.uid ||
                 user?.emailVerified != true ||
                 (_contained && sawIdentity)) {
-              _generation++;
+              _invalidatePresentation();
               widget.workspaceSession?.invalidate();
               _pilotProfile = null;
               _profileLoading = false;
@@ -127,7 +125,8 @@ class _SettingsPageState extends State<SettingsPage> {
             if (mounted) setState(() {});
           },
           onError: (Object _) {
-            _generation++;
+            if (!currentBinding()) return;
+            _invalidatePresentation();
             widget.workspaceSession?.invalidate();
             _pilotProfile = null;
             _profileLoading = false;
@@ -135,24 +134,7 @@ class _SettingsPageState extends State<SettingsPage> {
           },
         );
     _loadSettings();
-    _createUserProfile();
-  }
-
-  Future<void> _createUserProfile() async {
-    if (_contained) {
-      await _loadPilotProfile();
-      return;
-    }
-    if (!_authorized) return;
-    final generation = _generation;
-    try {
-      await (widget.profileService ?? UserProfileService())
-          .createUserProfileIfNeeded(_auth.currentUser!);
-    } catch (_) {
-      if (_current(generation)) {
-        _feedback('Profile could not be loaded. Please retry later.');
-      }
-    }
+    if (_contained) unawaited(_loadPilotProfile());
   }
 
   Future<void> _loadPilotProfile() async {
@@ -202,17 +184,20 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _loadSettings() async {
     if (!mounted) return;
-    if (!_allows(AndroidPilotCapability.preferenceWrites) || !_authorized) {
+    if (!_allows(AndroidPilotCapability.preferenceWrites) ||
+        !_authorized ||
+        _preferencesLoading) {
       return;
     }
     final generation = _generation;
+    setState(() {
+      _preferencesLoading = true;
+      _preferencesError = null;
+    });
     try {
       final prefs = await _preferences();
       if (!_current(generation)) return;
       setState(() {
-        nearExpiryAlerts = prefs.getBool('nearExpiryAlerts') ?? true;
-        lowStockAlerts = prefs.getBool('lowStockAlerts') ?? true;
-        activityUpdates = prefs.getBool('activityUpdates') ?? false;
         darkModePrep = prefs.getBool('darkModePrep') ?? false;
         _preferencesReady = true;
         _preferencesError = null;
@@ -224,88 +209,85 @@ class _SettingsPageState extends State<SettingsPage> {
           _preferencesError = 'Local preferences could not be loaded.';
         });
       }
-    }
-  }
-
-  bool _value(String key) => switch (key) {
-    'nearExpiryAlerts' => nearExpiryAlerts,
-    'lowStockAlerts' => lowStockAlerts,
-    'activityUpdates' => activityUpdates,
-    _ => darkModePrep,
-  };
-  void _setValue(String key, bool value) {
-    switch (key) {
-      case 'nearExpiryAlerts':
-        nearExpiryAlerts = value;
-      case 'lowStockAlerts':
-        lowStockAlerts = value;
-      case 'activityUpdates':
-        activityUpdates = value;
-      case 'darkModePrep':
-        darkModePrep = value;
-    }
-  }
-
-  Future<void> _saveBool(String key, bool value) async {
-    if (!mounted) return;
-    if (!_allows(AndroidPilotCapability.preferenceWrites) ||
-        !_authorized ||
-        !_preferencesReady ||
-        _saving) {
-      return;
-    }
-    final generation = _generation, previous = _value(key);
-    setState(() {
-      _saving = true;
-      _setValue(key, value);
-    });
-    try {
-      final prefs = await _preferences();
-      if (!_current(generation) ||
-          !_allows(AndroidPilotCapability.preferenceWrites)) {
-        return;
-      }
-      if (!await prefs.setBool(key, value)) {
-        throw StateError('Preference not saved');
-      }
-    } catch (_) {
-      if (_current(generation)) {
-        setState(() => _setValue(key, previous));
-        _feedback('Preference could not be saved. Please retry.');
-      }
     } finally {
-      if (mounted && generation == _generation) setState(() => _saving = false);
+      if (mounted && generation == _generation) {
+        setState(() {
+          _preferencesLoading = false;
+          if (!_preferencesReady) {
+            _preferencesError ??= 'Local preferences could not be loaded.';
+          }
+        });
+      }
     }
   }
 
-  Future<void> _openEditProfile(User user) async {
-    if (!mounted) return;
-    if (!_allows(AndroidPilotCapability.profileWrites) ||
-        !_authorized ||
-        _auth.currentUser?.uid != user.uid) {
-      return;
+  Future<bool> _savePreview(bool value) async {
+    if (!mounted || !_authorized || !_preferencesReady || _saving) {
+      return false;
     }
     final generation = _generation;
-    final pilot = _pilot;
-    final updated = await showDialog<bool>(
-      context: context,
-      builder: (_) => EditProfileDialog(user: user, pilot: pilot),
-    );
-
-    if (updated == true && _current(generation)) {
-      try {
-        await user.reload();
-        if (_current(generation)) setState(() {});
-      } catch (_) {
-        if (_current(generation)) _feedback('Profile could not be refreshed.');
+    setState(() => _saving = true);
+    try {
+      final prefs = await _preferences();
+      if (!_current(generation)) return false;
+      if (!await prefs.setBool('darkModePrep', value)) return false;
+      if (!_current(generation)) return false;
+      setState(() => darkModePrep = value);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() => _saving = false);
       }
     }
+  }
+
+  void _invalidatePresentation() {
+    _generation++;
+    final route = _destination;
+    _destination = null;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+  }
+
+  Future<void> _openDestination<T>(Route<T> route) async {
+    if (!_authorized || _destination != null) return;
+    _destination = route;
+    try {
+      await Navigator.of(context).push<T>(route);
+    } finally {
+      if (identical(_destination, route)) _destination = null;
+    }
+  }
+
+  Future<void> _openEditProfile(User user, int generation) async {
+    if (!_current(generation) ||
+        !_allows(AndroidPilotCapability.profileWrites)) {
+      return;
+    }
+    final pilot = _pilot;
+    await _openDestination(
+      DialogRoute<bool>(
+        context: context,
+        builder: (_) => EditProfileDialog(
+          user: user,
+          pilot: pilot,
+          isSessionCurrent: () =>
+              _current(generation) && _auth.currentUser?.uid == user.uid,
+        ),
+      ),
+    );
+    if (_current(generation)) setState(() {});
   }
 
   Future<void> _handleLogout() async {
-    if (_loggingOut) return;
+    if (!mounted || _loggingOut) return;
     final pilot = _pilot;
-    _generation++;
+    _invalidatePresentation();
     widget.workspaceSession?.invalidate();
     setState(() => _loggingOut = true);
     try {
@@ -325,8 +307,7 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
 
-    Navigator.pushAndRemoveUntil(
-      context,
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
       _contained
           ? PageRouteBuilder<void>(
               transitionDuration: Duration.zero,
@@ -340,43 +321,35 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   void _openTeamManagement() {
-    if (!mounted) return;
-    if (!_allows(AndroidPilotCapability.teamCallables) || !_authorized) return;
+    if (!mounted ||
+        !_allows(AndroidPilotCapability.teamCallables) ||
+        !_authorized) {
+      return;
+    }
     final auth = _auth, workspace = widget.workspaceSession!;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            TeamManagementPage(auth: auth, workspaceSession: workspace),
+    unawaited(
+      _openDestination(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              TeamManagementPage(auth: auth, workspaceSession: workspace),
+        ),
       ),
     );
   }
 
-  void _openMenu() {
-    if (!mounted) return;
-    if (!_allows(AndroidPilotCapability.menuCallables) || !_authorized) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const MenuPage()),
-    );
-  }
-
   void _openAppearance() {
-    if (!mounted) return;
-    if (!_allows(AndroidPilotCapability.preferenceWrites) ||
-        !_authorized ||
-        !_preferencesReady ||
-        _saving) {
+    if (!mounted ||
+        !_allows(AndroidPilotCapability.preferenceWrites) ||
+        !_preferencesReady) {
       return;
     }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => AppearancePage(
-          initialDarkModePreference: darkModePrep,
-          onPreferenceChanged: (value) {
-            _saveBool('darkModePrep', value);
-          },
+    unawaited(
+      _openDestination(
+        MaterialPageRoute<void>(
+          builder: (_) => AppearancePage(
+            initialDarkModePreference: darkModePrep,
+            onPreferenceChanged: _savePreview,
+          ),
         ),
       ),
     );
@@ -387,7 +360,7 @@ class _SettingsPageState extends State<SettingsPage> {
     super.didChangeDependencies();
     context.dependOnInheritedWidgetOfExactType<AndroidPilotAuthScope>();
     if (!identical(_boundPilot, _pilot)) {
-      _generation++;
+      _invalidatePresentation();
       _preferencesReady = false;
       _saving = false;
       _bind();
@@ -400,7 +373,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(oldWidget.pilot, widget.pilot) ||
         !identical(oldWidget.auth, widget.auth)) {
-      _generation++;
+      _invalidatePresentation();
       _saving = false;
       _preferencesReady = false;
       _bind();
@@ -409,15 +382,22 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void dispose() {
-    _generation++;
+    _invalidatePresentation();
     _authChanges?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final generation = _generation;
     final authorized = _authorized;
     final user = authorized ? _auth.currentUser : null;
+    final workspace = authorized ? widget.workspaceSession : null;
+    final matchingAccount =
+        widget.workspaceSession != null &&
+        _auth.currentUser?.uid == widget.workspaceSession!.uid;
+    final canPreview =
+        authorized && _allows(AndroidPilotCapability.preferenceWrites);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -438,7 +418,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Manage your Velora account and app preferences.',
+                  'Account, workspace and settings',
                   style: TextStyle(
                     fontSize: 14,
                     color: AppColors.textSecondary,
@@ -453,7 +433,11 @@ class _SettingsPageState extends State<SettingsPage> {
                       if (_profileLoading) const Text('Verifying profile…'),
                       if (_authorized) ...[
                         Text(_pilotProfile!.username),
-                        Text(_pilotProfile!.email),
+                        Text(user?.email ?? 'No email connected'),
+                        const Text(
+                          'Verified',
+                          style: TextStyle(color: AppColors.verified),
+                        ),
                       ],
                       if (_profileError != null) Text(_profileError!),
                       if (!_authorized &&
@@ -472,7 +456,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 else
                   ProfileHeaderCard(
                     user: user,
-                    onEdit: user == null ? null : () => _openEditProfile(user),
+                    onEdit: user == null
+                        ? null
+                        : () => _openEditProfile(user, generation),
                   ),
 
                 const SizedBox(height: 18),
@@ -480,36 +466,51 @@ class _SettingsPageState extends State<SettingsPage> {
                 SettingsSectionCard(
                   title: 'Account',
                   children: [
-                    const _AccountTile(
-                      icon: Icons.person_outline_rounded,
-                      title: 'Edit Profile',
-                      subtitle: 'Tap profile card to update name and photo',
-                    ),
+                    if (!authorized &&
+                        matchingAccount &&
+                        _auth.currentUser?.emailVerified == false)
+                      const Text('Email unverified'),
                     _AccountTile(
                       icon: Icons.admin_panel_settings_outlined,
                       title: 'Account Role',
-                      subtitle: authorized
-                          ? 'Verified workspace role: ${widget.workspaceSession!.isOwner ? 'Owner' : 'Staff'}'
-                          : 'Workspace access not verified',
+                      subtitle: workspace == null
+                          ? 'Workspace access not verified'
+                          : workspace.isOwner
+                          ? 'Owner'
+                          : 'Staff',
                     ),
+                    if (workspace != null) ...[
+                      _AccountTile(
+                        icon: Icons.category_outlined,
+                        title: 'Workspace',
+                        subtitle:
+                            workspace.workspaceCategory ??
+                            'Workspace category unavailable',
+                      ),
+                      _AccountTile(
+                        icon: Icons.storefront_outlined,
+                        title: 'Business Name',
+                        subtitle:
+                            workspace.businessName ??
+                            'Business name unavailable',
+                      ),
+                      if (workspace.businessAddress case final address?)
+                        _AccountTile(
+                          icon: Icons.location_on_outlined,
+                          title: 'Business Address',
+                          subtitle: address,
+                        ),
+                    ],
                     _AccountTile(
                       icon: Icons.groups_2_outlined,
                       title: 'Team Management',
-                      subtitle: 'View verified café membership',
+                      subtitle: workspace?.isOwner == true
+                          ? 'Manage staff and invitations'
+                          : 'View your membership',
                       onTap:
                           authorized &&
                               _allows(AndroidPilotCapability.teamCallables)
                           ? _openTeamManagement
-                          : null,
-                    ),
-                    _AccountTile(
-                      icon: Icons.restaurant_menu_rounded,
-                      title: 'Menu Management',
-                      subtitle: 'View menu items and availability',
-                      onTap:
-                          authorized &&
-                              _allows(AndroidPilotCapability.menuCallables)
-                          ? _openMenu
                           : null,
                     ),
                   ],
@@ -517,46 +518,22 @@ class _SettingsPageState extends State<SettingsPage> {
 
                 const SizedBox(height: 16),
 
-                const Text(
-                  'Notification choices are stored on this device only. Scheduling and delivery are not enabled here.',
-                ),
-                if (_preferencesError != null && authorized) ...[
-                  Text(_preferencesError!),
-                  TextButton(
-                    onPressed: _loadSettings,
-                    child: const Text('Retry preferences'),
-                  ),
+                if (canPreview) ...[
+                  if (_preferencesError != null) ...[
+                    Text(_preferencesError!),
+                    TextButton(
+                      onPressed: _loadSettings,
+                      child: const Text('Retry preferences'),
+                    ),
+                  ] else if (!_preferencesReady)
+                    const Text('Loading appearance preference...')
+                  else
+                    PreferencesSettingsCard(
+                      darkModePrep: darkModePrep,
+                      onOpenAppearance: _openAppearance,
+                    ),
+                  const SizedBox(height: 16),
                 ],
-                IgnorePointer(
-                  ignoring:
-                      !_allows(AndroidPilotCapability.preferenceWrites) ||
-                      !authorized ||
-                      !_preferencesReady ||
-                      _saving,
-                  child: NotificationSettingsCard(
-                    nearExpiryAlerts: nearExpiryAlerts,
-                    lowStockAlerts: lowStockAlerts,
-                    activityUpdates: activityUpdates,
-                    onNearExpiryChanged: (value) {
-                      _saveBool('nearExpiryAlerts', value);
-                    },
-                    onLowStockChanged: (value) {
-                      _saveBool('lowStockAlerts', value);
-                    },
-                    onActivityChanged: (value) {
-                      _saveBool('activityUpdates', value);
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                PreferencesSettingsCard(
-                  darkModePrep: darkModePrep,
-                  onOpenAppearance: _openAppearance,
-                ),
-
-                const SizedBox(height: 16),
 
                 const AppInfoCard(),
 

@@ -213,8 +213,13 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               field: {fieldPath: 'role'}, op: 'EQUAL', value: {stringValue: 'staff'}}};
             if (archived !== null) structuredQuery.where = {fieldFilter: {
               field: {fieldPath: 'isArchived'}, op: 'EQUAL', value: {booleanValue: archived}}};
-            if (invitations) structuredQuery.where = {fieldFilter: {
-              field: {fieldPath: 'cafeId'}, op: 'EQUAL', value: {stringValue: cafeId}}};
+            if (invitations) {
+              const equal = (fieldPath, stringValue) => ({fieldFilter: {
+                field: {fieldPath}, op: 'EQUAL', value: {stringValue}}});
+              const scoped = equal('cafeId', cafeId);
+              structuredQuery.where = input.email === undefined ? scoped : {compositeFilter: {op: 'AND',
+                filters: [scoped, equal('email', input.email), equal('status', 'pending')]}};
+            }
             if (cursor !== null) structuredQuery.startAt = {
               values: [{referenceValue: prefix + cursor}], before: false};
             const rows = await rpc('runQuery', {transaction, structuredQuery},
@@ -236,6 +241,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
                   (result.length && Buffer.compare(Buffer.from(result.at(-1).id), Buffer.from(id)) >= 0)) invalid('invalid-response');
               const data = document(row.document, full);
               if ((invitations && (data.cafeId !== cafeId || !/^[a-f0-9]{32}$/.test(id))) ||
+                  (invitations && input.email !== undefined && (data.email !== input.email || data.status !== 'pending')) ||
                   (input?.staffOnly && data.role !== 'staff') || (archived !== null && data.isArchived !== archived) ||
                   (cursor !== null && Buffer.compare(Buffer.from(id), Buffer.from(cursor)) <= 0)) invalid('invalid-response');
               result.push({id, data}); seen.add(id);
@@ -277,8 +283,11 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
           delete: path => stage(path, 'delete'),
           members: (cafeId, limit, cursor) => query(cafeId, 'members', limit,
             cursor === undefined ? undefined : {staffOnly: true, cursor, includeArchived: true}),
-          ...(realWorker ? {invitations: (cafeId, cursor) =>
-            query(cafeId, 'workspace_invitations', 21, {includeArchived: true, cursor})} : {}),
+          ...(realWorker ? {
+            invitations: (cafeId, cursor) => query(cafeId, 'workspace_invitations', 21, {includeArchived: true, cursor}),
+            pendingInvitations: (cafeId, email, cursor) =>
+              query(cafeId, 'workspace_invitations', 21, {includeArchived: true, cursor, email}),
+          } : {}),
           inventory: (cafeId, limit) => query(cafeId, 'inventory', limit),
           menuItems: (cafeId, input) => {
             if (!ownKeys(input, ['includeArchived', 'limit', 'cursor']) ||

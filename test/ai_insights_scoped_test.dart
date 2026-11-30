@@ -79,6 +79,134 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('Discover shows only eligible scoped ingredients and no demos', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 852);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final current = _item();
+    final source = _InventorySource(
+      Stream.value([
+        current,
+        WorkspaceInventoryDocument(
+          id: 'empty',
+          data: {...current.data, 'name': 'Empty milk', 'quantity': 0},
+        ),
+        WorkspaceInventoryDocument(
+          id: 'expired',
+          data: {
+            ...current.data,
+            'name': 'Expired milk',
+            'expiryDate': DateTime.utc(2020),
+          },
+        ),
+        WorkspaceInventoryDocument(
+          id: 'archived',
+          data: {
+            ...current.data,
+            'name': 'Archived milk',
+            'lifecycleState': 'archived',
+            'archivedAt': DateTime.utc(2020),
+            'archivedBy': 'owner-a',
+          },
+        ),
+      ]),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: SuggestionsPage.discover(
+          workspaceSession: _session,
+          repository: WorkspaceInventoryRepository(
+            session: _session,
+            dataSource: source,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(source.watchedPath, 'cafes/ai-cafe/inventory');
+    expect(find.text('Recipe discovery'), findsOneWidget);
+    expect(find.text('AI recipe suggestions'), findsOneWidget);
+    expect(find.text('Fresh Milk · 1 L'), findsOneWidget);
+    expect(find.text('Empty milk · 0 L'), findsNothing);
+    expect(find.text('Expired milk · 1 L'), findsNothing);
+    expect(find.text('Archived milk · 1 L'), findsNothing);
+    expect(find.byType(RecipeSuggestionsContent), findsNothing);
+    expect(find.byTooltip('Saved Recipes'), findsOneWidget);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.byKey(const ValueKey('discover-saved-recipes')),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Discover drops old ingredients before a new workspace loads', (
+    tester,
+  ) async {
+    final next = WorkspaceSession.fromVerified(
+      const CafeWorkspace(
+        cafeId: 'replacement',
+        uid: 'staff-a',
+        ownerUid: 'owner-b',
+        role: CafeRole.staff,
+      ),
+    );
+    final firstSource = _InventorySource(Stream.value([_item()]));
+    final changes = StreamController<List<WorkspaceInventoryDocument>>();
+    addTearDown(changes.close);
+    final nextSource = _InventorySource(changes.stream);
+    final firstRepository = WorkspaceInventoryRepository(
+      session: _session,
+      dataSource: firstSource,
+    );
+    final nextRepository = WorkspaceInventoryRepository(
+      session: next,
+      dataSource: nextSource,
+    );
+    Widget discover(
+      WorkspaceSession session,
+      WorkspaceInventoryRepository repository,
+    ) => MaterialApp(
+      theme: AppTheme.light,
+      home: SuggestionsPage.discover(
+        workspaceSession: session,
+        repository: repository,
+      ),
+    );
+    await tester.pumpWidget(discover(_session, firstRepository));
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh Milk · 1 L'), findsOneWidget);
+
+    await tester.pumpWidget(discover(next, nextRepository));
+    expect(nextSource.watchedPath, 'cafes/replacement/inventory');
+    expect(find.text('Fresh Milk · 1 L'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    changes.add(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('No in-stock, unexpired ingredients.'), findsOneWidget);
+
+    changes.addError(StateError('synthetic inventory failure'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Inventory is unavailable'), findsOneWidget);
+    expect(find.text('Fresh Milk · 1 L'), findsNothing);
+    await tester.pumpWidget(discover(next, firstRepository));
+    expect(
+      find.textContaining('workspace access was not verified'),
+      findsOneWidget,
+    );
+    expect(firstSource.watches, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('reads only the verified cafe and renders scoped insights', (
     tester,
   ) async {
@@ -414,7 +542,7 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
       await tester.pumpAndSettle();
-      expect(find.text('Cafe-shared library'), findsOneWidget);
+      expect(find.text('Shared workspace library'), findsOneWidget);
       expect(fixture.reads, 1);
       expect(fixture.reconciles, 0);
       expect(find.text('Save'), findsNothing);
@@ -471,7 +599,7 @@ void main() {
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(fixture.reads, 1);
-    expect(find.text('Cafe-shared library'), findsOneWidget);
+    expect(find.text('Shared workspace library'), findsOneWidget);
 
     // Complete initialization while the navigation busy flag is still true.
     preferences.pending.complete({});
@@ -493,13 +621,13 @@ void main() {
     expect(tester.widget<TextButton>(entry).onPressed, isNotNull);
     await tester.tap(entry);
     await tester.pumpAndSettle();
-    expect(find.text('Cafe-shared library'), findsOneWidget);
+    expect(find.text('Shared workspace library'), findsOneWidget);
     expect(fixture.reads, 2);
     expect(fixture.reconciles, 0);
     expect(source.watches, 1);
     fixture.invalidate();
     await tester.pumpAndSettle();
-    expect(find.text('Cafe-shared library'), findsNothing);
+    expect(find.text('Shared workspace library'), findsNothing);
     expect(tester.widget<TextButton>(entry).onPressed, isNull);
     await _unmountAndDispose(tester, [fixture]);
   });
@@ -593,7 +721,7 @@ void main() {
 
     fixture.invalidate();
     await tester.pumpAndSettle();
-    expect(find.text('Cafe-shared library'), findsNothing);
+    expect(find.text('Shared workspace library'), findsNothing);
     expect(find.text('Fresh Milk'), findsWidgets);
 
     final replacement = _SavedRecipeFixture(session);
@@ -604,7 +732,7 @@ void main() {
     final swapped = _SavedRecipeFixture(session);
     update(() => activeSavedRecipes = swapped.repository);
     await tester.pumpAndSettle();
-    expect(find.text('Cafe-shared library'), findsNothing);
+    expect(find.text('Shared workspace library'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
     await tester.pumpAndSettle();
@@ -618,7 +746,7 @@ void main() {
       activeInventory = otherInventory;
     });
     await tester.pumpAndSettle();
-    expect(find.text('Cafe-shared library'), findsNothing);
+    expect(find.text('Shared workspace library'), findsNothing);
     expect(
       tester
           .widget<TextButton>(
@@ -647,7 +775,7 @@ void main() {
     open();
     open();
     await tester.pumpAndSettle();
-    expect(find.text('Cafe-shared library'), findsOneWidget);
+    expect(find.text('Shared workspace library'), findsOneWidget);
     expect(fixture.reads, 1);
     expect(fixture.reconciles, 0);
     await _unmountAndDispose(tester, [fixture]);

@@ -605,7 +605,7 @@ void main() {
       expect((await f.repository.get(id(1))).recipeId, id(1));
     },
   );
-  for (final width in [320.0, 768.0]) {
+  for (final width in [320.0, 393.0, 768.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(
         'list and scrollable detail fit ${width}px at ${scale}x text',

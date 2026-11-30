@@ -149,6 +149,35 @@ Future<List<InventoryMovement>> _readAll(
 
 void main() {
   test(
+    'offline history uses only a confirmed page from its original session',
+    () async {
+      final source = _Source()
+        ..documents = [_document('movement-a', _initial())];
+      final session = _session('cafe-a');
+      final repository = WorkspaceInventoryMovementRepository(
+        session: session,
+        dataSource: source,
+      );
+      final confirmed = await repository.getItemMovements('item-a');
+      source.error = StateError('Must not fetch while offline');
+      session.suspendAuthority();
+      expect(await repository.getItemMovements('item-a'), same(confirmed));
+      final other = _session('cafe-a')..suspendAuthority();
+      await expectLater(
+        WorkspaceInventoryMovementRepository(
+          session: other,
+          dataSource: source,
+        ).getItemMovements('item-a'),
+        throwsA(isA<WorkspaceMovementException>()),
+      );
+      session.invalidate();
+      await expectLater(
+        repository.getItemMovements('item-a'),
+        throwsA(isA<WorkspaceMovementException>()),
+      );
+    },
+  );
+  test(
     'uses verified cafe path, item filter, descending query contract and limit',
     () async {
       final source = _Source()

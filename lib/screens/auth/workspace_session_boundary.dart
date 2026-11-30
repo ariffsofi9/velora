@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../services/android_pilot_policy.dart';
+import '../../services/auth_service.dart';
 import '../../services/workspace_resolver.dart';
 import '../../services/offline_verified_workspace_inventory.dart';
 import '../../services/workspace_session.dart';
@@ -16,6 +18,7 @@ import 'login_page.dart';
 /// on revocation. Workspace content waits for server-backed authority snapshots.
 class WorkspaceSessionBoundary extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
+  final AuthService? authService;
   final WorkspaceSession session;
   final Widget child;
   final Stream<String?>? identities;
@@ -30,6 +33,7 @@ class WorkspaceSessionBoundary extends StatefulWidget {
   const WorkspaceSessionBoundary({
     super.key,
     this.pilot,
+    this.authService,
     required this.session,
     required this.child,
     this.identities,
@@ -48,22 +52,78 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
   late WorkspaceSessionMonitor _monitor;
   bool _ready = false;
   Timer? _verificationTimeout;
+  int _offlineRetries = 0;
   OverlayEntry? _authorityBarrier;
+
   String? _identity;
+  WorkspaceFailure _failure = WorkspaceFailure.sessionChanged;
+  bool _staffAuthorityDenied = false;
   late final AndroidPilotAuthDependencies? _pilot;
   late final WorkspaceSession _boundSession;
+  FirebaseAuth get _auth =>
+      _pilot?.auth ?? widget.authService?.firebaseAuth ?? FirebaseAuth.instance;
   @override
   void initState() {
     super.initState();
     _pilot = widget.pilot ?? AndroidPilotAuthScope.read(context);
     _boundSession = widget.session;
     _identity = widget.session.uid;
+    _boundSession.addListener(_onAvailability);
     WidgetsBinding.instance.addObserver(this);
     _monitor = WorkspaceSessionMonitor(
       session: widget.session,
-      resolve: _pilot == null
-          ? widget.resolve ?? WorkspaceResolver().resolve
-          : () => _pilot.resolveEligibleWorkspace(resolve: widget.resolve),
+      resolve: () async {
+        if (_boundSession.limitedOffline) {
+          final auth = _auth;
+          final user = auth.currentUser;
+          if (user == null ||
+              user.uid != _boundSession.uid ||
+              !user.emailVerified ||
+              (await user.getIdTokenResult().timeout(
+                    const Duration(seconds: 12),
+                  )).claims?['email_verified'] !=
+                  true ||
+              auth.currentUser?.uid != _boundSession.uid) {
+            throw const WorkspaceResolutionException(
+              WorkspaceFailure.unauthenticated,
+            );
+          }
+        }
+        final resolved =
+            await (_pilot == null
+                    ? (widget.resolve ??
+                          WorkspaceResolver(auth: _auth).resolve)()
+                    : _pilot.resolveEligibleWorkspace(resolve: widget.resolve))
+                .timeout(const Duration(seconds: 15));
+        if (_staffAuthorityDenied) {
+          throw const WorkspaceResolutionException(
+            WorkspaceFailure.inconsistentMembership,
+          );
+        }
+        return resolved;
+      },
+      retryVerification: (error) {
+        if (error is WorkspaceResolutionException) {
+          _failure = error.failure;
+        } else if (error is WorkspaceNetworkUnavailable ||
+            error is TimeoutException) {
+          _failure = WorkspaceFailure.unavailable;
+        }
+        if (!_ready ||
+            !_boundSession.limitedOffline ||
+            !(error is WorkspaceNetworkUnavailable ||
+                error is TimeoutException ||
+                error is FirebaseException &&
+                    [
+                      'unavailable',
+                      'network-request-failed',
+                      'deadline-exceeded',
+                    ].contains(error.code))) {
+          return false;
+        }
+        _scheduleOfflineVerification();
+        return true;
+      },
       onState: (ready) {
         if (!mounted) return;
         final inventory = widget.offlineInventory;
@@ -80,18 +140,42 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
           return;
         }
         _verificationTimeout?.cancel();
+        _offlineRetries = 0;
         _authorityBarrier?.remove();
         _authorityBarrier = null;
         setState(() => _ready = ready);
         if (!ready) {
           inventory?.releaseVerifiedWorkspace(_boundSession);
-          WidgetsBinding.instance.addPostFrameCallback((_) {
+          WidgetsBinding.instance.addPostFrameCallback((_) async {
             if (!mounted) return;
+            final accessRemoved =
+                _failure == WorkspaceFailure.accessRemoved && inventory == null;
+            if (accessRemoved && _auth.currentUser?.uid == _boundSession.uid) {
+              try {
+                await _auth.signOut().timeout(const Duration(seconds: 5));
+              } catch (_) {
+                // The invalidated session and old navigation stack are fenced.
+              }
+              if (!mounted) return;
+            }
+            final authService = widget.authService;
+            final failure = _failure;
             Widget fallback(BuildContext context) => inventory != null
                 ? const PilotAccessBlockedPage()
-                : _identity == null
-                ? LoginPage(pilot: _pilot)
-                : WorkspaceGate(pilot: _pilot, initiallyBlocked: true);
+                : _identity == null || accessRemoved
+                ? LoginPage(
+                    pilot: _pilot,
+                    authService: authService,
+                    message: accessRemoved
+                        ? workspaceAccessRemovedMessage
+                        : null,
+                  )
+                : WorkspaceGate(
+                    pilot: _pilot,
+                    authService: authService,
+                    initiallyBlocked: true,
+                    initialFailure: failure,
+                  );
             Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
               _pilot?.policy.isRestricted == true
                   ? PageRouteBuilder<void>(
@@ -107,23 +191,18 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
         }
       },
     );
-    _verificationTimeout = Timer(
-      const Duration(seconds: 15),
-      _monitor.invalidate,
-    );
+    _verificationTimeout = Timer(const Duration(seconds: 15), () {
+      _failure = WorkspaceFailure.unavailable;
+      _monitor.invalidate();
+    });
     var sawIdentity = false;
     _monitor.start(
-      (widget.identities ??
-              (_pilot?.auth ?? FirebaseAuth.instance).authStateChanges().map(
-                (user) => user?.uid,
-              ))
+      (widget.identities ?? _auth.authStateChanges().map((user) => user?.uid))
           .map((uid) {
             _identity = uid;
-            // A later Firebase Auth event starts a new episode, even if the
-            // next user has the same UID.
+            // Preserve the restricted profile's one-shot episode behavior.
             if (sawIdentity &&
-                (widget.identities == null ||
-                    widget.offlineInventory != null ||
+                (widget.offlineInventory != null ||
                     _pilot?.policy.isRestricted == true)) {
               _monitor.invalidate();
             }
@@ -139,22 +218,61 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
       debugPrint('{"stage":"workspace-authority","state":"awaiting-server"}');
     }
     _monitor.suspendAuthority();
-    _verificationTimeout?.cancel();
-    _verificationTimeout = Timer(
-      const Duration(seconds: 15),
-      _monitor.invalidate,
-    );
-    if (_authorityBarrier != null) return;
+  }
+
+  void _onAvailability() {
+    if (!_boundSession.limitedOffline) return;
+    _offlineRetries = 0;
+    _scheduleOfflineVerification();
+    if (!_ready || _authorityBarrier != null) return;
     final overlay = Overlay.of(context, rootOverlay: true);
+    final stamp = _boundSession.lastDataSync
+        ?.toLocal()
+        .toString()
+        .split('.')
+        .first;
+    final synced = stamp == null
+        ? 'No data synced this session'
+        : 'Last data sync $stamp';
     _authorityBarrier = OverlayEntry(
-      builder: (_) => const BlockSemantics(
-        child: ColoredBox(
-          color: Colors.white,
-          child: Center(child: CircularProgressIndicator()),
+      builder: (_) => Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        child: IgnorePointer(
+          child: SafeArea(
+            bottom: false,
+            child: Material(
+              color: const Color(0xffffefc9),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                child: Text(
+                  'Offline | Cached view | $synced',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Color(0xff483900),
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
     overlay.insert(_authorityBarrier!);
+  }
+
+  void _scheduleOfflineVerification() {
+    if (!_ready || _offlineRetries >= 3) return;
+    _verificationTimeout?.cancel();
+    final delay = Duration(seconds: 5 << _offlineRetries++);
+    _verificationTimeout = Timer(delay, () {
+      if (mounted && _boundSession.limitedOffline) unawaited(_monitor.verify());
+    });
   }
 
   Stream<bool> _authority() {
@@ -169,12 +287,12 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
     final values = <String, String>{};
     final subscriptions = <StreamSubscription<dynamic>>[];
     final awaitingServer = <String>{};
-    final recoverWebCache =
-        kIsWeb &&
+    final recoverServerAuthority =
+        (kIsWeb || defaultTargetPlatform == TargetPlatform.android) &&
         _pilot?.policy.isRestricted != true &&
         widget.offlineInventory == null &&
         widget.authoritySnapshots == null &&
-        FirebaseAuth.instance.app.options.projectId == 'velora-73222';
+        _auth.app.options.projectId == AndroidPilotPolicy.approvedProject;
     var started = false, rechecking = false;
     late StreamController<bool> controller;
     controller = StreamController<bool>(
@@ -193,9 +311,9 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                       return;
                     }
                     if (snapshot.metadata.isFromCache) {
-                      if (started && recoverWebCache) {
+                      if (started && recoverServerAuthority) {
                         awaitingServer.add(path);
-                        if (!rechecking) {
+                        if (!rechecking || !_boundSession.limitedOffline) {
                           rechecking = true;
                           _awaitServerAuthority();
                         }
@@ -205,6 +323,18 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                       return;
                     }
                     final data = snapshot.data();
+                    if (path == 'user_cafe_memberships/${session.uid}' &&
+                        session.role == CafeRole.staff &&
+                        data != null &&
+                        WorkspaceResolver.isRemovalTombstone(
+                          data,
+                          session.uid,
+                          session.cafeId,
+                        )) {
+                      _failure = WorkspaceFailure.accessRemoved;
+                      controller.add(false);
+                      return;
+                    }
                     final signature = jsonEncode([
                       data?['uid'],
                       data?['cafeId'],
@@ -230,8 +360,33 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                       controller.add(true);
                     }
                   },
-                  onError: (Object _) {
-                    if (!controller.isClosed) controller.add(false);
+                  onError: (Object error) {
+                    if (controller.isClosed) return;
+                    if (recoverServerAuthority &&
+                        session.role == CafeRole.staff &&
+                        error is FirebaseException &&
+                        error.code == 'permission-denied') {
+                      // Protected listeners may lose permission before the
+                      // self-mapping listener reports its server tombstone.
+                      if (!_staffAuthorityDenied) {
+                        _staffAuthorityDenied = true;
+                        _awaitServerAuthority();
+                        unawaited(_monitor.verify());
+                      }
+                      return;
+                    }
+                    if (started &&
+                        recoverServerAuthority &&
+                        error is FirebaseException &&
+                        [
+                          'unavailable',
+                          'deadline-exceeded',
+                          'network-request-failed',
+                        ].contains(error.code)) {
+                      _awaitServerAuthority();
+                      return;
+                    }
+                    controller.add(false);
                   },
                 ),
           );
@@ -248,9 +403,16 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.detached ||
+        (state == AppLifecycleState.paused &&
+            (_pilot?.policy.isRestricted == true ||
+                widget.offlineInventory != null))) {
       _monitor.invalidate();
+    } else if (state == AppLifecycleState.resumed &&
+        _boundSession.limitedOffline) {
+      _offlineRetries = 0;
+      _verificationTimeout?.cancel();
+      unawaited(_monitor.verify());
     }
   }
 
@@ -272,6 +434,7 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
     _verificationTimeout?.cancel();
     _authorityBarrier?.remove();
     _authorityBarrier = null;
+    _boundSession.removeListener(_onAvailability);
     _boundSession.invalidate();
     widget.offlineInventory?.releaseVerifiedWorkspace(_boundSession);
     _monitor.dispose();

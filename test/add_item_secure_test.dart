@@ -160,6 +160,38 @@ class _InitialStockReader implements WorkspaceInventoryMovementReader {
 }
 
 void main() {
+  testWidgets(
+    'temporary Firebase loss disables save and preserves the open draft',
+    (tester) async {
+      final creator = _Creator([]);
+      addTearDown(_session.resumeAuthority);
+      await tester.pumpWidget(
+        _app(creator: creator, keyFactory: () => 'offline-form-operation'),
+      );
+      await _openAndFill(tester);
+      _session.suspendAuthority();
+      await tester.pump();
+      expect(
+        tester
+            .widget<AddItemSaveButton>(find.byType(AddItemSaveButton))
+            .enabled,
+        false,
+      );
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        'Fresh Milk',
+      );
+      _session.resumeAuthority();
+      await tester.pump();
+      expect(
+        tester
+            .widget<AddItemSaveButton>(find.byType(AddItemSaveButton))
+            .enabled,
+        true,
+      );
+      expect(creator.requests, isEmpty);
+    },
+  );
   for (final lost in [false, true]) {
     testWidgets('REAL Add Item refreshes inventory, lost response=$lost', (
       tester,
@@ -263,7 +295,13 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
         await openInventory(2);
         await addItem();
-        expect(find.textContaining('Confirmation pending'), findsOneWidget);
+        expect(find.textContaining('Confirmation pending'), findsNothing);
+        expect(
+          tester
+              .widget<AddItemSaveButton>(find.byType(AddItemSaveButton))
+              .enabled,
+          isTrue,
+        );
         expect(fixture.client.requests, hasLength(1));
         await tester.pageBack();
         await tester.pumpAndSettle();

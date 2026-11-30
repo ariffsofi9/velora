@@ -1,4 +1,6 @@
 import {createApplication} from '../backend/application.mjs';
+import {createBrevoInvitationDispatch} from '../backend/brevo-invitation-dispatch.mjs';
+import {createWorkerGroqDependencies} from './discover-groq-dependencies.mjs';
 import {createRealWorkerAccess, REAL_PROJECT_ID} from '../backend/backend-errors.mjs';
 import {exactHttpsOrigin} from '../backend/http-policy.mjs';
 import {createWorkloadAccessToken} from '../backend/workload-access-token.mjs';
@@ -118,7 +120,16 @@ export function createWorkerApplication(env, testDependencies) {
       return response;
     }, {projectId});
     const realWorker = createRealWorkerAccess({projectId, acquire, admission});
-    return createApplication({projectId, realWorker, publicOrigin, allowedOrigins: [publicOrigin], admission,
+    let emailDispatch;
+    try {
+      emailDispatch = createBrevoInvitationDispatch({apiKey: env.BREVO_API_KEY, sender: env.BREVO_SENDER_EMAIL,
+        senderName: env.BREVO_SENDER_NAME, fetchImpl: (url, init) => fetch(url, init)});
+    } catch { /* Missing or invalid configuration leaves code sharing available. */ }
+    const ai = env.VELORA_DISCOVER_AI === 'v1' ? createWorkerGroqDependencies(env) : undefined;
+    return createApplication({projectId, realWorker, publicOrigin, allowedOrigins: [publicOrigin], admission, emailDispatch,
+      onRemovalEmail: outcome => console.log({event: 'staff-removal-email', outcome}),
+      ...(ai?.getSecret() ? {ai} : {}),
+      enableSavedRecipes: env.VELORA_SAVED_RECIPES === 'v1',
       enableLocalFrontend: env.VELORA_ENABLE_LOCAL_FRONTEND === 'true',
       createRealAccessToken: createWorkloadAccessToken,
       // Workers support manual redirects. The Google adapter rejects every 3xx
@@ -138,7 +149,9 @@ export default {async fetch(request, env, ctx) {
     // origin, coordinator or credential binding after the new values arrive.
     const bindings = [env.VELORA_ENVIRONMENT, env.VELORA_FIREBASE_PROJECT, env.VELORA_PUBLIC_ORIGIN,
       env.VELORA_ENABLE_LOCAL_FRONTEND, env.ADMISSION, env.ADMISSION_RPC_TIMEOUT_MS,
-      env.VELORA_GOOGLE_TOKEN_SOURCE, env.VELORA_DURABLE_OAUTH];
+      env.VELORA_GOOGLE_TOKEN_SOURCE, env.VELORA_DURABLE_OAUTH,
+      env.BREVO_API_KEY, env.BREVO_SENDER_EMAIL, env.BREVO_SENDER_NAME,
+      env.VELORA_DISCOVER_AI === 'v1' ? env : null, env.VELORA_SAVED_RECIPES];
     if (!bindingSnapshot || bindings.some((value, index) => value !== bindingSnapshot[index])) {
       application = createWorkerApplication(env);
       bindingSnapshot = bindings;

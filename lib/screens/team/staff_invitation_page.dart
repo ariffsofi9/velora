@@ -11,11 +11,13 @@ import '../../services/staff_https_service.dart';
 import '../../services/staff_invitation_https_transport.dart';
 import '../../services/owner_email_verification.dart';
 import '../../services/workspace_session.dart';
+import '../../services/real_workspace_origin.dart';
 import '../../services/staff_invitation_journal_stub.dart'
     if (dart.library.js_interop) '../../services/staff_invitation_journal_web.dart';
 import '../auth/workspace_gate.dart';
 import '../../models/cafe_workspace.dart';
 import '../../services/android_pilot_policy.dart';
+import '../../services/auth_service.dart';
 
 class StaffInvitationPage extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
@@ -23,6 +25,7 @@ class StaffInvitationPage extends StatefulWidget {
   final StaffInvitations? invitations;
   final FirebaseAuth? auth;
   final VoidCallback? onJoined;
+  final String? initialInvitationCode;
   final CafeWorkspace? workspace;
   final WorkspaceSession? workspaceSession;
   const StaffInvitationPage({
@@ -32,6 +35,7 @@ class StaffInvitationPage extends StatefulWidget {
     this.invitations,
     this.auth,
     this.onJoined,
+    this.initialInvitationCode,
     this.workspace,
     this.workspaceSession,
   });
@@ -80,8 +84,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
   bool _bound = false;
   AndroidPilotAuthDependencies? _boundPilot;
   final _entry = TextEditingController();
-  final _revoke = TextEditingController();
-  StaffInvitation? _invitation;
+  final _manualCodes = <String, StaffInvitation>{};
   bool _busy = false;
   String? _message;
   late FirebaseAuth _auth;
@@ -94,6 +97,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
   _InvitationOperation? _operation;
   http.Client? _client;
   StaffInvitationPageResult? _statuses;
+  bool _statusError = false;
 
   bool get _cannotCreate =>
       !_allowed ||
@@ -152,6 +156,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
   void initState() {
     super.initState();
     _bindContext();
+    if (!widget.ownerMode && _validContext) {
+      _entry.text = widget.initialInvitationCode ?? '';
+    }
   }
 
   void _clearContext() {
@@ -159,10 +166,10 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     _revision++;
     _operation = null;
     _busy = false;
-    _invitation = null;
+    _manualCodes.clear();
     _statuses = null;
+    _statusError = false;
     _entry.clear();
-    _revoke.clear();
     _message = null;
     _identityTrusted = false;
     _authChanges?.cancel();
@@ -181,7 +188,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     if (injected != null) {
       _service = injected;
     } else {
-      if (_auth.app.options.projectId != StaffHttpsService.realProject) return;
+      if (_auth.app.options.projectId != StaffHttpsService.realProject ||
+          (kIsWeb && !isApprovedWorkspaceFrontendOrigin(Uri.base.origin)))
+        return;
       final auth = _auth;
       final revision = _revision;
       final client = _client = http.Client();
@@ -209,7 +218,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         endpointProjectId: StaffHttpsService.realProject,
         client: client,
         currentSession: current,
-        sessionChanges: auth.authStateChanges().map((_) => current()),
+        sessionChanges: () => auth.authStateChanges().map((_) => current()),
         idToken: (captured) async {
           final user = auth.currentUser;
           if (user == null || !captured.matches(current())) return null;
@@ -240,6 +249,11 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     _identityTrusted = true;
     _bound = true;
     final revision = _revision;
+    if (widget.ownerMode && _service is HttpsStaffInvitations) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && revision == _revision) _loadStatuses();
+      });
+    }
     var sawInitialIdentity = false;
     _authChanges = _auth.authStateChanges().listen(
       (user) {
@@ -301,8 +315,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     _authChanges?.cancel();
     _client?.close();
     _entry.dispose();
-    _revoke.dispose();
-    _invitation = null;
+    _manualCodes.clear();
     super.dispose();
   }
 
@@ -339,10 +352,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
               ].contains(code) ||
               (code == 'permission-denied' &&
                   error is StaffInvitationTransportException)) {
-            _invitation = null;
+            _manualCodes.clear();
             _statuses = null;
-            _entry.clear();
-            _revoke.clear();
+            if (!widget.ownerMode) _entry.clear();
           }
           _message = switch (error) {
             StaffInvitationFailure(outcomeUnknown: true) =>
@@ -351,9 +363,19 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
               'This invitation request or account already has a membership. Do not retry creation blindly.',
             StaffInvitationFailure(code: 'resource-exhausted') =>
               'The invitation service is busy. Wait a moment, then retry.',
+            StaffInvitationFailure(code: 'invitation-pending') =>
+              'An invitation is already pending for this email.',
+            StaffInvitationFailure(code: 'invalid-argument') =>
+              widget.ownerMode
+                  ? 'Enter a valid Staff email address.'
+                  : 'Enter the invitation code exactly as it was shared.',
+            StaffInvitationFailure(code: 'session-changed') =>
+              'Your session changed. Reopen invitations from your current workspace.',
             StaffInvitationFailure(code: 'permission-denied') ||
             StaffInvitationTransportException(code: 'permission-denied') =>
-              'You do not have permission to perform this invitation action.',
+              widget.ownerMode
+                  ? 'You do not have permission to perform this invitation action.'
+                  : 'This invitation is invalid or unavailable for this account. Check the code and the invited email address.',
             StaffInvitationFailure(
               code: 'unauthenticated' ||
                   'user-token-expired' ||
@@ -381,10 +403,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
           _busy = false;
           _operation = null;
           if (!_validContext) {
-            _invitation = null;
+            _manualCodes.clear();
             _statuses = null;
             _entry.clear();
-            _revoke.clear();
             _message = null;
           }
         });
@@ -394,33 +415,196 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
 
   bool get _available => _validContext;
 
+  Future<void> _send(_InvitationOperation operation) async {
+    final email = _entry.text.trim();
+    if (email.length > 254 ||
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      setState(() => _message = 'Enter a valid Staff email address.');
+      return;
+    }
+    late final StaffInvitation invitation;
+    try {
+      invitation = await operation.service.create(
+        email,
+        workspace: operation.workspace!,
+      );
+    } on StaffInvitationFailure catch (error) {
+      if (error.outcomeUnknown) operation.guard?.requireReconciliation();
+      rethrow;
+    }
+    if (!_current(operation)) {
+      operation.guard?.requireReconciliation();
+      return;
+    }
+    setState(() {
+      _entry.clear();
+      final previous = _statuses;
+      _statuses = (
+        invitations: [
+          (
+            id: invitation.id,
+            email: email,
+            status: 'pending',
+            expiresAt: DateTime.parse(invitation.expiresAt),
+          ),
+          ...?previous?.invitations.where((row) => row.id != invitation.id),
+        ],
+        nextCursor: previous?.nextCursor,
+      );
+      if (invitation.delivery != StaffInvitationDelivery.accepted) {
+        _manualCodes[invitation.id] = invitation;
+      }
+      _message = switch (invitation.delivery) {
+        StaffInvitationDelivery.accepted =>
+          'Invitation created. Brevo accepted the email request.',
+        StaffInvitationDelivery.rejected =>
+          'Invitation created. Brevo rejected the email request.',
+        StaffInvitationDelivery.unknown =>
+          'Invitation created. Brevo email status is uncertain.',
+        StaffInvitationDelivery.unavailable ||
+        StaffInvitationDelivery.notAttempted =>
+          'Invitation created. Email sending is unavailable.',
+      };
+    });
+  }
+
+  Future<void> _revokeInvitation(StaffInvitationStatus invitation) => _run((
+    operation,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Revoke invitation?'),
+        content: Text(
+          '${invitation.email} will no longer be able to use this invitation.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true ||
+        !_current(operation) ||
+        !invitation.expiresAt.isAfter(DateTime.now()))
+      return;
+    await operation.service.revoke(
+      invitation.id,
+      workspace: operation.workspace!,
+    );
+    if (!_current(operation)) return;
+    setState(() {
+      final page = _statuses!;
+      _statuses = (
+        invitations: page.invitations
+            .where((row) => row.id != invitation.id)
+            .toList(),
+        nextCursor: page.nextCursor,
+      );
+      _manualCodes.remove(invitation.id);
+      _message = 'Invitation revoked.';
+    });
+  });
+
+  Widget _pendingInvitations() {
+    final pending =
+        _statuses?.invitations
+            .where(
+              (row) =>
+                  row.status == 'pending' &&
+                  row.expiresAt.isAfter(DateTime.now()),
+            )
+            .toList() ??
+        [];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Pending invitations',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (_statusError)
+          TextButton(
+            onPressed: _busy ? null : () => _loadStatuses(),
+            child: const Text('Could not load invitations. Retry'),
+          )
+        else if (pending.isEmpty && !_busy && _statuses?.nextCursor == null)
+          const Text('No pending invitations.'),
+        for (final invitation in pending) ...[
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(invitation.email),
+            subtitle: Text('Expires ${invitation.expiresAt.toLocal()}'),
+            trailing: TextButton(
+              onPressed: _busy ? null : () => _revokeInvitation(invitation),
+              child: const Text('Revoke'),
+            ),
+          ),
+          if (_manualCodes[invitation.id] case final fallback?)
+            ExpansionTile(
+              key: ValueKey(invitation.id),
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Share code privately'),
+              children: [
+                SelectableText(fallback.code),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          if (_validContext &&
+                              identical(
+                                _manualCodes[invitation.id],
+                                fallback,
+                              ) &&
+                              invitation.expiresAt.isAfter(DateTime.now())) {
+                            await Clipboard.setData(
+                              ClipboardData(text: fallback.code),
+                            );
+                          }
+                        },
+                  child: const Text('Copy one-time code'),
+                ),
+              ],
+            ),
+        ],
+        if (_statuses?.nextCursor case final cursor?)
+          TextButton(
+            onPressed: _busy ? null : () => _loadStatuses(cursor),
+            child: const Text('Show more invitations'),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => !_allowed
       ? const PilotAccessBlockedPage()
       : Scaffold(
           appBar: AppBar(
-            title: Text(
-              widget.ownerMode ? 'Staff invitation' : 'Join workspace',
-            ),
+            title: Text(widget.ownerMode ? 'Invite Staff' : 'Join a business'),
           ),
           body: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
               child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.all(20),
                 children: [
-                  Text(
-                    widget.ownerMode
-                        ? 'Invite staff by email'
-                        : 'Join with your verified email',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    widget.ownerMode
-                        ? 'The code is shown once. Share it privately with the intended staff member. It expires after 24 hours.'
-                        : 'Sign in using the invited email address, verify it, then enter the one-time code. Existing workspace memberships cannot be replaced.',
-                  ),
+                  if (widget.ownerMode && _available)
+                    if (widget.workspaceSession?.businessIdentityLabel
+                        case final identity?)
+                      Text(identity),
+                  if (!widget.ownerMode)
+                    const Text(
+                      'Verify the invited email address, then enter your one-time code to join the business.',
+                    ),
                   const SizedBox(height: 20),
                   if (_available)
                     TextField(
@@ -448,29 +632,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                         : () => _run((operation) async {
                             if (widget.ownerMode) {
                               if (_cannotCreate) return;
-                              late StaffInvitation result;
-                              try {
-                                result = await operation.service.create(
-                                  _entry.text.trim(),
-                                  workspace: operation.workspace!,
-                                );
-                              } on StaffInvitationFailure catch (error) {
-                                if (error.outcomeUnknown) {
-                                  operation.guard?.requireReconciliation();
-                                }
-                                rethrow;
-                              }
-                              if (!_current(operation)) {
-                                // Issuance was acknowledged but its code cannot be delivered
-                                // into the old context. Do not silently allow fresh issuance.
-                                operation.guard?.requireReconciliation();
-                                return;
-                              }
-                              setState(() {
-                                _invitation = result;
-                                _revoke.text = result.id;
-                                _statuses = null;
-                              });
+                              await _send(operation);
                             } else {
                               final onJoined = widget.onJoined;
                               if (widget.invitations == null &&
@@ -494,9 +656,17 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                               if (onJoined != null) {
                                 onJoined();
                               } else {
+                                final pilot = _pilot;
+                                final authService = AuthService(
+                                  auth: operation.auth,
+                                );
                                 Navigator.of(context).pushAndRemoveUntil(
                                   MaterialPageRoute<void>(
-                                    builder: (_) => const WorkspaceGate(),
+                                    builder: (_) => WorkspaceGate(
+                                      pilot: pilot,
+                                      authService: authService,
+                                      allowOwnerSetup: false,
+                                    ),
                                   ),
                                   (_) => false,
                                 );
@@ -505,7 +675,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                           }),
                     child: Text(
                       widget.ownerMode
-                          ? 'Create invitation'
+                          ? 'Send Invitation'
                           : 'Redeem invitation',
                     ),
                   ),
@@ -535,73 +705,13 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                       child: const Text('Send verification email'),
                     ),
                   ],
-                  if (_available)
-                    if (_invitation case final invite?) ...[
-                      const SizedBox(height: 20),
-                      SelectableText(invite.code),
-                      Text('Expires: ${invite.expiresAt}'),
-                      TextButton(
-                        onPressed: () async {
-                          if (!_validContext ||
-                              !identical(_invitation, invite)) {
-                            return;
-                          }
-                          await Clipboard.setData(
-                            ClipboardData(text: invite.code),
-                          );
-                        },
-                        child: const Text('Copy one-time code'),
-                      ),
-                      const Text(
-                        'Clipboard contents are sensitive. Clear them after sharing. No code is saved by VELORA.',
-                      ),
-                    ],
+                  if (_message != null)
+                    Semantics(liveRegion: true, child: Text(_message!)),
                   if (widget.ownerMode) ...[
-                    if (_bound && _service is HttpsStaffInvitations) ...[
-                      OutlinedButton(
-                        onPressed: _busy || !_available
-                            ? null
-                            : () => _loadStatuses(),
-                        child: const Text('Refresh invitation statuses'),
-                      ),
-                      if (_available)
-                        if (_statuses case final page?) ...[
-                          if (page.invitations.isEmpty)
-                            const Text('No invitations on this page.'),
-                          for (final invitation in page.invitations)
-                            ListTile(
-                              title: Text(invitation.email),
-                              subtitle: Text(
-                                '${invitation.status} · Expires ${invitation.expiresAt.toLocal()}',
-                              ),
-                              trailing: invitation.status == 'pending'
-                                  ? TextButton(
-                                      onPressed: _busy || !_available
-                                          ? null
-                                          : () {
-                                              if (!_available ||
-                                                  !identical(_statuses, page)) {
-                                                return;
-                                              }
-                                              setState(
-                                                () => _revoke.text =
-                                                    invitation.id,
-                                              );
-                                            },
-                                      child: const Text('Select to revoke'),
-                                    )
-                                  : null,
-                            ),
-                          if (page.nextCursor != null)
-                            OutlinedButton(
-                              onPressed: _busy || !_available
-                                  ? null
-                                  : () => _loadStatuses(page.nextCursor),
-                              child: const Text('Next invitation page'),
-                            ),
-                        ],
-                    ],
-                    if (_bound &&
+                    const SizedBox(height: 24),
+                    if (_available) _pendingInvitations(),
+                    if (_cannotCreate &&
+                        _bound &&
                         _service is HttpsStaffInvitations &&
                         (_service as HttpsStaffInvitations).journal != null)
                       OutlinedButton(
@@ -623,46 +733,16 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                               }),
                         child: const Text('Check last invitation status'),
                       ),
-                    const SizedBox(height: 24),
-                    if (_available)
-                      TextField(
-                        controller: _revoke,
-                        enabled: !_busy,
-                        decoration: const InputDecoration(
-                          labelText: 'Invitation ID to revoke',
-                        ),
-                      ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _busy || !_available
-                          ? null
-                          : () => _run((operation) async {
-                              final submittedId = _revoke.text.trim();
-                              await operation.service.revoke(
-                                submittedId,
-                                workspace: operation.workspace!,
-                              );
-                              if (_current(operation)) {
-                                setState(() {
-                                  if (_invitation?.id == submittedId) {
-                                    _invitation = null;
-                                    _revoke.clear();
-                                  }
-                                  _message = 'Invitation revoked.';
-                                  _statuses = null;
-                                });
-                              }
-                            }),
-                      child: const Text('Revoke invitation'),
-                    ),
                   ],
                   if (_busy)
                     const Padding(
                       padding: EdgeInsets.all(16),
-                      child: Center(child: CircularProgressIndicator()),
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          semanticsLabel: 'Loading invitations',
+                        ),
+                      ),
                     ),
-                  if (_message != null)
-                    Semantics(liveRegion: true, child: Text(_message!)),
                   if (!_validContext)
                     const Text(
                       'Invitation context could not be verified. Return and reopen this page from your current workspace.',
@@ -678,8 +758,24 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         );
 
   Future<void> _loadStatuses([String? cursor]) => _run((operation) async {
-    final page = await (operation.service as HttpsStaffInvitations)
-        .listInvitations(operation.workspace!, cursor: cursor);
-    if (_current(operation)) setState(() => _statuses = page);
+    try {
+      final page = await (operation.service as HttpsStaffInvitations)
+          .listInvitations(operation.workspace!, cursor: cursor);
+      if (!_current(operation)) return;
+      setState(() {
+        final rows = {
+          for (final row in _statuses?.invitations ?? <StaffInvitationStatus>[])
+            row.id: row,
+          for (final row in page.invitations) row.id: row,
+        };
+        _statuses = (
+          invitations: rows.values.toList(),
+          nextCursor: page.nextCursor,
+        );
+        _statusError = false;
+      });
+    } catch (_) {
+      if (_current(operation)) setState(() => _statusError = true);
+    }
   });
 }

@@ -118,6 +118,27 @@ class _CursorSource implements WorkspaceActivityDataSource {
 Widget _app(Widget home) => MaterialApp(theme: AppTheme.light, home: home);
 
 void main() {
+  testWidgets(
+    'Activity reopens the confirmed page while the session is offline',
+    (tester) async {
+      final session = _session('cafe-a');
+      final source = _CursorSource();
+      final repository = WorkspaceActivityRepository(
+        session: session,
+        dataSource: source,
+      );
+      await repository.getActivities();
+      session.suspendAuthority();
+      await tester.pumpWidget(
+        _app(
+          ActivityPage(workspaceSession: session, activityReader: repository),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Item 0'), findsWidgets);
+      expect(source.positions, [null]);
+    },
+  );
   testWidgets('Item Details opens the existing feed for the exact item ID', (
     tester,
   ) async {

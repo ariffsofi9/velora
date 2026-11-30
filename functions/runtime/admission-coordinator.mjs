@@ -6,6 +6,7 @@ import {createOAuthLedger} from '../backend/durable-oauth.mjs';
 
 const projects = new Map([['test', 'velora-spark-test'], ['real', REAL_PROJECT_ID]]);
 export const attemptWindowMs = 30000;
+const attributedGraceMs = 120000;
 const clockSkewMs = 5000;
 const drainKey = 'admission-drain-v1';
 export const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
@@ -125,6 +126,18 @@ export class AdmissionCoordinator extends DurableObject {
     const result = this.#storage.transactionSync(() => {
       if (this.#real && this.#drainState().draining) throw unavailable();
       this.#sql.exec("UPDATE permits SET state = 'closed' WHERE state = 'reserved' AND claim_until <= ?", now);
+      // An expired pre-auth holder cannot enter a protected operation. Give
+      // attributed work extra time to finish its bounded requests, then recover
+      // capacity when a release is lost. Tracked OAuth still needs settlement.
+      const expired = this.#sql.exec(`SELECT attempt, token FROM permits
+        WHERE state = 'running' AND (
+          (uid_key IS NULL AND replay_until <= ?) OR
+          (uid_key IS NOT NULL AND replay_until <= ?))`, now, now - attributedGraceMs).toArray();
+      for (const {attempt, token} of expired) {
+        if (!this.#oauth || this.#oauth.mayFinish(attempt, token, false)) {
+          this.#sql.exec("UPDATE permits SET state = 'closed' WHERE attempt = ?", attempt);
+        }
+      }
       this.#sql.exec("DELETE FROM permits WHERE state = 'closed' AND replay_until <= ?", now);
       if (this.#sql.exec('SELECT 1 FROM permits WHERE attempt = ?', attempt).toArray().length) throw unavailable();
       const occupancy = this.#sql.exec(`SELECT COUNT(*) AS project, COUNT(*) - COUNT(uid_key) AS pre_auth
@@ -159,7 +172,7 @@ export class AdmissionCoordinator extends DurableObject {
     }
     const result = this.#storage.transactionSync(() => {
       const matched = this.#sql.exec(`SELECT 1 FROM permits WHERE attempt = ? AND token = ?
-        AND state = 'running' AND uid_key IS NULL`, attempt, token).toArray();
+        AND state = 'running' AND uid_key IS NULL AND replay_until > ?`, attempt, token, Date.now()).toArray();
       if (!matched.length) throw unavailable();
       if (this.#real && this.#drainState().draining) throw unavailable();
       const {total} = this.#sql.exec(`SELECT COUNT(*) AS total FROM permits
@@ -210,7 +223,7 @@ export class AdmissionCoordinator extends DurableObject {
   finish(attempt, token, expectedTracked = false) {
     if (!uuid(attempt) || !uuid(token)) throw unavailable();
     // A matching holder calls this only after it has stopped or never started.
-    // Running slots never expire, including after Worker or object restart.
+    // A late finish can close only its original attempt and token.
     return this.#storage.transactionSync(() => {
       if (this.#oauth && !this.#oauth.mayFinish(attempt, token, expectedTracked)) return false;
       this.#sql.exec(`UPDATE permits SET state = 'closed', uid_key = NULL
