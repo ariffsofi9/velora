@@ -327,3 +327,40 @@ test('post-admission account disablement retains claim and prevents dispatch', a
   assert.equal((await f.generate(id)).status, 401); assert.equal(f.providers.length, 0);
   assert.equal(ticket(f, id).state, 'admitted'); assert.ok(workspace(f).lock);
 });
+
+test('AI REST returns unwrapped issuance and generation response data', async () => {
+  const f = fixture();
+  const issued = await f.issue();
+  assert.equal(issued.status, 200);
+  assert.deepEqual(Object.keys(issued.body).sort(), [
+    'expiresAt', 'schemaVersion', 'ticketId',
+  ]);
+  assert.equal(issued.body.schemaVersion, 2);
+  assert.match(issued.body.ticketId, /^[a-f0-9]{64}$/);
+  assert.ok(Number.isSafeInteger(issued.body.expiresAt));
+  assert.equal(f.providers.length, 0);
+
+  const generated = await f.generate(issued.body.ticketId);
+  assert.equal(generated.status, 200);
+  assert.deepEqual(Object.keys(generated.body).sort(), [
+    'inventorySelection', 'provider', 'recipes',
+    'schemaVersion', 'status', 'ticketId',
+  ]);
+  assert.equal(generated.body.schemaVersion, 2);
+  assert.equal(generated.body.ticketId, issued.body.ticketId);
+  assert.equal(generated.body.provider, 'groq');
+  assert.equal(generated.body.status, 'ok');
+  assert.ok(Array.isArray(generated.body.recipes));
+  assert.equal(f.providers.length, 1);
+});
+
+test('AI REST rejects client-supplied operation overrides before dispatch', async () => {
+  const f = fixture();
+  const before = f.fake.snapshot();
+  const response = await f.issue({operation: 'generate'});
+  assert.equal(response.status, 400);
+  assert.equal(response.body.error, 'invalid-argument');
+  assert.equal(f.providers.length, 0);
+  assert.equal(commits(f).length, 0);
+  assert.deepEqual(f.fake.snapshot(), before);
+});

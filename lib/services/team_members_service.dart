@@ -1,4 +1,3 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../models/cafe_workspace.dart';
@@ -57,12 +56,12 @@ class FirebaseTeamMembers implements PagedTeamMembers {
   final AndroidPilotPolicy pilotPolicy;
   final FirebaseAuth auth;
   final WorkspaceResolver resolver;
-  final FirebaseFunctions? functions;
+  final Future<Map<String, dynamic>> Function(Map<String, Object>)? invoke;
   FirebaseTeamMembers({
     required this.pilotPolicy,
     required this.auth,
     required this.resolver,
-    this.functions,
+    this.invoke,
   });
 
   @override
@@ -80,13 +79,10 @@ class FirebaseTeamMembers implements PagedTeamMembers {
     if (auth.currentUser?.uid != workspace.uid) {
       throw StateError('Session changed.');
     }
-    final response =
-        await (functions ??
-                FirebaseFunctions.instanceFor(region: 'asia-southeast1'))
-            .httpsCallable('listTeamMembers')
-            .call<Map<String, dynamic>>({'cursor': ?cursor});
+    final transport = invoke;
+    if (transport == null) throw StateError('Team transport unavailable.');
+    final data = await transport({'cursor': ?cursor});
     final current = await resolver.resolve();
-    final data = response.data;
     final role = workspace.role == CafeRole.owner ? 'owner' : 'staff';
     final isOwner = workspace.role == CafeRole.owner;
     if (auth.currentUser?.uid != workspace.uid ||

@@ -1,6 +1,6 @@
 import 'android_pilot_policy.dart';
 import 'workspace_session.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 
 enum InventoryLifecycleAction { archive, restore }
 
@@ -65,15 +65,13 @@ abstract interface class WorkspaceInventoryLifecycleManager {
 class FirebaseWorkspaceInventoryLifecycleManager
     implements WorkspaceInventoryLifecycleManager {
   final AndroidPilotPolicy pilotPolicy;
-  final FirebaseFunctions? _functions;
   final Future<Map<String, dynamic>> Function(Map<String, Object>)? invoke;
   final WorkspaceSession? session;
   FirebaseWorkspaceInventoryLifecycleManager({
     required this.pilotPolicy,
-    FirebaseFunctions? functions,
     this.session,
     this.invoke,
-  }) : _functions = functions;
+  });
 
   @override
   Future<WorkspaceInventoryLifecycleResult> setLifecycle(
@@ -83,15 +81,13 @@ class FirebaseWorkspaceInventoryLifecycleManager
     try {
       final captured = captureMutationSession(request, session);
       final payload = {...request.toCallableData(), ...captured.mutationData};
-      final data = invoke != null
-          ? await invoke!(payload)
-          : (await (_functions ??
-                        FirebaseFunctions.instanceFor(
-                          region: 'asia-southeast1',
-                        ))
-                    .httpsCallable('setInventoryLifecycle')
-                    .call<Map<String, dynamic>>(payload))
-                .data;
+      final transport = invoke;
+      if (transport == null) {
+        throw const WorkspaceInventoryLifecycleException(
+          WorkspaceInventoryLifecycleFailure.unavailable,
+        );
+      }
+      final data = await transport(payload);
       captured.requireActive();
       if (data['itemId'] is! String ||
           data['lifecycleState'] is! String ||
@@ -107,7 +103,7 @@ class FirebaseWorkspaceInventoryLifecycleManager
         version: data['version'] as int,
         changed: data['changed'] as bool,
       );
-    } on FirebaseFunctionsException catch (error) {
+    } on FirebaseException catch (error) {
       throw WorkspaceInventoryLifecycleException(_mapCode(error.code));
     } on WorkspaceInventoryLifecycleException {
       rethrow;

@@ -655,7 +655,15 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(loading.isCompleted, isFalse);
     expect(fixture.reads, 1);
-    expect(find.textContaining('Loading saved recipes'), findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    try {
+      expect(
+        find.bySemanticsLabel(RegExp(r'Loading saved recipes')),
+        findsOneWidget,
+      );
+    } finally {
+      semantics.dispose();
+    }
     loading.complete(_savedList(const []));
     await tester.pumpAndSettle();
     expect(find.text('No active saved recipes.'), findsOneWidget);

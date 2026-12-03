@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_tokens.dart';
 import 'business_setup_draft.dart';
 import 'business_setup_widgets.dart';
 
@@ -43,7 +42,7 @@ class InventoryPreferencesStep extends StatelessWidget {
               Text(
                 subtitle,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -72,7 +71,7 @@ class InventoryPreferencesStep extends StatelessWidget {
       Text(
         'Used as the default when adding ingredients. You can choose a different unit for each ingredient.',
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: AppColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w400,
         ),
       ),
@@ -106,7 +105,7 @@ class InventoryPreferencesStep extends StatelessWidget {
       Text(
         'Choose when you want to be notified.',
         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: AppColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w400,
         ),
       ),

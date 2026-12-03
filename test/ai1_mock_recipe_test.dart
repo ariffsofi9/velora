@@ -2,13 +2,11 @@
 // ignore_for_file: subtype_of_sealed_class
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/fake_recipe_client.dart';
 import 'package:velora/services/ai1_mock_recipe_client.dart';
-import 'package:velora/services/firebase_emulator_config.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/ai1_mock_recipe_content.dart';
@@ -55,7 +53,7 @@ class _Resolver extends WorkspaceResolver {
 
 class _Callable implements FakeRecipeCallable {
   @override
-  String projectId = FirebaseEmulatorConfig.ai1Project;
+  String projectId = 'demo-velora-ai1';
   final ids = <String>[];
   final requests = <Map<String, Object>>[];
   int schema = 2;
@@ -111,6 +109,7 @@ void main() {
     WidgetTester tester, {
     WorkspaceSession? context,
     bool missing = false,
+    bool injectClient = true,
     double scale = 1,
   }) async {
     await tester.pumpWidget(
@@ -125,7 +124,7 @@ void main() {
           body: SingleChildScrollView(
             child: Ai1MockRecipeContent(
               workspaceSession: missing ? null : context ?? session,
-              client: client,
+              client: injectClient ? client : null,
             ),
           ),
         ),
@@ -151,47 +150,10 @@ void main() {
     await auth.changes.close();
   });
 
-  test('profile configuration is exact and conflicts fail before Firebase', () {
-    const normal = FirebaseOptions(
-      apiKey: 'placeholder',
-      appId: 'placeholder',
-      messagingSenderId: 'placeholder',
-      projectId: 'normal',
-    );
-    const opt =
-        FirebaseEmulatorConfig.ai1Mock ||
-        FirebaseEmulatorConfig.staffDemo ||
-        FirebaseEmulatorConfig.recipeConnectivity;
-    if (opt &&
-        (!FirebaseEmulatorConfig.enabled ||
-            FirebaseEmulatorConfig.host != '127.0.0.1' ||
-            FirebaseEmulatorConfig.conflictingProfiles)) {
-      expect(() => FirebaseEmulatorConfig.optionsFor(normal), throwsStateError);
-    } else if (FirebaseEmulatorConfig.ai1Mock) {
-      expect(
-        FirebaseEmulatorConfig.optionsFor(normal).projectId,
-        FirebaseEmulatorConfig.ai1Project,
-      );
-    } else if (!opt) {
-      if (FirebaseEmulatorConfig.enabled) {
-        expect(
-          FirebaseEmulatorConfig.optionsFor(normal).projectId,
-          'demo-velora-workspaces',
-        );
-      } else {
-        expect(
-          () => FirebaseEmulatorConfig.optionsFor(normal),
-          throwsStateError,
-        );
-      }
-    }
-  });
-
-  testWidgets('non-recipe profiles cannot dispatch even with injected client', (
+  testWidgets('mock preview cannot dispatch without an injected client', (
     tester,
   ) async {
-    if (Ai1MockRecipeClient.profileEnabled) return;
-    await show(tester);
+    await show(tester, injectClient: false);
     await generate(tester);
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
@@ -208,7 +170,7 @@ void main() {
       isNull,
     );
   });
-  group('explicit AI1 mock profile UI', () {
+  group('injected offline AI1 mock UI', () {
     test(
       'client sends only bounded request fields and accepts strict v2',
       () async {
@@ -383,5 +345,5 @@ void main() {
       await settle(tester);
       expect(tester.takeException(), isNull);
     });
-  }, skip: !Ai1MockRecipeClient.profileEnabled);
+  });
 }

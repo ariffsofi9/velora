@@ -277,30 +277,17 @@ void main() {
   );
 
   test(
-    'Owner uses the canonical bootstrap with one read and three writes',
+    'direct owner bootstrap is unwired even for valid TEST clients',
     () async {
       final app = _App('velora-spark-test');
       final store = _Firestore(app);
-      final result = await _runner(
-        _Auth(app, uid: 'bootstrap-owner-a'),
-        store,
-      ).run(_request());
-      expect(result, QualificationStatus.passed);
-      expect(store.transactions, 1);
-      expect(store.reads, ['user_cafe_memberships/bootstrap-owner-a']);
-      expect(store.writes.keys, [
-        'cafes/generated-synthetic-cafe',
-        'cafes/generated-synthetic-cafe/members/bootstrap-owner-a',
-        'user_cafe_memberships/bootstrap-owner-a',
-      ]);
-      expect(
-        store.writes.values.every(
-          (data) =>
-              data['createdAt'] is FieldValue &&
-              data['updatedAt'] is FieldValue,
-        ),
-        isTrue,
-      );
+      final auth = _Auth(app, uid: 'bootstrap-owner-a');
+      final result = await _runner(auth, store).run(_request());
+      expect(result, QualificationStatus.unwired);
+      expect(auth.identityReads, 0);
+      expect(store.transactions, 0);
+      expect(store.reads, isEmpty);
+      expect(store.writes, isEmpty);
     },
   );
 

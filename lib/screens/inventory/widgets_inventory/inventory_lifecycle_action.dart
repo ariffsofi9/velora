@@ -156,11 +156,17 @@ class _InventoryLifecycleActionButtonState
       if (!mounted || !_current) return;
       final unknown =
           error is InventoryHttpsLifecycleException && error.outcomeUnknown;
+      final operationPending =
+          error is InventoryHttpsLifecycleException &&
+          error.transport.code == 'inventory-operation-pending';
       setState(() {
         _pending =
-            unknown && manager is HttpsWorkspaceInventory && manager.isGuarded;
+            (unknown || operationPending) &&
+            manager is HttpsWorkspaceInventory &&
+            manager.isGuarded;
         _stale =
             !unknown &&
+            !operationPending &&
             error.failure == WorkspaceInventoryLifecycleFailure.stale;
       });
       if (_pending || _stale) return;

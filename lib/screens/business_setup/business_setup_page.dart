@@ -251,8 +251,8 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
       if (!_recheckOnly) {
         final request = _request.normalized();
         final provisioner = widget.provisioner;
-        // The built-in provisioner verifies inside the same Auth episode as
-        // its transaction. Injected provisioners still pass the page check.
+        // The Worker transport verifies within its Auth episode. Apply the
+        // page's verification check to explicitly injected provisioners.
         if (provisioner != null && !await _verification.refreshVerified()) {
           throw const WorkspaceProvisioningException(
             WorkspaceProvisioningFailure.emailUnverified,
@@ -260,31 +260,25 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
         }
         if (!mounted || !current()) return;
         final startupOptions = FirebaseStartupProfile.read(context);
-        if (provisioner == null &&
-            startupOptions != null &&
-            startupOptions.projectId == AndroidPilotPolicy.approvedProject) {
+        if (provisioner == null) {
+          if (startupOptions == null ||
+              startupOptions.projectId != AndroidPilotPolicy.approvedProject) {
+            throw const WorkspaceProvisioningException(
+              WorkspaceProvisioningFailure.invalidProfile,
+              outcomeUncertain: false,
+            );
+          }
+          if (recovery == null) throw StateError(_recoveryUnavailable);
           await WorkspaceHttpsProvisioner.createRealWorkspace(
             selectedProfile: startupOptions,
             auth: pilot?.auth ?? FirebaseAuth.instance,
             request: request,
-            recovery: recovery!,
+            recovery: recovery,
           );
+        } else if (recovery == null) {
+          await provisioner.createWorkspace(request);
         } else {
-          final target =
-              provisioner ??
-              FirebaseWorkspaceProvisioner(
-                auth: pilot?.auth,
-                pilotPolicy: pilot?.policy,
-                resolveProfile: startupOptions == null
-                    ? null
-                    : () => startupOptions,
-                verification: widget.verification,
-              );
-          if (recovery == null) {
-            await target.createWorkspace(request);
-          } else {
-            await recovery.create(() => target.createWorkspace(request));
-          }
+          await recovery.create(() => provisioner.createWorkspace(request));
         }
         if (!mounted || !current()) return;
         setState(() => _creationAccepted = true);
@@ -551,7 +545,7 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
             if (!didPop) _back();
           },
           child: Scaffold(
-            backgroundColor: AppColors.background,
+            backgroundColor: Theme.of(context).scaffoldBackgroundColor,
             bottomNavigationBar: _step == 2
                 ? SafeArea(
                     top: false,

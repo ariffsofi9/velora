@@ -126,7 +126,7 @@ abstract interface class WorkspaceProvisioner {
   );
 }
 
-/// Injectable transaction boundary; production uses the installed Firestore SDK.
+/// Transaction boundary for offline tests and historical Rules qualification.
 abstract interface class WorkspaceBootstrapTransaction
     implements WorkspaceReader {
   void set(String path, Map<String, dynamic> data);
@@ -171,8 +171,7 @@ class _BootstrapTransaction implements WorkspaceBootstrapTransaction {
   @override
   Future<Map<String, dynamic>?> readDocument(String path) async =>
       (await tx.get(db.doc(path))).data();
-  // Flutter has no Transaction.create(). Local draft Rules allow create only,
-  // require all three documents absent before commit, and deny update/delete.
+  // Raw writes are used only by explicitly composed Rules qualification.
   @override
   void set(String path, Map<String, dynamic> data) =>
       tx.set(db.doc(path), data);
@@ -180,7 +179,7 @@ class _BootstrapTransaction implements WorkspaceBootstrapTransaction {
 
 class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
   final AndroidPilotPolicy? _pilotPolicy;
-  final WorkspaceBootstrapStore _store;
+  final WorkspaceBootstrapStore? _store;
   final FirebaseOptions Function() _resolveProfile;
   final FirebaseOptions Function() _activeOptions;
   final FirebaseAuth Function()? _sessionAuth;
@@ -199,7 +198,7 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
        _sessionAuth = currentUid == null
            ? (() => auth ?? FirebaseAuth.instance)
            : null,
-       _store = store ?? FirestoreWorkspaceBootstrapStore(),
+       _store = store,
        _resolveProfile =
            resolveProfile ??
            (() => FirebaseStartupConfig.current.resolve(
@@ -245,6 +244,13 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
     } catch (_) {
       throw const WorkspaceProvisioningException(
         WorkspaceProvisioningFailure.invalidProfile,
+        outcomeUncertain: false,
+      );
+    }
+    final store = _store;
+    if (store == null) {
+      throw const WorkspaceProvisioningException(
+        WorkspaceProvisioningFailure.unavailable,
         outcomeUncertain: false,
       );
     }
@@ -305,10 +311,10 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
         );
       }
       requireSameUser();
-      final cafeId = _store.newCafeId(); // Stable across SDK callback retries.
+      final cafeId = store.newCafeId(); // Stable across callback retries.
       if (!_validId(uid) || !_validId(cafeId)) _conflict();
       transactionStarted = true;
-      final result = await _store.runTransaction((tx) async {
+      final result = await store.runTransaction((tx) async {
         requireSameUser();
         final mapping = await tx.readDocument('user_cafe_memberships/$uid');
         requireSameUser();
@@ -349,10 +355,8 @@ class FirebaseWorkspaceProvisioner implements WorkspaceProvisioner {
           }
           return const WorkspaceCreationResult(created: false);
         }
-        // Do not read nonexistent cafe/member paths: protected reads are denied.
-        // Server-side Rules check their absence and the final three-way graph.
         requireSameUser();
-        final now = _store.serverTimestamp();
+        final now = store.serverTimestamp();
         final base = <String, dynamic>{
           'status': 'active',
           'schemaVersion': 1,

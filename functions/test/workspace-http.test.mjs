@@ -171,3 +171,16 @@ test('methods, unknown routes and 2048-byte boundary reject without domain execu
   assert.equal((await f.call(data, {raw: ' '.repeat(2049)})).status, 413);
   assert.equal(f.fake.calls.length, 0);
 });
+
+test('workspace REST rejects unsupported private field without creating a workspace', async () => {
+  const f = fixture();
+  const before = f.fake.snapshot();
+  const field = 'PRIVATE_WORKSPACE_FIELD_SENTINEL';
+  const response = await f.call({...data, [field]: true});
+  assert.equal(response.status, 400);
+  assert.equal(response.body.error, 'invalid-argument');
+  assert.equal(JSON.stringify(response).includes(field), false);
+  assert.equal(f.ids(), 0);
+  assert.equal(commits(f).length, 0);
+  assert.deepEqual(f.fake.snapshot(), before);
+});

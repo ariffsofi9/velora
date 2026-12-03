@@ -239,7 +239,9 @@ class _EditItemPageState extends State<EditItemPage> {
       setState(() {
         _isSaving = false;
         _confirmationPending =
-            outcomeUnknown &&
+            (outcomeUnknown ||
+                (error is InventoryHttpsUpdateException &&
+                    error.transport.code == 'inventory-operation-pending')) &&
             updater is HttpsWorkspaceInventory &&
             updater.isGuarded;
         _hasConflict =

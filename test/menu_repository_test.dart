@@ -4,7 +4,6 @@ import 'package:velora/services/android_pilot_policy.dart';
 // ignore_for_file: subtype_of_sealed_class
 import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/menu_item.dart';
@@ -79,6 +78,21 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  test('gated Menu has no default callable transport', () async {
+    await expectLater(
+      FirebaseMenuCallable(
+        pilotPolicy: _normalPolicy,
+      ).call('listMenuItems', {}),
+      throwsA(
+        isA<MenuException>().having(
+          (e) => e.failure,
+          'failure',
+          MenuFailure.unavailable,
+        ),
+      ),
+    );
+  });
+
   for (final invalid in [false, true]) {
     final policy = AndroidPilotPolicy.parse(
       invalid
@@ -372,8 +386,11 @@ void main() {
   test(
     'version conflicts become safe typed errors without raw provider messages',
     () async {
-      callable.handler = (_, data) async =>
-          throw FirebaseFunctionsException(code: 'aborted', message: 'PRIVATE');
+      callable.handler = (_, data) async => throw FirebaseException(
+        plugin: 'offline-menu',
+        code: 'aborted',
+        message: 'PRIVATE',
+      );
       await expectLater(
         repo.get('menu-a'),
         throwsA(

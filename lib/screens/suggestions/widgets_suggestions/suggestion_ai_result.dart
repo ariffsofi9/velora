@@ -12,7 +12,7 @@ import '../../../widgets/suggestions/result_cards.dart';
 import '../recipe_detail_page.dart';
 import '../logic_suggestions/groq_recipe_formatter.dart';
 import '../utils_suggestions/fallback_recipe_builder.dart';
-import '../utils_suggestions/recipe_parser.dart';
+import '../../../logic/recipe_parser.dart';
 import 'recipe_preview_card.dart';
 
 class SuggestionAiResult extends StatelessWidget {

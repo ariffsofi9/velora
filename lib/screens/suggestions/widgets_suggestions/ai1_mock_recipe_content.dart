@@ -31,12 +31,13 @@ class _Ai1MockRecipeContentState extends State<Ai1MockRecipeContent> {
 
   void _connect() {
     final session = widget.workspaceSession;
-    if (!Ai1MockRecipeClient.profileEnabled || session == null) return;
-    final client = widget.client ?? Ai1MockRecipeClient(session: session);
+    final client = widget.client;
+    if (client == null || session == null) return;
     if (client.session.uid != session.uid ||
         client.session.cafeId != session.cafeId ||
         client.session.ownerUid != session.ownerUid ||
-        client.session.role != session.role) {
+        client.session.role != session.role ||
+        client.session.membershipGeneration != session.membershipGeneration) {
       return;
     }
     _client = client;

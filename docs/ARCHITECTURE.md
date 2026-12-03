@@ -17,7 +17,7 @@ flowchart LR
   Pages["Planned Cloudflare Pages Free hosting"] -.-> App
 ```
 
-`lib/main.dart` initializes Firebase and the Flutter app. Stateful widgets, streams and the `WorkspaceSession` notifier manage UI and session state. Auth screens hand off to `WorkspaceGate`, which resolves workspace membership and routes to setup or verified home. `HomePage` composes business-scoped repositories and services for dashboard, inventory, histories and settings. Screens and reusable widgets live in `lib/screens` and `lib/widgets`. Models, domain logic, repositories and services keep data and mutation behavior outside presentation.
+`lib/main.dart` validates the Firebase startup profile before initialization. Normal REAL startup admits unflavored Android and the supported Web profile. The separate Spark TEST Web selection requires its own verified settings. Legacy emulator, staging, demo and AI defines fail closed, including explicitly supplied false values. Stateful widgets, streams and the `WorkspaceSession` notifier manage UI and session state. Auth screens hand off to `WorkspaceGate`, which resolves workspace membership and routes to setup or verified home. `HomePage` composes business-scoped repositories and services for dashboard, inventory, histories and settings. Screens and reusable widgets live in `lib/screens` and `lib/widgets`. Models, domain logic, repositories and services keep data and mutation behavior outside presentation.
 
 Firebase Authentication manages individual accounts, email verification and password reset. On cold start the app resolves membership online. The verified user ID and canonical active membership determine business access. Validate the business, both membership links and Owner consistency, including membership generations where applicable. Client-provided IDs and profile roles carry no authority. The system fails closed when membership cannot be verified.
 
@@ -62,7 +62,7 @@ REAL clients default to SDK inventory. `VELORA_FIRESTORE_INVENTORY=false` select
 
 `functions/runtime/worker-entry.mjs` composes the Worker. `functions/backend/application.mjs` binds HTTP, Firebase identity and Firestore adapters to the domain logic in `functions/src`. The Worker serves business creation through `/workspace/create`, including the initial business preferences. Scoped reads use canonical membership. A separate post-setup business-settings mutation route is unverified in the current router. Any future shared settings writes require verified Owner authority.
 
-The Worker serves Team Management through `/staff/list`, invitation issue, redeem, revoke and reconcile through `/staff/*`, and removal through `/staff/remove`. Google access comes from the private `VELORA_GOOGLE_TOKEN_SOURCE` binding. The admission coordinator uses a SQLite Durable Object for project, pre-authentication and per-account limits. Pre-authentication and aged attributed permits have different reclamation windows. Preserve tracked OAuth settlement, the namespace and migration tag. Legacy Firebase callable code and test fixtures are historical or local context.
+The Worker serves Team Management through `/staff/list`, invitation issue, redeem, revoke and reconcile through `/staff/*`, and removal through `/staff/remove`. Google access comes from the private `VELORA_GOOGLE_TOKEN_SOURCE` binding. The admission coordinator uses a SQLite Durable Object for project, pre-authentication and per-account limits. Pre-authentication and aged attributed permits have different reclamation windows. Preserve tracked OAuth settlement, the namespace and migration tag. Business Setup creates workspaces through the REAL Worker and keeps pending creation state in its recovery journal. The shared domains under `functions/src/` support the Worker and offline tests. Firebase callable entrypoints have been retired. The Menu UI remains gated while its Worker routes are retained.
 
 ```mermaid
 sequenceDiagram
@@ -118,24 +118,42 @@ The cache belongs to the verified session. Protected mutations require online au
 
 ## Configuration and development tools
 
-Public client configuration includes `VELORA_FIREBASE_PROJECT`, `VELORA_PUBLIC_ORIGIN` and the inventory transport selection. The approved local Web profile uses the explicit localhost opt-in for `http://localhost:58561`. Keep production frontend origin policy separate from local acceptance configuration.
+Public client configuration includes `VELORA_FIREBASE_PROJECT`, `VELORA_PUBLIC_ORIGIN`, `VELORA_FIRESTORE_INVENTORY` and `VELORA_PROFILE_AVATAR_UPLOAD`. Keep all four canonical release flags in the README. The approved local Web profile uses the explicit localhost opt-in for `http://localhost:58561`. Keep production frontend origin policy separate from local acceptance configuration.
 
 - `BREVO_API_KEY` is a Worker Secret. `BREVO_SENDER_EMAIL` and `BREVO_SENDER_NAME` are server-side sender settings.
 - The planned Groq API key (`GROQ_API_KEY` in requirements) is read by the existing gated adapter as `VELORA_GROQ_API_KEY`. Resolve the exact operational binding name before activation and keep the value in Worker Secrets.
 - Provider secrets and Google service credentials belong server-side. The user configures them manually.
 
-Codex may use MCP to inspect supported external services during development. The production app runs on Flutter, Firebase and Cloudflare without MCP.
+For local verification, use strict Flutter Analyze, offline Flutter test doubles, the default Node regression and targeted offline Worker and HTTP tests. Emulator launchers and direct client workspace bootstrap tools belong to historical qualification. The static recipe presentation and explicit offline recipe test doubles do not select a provider.
 
-## Future repository layout
+## Future repository layout (proposal, not current paths)
 
 This is the agreed target for the [repository maintenance milestones](ROADMAP.md#agreed-repository-maintenance-plan). Existing source paths and entrypoints remain authoritative until a batch is approved and verified.
 
 | Area | Future organization |
 | --- | --- |
 | Flutter | Keep `lib/main.dart`. Use `lib/app/` for bootstrap and navigation and `lib/features/` for Auth, Workspace, Dashboard, Inventory and Stock, Team and Staff invitations, Suggestions and Saved Recipes, Notifications, and Settings. Keep shared theme, Firebase startup and recovery infrastructure in `lib/core/`. Favor flat feature folders until a split helps navigation. |
-| Backend | Group domains and their HTTP handlers by workspace, inventory, staff, menu and recipes under `functions/features/`. Keep Worker entrypoints and configs under `functions/runtime/`, shared adapters under `functions/backend/`, and the existing callable entrypoint and release tooling in place. |
+| Backend | Group domains and their HTTP handlers by workspace, inventory, staff, menu and recipes under `functions/features/`. Keep Worker entrypoints and configs under `functions/runtime/`, shared adapters under `functions/backend/`, and preserve the retained release tooling and runtime contracts. |
 | Tests | Mirror feature ownership under `test/` and `functions/test/`. Keep shared helpers and fixtures recognizable and distinguish offline contract tests from browser, device and historical emulator qualification. |
 | Assets | Keep shipped images under `assets/images/` and approved design references outside the bundle, such as under `docs/design/`. Preserve launcher inputs and platform icons. |
 | Docs and tools | Keep canonical paths stable. Keep Firebase runbooks in `docs/firebase/` and design contracts in `docs/architecture/`. Group `tool/` scripts by purpose when their consumers can move with them. |
 
 The IndexedDB engine under `lib/journal_qualification/` serves live inventory and Staff invitation journals. Its neighboring qualification app has a Gradle target. Worker tests also import identity fixtures and load runtime dependencies from `functions/feasibility/shared-backend/`. Preserve these consumers until an approved move updates their references. Keep platform project structure, Worker routes and bindings, Durable Object namespace and migration tag, Firestore schemas and Rules, journal database names and keys, MethodChannels, provider integrations, and inventory REST rollback contracts stable.
+
+## Maintenance boundaries
+
+The current Flutter structure uses screens and widgets for presentation,
+logic for shared business rules, models for data shapes, repositories for
+data access, and services for integrations.
+
+Shared recipe parsing lives in `lib/logic/recipe_parser.dart`.
+Presentation code may depend on shared logic; shared logic should not
+depend on feature UI folders.
+
+The `functions/` directory is retained for the active Worker backend
+and shared domain modules. Its historical name does not mean Firebase
+Cloud Functions is required.
+
+Use [MAINTENANCE.md](MAINTENANCE.md) for practical debugging, testing
+and release instructions. Do not reorganize working modules solely
+because a file is large.

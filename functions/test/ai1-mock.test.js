@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {PROJECT, HOSTS, validateRecipes} = require('../ai1/recipe-service');
-const {assertMock, mockProvider} = require('../ai1/mock-callable');
+const {assertMock, mockProvider} = require('../ai1/fake-provider');
 const env = {GCLOUD_PROJECT:PROJECT,FUNCTIONS_EMULATOR:'true',...HOSTS,AI1_MOCK_RECIPES:'true',AI_RECIPE_PROVIDER:'fake'};
 test('AI1 mock guard never accesses keys and rejects all other profiles/modes', () => {
   const safe = {...env}; Object.defineProperty(safe,'GROQ_API_KEY',{get(){assert.fail('No key access');}});

@@ -137,8 +137,9 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         widget.workspaceSession?.isActive != true ||
         key == null ||
         creator is! HttpsWorkspaceInventory ||
-        !creator.automaticallyConfirms)
+        !creator.automaticallyConfirms) {
       return;
+    }
     _confirmationTimer = Timer(
       Duration(seconds: 2 << _confirmationAttempts++),
       () async {
@@ -146,8 +147,10 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         _checkingConfirmation = true;
         final result = await creator.confirmOperation('create', key);
         _checkingConfirmation = false;
-        if (!_current || _idempotencyKey != key || !_confirmationPending)
+        if (!mounted) return;
+        if (!_current || _idempotencyKey != key || !_confirmationPending) {
           return;
+        }
         if (result != null && ModalRoute.of(context)?.isCurrent == true) {
           _showMessage('${itemNameController.text.trim()} added successfully');
           Navigator.pop(context, true);

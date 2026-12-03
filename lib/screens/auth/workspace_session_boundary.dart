@@ -53,7 +53,6 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
   bool _ready = false;
   Timer? _verificationTimeout;
   int _offlineRetries = 0;
-  OverlayEntry? _authorityBarrier;
 
   String? _identity;
   WorkspaceFailure _failure = WorkspaceFailure.sessionChanged;
@@ -150,8 +149,6 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
         }
         _verificationTimeout?.cancel();
         _offlineRetries = 0;
-        _authorityBarrier?.remove();
-        _authorityBarrier = null;
         debugPrint('{"stage":"workspace-authority","ready":$ready}');
         setState(() => _ready = ready);
         if (!ready) {
@@ -230,11 +227,16 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
   }
 
   void _onAvailability() {
-    if (!_boundSession.limitedOffline) return;
-    _offlineRetries = 0;
-    _scheduleOfflineVerification();
-    if (!_ready || _authorityBarrier != null) return;
-    final overlay = Overlay.of(context, rootOverlay: true);
+    if (_boundSession.limitedOffline) {
+      _offlineRetries = 0;
+      _scheduleOfflineVerification();
+    }
+    if (mounted && _ready) {
+      setState(() {});
+    }
+  }
+
+  Widget _buildOfflineBanner() {
     final stamp = _boundSession.lastDataSync
         ?.toLocal()
         .toString()
@@ -243,36 +245,18 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
     final synced = stamp == null
         ? 'No data synced this session'
         : 'Last data sync $stamp';
-    _authorityBarrier = OverlayEntry(
-      builder: (_) => Positioned(
-        left: 0,
-        right: 0,
-        top: 0,
-        child: IgnorePointer(
-          child: SafeArea(
-            bottom: false,
-            child: Material(
-              color: const Color(0xffffefc9),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                child: Text(
-                  'Offline | Cached view | $synced',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xff483900),
-                  ),
-                ),
-              ),
-            ),
-          ),
+
+    return Material(
+      color: const Color(0xffffefc9),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Text(
+          'Offline | Cached view | $synced',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12, color: Color(0xff483900)),
         ),
       ),
     );
-    overlay.insert(_authorityBarrier!);
   }
 
   void _scheduleOfflineVerification() {
@@ -441,8 +425,6 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _verificationTimeout?.cancel();
-    _authorityBarrier?.remove();
-    _authorityBarrier = null;
     _boundSession.removeListener(_onAvailability);
     _boundSession.invalidate();
     widget.offlineInventory?.releaseVerifiedWorkspace(_boundSession);
@@ -451,7 +433,25 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
   }
 
   @override
-  Widget build(BuildContext context) => _ready
-      ? widget.child
-      : const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) {
+    if (!_ready) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
+    final offline = _boundSession.limitedOffline;
+
+    return SafeArea(
+      top: offline,
+      bottom: false,
+      left: false,
+      right: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (offline) _buildOfflineBanner() else const SizedBox.shrink(),
+          Expanded(child: widget.child),
+        ],
+      ),
+    );
+  }
 }

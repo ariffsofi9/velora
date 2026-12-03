@@ -1,51 +1,23 @@
-// Network-free doubles for the installed cloud_functions public interfaces.
-import 'dart:async';
-import 'package:cloud_functions/cloud_functions.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter_test/flutter_test.dart';
+// Network-free double for the injected invitation transport.
+import 'package:velora/services/staff_invitation_service.dart';
 
-class StaffCallableFunctions extends Fake implements FirebaseFunctions {
-  StaffCallableFunctions(this.app);
+class StaffCallableFunctions implements StaffInvitationCallable {
+  StaffCallableFunctions(this.projectId);
+
   @override
-  final FirebaseApp app;
+  final String projectId;
   final names = <String>[];
-  final payloads = <Map<String, dynamic>>[];
-  final routes = <({String host, int port, bool automaticHostMapping})>[];
-  Future<Object?> Function() respond = () async => throw StateError('No response configured');
-  Object? configurationError;
+  final payloads = <Map<String, Object>>[];
+  Future<Object?> Function() respond = () async =>
+      throw StateError('No response configured');
 
   @override
-  void useFunctionsEmulator(String host, int port,
-      {bool automaticHostMapping = true}) {
-    if (configurationError case final Object error) throw error;
-    routes.add((host: host, port: port, automaticHostMapping: automaticHostMapping));
-  }
-
-  @override
-  HttpsCallable httpsCallable(String name, {HttpsCallableOptions? options}) {
+  Future<Map<String, dynamic>> call(
+    String name,
+    Map<String, Object> data,
+  ) async {
     names.add(name);
-    return _StaffCallable(this);
+    payloads.add(Map.unmodifiable(data));
+    return await respond() as Map<String, dynamic>;
   }
-}
-
-class _StaffCallable extends Fake implements HttpsCallable {
-  _StaffCallable(this.owner);
-  final StaffCallableFunctions owner;
-  @override
-  Future<HttpsCallableResult<T>> call<T>([dynamic parameters]) async {
-    // Fail locally before invoking a response if routing was omitted or changed.
-    final route = owner.routes.last;
-    if (route.host != '127.0.0.1' || route.automaticHostMapping ||
-        !{25001, 15001}.contains(route.port)) {
-      throw StateError('Unexpected route');
-    }
-    owner.payloads.add(Map<String, dynamic>.unmodifiable(parameters as Map<String, dynamic>));
-    return _StaffResult<T>((await owner.respond()) as T);
-  }
-}
-
-class _StaffResult<T> extends Fake implements HttpsCallableResult<T> {
-  _StaffResult(this.data);
-  @override
-  final T data;
 }

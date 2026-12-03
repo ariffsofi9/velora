@@ -1,3 +1,7 @@
+> Historical development document: Staff and Team emulator configurations, launchers and dedicated integration tests were retired on 2026-12-03. Do not execute the historical emulator commands. Use the current VELORA architecture and offline regression workflow.
+
+The UI remains gated. The Worker Menu handlers and shared Menu domain are retained. The callable examples below record the earlier contract and test history.
+
 # Menu Backend MVP — Batch 1
 
 Backend only: no Flutter UI, POS, sales, inventory deduction, recipe generation

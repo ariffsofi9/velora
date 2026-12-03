@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/theme/app_tokens.dart';
 import '../../services/workspace_provisioning_service.dart';
 import 'business_setup_draft.dart';
 import 'business_setup_widgets.dart';
@@ -23,9 +22,9 @@ class SetupCompleteStep extends StatelessWidget {
         Expanded(
           child: Text(
             label,
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -54,8 +53,14 @@ class SetupCompleteStep extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: 18,
-          backgroundColor: AppColors.nude.withValues(alpha: .4),
-          child: Icon(icon, size: 20, color: AppColors.primary),
+          backgroundColor: Theme.of(
+            context,
+          ).colorScheme.surfaceContainerHighest.withValues(alpha: .4),
+          child: Icon(
+            icon,
+            size: 20,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -71,9 +76,9 @@ class SetupCompleteStep extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 subtitle,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ),
@@ -86,11 +91,17 @@ class SetupCompleteStep extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Center(
+      Center(
         child: CircleAvatar(
           radius: 30,
-          backgroundColor: AppColors.nude,
-          child: Icon(Icons.check_rounded, size: 34, color: AppColors.primary),
+          backgroundColor: Theme.of(
+            context,
+          ).colorScheme.surfaceContainerHighest,
+          child: Icon(
+            Icons.check_rounded,
+            size: 34,
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
       ),
       const SizedBox(height: 20),
@@ -105,9 +116,9 @@ class SetupCompleteStep extends StatelessWidget {
       Text(
         'Review your business details and inventory preferences.',
         textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
       const SizedBox(height: 24),
       Card(

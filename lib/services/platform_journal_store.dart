@@ -523,8 +523,9 @@ class _Mutations implements MutationJournalPersistence {
           );
           for (final record in pending) {
             final previous = record.payload['request'] as Map;
-            if (previous['expectedCafeId'] != request['expectedCafeId'])
+            if (previous['expectedCafeId'] != request['expectedCafeId']) {
               continue;
+            }
             final previousItem = previous['itemId'] as String?;
             final nextItem = request['itemId'] as String?;
             if (previousItem == null && nextItem == null) {
@@ -542,8 +543,9 @@ class _Mutations implements MutationJournalPersistence {
               final digest = await store.sha256(
                 '${address.uid}\u0000${create['expectedCafeId']}\u0000${create['idempotencyKey']}',
               );
-              if ((previousItem ?? nextItem) == 'item_$digest')
+              if ((previousItem ?? nextItem) == 'item_$digest') {
                 return _MutationWrite.overlap;
+              }
             }
           }
         }

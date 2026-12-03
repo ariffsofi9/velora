@@ -205,11 +205,9 @@ for (const defect of ['wrong-uid-email', 'disabled', 'unverified', 'lookup-missi
     assert.deepEqual(f.store.docs, before);
   });
 }
-test('runtime wiring exposes no new rejoin callable or internal opt-in', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-  assert.ok(!source.includes('allowRejoin: true'));
-  assert.ok(!/exports\.\w*[Rr]ejoin/.test(source));
-  assert.match(source, /createStaffRemovalHandler\(\{\s*enabled: false,/);
+test('legacy callable deployment configuration is retired', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../../firebase.json'), 'utf8'));
+  assert.equal(Object.hasOwn(config, 'functions'), false);
 });
 
 test('rejoin validates distinct issuer and Staff target generations independently', async () => {

@@ -13,7 +13,6 @@ import 'core/theme/app_theme.dart';
 
 // SERVICES
 import 'services/local_notification_service.dart';
-import 'services/firebase_emulator_config.dart';
 
 // AUTH
 import 'screens/auth/splash_page.dart';
@@ -69,7 +68,6 @@ Future<void> main() async {
     return;
   }
   if (!policy.isRestricted) {
-    await FirebaseEmulatorConfig.connectIfEnabled();
     unawaited(LocalNotificationService.init());
   }
   try {

@@ -1,13 +1,11 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart' show Firebase;
 import 'dart:async';
 
-import 'firebase_emulator_config.dart';
 import '../models/cafe_workspace.dart';
 import 'android_pilot_policy.dart';
 
 enum StaffRedeemStage {
-  emulatorConfig,
   authSession,
   authReload,
   emailVerification,
@@ -94,9 +92,8 @@ class StaffInvitationFailure implements Exception {
         stage == StaffRedeemStage.callableResponse;
     final rejected =
         stage == StaffRedeemStage.callableInvocation &&
-        (error is FirebaseFunctionsException ||
-            (error is StaffInvitationTransportException &&
-                !error.outcomeUnknown)) &&
+        error is StaffInvitationTransportException &&
+        !error.outcomeUnknown &&
         rejections.contains(code);
     return StaffInvitationFailure._(
       stage,
@@ -368,13 +365,20 @@ Map<String, Object> captureInvitationOwnerContext(
   };
 }
 
+abstract interface class StaffInvitationCallable {
+  String get projectId;
+  Future<Map<String, dynamic>> call(String name, Map<String, Object> data);
+}
+
+/// Offline compatibility adapter. The app composes StaffHttpsService.
 class FirebaseStaffInvitations implements StaffInvitations {
+  static const _fixtureProject = 'demo-velora-staff';
   final AndroidPilotPolicy pilotPolicy;
-  final FirebaseFunctions? functions;
+  final StaffInvitationCallable? transport;
   final FirebaseAuth? auth;
   FirebaseStaffInvitations({
     required this.pilotPolicy,
-    this.functions,
+    this.transport,
     this.auth,
   });
 
@@ -389,11 +393,29 @@ class FirebaseStaffInvitations implements StaffInvitations {
   }
 
   bool get creationBlocked {
-    if (pilotPolicy.state != AndroidPilotState.normal) return true;
-    final identity = auth ?? FirebaseAuth.instance;
+    final identity = auth;
+    if (pilotPolicy.state != AndroidPilotState.normal ||
+        identity == null ||
+        transport == null) {
+      return true;
+    }
     final uid = identity.currentUser?.uid;
     return uid != null &&
         StaffInvitationCreation.forSession(identity, uid).blocked;
+  }
+
+  StaffInvitationCallable _requireTransport() {
+    final target = transport;
+    if (target == null ||
+        auth == null ||
+        target.projectId != _fixtureProject ||
+        Firebase.app().options.projectId != _fixtureProject) {
+      throw const StaffInvitationFailure._(
+        StaffRedeemStage.callableConfig,
+        'failed-precondition',
+      );
+    }
+    return target;
   }
 
   Future<Map<String, dynamic>> _call(
@@ -404,24 +426,8 @@ class FirebaseStaffInvitations implements StaffInvitations {
   }) async {
     _requirePolicy();
     onStage?.call(StaffRedeemStage.callableConfig);
-    if (!FirebaseEmulatorConfig.invitationsAvailable) {
-      throw StateError(
-        'Invitations are available in the verified local emulator environment only.',
-      );
-    }
-    final transport =
-        functions ?? FirebaseFunctions.instanceFor(region: 'asia-southeast1');
-    if (!FirebaseEmulatorConfig.invitationProfileAllows(
-      transport.app.options.projectId,
-    )) {
-      throw StateError('Invitation transport project mismatch.');
-    }
-    transport.useFunctionsEmulator(
-      '127.0.0.1',
-      FirebaseEmulatorConfig.invitationFunctionsPort,
-      automaticHostMapping: false,
-    );
-    final identity = auth ?? FirebaseAuth.instance;
+    final target = _requireTransport();
+    final identity = auth!;
     final uid = identity.currentUser?.uid;
     if (uid == null) throw StateError('Sign in required.');
     var changed = false;
@@ -434,15 +440,14 @@ class FirebaseStaffInvitations implements StaffInvitations {
       },
     );
     try {
-      final callable = transport.httpsCallable(name);
       onStage?.call(StaffRedeemStage.callableInvocation);
       Future<Map<String, dynamic>> invoke() async {
-        final result = await callable.call<Map<String, dynamic>>(data);
+        final result = await target.call(name, data);
         if (changed || identity.currentUser?.uid != uid) {
           throw StateError('Session changed.');
         }
         onStage?.call(StaffRedeemStage.callableResponse);
-        return result.data;
+        return result;
       }
 
       return acknowledgement == null
@@ -462,7 +467,8 @@ class FirebaseStaffInvitations implements StaffInvitations {
     required CafeWorkspace workspace,
   }) async {
     _requirePolicy();
-    final identity = auth ?? FirebaseAuth.instance;
+    _requireTransport();
+    final identity = auth!;
     final uid = identity.currentUser?.uid;
     if (uid == null) {
       throw const StaffInvitationFailure._(
@@ -488,6 +494,7 @@ class FirebaseStaffInvitations implements StaffInvitations {
   @override
   Future<void> revoke(String id, {required CafeWorkspace workspace}) async {
     _requirePolicy();
+    _requireTransport();
     var stage = StaffRedeemStage.callableConfig;
     try {
       final expected = _ownerData(workspace);
@@ -507,29 +514,25 @@ class FirebaseStaffInvitations implements StaffInvitations {
   // Capture the caller's original context; never refresh or adopt a new episode.
   // These are request preconditions, not backend authorization.
   Map<String, Object> _ownerData(CafeWorkspace workspace) {
-    return captureInvitationOwnerContext(
-      workspace,
-      (auth ?? FirebaseAuth.instance).currentUser?.uid,
-    );
+    return captureInvitationOwnerContext(workspace, auth?.currentUser?.uid);
   }
 
   @override
   Future<void> redeem(String code) async {
     _requirePolicy();
-    var stage = StaffRedeemStage.emulatorConfig;
+    var stage = StaffRedeemStage.callableConfig;
     StreamSubscription<User?>? subscription;
     var changed = false;
     try {
-      if (!FirebaseEmulatorConfig.invitationsAvailable) {
-        throw StaffInvitationFailure._(stage, 'emulator-required');
-      }
+      _requireTransport();
+      final identity = auth!;
       stage = StaffRedeemStage.authSession;
-      final user = (auth ?? FirebaseAuth.instance).currentUser;
+      final user = identity.currentUser;
       if (user == null) {
         throw StaffInvitationFailure._(stage, 'unauthenticated');
       }
       stage = StaffRedeemStage.authReload;
-      subscription = (auth ?? FirebaseAuth.instance).authStateChanges().listen(
+      subscription = identity.authStateChanges().listen(
         (current) {
           if (current?.uid != user.uid) changed = true;
         },
@@ -539,7 +542,7 @@ class FirebaseStaffInvitations implements StaffInvitations {
       );
       await user.reload();
       stage = StaffRedeemStage.authSession;
-      final current = (auth ?? FirebaseAuth.instance).currentUser;
+      final current = identity.currentUser;
       if (changed || current?.uid != user.uid) {
         throw StaffInvitationFailure._(stage, 'session-changed');
       }
@@ -549,8 +552,7 @@ class FirebaseStaffInvitations implements StaffInvitations {
       }
       stage = StaffRedeemStage.tokenRefresh;
       await current!.getIdToken(true);
-      if (changed ||
-          (auth ?? FirebaseAuth.instance).currentUser?.uid != user.uid) {
+      if (changed || identity.currentUser?.uid != user.uid) {
         throw StaffInvitationFailure._(
           StaffRedeemStage.authSession,
           'session-changed',

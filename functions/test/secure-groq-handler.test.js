@@ -214,9 +214,9 @@ test('inventory bounds reject >100 and disclose 20-item selection', async () => 
   const g = fixture(); for (let i = 2; i <= 101; i++) g.store.put(`cafes/a/inventory/item-${i}`, item);
   const next = await g.issue(); await assert.rejects(g.generate(next.ticketId), code('resource-exhausted')); assert.equal(g.calls(), 0);
 });
-test('no deployed export, direct network default, Gemini integration or result persistence', () => {
-  const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-  assert.equal(index.includes('secure-groq-handler'), false);
+test('no legacy deployment configuration or direct network default', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../../firebase.json'), 'utf8'));
+  assert.equal(Object.hasOwn(config, 'functions'), false);
   const source = fs.readFileSync(path.join(__dirname, '../src/secure-groq-handler.js'), 'utf8');
   assert.doesNotMatch(source, /globalThis\.fetch|fetch\(|console\.|defineSecret|onCall\(/);
 });

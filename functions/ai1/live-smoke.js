@@ -6,6 +6,31 @@ const {PROJECT, assertIsolated, validateRecipes} = require('./recipe-service');
 const PREFIX = 'AI2_SMOKE_RESULT ';
 const SAFE_CODES = ['UNAUTHENTICATED', 'PERMISSION_DENIED', 'FAILED_PRECONDITION',
   'RESOURCE_EXHAUSTED', 'DEADLINE_EXCEEDED', 'UNAVAILABLE', 'INTERNAL', 'ABORTED'];
+
+// Child processes receive only the OS settings required to launch local tools.
+function childEnvironment(source = process.env) {
+  const env = {};
+  for (const key of ['PATH', 'Path', 'PATHEXT', 'APPDATA', 'LOCALAPPDATA', 'USERPROFILE',
+    'TEMP', 'TMP', 'SystemRoot', 'SYSTEMROOT', 'WINDIR', 'ComSpec', 'JAVA_HOME',
+    'HOMEDRIVE', 'HOMEPATH', 'ProgramFiles', 'ProgramFiles(x86)', 'ProgramData']) {
+    if (source[key] !== undefined) env[key] = source[key];
+  }
+  env.CI = '1';
+  return env;
+}
+
+function parseSmokeLine(line) {
+  if (!line.startsWith(PREFIX)) return null;
+  try {
+    const result = JSON.parse(line.slice(PREFIX.length));
+    if (result.ok === true) return {ok: true, titles: safeTitles(result.titles)};
+    const allowed = [...SAFE_CODES, 'CALLABLE_FAILED', 'SMOKE_VALIDATION_FAILED'];
+    return {ok: false, code: allowed.includes(result.code) ? result.code : 'SMOKE_FAILED'};
+  } catch (_) {
+    return {ok: false, code: 'SMOKE_OUTPUT_INVALID'};
+  }
+}
+
 function ensure(value) { if (!value) throw Error('SMOKE_VALIDATION_FAILED'); }
 function assertSmokeEnvironment(env) {
   assertIsolated({...env, FUNCTIONS_EMULATOR: 'true'});
@@ -29,13 +54,14 @@ function validateSmokeResult(result, requestId, stock) {
   return safeTitles(recipes.map((recipe) => recipe.title));
 }
 
-// No API-key access here. The live adapter remains in the parent launcher's memory.
-async function runSmoke({env = process.env, fetchImpl = globalThis.fetch,
+// Historical smoke contract for explicitly injected offline fixtures only.
+async function runSmoke({env = process.env, fetchImpl,
   openStore, emit = (result) => console.log(PREFIX + JSON.stringify(result))} = {}) {
   let app;
   try {
     assertSmokeEnvironment(env); // Before Firebase initialization or any I/O.
-    const opened = openStore ? await openStore() : await openDemoStore();
+    ensure(typeof openStore === 'function' && typeof fetchImpl === 'function');
+    const opened = await openStore();
     const {db, timestamp} = opened; app = opened;
     async function signUp() {
       const response = await fetchImpl('http://127.0.0.1:19099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo-only', {
@@ -96,20 +122,7 @@ async function runSmoke({env = process.env, fetchImpl = globalThis.fetch,
     return 1;
   } finally { await app?.close().catch(() => {}); }
 }
-async function openDemoStore() {
-  // Lazy imports ensure failed isolation never initializes the Admin SDK.
-  const {initializeApp, deleteApp} = require('firebase-admin/app');
-  const {getFirestore, Timestamp} = require('firebase-admin/firestore');
-  const app = initializeApp({projectId: PROJECT}, `ai2-smoke-${randomUUID()}`);
-  const db = getFirestore(app);
-  return {db, timestamp: (date) => Timestamp.fromDate(date), close: () => deleteApp(app)};
-}
-if (require.main === module) {
-  // Outer deadline covers SDK operations as well as HTTP calls. Parent owns emulator cleanup.
-  const deadline = setTimeout(() => {
-    console.log(PREFIX + JSON.stringify({ok: false, code: 'DEADLINE_EXCEEDED'}));
-    process.exit(1);
-  }, 60000);
-  runSmoke().then((code) => { clearTimeout(deadline); process.exitCode = code; });
-}
-module.exports = {PREFIX, SAFE_CODES, assertSmokeEnvironment, validateSmokeResult, safeTitles, runSmoke};
+module.exports = {
+  PREFIX, SAFE_CODES, assertSmokeEnvironment, validateSmokeResult, safeTitles, runSmoke,
+  childEnvironment, parseSmokeLine,
+};

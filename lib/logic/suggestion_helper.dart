@@ -2,7 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/inventory_item.dart';
 import 'inventory_expiry_policy.dart';
-import '../screens/suggestions/utils_suggestions/recipe_parser.dart';
+import 'recipe_parser.dart';
 
 class SuggestionHelper {
   List<InventoryItem> convertDocs(List<QueryDocumentSnapshot> docs) {

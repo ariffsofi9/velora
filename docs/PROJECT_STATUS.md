@@ -4,12 +4,12 @@
 
 | Checkpoint | Observed state |
 | --- | --- |
-| Repository | The local pre-checkpoint baseline is `main` at `af6dad6bdd22a3112c611a903a502e93c4f960cb`, with uncommitted work. The cached `origin/main` matched. Live GitHub HEAD was not checked. |
+| Repository | The cleanup started on `main` at `d6267006ca053f13d4014ebd1a9468fe0c0a6b2d`, with an empty staging area and pending source cleanup. Live GitHub HEAD was not checked. |
 | REAL project and package | Firebase `velora-73222`, Android `com.example.velora`. |
 | Production Worker | Historical read-back recorded `rest-api` version `190ca9e2-9609-4e64-8175-021355af9d71` at 100% in deployment `a3d6226d-1bad-4a87-926b-0eead0c5b42a`. Live status was not checked during reconciliation. |
 | REAL Android smartphone | Functional acceptance passed according to the user. The [local APK](../.dart_tool/mobile-acceptance/20261203-054739-965/velora-real-profile-workspace-repaired.apk) matches the recorded SHA-256 `B3E0A1F06C2DEE0058CCD9D6A644B44240F04F4506DBCE0D0A82F2515B8A5A42`. Final release acceptance remains pending. Tablet acceptance is deferred. iOS and Web are optional release targets. |
 | Firestore Rules | The tracked local source uses the recorded `3ed9aa40-01b6-42d4-b490-5be6bf509376` candidate plus verified-email checks for general workspace reads and membership-mapping reads. Owner bootstrap remains on the Worker. Local source SHA-256 `D6B3E0EE56AE314B39E6EA2E6ABF7487AFDD980663262CA3AB437551676E6702`. Production parity requires separately approved publication and acceptance. |
-| Current and next milestones | Review and manually save the local source-progress checkpoint. Follow with approved manual cleanup, reference repair, and Groq primary, DeepSeek fallback and Shared Saved Recipes. Smart Notifications and final smartphone acceptance are pending. |
+| Current and next milestones | Complete manual legacy retirement and offline source verification, then save the cleanup checkpoint to GitHub. Groq, DeepSeek, Shared Saved Recipes, Smart Notifications and final smartphone acceptance remain separate milestones. |
 
 The [master roadmap](ROADMAP.md#development-sequence) records the release order and deferred platforms.
 
@@ -18,6 +18,14 @@ The shared Flutter app uses Firebase Authentication, business-scoped Firestore a
 Version `1733924d-addf-4749-b534-8691d130e971` remains the recorded Worker rollback checkpoint.
 
 The user reported completing Brevo sender verification, key generation and Dashboard configuration. Active version metadata confirms the bindings `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` and `BREVO_SENDER_NAME`. The user subsequently confirmed REAL Brevo inbox receipt. The user manages provider credentials manually, including the planned Groq key before activation.
+
+## Legacy source cleanup, 2026-12-03 MYT
+
+The supported startup rejects retired Firebase Emulator and demo settings before initialization. Business Setup uses the protected Worker for REAL workspace creation. Offline recipe tests use injected fixtures and the app retains a static sample preview. The indexed journal and the direct Firestore inventory path remain part of the shared application.
+
+The workspace, Staff and Team emulator deletions predate this pass. Linked AI1, AI1 Mock and Recipe Connectivity harness files await manual retirement. Flutter uses explicit transport injection for retained offline adapter tests. The Flutter callable plugin and the Node Rules emulator test dependency have been removed from the tracked package graphs. The legacy Node callable entry point still has SDK and test consumers. See the [roadmap](ROADMAP.md#agreed-repository-maintenance-plan).
+
+Strict Flutter Analyze passed. The affected Flutter regression passed 1,806 tests with zero failures and zero skips. The default offline Node regression passed 387 tests, and the targeted Worker and HTTP regression passed 545 tests. Both Node runs had zero failures and zero skips. These results cover the local source. A fresh Android release build and final smartphone acceptance remain pending.
 
 ## Session Stability and Staff Removal, 2026-12-01 MYT
 
@@ -181,3 +189,58 @@ Removed legacy Cook Now stock mutation paths. The older `CookNowService` throws 
 - Rules tests call `clearFirestore()` before each test; integration tests create emulator records. Neither may run against working emulator data. No emulator suites were run for this task.
 - README is Flutter boilerplate. Older foundation documentation may contain stale claims: `docs/firebase/workspace-foundation.md` and the resolver's integration comment contain historical claims contradicted by current routing, rules and indexes. Treat the current implementation and verified Git history as authoritative for repository status; preserve the older document as historical context pending a separate update.
 - User-reported Chrome acceptance does not establish production readiness or independently verify complete auth-token/revocation UI lifecycle behavior. Deployment status and that lifecycle behavior require separate verification. Do not migrate/repair legacy ownership from this snapshot.
+
+## Architecture and maintainability checkpoint, 2026-12-03 MYT
+
+### Verified local progress
+
+- Unused source, asset and dependency retirement completed within reviewed scope.
+- Firebase Emulator and Cloud Functions SDK retired.
+- Direct Firestore inventory and Cloudflare Workers REST retained.
+- Edit Item pending-operation recovery repaired.
+- Business Setup theme repaired; 52 focused tests passed.
+- Offline wording and root banner layout repaired.
+- Workspace and offline regression: 146 tests passed.
+- Full Flutter regression: 2,895 passed, 0 failed, 5 skipped.
+- Enabled Profile regression: 48 tests passed.
+- Android release build succeeded with all four canonical flags.
+- Desktop APK copy verified by SHA256.
+- Architecture review completed.
+- Recipe Parser moved to lib/logic/recipe_parser.dart without changing its content.
+- Five parser consumers updated.
+- Recipe and inventory focused regression: 21 tests passed.
+- Strict Flutter analysis passed.
+- Maintenance and troubleshooting guide created.
+
+The full Flutter regression and latest APK precede the parser relocation.
+Focused test counts may overlap the full regression.
+
+### Verified APK
+
+Filename: VELORA-Final-20261203-140709.apk
+
+SHA256: 45538A4369A00DA53C9B54AFA2A3F6DB15C34C3036460A62A78E509ED3ECD495
+
+Reported size: 69.79 MiB.
+
+### Remaining milestones
+
+- Manual GitHub checkpoint and obsolete branch review.
+- AI Discover integration using the approved Groq and DeepSeek design.
+- Shared Saved Recipes production activation.
+- Smart Notifications implementation and acceptance.
+- Final architecture, maintainability and source cleanup.
+- Final Flutter and backend regression.
+- Physical smartphone acceptance, including deferred theme and offline checks.
+- Production Firestore Rules parity verification.
+- Final GitHub synchronization.
+- Computer and development artifact cleanup after verified recovery checkpoints.
+- UAT, survey and FYP demonstration.
+
+Codex is discontinued. Development continues manually through VS Code
+and PowerShell.
+
+Android smartphones remain the primary release target.
+Tablet acceptance is deferred. Web and iOS remain optional.
+
+Functionality First, Clean Architecture Second, Maintainability Always.

@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:velora/firebase_options.dart';
 import 'package:velora/models/cafe_workspace.dart';
-import 'package:velora/services/owner_email_verification.dart';
 import 'package:velora/services/workspace_provisioning_service.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/workspace_store.dart';
@@ -119,7 +118,7 @@ final class RealQualificationRunner {
   final RealManifest manifest;
   final bool Function() _target;
   final (String?, bool) Function() _session;
-  final Future<bool> Function(RealCase, RealFixture, _Fence) _execute;
+  final Future<bool?> Function(RealCase, RealFixture, _Fence) _execute;
   final DateTime Function() _now;
   final Duration _limit;
   final _clock = Stopwatch()..start();
@@ -168,6 +167,11 @@ final class RealQualificationRunner {
         return (user?.uid, user?.emailVerified == true);
       },
       (scenario, fixture, fence) async {
+        // Positive client bootstrap used an older Rules candidate.
+        if (scenario == RealCase.bootstrap ||
+            scenario == RealCase.existingMapping) {
+          return null;
+        }
         final user = auth.currentUser;
         if (user == null || user.uid != fixture.uid) throw const _Guard();
         final claims = (await user.getIdTokenResult()).claims;
@@ -177,23 +181,6 @@ final class RealQualificationRunner {
           throw const _Guard();
         }
         final store = _BootstrapStore(bootstrap, fixture, fence);
-        if (scenario == RealCase.bootstrap ||
-            scenario == RealCase.existingMapping) {
-          final result = await FirebaseWorkspaceProvisioner(
-            store: store,
-            resolveProfile: () => DefaultFirebaseOptions.android,
-            activeOptions: () => firestore.app.options,
-            currentUid: () {
-              fence.check();
-              return auth.currentUser?.uid;
-            },
-            verification: FirebaseOwnerEmailVerification(
-              auth: auth,
-              operationTimeout: const Duration(seconds: 5),
-            ),
-          ).createWorkspace(_request);
-          return result.created == (scenario == RealCase.bootstrap);
-        }
         if (scenario == RealCase.staff || scenario == RealCase.owner) {
           final result = await WorkspaceResolver(
             auth: auth,
@@ -272,6 +259,7 @@ final class RealQualificationRunner {
         fixture,
         fence,
       ).timeout(remaining);
+      if (expected == null) return RealObservation.rejected;
       fence.check();
       if (!fence.completed) throw const _Guard();
       if (expected && !scenario.expectsDenial) {

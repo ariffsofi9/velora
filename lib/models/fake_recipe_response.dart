@@ -44,11 +44,13 @@ class FakeRecipeResponse {
         data['provider'] != 'fake' ||
         data['requestId'] != expected ||
         !['ok', 'no_suggestions'].contains(data['status']) ||
-        data['recipes'] is! List)
+        data['recipes'] is! List) {
       throw const FormatException('Invalid fake recipe response.');
+    }
     final rows = data['recipes'] as List;
-    if (rows.length > maxRecipes || (data['status'] == 'ok') != rows.isNotEmpty)
+    if (rows.length > maxRecipes || (data['status'] == 'ok') != rows.isNotEmpty) {
       throw const FormatException('Invalid recipe status.');
+    }
     final recipes = <FakeRecipe>[];
     for (final row in rows) {
       if (row is! Map ||
@@ -64,8 +66,9 @@ class FakeRecipeResponse {
           !_text(row['title'], 100) ||
           !_text(row['whyRecommended'], 300) ||
           row['ingredientItemIds'] is! List ||
-          row['steps'] is! List)
+          row['steps'] is! List) {
         throw const FormatException('Invalid fake recipe.');
+      }
       final ids = row['ingredientItemIds'] as List,
           steps = row['steps'] as List;
       if (ids.isEmpty ||
@@ -74,8 +77,9 @@ class FakeRecipeResponse {
           ids.toSet().length != ids.length ||
           steps.isEmpty ||
           steps.length > 8 ||
-          steps.any((step) => !_text(step, 300)))
+          steps.any((step) => !_text(step, 300))) {
         throw const FormatException('Invalid fake recipe.');
+      }
       recipes.add(
         FakeRecipe(
           row['title'],

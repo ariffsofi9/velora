@@ -1,14 +1,11 @@
 // Offline Firebase interface doubles only.
 // ignore_for_file: subtype_of_sealed_class
 import 'dart:async';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/fake_recipe_response.dart';
 import 'package:velora/services/fake_recipe_client.dart';
-import 'package:velora/services/firebase_emulator_config.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/workspace_session.dart';
 
@@ -70,7 +67,7 @@ class _Resolver extends WorkspaceResolver {
 
 class _Callable implements FakeRecipeCallable {
   @override
-  String projectId = FirebaseEmulatorConfig.recipeProject;
+  String projectId = 'demo-velora-ai-connectivity';
   final calls = <Map<String, Object>>[];
   Future<Map<String, dynamic>> Function()? handler;
   @override
@@ -81,62 +78,6 @@ class _Callable implements FakeRecipeCallable {
 }
 
 void main() {
-  const profile =
-      FirebaseEmulatorConfig.recipeConnectivity &&
-      FirebaseEmulatorConfig.enabled &&
-      !FirebaseEmulatorConfig.staffDemo &&
-      !FirebaseEmulatorConfig.ai1Mock &&
-      FirebaseEmulatorConfig.host == '127.0.0.1';
-  test(
-    'profile options preserve normal/staff defaults and reject conflicting opt-ins',
-    () {
-      const normal = FirebaseOptions(
-        apiKey: 'placeholder',
-        appId: 'placeholder',
-        messagingSenderId: 'placeholder',
-        projectId: 'normal',
-      );
-      if (FirebaseEmulatorConfig.recipeConnectivity) {
-        if (!profile) {
-          expect(
-            () => FirebaseEmulatorConfig.optionsFor(normal),
-            throwsStateError,
-          );
-        } else {
-          expect(
-            FirebaseEmulatorConfig.optionsFor(normal).projectId,
-            FirebaseEmulatorConfig.recipeProject,
-          );
-        }
-      } else if (FirebaseEmulatorConfig.ai1Mock) {
-        if (!FirebaseEmulatorConfig.enabled ||
-            FirebaseEmulatorConfig.conflictingProfiles ||
-            FirebaseEmulatorConfig.host != '127.0.0.1') {
-          expect(
-            () => FirebaseEmulatorConfig.optionsFor(normal),
-            throwsStateError,
-          );
-        } else {
-          expect(
-            FirebaseEmulatorConfig.optionsFor(normal).projectId,
-            FirebaseEmulatorConfig.ai1Project,
-          );
-        }
-      } else if (!FirebaseEmulatorConfig.staffDemo) {
-        if (FirebaseEmulatorConfig.enabled) {
-          expect(
-            FirebaseEmulatorConfig.optionsFor(normal).projectId,
-            'demo-velora-workspaces',
-          );
-        } else {
-          expect(
-            () => FirebaseEmulatorConfig.optionsFor(normal),
-            throwsStateError,
-          );
-        }
-      }
-    },
-  );
   test('schema v1 keeps ingredient IDs without invented units/quantities', () {
     final parsed = FakeRecipeResponse.parse(result(), requestId, 1);
     expect(parsed.recipes.single.ingredientItemIds, ['banana', 'milk']);
@@ -188,13 +129,11 @@ void main() {
       }
     },
   );
-  test('disabled build cannot dispatch or fall back to Firebase', () async {
-    if (profile) return;
+  test('missing injected transport cannot fall back to Firebase', () async {
     final resolver = _Resolver();
     final transport = _Callable();
     final client = FakeRecipeClient(
       session: WorkspaceSession.fromVerified(resolver.workspace),
-      callable: transport,
     );
     await expectLater(
       client.generate(requestId: requestId),
@@ -208,7 +147,7 @@ void main() {
     );
     expect(transport.calls, isEmpty);
   });
-  group('explicit fake connectivity profile', () {
+  group('injected offline recipe transport', () {
     late _Auth auth;
     late _Resolver resolver;
     late _Callable transport;
@@ -329,7 +268,8 @@ void main() {
       'unavailable',
     ]) {
       test('callable $code is safe and never retried automatically', () async {
-        transport.handler = () async => throw FirebaseFunctionsException(
+        transport.handler = () async => throw FirebaseException(
+          plugin: 'offline-preview',
           code: code,
           message: 'PRIVATE-TOKEN-AND-RESPONSE',
         );
@@ -346,5 +286,5 @@ void main() {
         );
       });
     }
-  }, skip: !profile);
+  });
 }

@@ -1,3 +1,7 @@
+> Retirement note (2026-12-03): The legacy workspace emulator configuration and its emulator-dependent tests are retired. References below describe historical development, not current execution instructions. Offline source-contract tests remain available; live Firestore Rules runtime acceptance is not established by those tests.
+
+Current inventory writes use scoped Firestore SDK transactions by default. Workspace creation uses the protected Worker. The Rules and emulator matrix below describe earlier qualification. See the [current architecture](../ARCHITECTURE.md).
+
 # Workspace foundation — trusted creation backend, not deployed
 
 Existing production routing, registration and global queries are unchanged. The

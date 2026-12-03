@@ -104,6 +104,34 @@ void main() {
   );
 
   test(
+    'a valid profile cannot default to direct workspace bootstrap',
+    () async {
+      var readAuth = false;
+      final service = FirebaseWorkspaceProvisioner(
+        resolveProfile: () => DefaultFirebaseOptions.web,
+        activeOptions: () => DefaultFirebaseOptions.web,
+        currentUid: () {
+          readAuth = true;
+          return 'owner';
+        },
+      );
+      await expectLater(
+        service.createWorkspace(_request),
+        throwsA(
+          isA<WorkspaceProvisioningException>()
+              .having(
+                (e) => e.failure,
+                'failure',
+                WorkspaceProvisioningFailure.unavailable,
+              )
+              .having((e) => e.outcomeUncertain, 'outcomeUncertain', false),
+        ),
+      );
+      expect(readAuth, isFalse);
+    },
+  );
+
+  test(
     'verified Owner commits three exact generation-zero records and all seven fields',
     () async {
       final store = BootstrapFake();

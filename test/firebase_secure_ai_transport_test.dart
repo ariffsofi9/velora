@@ -3,46 +3,21 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/services/firebase_secure_ai_transport.dart';
 import 'package:velora/services/secure_ai_service.dart';
 import 'secure_ai_service_test.dart' as support;
 
-class _Result<T> extends Fake implements HttpsCallableResult<T> {
-  @override
-  final T data;
-  _Result(this.data);
-}
-
-class _SdkError extends FirebaseFunctionsException {
-  _SdkError(String code, Object? details)
-    : super(code: code, message: 'private provider/key/path', details: details);
-}
-
-class _Functions extends Fake implements FirebaseFunctions {
+class _Invoker {
   final Map<String, dynamic> fixture;
-  int references = 0;
   int invocations = 0;
-  _Functions(this.fixture);
-  @override
-  HttpsCallable httpsCallable(String name, {HttpsCallableOptions? options}) {
-    references++;
-    expect(options?.timeout, const Duration(seconds: 30));
-    return _Callable(this, name);
-  }
-}
+  _Invoker(this.fixture);
 
-class _Callable extends Fake implements HttpsCallable {
-  final _Functions owner;
-  final String name;
-  _Callable(this.owner, this.name);
-  @override
-  Future<HttpsCallableResult<T>> call<T>([dynamic parameters]) async {
-    owner.invocations++;
-    final stage = parameters['operation'] as String;
-    expect(name, owner.fixture['names'][stage]);
-    return _Result<T>(owner.fixture['${stage}Response'] as T);
+  Future<Object?> call(String name, Map<String, Object> data) async {
+    invocations++;
+    final operation = data['operation'];
+    expect(name, fixture['names'][operation]);
+    return fixture['${operation}Response'];
   }
 }
 
@@ -80,10 +55,10 @@ void main() {
         test(
           'Firebase AI invalid=$invalid enabled=$enabled $operation rejects before callable lookup',
           () async {
-            final functions = _Functions(fixture),
-                policy = _pilotPolicy(invalid);
-            final transport = FirebaseSecureAiTransport.fromFunctions(
-              functions,
+            final functions = _Invoker(fixture), policy = _pilotPolicy(invalid);
+            final transport = FirebaseSecureAiTransport(
+              invoke: functions.call,
+              isDemo: false,
               pilotPolicy: policy,
               enabled: enabled,
             );
@@ -98,14 +73,13 @@ void main() {
               captured(request(operation)),
               throwsA(isA<SecureAiPilotPolicyException>()),
             );
-            // The SDK-factory invoker is public too; it must not expose an
+            // The injected invoker is public too; it must not expose an
             // unrestricted dispatch alias when call() is policy-blocked.
             final invoker = transport.invoke;
             await expectLater(
               invoker(issueWorkspaceAiTicket, request(operation)),
               throwsA(isA<SecureAiPilotPolicyException>()),
             );
-            expect(functions.references, 0);
             expect(functions.invocations, 0);
           },
         );
@@ -136,59 +110,53 @@ void main() {
     expect(generateWorkspaceAiRecipes, fixture['names']['generate']);
     expect(secureAiMaxResponseBytes, fixture['maxResponseBytes']);
   });
-  test(
-    'actual SDK result interface is unwrapped once for both operations',
-    () async {
-      final calls = <String>[];
-      final transport = FirebaseSecureAiTransport(
-        pilotPolicy: _normalPolicy,
-        enabled: true,
-        invoke: (name, data) async {
-          calls.add(name);
-          return _Result<dynamic>(fixture['${data['operation']}Response']);
-        },
-      );
-      expect(await transport.call(request('issue')), fixture['issueResponse']);
-      expect(
-        await transport.call(request('generate')),
-        fixture['generateResponse'],
-      );
-      expect(calls, [issueWorkspaceAiTicket, generateWorkspaceAiRecipes]);
-    },
-  );
-  test(
-    'fromFunctions uses injected fake SDK and never obtains a global instance',
-    () async {
-      final functions = _Functions(fixture);
-      final disabled = FirebaseSecureAiTransport.fromFunctions(
-        functions,
-        pilotPolicy: _normalPolicy,
-      );
-      expect(functions.references, 0);
-      expect(disabled.available, false);
-      await expectLater(
-        disabled.call(request('issue')),
-        throwsA(isA<SecureAiException>()),
-      );
-      expect(functions.invocations, 0);
-      final transport = FirebaseSecureAiTransport.fromFunctions(
-        functions,
-        pilotPolicy: _normalPolicy,
-        enabled: true,
-      );
-      final current = support.session();
-      final service = SecureAiService(
-        pilotPolicy: _normalPolicy,
-        currentSession: () => current,
-        transport: transport,
-      );
-      final result = await service.generate();
-      expect(result.recipes.single.title, 'Sample dish');
-      expect(result.isDemo, false);
-      expect(functions.invocations, 2);
-      expect(functions.references, 2);
-    },
-  );
+  test('injected invoker is called once for each operation', () async {
+    final calls = <String>[];
+    final transport = FirebaseSecureAiTransport(
+      pilotPolicy: _normalPolicy,
+      enabled: true,
+      invoke: (name, data) async {
+        calls.add(name);
+        return fixture['${data['operation']}Response'];
+      },
+    );
+    expect(await transport.call(request('issue')), fixture['issueResponse']);
+    expect(
+      await transport.call(request('generate')),
+      fixture['generateResponse'],
+    );
+    expect(calls, [issueWorkspaceAiTicket, generateWorkspaceAiRecipes]);
+  });
+  test('explicit invoker works only when enabled', () async {
+    final functions = _Invoker(fixture);
+    final disabled = FirebaseSecureAiTransport(
+      invoke: functions.call,
+      isDemo: false,
+      pilotPolicy: _normalPolicy,
+    );
+    expect(disabled.available, false);
+    await expectLater(
+      disabled.call(request('issue')),
+      throwsA(isA<SecureAiException>()),
+    );
+    expect(functions.invocations, 0);
+    final transport = FirebaseSecureAiTransport(
+      invoke: functions.call,
+      isDemo: false,
+      pilotPolicy: _normalPolicy,
+      enabled: true,
+    );
+    final current = support.session();
+    final service = SecureAiService(
+      pilotPolicy: _normalPolicy,
+      currentSession: () => current,
+      transport: transport,
+    );
+    final result = await service.generate();
+    expect(result.recipes.single.title, 'Sample dish');
+    expect(result.isDemo, false);
+    expect(functions.invocations, 2);
+  });
   test(
     'default injected adapter is disabled as well as default service transport',
     () async {
@@ -197,7 +165,7 @@ void main() {
         pilotPolicy: _normalPolicy,
         invoke: (_, _) async {
           calls++;
-          return _Result<dynamic>(null);
+          return null;
         },
       );
       await expectLater(
@@ -221,11 +189,11 @@ void main() {
     123,
     {'data': fixture['issueResponse']},
   ]) {
-    test('invalid/missing SDK data envelope fails closed $raw', () async {
+    test('invalid or missing invocation data fails closed $raw', () async {
       final transport = FirebaseSecureAiTransport(
         pilotPolicy: _normalPolicy,
         enabled: true,
-        invoke: (_, _) async => _Result<dynamic>(raw),
+        invoke: (_, _) async => raw,
       );
       final current = support.session();
       final service = SecureAiService(
@@ -241,7 +209,7 @@ void main() {
   }
   for (final entry in fixture['errors'] as List) {
     test(
-      'shared SDK error ${entry['code']}/${entry['reason']} maps without secret text',
+      'shared invocation error ${entry['code']}/${entry['reason']} maps without secret text',
       () async {
         var calls = 0;
         final current = support.session();
@@ -250,7 +218,7 @@ void main() {
           enabled: true,
           invoke: (_, _) async {
             calls++;
-            throw _SdkError(entry['code'] as String, {
+            throw SecureAiInvocationFailure(entry['code'] as String, {
               'reason': entry['reason'],
             });
           },
@@ -276,12 +244,12 @@ void main() {
     );
   }
   test(
-    'unreviewed details cannot override SDK code or expose provider text',
+    'unreviewed details cannot override invocation code or expose provider text',
     () async {
       final transport = FirebaseSecureAiTransport(
         pilotPolicy: _normalPolicy,
         enabled: true,
-        invoke: (_, _) async => throw _SdkError('unavailable', {
+        invoke: (_, _) async => throw SecureAiInvocationFailure('unavailable', {
           'reason': 'account-disabled',
           'secret': 'private',
         }),
@@ -299,11 +267,12 @@ void main() {
       );
     },
   );
-  test('unknown SDK code is sanitized', () async {
+  test('unknown invocation code is sanitized', () async {
     final transport = FirebaseSecureAiTransport(
       pilotPolicy: _normalPolicy,
       enabled: true,
-      invoke: (_, _) async => throw _SdkError('private-code', 'private'),
+      invoke: (_, _) async =>
+          throw SecureAiInvocationFailure('private-code', 'private'),
     );
     await expectLater(
       transport.call(request('issue')),
@@ -317,29 +286,32 @@ void main() {
       ),
     );
   });
-  test('unsupported request fields and JSON types never invoke SDK', () async {
-    var calls = 0;
-    final transport = FirebaseSecureAiTransport(
-      pilotPolicy: _normalPolicy,
-      enabled: true,
-      invoke: (_, _) async {
-        calls++;
-        return _Result<dynamic>(null);
-      },
-    );
-    for (final data in [
-      {...request('issue'), 'payloadDigest': 'forged'},
-      {...request('issue'), 'maxRecipes': '1'},
-      {...request('issue'), 'operation': 'other'},
-      {...request('generate'), 'ticketId': 'bad'},
-    ]) {
-      await expectLater(
-        transport.call(data),
-        throwsA(isA<SecureAiTransportException>()),
+  test(
+    'unsupported request fields and JSON types never invoke transport',
+    () async {
+      var calls = 0;
+      final transport = FirebaseSecureAiTransport(
+        pilotPolicy: _normalPolicy,
+        enabled: true,
+        invoke: (_, _) async {
+          calls++;
+          return null;
+        },
       );
-    }
-    expect(calls, 0);
-  });
+      for (final data in [
+        {...request('issue'), 'payloadDigest': 'forged'},
+        {...request('issue'), 'maxRecipes': '1'},
+        {...request('issue'), 'operation': 'other'},
+        {...request('generate'), 'ticketId': 'bad'},
+      ]) {
+        await expectLater(
+          transport.call(data),
+          throwsA(isA<SecureAiTransportException>()),
+        );
+      }
+      expect(calls, 0);
+    },
+  );
   test(
     'UTF-8 exact response-data boundary and one byte over match backend',
     () {
@@ -374,35 +346,38 @@ void main() {
       );
     },
   );
-  test('SDK timeout/lost response never reissues or redispatches', () async {
-    var calls = 0;
-    final current = support.session();
-    final pending = Completer<HttpsCallableResult<dynamic>>();
-    final transport = FirebaseSecureAiTransport(
-      pilotPolicy: _normalPolicy,
-      enabled: true,
-      invoke: (_, data) async {
-        calls++;
-        if (data['operation'] == 'issue') {
-          return _Result<dynamic>(fixture['issueResponse']);
-        }
-        return await pending.future;
-      },
-    );
-    final service = SecureAiService(
-      pilotPolicy: _normalPolicy,
-      currentSession: () => current,
-      transport: transport,
-      timeout: const Duration(milliseconds: 5),
-    );
-    await expectLater(
-      service.generate(),
-      throwsA(support.failure(SecureAiFailure.timeout)),
-    );
-    pending.complete(_Result<dynamic>(fixture['generateResponse']));
-    await Future<void>.delayed(Duration.zero);
-    expect(calls, 2);
-  });
+  test(
+    'invocation timeout or lost response never reissues or redispatches',
+    () async {
+      var calls = 0;
+      final current = support.session();
+      final pending = Completer<Object?>();
+      final transport = FirebaseSecureAiTransport(
+        pilotPolicy: _normalPolicy,
+        enabled: true,
+        invoke: (_, data) async {
+          calls++;
+          if (data['operation'] == 'issue') {
+            return fixture['issueResponse'];
+          }
+          return await pending.future;
+        },
+      );
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => current,
+        transport: transport,
+        timeout: const Duration(milliseconds: 5),
+      );
+      await expectLater(
+        service.generate(),
+        throwsA(support.failure(SecureAiFailure.timeout)),
+      );
+      pending.complete(fixture['generateResponse']);
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, 2);
+    },
+  );
   test('invoker TimeoutException is typed without retry', () async {
     var calls = 0;
     final transport = FirebaseSecureAiTransport(

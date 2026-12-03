@@ -340,8 +340,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _recoverySession = workspace;
         workspace.addListener(_recoverInventory);
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && identical(_recoverySession, workspace))
+          if (mounted && identical(_recoverySession, workspace)) {
             _recoverInventory();
+          }
         });
       }
     } else {
@@ -494,7 +495,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final session = widget.workspaceSession;
     if (session.limitedOffline) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Reconnect to Firebase to add an item.')),
+        const SnackBar(content: Text('You\'re offline. Reconnect to the internet to add an item.')),
       );
       return;
     }

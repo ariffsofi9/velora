@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/logic/ai_recipe_save_service.dart';
 import 'package:velora/logic/suggestion_helper.dart';
 import 'package:velora/screens/suggestions/logic_suggestions/groq_recipe_formatter.dart';
-import 'package:velora/screens/suggestions/utils_suggestions/recipe_parser.dart';
+import 'package:velora/logic/recipe_parser.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/recipe_preview_card.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/suggestion_ai_result.dart';
 import 'package:velora/widgets/suggestions/empty_card.dart';

@@ -1,18 +1,20 @@
 import 'android_pilot_policy.dart';
 import 'dart:async';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'secure_ai_service.dart';
 
 const issueWorkspaceAiTicket = 'issueWorkspaceAiTicket';
 const generateWorkspaceAiRecipes = 'generateWorkspaceAiRecipes';
 typedef SecureAiCallableInvoker =
-    Future<HttpsCallableResult<dynamic>> Function(
-      String name,
-      Map<String, Object> data,
-    );
+    Future<Object?> Function(String name, Map<String, Object> data);
 
-/// Opt-in adapter. Default service/startup never selects this. Tests inject an
-/// invoker returning SDK-shaped fakes; constructing it initializes no Firebase app.
+/// Raw invocation failure. The adapter exposes only allowlisted codes and reasons.
+class SecureAiInvocationFailure implements Exception {
+  final String code;
+  final Object? details;
+  const SecureAiInvocationFailure(this.code, [this.details]);
+}
+
+/// Compatibility adapter for explicit injection. Startup does not select it.
 class FirebaseSecureAiTransport implements SecureAiTransport {
   final AndroidPilotPolicy pilotPolicy;
   bool get _policyAllowed =>
@@ -21,7 +23,7 @@ class FirebaseSecureAiTransport implements SecureAiTransport {
   final SecureAiCallableInvoker _invoke;
   SecureAiCallableInvoker get invoke =>
       _policyAllowed ? _invoke : _denyInvocation;
-  static Future<HttpsCallableResult<dynamic>> _denyInvocation(
+  static Future<Object?> _denyInvocation(
     String name,
     Map<String, Object> data,
   ) async => throw const SecureAiPilotPolicyException();
@@ -34,22 +36,6 @@ class FirebaseSecureAiTransport implements SecureAiTransport {
     this.enabled = false,
     this.isDemo = true,
   }) : _invoke = invoke;
-
-  factory FirebaseSecureAiTransport.fromFunctions(
-    FirebaseFunctions functions, {
-    required AndroidPilotPolicy pilotPolicy,
-    bool enabled = false,
-  }) => FirebaseSecureAiTransport(
-    pilotPolicy: pilotPolicy,
-    enabled: enabled,
-    isDemo: false,
-    invoke: (name, data) => functions
-        .httpsCallable(
-          name,
-          options: HttpsCallableOptions(timeout: const Duration(seconds: 30)),
-        )
-        .call<dynamic>(data),
-  );
 
   @override
   bool get available => _policyAllowed && enabled;
@@ -97,19 +83,18 @@ class FirebaseSecureAiTransport implements SecureAiTransport {
       );
     }
     try {
-      final envelope = await invoke(
+      final result = await invoke(
         operation == 'issue'
             ? issueWorkspaceAiTicket
             : generateWorkspaceAiRecipes,
         Map.unmodifiable(data),
-      );
-      final result = envelope.data;
+      ).timeout(const Duration(seconds: 30));
       if (result is! Map) {
         throw const SecureAiException(SecureAiFailure.invalidResponse);
       }
       validateSecureAiResponseBytes(result);
       return result;
-    } on FirebaseFunctionsException catch (error) {
+    } on SecureAiInvocationFailure catch (error) {
       const allowed = {
         'unauthenticated': {
           'sign-in-required',

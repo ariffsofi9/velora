@@ -1,6 +1,6 @@
 import 'android_pilot_policy.dart';
 import 'workspace_session.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 
 class WorkspaceInventoryUpdateRequest {
   final String idempotencyKey;
@@ -89,21 +89,15 @@ abstract interface class WorkspaceInventoryUpdateCallable {
 class FirebaseWorkspaceInventoryUpdateCallable
     implements WorkspaceInventoryUpdateCallable {
   final AndroidPilotPolicy pilotPolicy;
-  final FirebaseFunctions? _functions;
 
-  FirebaseWorkspaceInventoryUpdateCallable({
-    required this.pilotPolicy,
-    FirebaseFunctions? functions,
-  }) : _functions = functions;
+  FirebaseWorkspaceInventoryUpdateCallable({required this.pilotPolicy});
 
   @override
   Future<Map<String, dynamic>> call(Map<String, Object> data) async {
     _requirePolicy(pilotPolicy);
-    final callable =
-        (_functions ?? FirebaseFunctions.instanceFor(region: 'asia-southeast1'))
-            .httpsCallable('updateInventoryItem');
-    final response = await callable.call<Map<String, dynamic>>(data);
-    return response.data;
+    throw const WorkspaceInventoryUpdateException(
+      WorkspaceInventoryUpdateFailure.unavailable,
+    );
   }
 }
 
@@ -115,14 +109,10 @@ class FirebaseWorkspaceInventoryUpdater implements WorkspaceInventoryUpdater {
   FirebaseWorkspaceInventoryUpdater({
     required this.pilotPolicy,
     this.session,
-    FirebaseFunctions? functions,
     WorkspaceInventoryUpdateCallable? callable,
   }) : _callable =
            callable ??
-           FirebaseWorkspaceInventoryUpdateCallable(
-             pilotPolicy: pilotPolicy,
-             functions: functions,
-           );
+           FirebaseWorkspaceInventoryUpdateCallable(pilotPolicy: pilotPolicy);
 
   @override
   Future<WorkspaceInventoryUpdateResult> updateItem(
@@ -146,7 +136,7 @@ class FirebaseWorkspaceInventoryUpdater implements WorkspaceInventoryUpdater {
         updated: data['updated'] as bool,
         version: data['version'] as int,
       );
-    } on FirebaseFunctionsException catch (error) {
+    } on FirebaseException catch (error) {
       throw WorkspaceInventoryUpdateException(_mapCode(error.code));
     } on WorkspaceInventoryUpdateException {
       rethrow;

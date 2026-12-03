@@ -1,14 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:velora/services/android_pilot_policy.dart';
-// Offline Auth/Functions doubles; never dispatches network requests.
+// Offline Auth and invitation transport doubles; never dispatches network requests.
 // ignore_for_file: subtype_of_sealed_class
 import 'dart:async';
 import 'package:velora/models/cafe_workspace.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:velora/services/firebase_emulator_config.dart';
 import 'package:velora/services/staff_invitation_service.dart';
 import 'helpers/invitation_firebase.dart';
 
@@ -49,53 +46,29 @@ class _Auth extends Fake implements FirebaseAuth {
   }
 }
 
-class _Result<T> extends Fake implements HttpsCallableResult<T> {
+class _Functions implements StaffInvitationCallable {
   @override
-  final T data;
-  _Result(this.data);
-}
-
-class _Callable extends Fake implements HttpsCallable {
-  final Future<Map<String, dynamic>> Function(dynamic) handler;
-  _Callable(this.handler);
-  @override
-  Future<HttpsCallableResult<T>> call<T>([dynamic parameters]) async =>
-      _Result<T>((await handler(parameters)) as T);
-}
-
-class _Functions extends Fake implements FirebaseFunctions {
+  String get projectId => 'demo-velora-staff';
   final calls = <String>[];
-  final payloads = <dynamic>[];
-  int? port;
+  final payloads = <Map<String, Object>>[];
   Completer<void>? pending;
-  @override
-  FirebaseApp get app => Firebase.app();
-  @override
-  void useFunctionsEmulator(
-    String host,
-    int port, {
-    bool automaticHostMapping = true,
-  }) {
-    expect(host, '127.0.0.1');
-    this.port = port;
-  }
 
   @override
-  HttpsCallable httpsCallable(String name, {HttpsCallableOptions? options}) =>
-      _Callable((data) async {
-        calls.add(name);
-        payloads.add(data);
-        await pending?.future;
-        return name == 'createStaffInvitation'
-            ? {
-                'invitationId': 'a' * 32,
-                'code': '${'a' * 32}.${'b' * 64}',
-                'expiresAt': '2099-01-01T00:00:00.000Z',
-              }
-            : <String, dynamic>{
-                name == 'revokeStaffInvitation' ? 'revoked' : 'joined': true,
-              };
-      });
+  Future<Map<String, dynamic>> call(
+    String name,
+    Map<String, Object> data,
+  ) async {
+    calls.add(name);
+    payloads.add(data);
+    await pending?.future;
+    return name == 'createStaffInvitation'
+        ? {
+            'invitationId': 'a' * 32,
+            'code': '${'a' * 32}.${'b' * 64}',
+            'expiresAt': '2099-01-01T00:00:00.000Z',
+          }
+        : {name == 'revokeStaffInvitation' ? 'revoked' : 'joined': true};
+  }
 }
 
 final _normalPolicy = AndroidPilotPolicy.parse(
@@ -109,12 +82,6 @@ void main() {
   late _Auth auth;
   late _Functions functions;
   late FirebaseStaffInvitations service;
-  const allowed =
-      FirebaseEmulatorConfig.enabled &&
-      FirebaseEmulatorConfig.host == '127.0.0.1' &&
-      !FirebaseEmulatorConfig.conflictingProfiles &&
-      !FirebaseEmulatorConfig.recipeConnectivity &&
-      (FirebaseEmulatorConfig.staffDemo || FirebaseEmulatorConfig.ai1Mock);
   setUp(() {
     core = installInvitationFirebase();
     auth = _Auth();
@@ -122,33 +89,12 @@ void main() {
     service = FirebaseStaffInvitations(
       pilotPolicy: _normalPolicy,
       auth: auth,
-      functions: functions,
+      transport: functions,
     );
   });
   tearDown(() async {
     await auth.changes.close();
   });
-  test(
-    'shared predicate permits only exact eligible project/profile combinations',
-    () {
-      expect(FirebaseEmulatorConfig.invitationsAvailable, allowed);
-      for (final project in [
-        'production',
-        'demo-velora-ai-connectivity',
-        'other',
-      ]) {
-        expect(FirebaseEmulatorConfig.invitationProfileAllows(project), false);
-      }
-      expect(
-        FirebaseEmulatorConfig.invitationProfileAllows(
-          FirebaseEmulatorConfig.ai1Mock
-              ? 'demo-velora-staff'
-              : 'demo-velora-ai1',
-        ),
-        false,
-      );
-    },
-  );
   test(
     'wrong runtime project always denies create/redeem before dispatch',
     () async {
@@ -170,28 +116,7 @@ void main() {
       expect(functions.calls, isEmpty);
     },
   );
-  test(
-    'ineligible profiles cannot dispatch even with injected transport',
-    () async {
-      if (allowed) return;
-      await expectLater(
-        service.create('staff@example.test', workspace: ownerContext),
-        throwsA(
-          isA<StaffInvitationFailure>().having(
-            (e) => e.outcomeUnknown,
-            'unknown',
-            false,
-          ),
-        ),
-      );
-      await expectLater(
-        service.redeem('fixture-code'),
-        throwsA(isA<StaffInvitationFailure>()),
-      );
-      expect(functions.calls, isEmpty);
-    },
-  );
-  group('eligible invitation service', () {
+  group('injected invitation service', () {
     for (final action in ['create', 'revoke']) {
       test(
         '$action sends captured nonzero Owner generation exactly once',
@@ -215,7 +140,7 @@ void main() {
       );
     }
     test(
-      'create/revoke/redeem route to exact emulator; no cafe/role fields',
+      'create/revoke/redeem use the offline transport with expected request fields',
       () async {
         expect(
           (await service.create(
@@ -231,8 +156,7 @@ void main() {
           'revokeStaffInvitation',
           'redeemStaffInvitation',
         ]);
-        expect(functions.port, FirebaseEmulatorConfig.ai1Mock ? 15001 : 25001);
-        expect((functions.payloads.first as Map).keys.toSet(), {
+        expect(functions.payloads.first.keys.toSet(), {
           'email',
           'requestId',
           'expectedCafeId',
@@ -287,5 +211,5 @@ void main() {
         });
       }
     }
-  }, skip: !allowed);
+  });
 }

@@ -325,3 +325,37 @@ test('inventory body deadline and stalled reader cleanup prevent any domain disp
   read.resolve({done: false, value: new TextEncoder().encode(JSON.stringify(createData))});
   await flush(); assert.equal(f.store.transactions, 0); assert.equal(timer.active(), 0);
 });
+
+for (const [name, data] of operations) {
+  test(`${name} REST rejects unsupported private field before mutation`, async () => {
+    const f = fixture();
+    const before = f.store.snapshot();
+    const field = 'PRIVATE_INVENTORY_FIELD_SENTINEL';
+    const response = await f.call('/inventory/' + name, {...data, [field]: true});
+    assert.equal(response.status, 400);
+    assert.equal(response.body.error, 'invalid-argument');
+    assert.equal(JSON.stringify(response).includes(field), false);
+    assert.equal(f.store.transactions, 0);
+    assert.deepEqual(f.store.snapshot(), before);
+  });
+
+  test(`${name} REST sanitizes an unexpected transaction failure`, async () => {
+    const f = fixture();
+    const before = f.store.snapshot();
+    let calls = 0;
+    f.store.runTransaction = async () => {
+      calls++;
+      throw Object.assign(Error('PRIVATE_TRANSACTION_SENTINEL'), {
+        code: 'permission-denied',
+        reason: 'PRIVATE_REASON_SENTINEL',
+      });
+    };
+    const response = await f.call('/inventory/' + name, data);
+    assert.deepEqual(response, {
+      status: 503,
+      body: {error: 'unavailable', outcomeUnknown: true},
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(f.store.snapshot(), before);
+  });
+}

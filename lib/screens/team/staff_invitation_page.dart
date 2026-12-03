@@ -189,8 +189,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
       _service = injected;
     } else {
       if (_auth.app.options.projectId != StaffHttpsService.realProject ||
-          (kIsWeb && !isApprovedWorkspaceFrontendOrigin(Uri.base.origin)))
+          (kIsWeb && !isApprovedWorkspaceFrontendOrigin(Uri.base.origin))) {
         return;
+      }
       final auth = _auth;
       final revision = _revision;
       final client = _client = http.Client();
@@ -492,8 +493,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     );
     if (confirmed != true ||
         !_current(operation) ||
-        !invitation.expiresAt.isAfter(DateTime.now()))
+        !invitation.expiresAt.isAfter(DateTime.now())) {
       return;
+    }
     await operation.service.revoke(
       invitation.id,
       workspace: operation.workspace!,

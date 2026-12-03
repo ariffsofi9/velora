@@ -3,8 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {PROJECT, HOSTS} = require('../ai1/recipe-service');
-const {runSmoke, validateSmokeResult, safeTitles, PREFIX} = require('../ai1/live-smoke');
-const {parseSmokeLine} = require('../ai1/run-emulators');
+const {runSmoke, validateSmokeResult, safeTitles, PREFIX, parseSmokeLine} = require('../ai1/live-smoke');
 const env = () => ({GCLOUD_PROJECT: PROJECT, ...HOSTS,
   AI_RECIPE_PROVIDER: 'groq', AI2_LIVE_SMOKE: 'true'});
 const token = 'synthetic-disposable-token';
@@ -98,4 +97,24 @@ test('output parser never forwards raw messages, tokens, reasoning or terminal c
   assert.throws(() => safeTitles(['bad\u202etitle']));
   assert.deepEqual(parseSmokeLine(PREFIX + JSON.stringify({ok: true, titles: ['Banana Smoothie'], token})),
     {ok: true, titles: ['Banana Smoothie']});
+});
+
+test('historical smoke requires both explicit offline dependencies before any I/O', async () => {
+  for (const missing of ['openStore', 'fetchImpl']) {
+    const f = fixture();
+    let opened = 0;
+    let dispatched = 0;
+    const results = [];
+    const settings = {
+      ...f.settings,
+      openStore: async () => { opened++; throw Error('unexpected store access'); },
+      fetchImpl: async () => { dispatched++; throw Error('unexpected network access'); },
+      emit: value => results.push(value),
+    };
+    delete settings[missing];
+    assert.equal(await runSmoke(settings), 1);
+    assert.equal(opened, 0);
+    assert.equal(dispatched, 0);
+    assert.deepEqual(results, [{ok: false, code: 'SMOKE_VALIDATION_FAILED'}]);
+  }
 });

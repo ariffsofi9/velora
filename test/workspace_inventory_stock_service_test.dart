@@ -4,11 +4,10 @@ import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/services/workspace_inventory_stock_service.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 
 class _Callable implements WorkspaceInventoryStockCallable {
   Map<String, Object>? payload;
-  FirebaseFunctionsException? error;
+  WorkspaceInventoryStockTransportException? error;
   Map<String, dynamic> result = {
     'itemId': 'item-a',
     'direction': 'in',
@@ -45,6 +44,21 @@ AndroidPilotPolicy _pilotPolicy(bool invalid) => AndroidPilotPolicy.parse(
 );
 
 void main() {
+  test('legacy stock callable has no default transport', () async {
+    await expectLater(
+      FirebaseWorkspaceInventoryStockCallable(
+        pilotPolicy: _normalPolicy,
+      ).call({}),
+      throwsA(
+        isA<WorkspaceInventoryStockException>().having(
+          (e) => e.failure,
+          'failure',
+          WorkspaceInventoryStockFailure.unavailable,
+        ),
+      ),
+    );
+  });
+
   for (final invalid in [false, true]) {
     test(
       'independent stock invalid=$invalid rejects before preparation/SDK lookup',
@@ -116,9 +130,8 @@ void main() {
   ]) {
     test('malformed callable details give generic feedback: $label', () async {
       final callable = _Callable()
-        ..error = FirebaseFunctionsException(
+        ..error = WorkspaceInventoryStockTransportException(
           code: 'failed-precondition',
-          message: 'insufficient-stock',
           details: details,
         );
       final adjuster = FirebaseWorkspaceInventoryStockAdjuster(
@@ -162,9 +175,8 @@ void main() {
       'insufficient-stock details cannot override error code $code',
       () async {
         final callable = _Callable()
-          ..error = FirebaseFunctionsException(
+          ..error = WorkspaceInventoryStockTransportException(
             code: code,
-            message: 'private backend detail',
             details: {'reason': 'insufficient-stock'},
           );
         final adjuster = FirebaseWorkspaceInventoryStockAdjuster(
@@ -205,9 +217,8 @@ void main() {
       'failed-precondition classification uses safe reason: $reason',
       () async {
         final callable = _Callable()
-          ..error = FirebaseFunctionsException(
+          ..error = WorkspaceInventoryStockTransportException(
             code: 'failed-precondition',
-            message: 'Untrusted backend message',
             details: reason == null ? null : {'reason': reason},
           );
         final adjuster = FirebaseWorkspaceInventoryStockAdjuster(

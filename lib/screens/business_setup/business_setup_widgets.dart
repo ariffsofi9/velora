@@ -13,21 +13,33 @@ class SetupProgress extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           for (var i = 0; i < 3; i++) ...[
-            if (i > 0) Container(width: 32, height: 1, color: AppColors.border),
+            if (i > 0)
+              Container(
+                width: 32,
+                height: 1,
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             CircleAvatar(
               radius:
                   14 + (MediaQuery.textScalerOf(context).scale(12) - 12) / 3,
               backgroundColor: i <= step
-                  ? AppColors.primary
-                  : AppColors.nude.withValues(alpha: .35),
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).colorScheme.surfaceContainerHighest
+                        .withValues(alpha: .35),
               child: i < step
-                  ? const Icon(Icons.check, size: 15, color: Colors.white)
+                  ? Icon(
+                      Icons.check,
+                      size: 15,
+                      color: Theme.of(context).colorScheme.onPrimary,
+                    )
                   : Text(
                       '${i + 1}',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: i <= step ? Colors.white : AppColors.textPrimary,
+                        color: i <= step
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
             ),
@@ -57,7 +69,7 @@ class SetupHeading extends StatelessWidget {
         subtitle,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
           fontWeight: FontWeight.w400,
-          color: AppColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
     ],
@@ -107,8 +119,10 @@ class SetupChoices extends StatelessWidget {
         enabled: enabled,
         child: Material(
           color: active && enabled
-              ? AppColors.primary
-              : AppColors.nude.withValues(alpha: .35),
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest.withValues(alpha: .35),
           borderRadius: BorderRadius.circular(AppRadius.control),
           child: InkWell(
             key: ValueKey('$group-$value'),
@@ -128,10 +142,10 @@ class SetupChoices extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: !enabled
-                          ? AppColors.textSecondary
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
                           : active
-                          ? Colors.white
-                          : AppColors.textPrimary,
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : Theme.of(context).colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -175,13 +189,19 @@ class SetupNotice extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(14),
     decoration: BoxDecoration(
-      color: AppColors.nude.withValues(alpha: .3),
+      color: Theme.of(
+        context,
+      ).colorScheme.surfaceContainerHighest.withValues(alpha: .3),
       borderRadius: BorderRadius.circular(10),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.info_outline, size: 18, color: AppColors.primary),
+        Icon(
+          Icons.info_outline,
+          size: 18,
+          color: Theme.of(context).colorScheme.primary,
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Text(

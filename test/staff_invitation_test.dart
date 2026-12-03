@@ -3,7 +3,6 @@ import 'package:velora/services/android_pilot_policy.dart';
 // Offline Firebase interface doubles only.
 // ignore_for_file: subtype_of_sealed_class
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +12,6 @@ import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/staff_invitation_service.dart';
 import 'package:velora/services/workspace_session.dart';
-import 'package:velora/services/firebase_emulator_config.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'helpers/invitation_firebase.dart';
 import 'helpers/staff_invitation_callable_fakes.dart';
 
@@ -437,12 +434,9 @@ void main() {
     );
   });
   setUp(installInvitationFirebase);
-  group('actual invitation callable adapter', () {
-    final profile = FirebaseEmulatorConfig.invitationProfileAllows(
-      FirebaseEmulatorConfig.ai1Mock ? 'demo-velora-ai1' : 'demo-velora-staff',
-    );
+  group('injected invitation adapter', () {
     StaffCallableFunctions transport() =>
-        StaffCallableFunctions(Firebase.app());
+        StaffCallableFunctions('demo-velora-staff');
     _Auth identity() => _Auth()..user = _User();
     Future<Object?> invoke(FirebaseStaffInvitations service, String action) =>
         switch (action) {
@@ -469,12 +463,11 @@ void main() {
       _ => <String, dynamic>{'joined': true},
     };
     for (final action in ['create', 'revoke', 'redeem']) {
-      test('$action default profile fails before transport', () async {
+      test('$action fails closed without an injected transport', () async {
         final functions = transport();
         final service = FirebaseStaffInvitations(
           pilotPolicy: _normalPolicy,
           auth: identity(),
-          functions: functions,
         );
         await expectLater(
           invoke(service, action),
@@ -487,74 +480,63 @@ void main() {
           ),
         );
         expect(functions.names, isEmpty);
-        expect(functions.routes, isEmpty);
         expect(functions.payloads, isEmpty);
-      }, skip: profile);
-      test(
-        '$action uses only injected instance and explicit loopback route',
-        () async {
-          final functions = transport()
-            ..respond = (() async => response(action));
-          final unused = transport();
-          final auth = identity();
-          final service = FirebaseStaffInvitations(
-            pilotPolicy: _normalPolicy,
-            auth: auth,
-            functions: functions,
+      });
+      test('$action uses only the injected transport', () async {
+        final functions = transport()..respond = (() async => response(action));
+        final unused = transport();
+        final auth = identity();
+        final service = FirebaseStaffInvitations(
+          pilotPolicy: _normalPolicy,
+          auth: auth,
+          transport: functions,
+        );
+        await invoke(service, action);
+        expect(identical(service.transport, functions), true);
+        expect(unused.payloads, isEmpty);
+        expect(functions.names, ['${action}StaffInvitation']);
+        expect(functions.payloads, hasLength(1));
+        final payload = functions.payloads.single;
+        if (action == 'create') {
+          expect(payload.keys.toSet(), {
+            'email',
+            'requestId',
+            'expectedCafeId',
+            'expectedMembershipGeneration',
+          });
+          expect(payload['expectedCafeId'], 'a');
+          expect(payload['expectedMembershipGeneration'], 0);
+          expect(payload['email'] == 'private@example.test', true);
+          expect(
+            RegExp(
+              r'^[A-Za-z0-9_-]{16,64}$',
+            ).hasMatch(payload['requestId'] as String),
+            true,
           );
-          await invoke(service, action);
-          expect(identical(service.functions, functions), true);
-          expect(unused.payloads, isEmpty);
-          expect(functions.names, ['${action}StaffInvitation']);
-          expect(functions.payloads, hasLength(1));
-          final payload = functions.payloads.single;
-          if (action == 'create') {
-            expect(payload.keys.toSet(), {
-              'email',
-              'requestId',
-              'expectedCafeId',
-              'expectedMembershipGeneration',
-            });
+        } else {
+          expect(
+            payload.keys.toSet(),
+            action == 'revoke'
+                ? {
+                    'invitationId',
+                    'expectedCafeId',
+                    'expectedMembershipGeneration',
+                  }
+                : {'code'},
+          );
+          expect(
+            payload[action == 'revoke' ? 'invitationId' : 'code'],
+            action == 'revoke'
+                ? 'synthetic-invitation-id'
+                : 'PRIVATE-SYNTHETIC-CODE',
+          );
+          if (action == 'revoke') {
             expect(payload['expectedCafeId'], 'a');
             expect(payload['expectedMembershipGeneration'], 0);
-            expect(payload['email'] == 'private@example.test', true);
-            expect(
-              RegExp(
-                r'^[A-Za-z0-9_-]{16,64}$',
-              ).hasMatch(payload['requestId'] as String),
-              true,
-            );
-          } else {
-            expect(
-              payload.keys.toSet(),
-              action == 'revoke'
-                  ? {
-                      'invitationId',
-                      'expectedCafeId',
-                      'expectedMembershipGeneration',
-                    }
-                  : {'code'},
-            );
-            expect(
-              payload[action == 'revoke' ? 'invitationId' : 'code'],
-              action == 'revoke'
-                  ? 'synthetic-invitation-id'
-                  : 'PRIVATE-SYNTHETIC-CODE',
-            );
-            if (action == 'revoke') {
-              expect(payload['expectedCafeId'], 'a');
-              expect(payload['expectedMembershipGeneration'], 0);
-            }
           }
-          expect(functions.routes.single, (
-            host: '127.0.0.1',
-            port: FirebaseEmulatorConfig.invitationFunctionsPort,
-            automaticHostMapping: false,
-          ));
-          if (action == 'redeem') expect((auth.user as _User).refreshed, true);
-        },
-        skip: !profile,
-      );
+        }
+        if (action == 'redeem') expect((auth.user as _User).refreshed, true);
+      });
       for (final outcome in [
         'malformed',
         'permission',
@@ -569,15 +551,14 @@ void main() {
               ..respond = (() async {
                 switch (outcome) {
                   case 'stale':
-                    throw FirebaseFunctionsException(
-                      code: 'failed-precondition',
-                      message: 'Workspace changed',
+                    throw const StaffInvitationTransportException(
+                      'failed-precondition',
+                      outcomeUnknown: false,
                     );
                   case 'permission':
-                    throw FirebaseFunctionsException(
-                      code: 'permission-denied',
-                      message: 'PRIVATE',
-                      details: 'PRIVATE',
+                    throw const StaffInvitationTransportException(
+                      'permission-denied',
+                      outcomeUnknown: false,
                     );
                   case 'timeout':
                     throw TimeoutException('PRIVATE');
@@ -594,7 +575,7 @@ void main() {
             final service = FirebaseStaffInvitations(
               pilotPolicy: _normalPolicy,
               auth: identity(),
-              functions: functions,
+              transport: functions,
             );
             await expectLater(
               invoke(service, action),
@@ -641,7 +622,6 @@ void main() {
               expect(functions.payloads, hasLength(1));
             }
           },
-          skip: !profile,
         );
       }
       test('$action adapter pending completion remains controlled', () async {
@@ -652,7 +632,7 @@ void main() {
           FirebaseStaffInvitations(
             pilotPolicy: _normalPolicy,
             auth: identity(),
-            functions: functions,
+            transport: functions,
           ),
           action,
         ).then((_) => completed = true);
@@ -663,35 +643,27 @@ void main() {
         await operation;
         expect(completed, true);
         expect(functions.payloads, hasLength(1));
-      }, skip: !profile);
+      });
     }
-    test(
-      'wrong Functions project is rejected without routing or invocation',
-      () async {
-        final core = installInvitationFirebase();
-        core.projectId = 'synthetic-wrong-project';
-        final wrong = transport();
-        installInvitationFirebase();
-        await expectLater(
-          FirebaseStaffInvitations(
-            pilotPolicy: _normalPolicy,
-            auth: identity(),
-            functions: wrong,
-          ).create('private@example.test', workspace: _ownerScope()),
-          throwsA(
-            isA<StaffInvitationFailure>().having(
-              (e) => e.outcomeUnknown,
-              'unknown',
-              false,
-            ),
+    test('wrong injected project is rejected before invocation', () async {
+      final wrong = StaffCallableFunctions('synthetic-wrong-project');
+      await expectLater(
+        FirebaseStaffInvitations(
+          pilotPolicy: _normalPolicy,
+          auth: identity(),
+          transport: wrong,
+        ).create('private@example.test', workspace: _ownerScope()),
+        throwsA(
+          isA<StaffInvitationFailure>().having(
+            (e) => e.outcomeUnknown,
+            'unknown',
+            false,
           ),
-        );
-        expect(wrong.routes, isEmpty);
-        expect(wrong.names, isEmpty);
-        expect(wrong.payloads, isEmpty);
-      },
-      skip: !profile,
-    );
+        ),
+      );
+      expect(wrong.names, isEmpty);
+      expect(wrong.payloads, isEmpty);
+    });
     test(
       'wrong default app rejects even an approved injected transport',
       () async {
@@ -701,7 +673,7 @@ void main() {
           FirebaseStaffInvitations(
             pilotPolicy: _normalPolicy,
             auth: identity(),
-            functions: functions,
+            transport: functions,
           ).revoke('synthetic-id', workspace: _ownerScope()),
           throwsA(
             isA<StaffInvitationFailure>().having(
@@ -711,10 +683,8 @@ void main() {
             ),
           ),
         );
-        expect(functions.routes, isEmpty);
         expect(functions.payloads, isEmpty);
       },
-      skip: !profile,
     );
   });
   test(
@@ -886,9 +856,9 @@ void main() {
                   )
                 : StaffInvitationFailure.fromError(
                     StaffRedeemStage.callableInvocation,
-                    FirebaseFunctionsException(
-                      code: 'permission-denied',
-                      message: 'PRIVATE-ERROR',
+                    const StaffInvitationTransportException(
+                      'permission-denied',
+                      outcomeUnknown: false,
                     ),
                   );
             if (operation == 'create') {
@@ -1205,14 +1175,14 @@ void main() {
   }
   for (final entry in <String, Object>{
     'timeout': TimeoutException('PRIVATE'),
-    'transport': FirebaseFunctionsException(
-      code: 'unavailable',
-      message: 'PRIVATE',
+    'transport': const StaffInvitationTransportException(
+      'unavailable',
+      outcomeUnknown: false,
     ),
     'decoding': StateError('PRIVATE'),
-    'duplicate receipt': FirebaseFunctionsException(
-      code: 'already-exists',
-      message: 'PRIVATE',
+    'duplicate receipt': const StaffInvitationTransportException(
+      'already-exists',
+      outcomeUnknown: false,
     ),
   }.entries) {
     test(
@@ -1241,9 +1211,9 @@ void main() {
     'permission rejection releases creation guard without claiming success',
     () async {
       final invites = _CreationInvites()
-        ..creationError = FirebaseFunctionsException(
-          code: 'permission-denied',
-          message: 'PRIVATE',
+        ..creationError = const StaffInvitationTransportException(
+          'permission-denied',
+          outcomeUnknown: false,
         );
       await expectLater(
         invites.create('staff@example.test', workspace: _ownerScope()),
@@ -1364,9 +1334,9 @@ void main() {
         invites.creationPending = pending.future;
         invites.response = outcome == 'malformed' ? {} : _creationResponse('b');
         if (outcome == 'permission') {
-          invites.creationError = FirebaseFunctionsException(
-            code: 'permission-denied',
-            message: 'PRIVATE',
+          invites.creationError = const StaffInvitationTransportException(
+            'permission-denied',
+            outcomeUnknown: false,
           );
         }
         if (outcome == 'timeout') {
@@ -1519,20 +1489,19 @@ void main() {
       });
     }
     for (final entry in <String, Object>{
-      'permission-denied': FirebaseFunctionsException(
-        code: 'permission-denied',
-        message: 'PRIVATE-ERROR',
-        details: 'PRIVATE',
+      'permission-denied': const StaffInvitationTransportException(
+        'permission-denied',
+        outcomeUnknown: false,
       ),
-      'transport': FirebaseFunctionsException(
-        code: 'unavailable',
-        message: 'PRIVATE-ERROR',
+      'transport': const StaffInvitationTransportException(
+        'unavailable',
+        outcomeUnknown: false,
       ),
       'timeout': TimeoutException('PRIVATE-ERROR'),
       'decoding': StateError('PRIVATE-ERROR'),
-      'cancelled': FirebaseFunctionsException(
-        code: 'cancelled',
-        message: 'PRIVATE-ERROR',
+      'cancelled': const StaffInvitationTransportException(
+        'cancelled',
+        outcomeUnknown: false,
       ),
     }.entries) {
       test(
@@ -1608,9 +1577,9 @@ void main() {
             };
           } else if (outcome == 'permission' || outcome == 'timeout') {
             final error = outcome == 'permission'
-                ? FirebaseFunctionsException(
-                    code: 'permission-denied',
-                    message: 'PRIVATE-ERROR',
+                ? const StaffInvitationTransportException(
+                    'permission-denied',
+                    outcomeUnknown: false,
                   )
                 : TimeoutException('PRIVATE-ERROR');
             // The same boundary used by the production transport classifies the error.
@@ -1639,8 +1608,9 @@ void main() {
           pending.complete();
           await tester.pumpAndSettle();
           expect(find.byType(CircularProgressIndicator), findsNothing);
-          if (!ownerMode)
+          if (!ownerMode) {
             expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+          }
           expect(ownerMode ? invites.revokes : invites.redeems, 1);
           final success = outcome == 'acknowledged';
           if (ownerMode) {
@@ -1684,67 +1654,59 @@ void main() {
     'session-changed',
     'reloaded-user',
   ]) {
-    test(
-      'redeem diagnoses $scenario before callable invocation',
-      () async {
-        final auth = _Auth();
-        final user = _User();
-        auth.user = user;
-        var expectedStage = StaffRedeemStage.authSession;
-        var expectedCode = 'unauthenticated';
-        switch (scenario) {
-          case 'signed-out':
-            auth.user = null;
-          case 'reload':
-            user.reloadError = FirebaseAuthException(
+    test('redeem diagnoses $scenario before callable invocation', () async {
+      final auth = _Auth();
+      final user = _User();
+      auth.user = user;
+      var expectedStage = StaffRedeemStage.authSession;
+      var expectedCode = 'unauthenticated';
+      switch (scenario) {
+        case 'signed-out':
+          auth.user = null;
+        case 'reload':
+          user.reloadError = FirebaseAuthException(
+            code: 'network-request-failed',
+            message: 'PRIVATE',
+          );
+          expectedStage = StaffRedeemStage.authReload;
+          expectedCode = 'network-request-failed';
+        case 'unverified':
+          user.verified = false;
+          expectedStage = StaffRedeemStage.emailVerification;
+          expectedCode = 'email-not-verified';
+        case 'token':
+          user.tokenError = FirebaseAuthException(
+            code: 'user-token-expired',
+            message: 'PRIVATE',
+          );
+          expectedStage = StaffRedeemStage.tokenRefresh;
+          expectedCode = 'user-token-expired';
+        case 'session-changed':
+          user.afterReload = () => auth.user = null;
+          expectedCode = 'session-changed';
+        case 'reloaded-user':
+          user.verified = false;
+          user.afterReload = () => auth.user = (_User()
+            ..tokenError = FirebaseAuthException(
               code: 'network-request-failed',
-              message: 'PRIVATE',
-            );
-            expectedStage = StaffRedeemStage.authReload;
-            expectedCode = 'network-request-failed';
-          case 'unverified':
-            user.verified = false;
-            expectedStage = StaffRedeemStage.emailVerification;
-            expectedCode = 'email-not-verified';
-          case 'token':
-            user.tokenError = FirebaseAuthException(
-              code: 'user-token-expired',
-              message: 'PRIVATE',
-            );
-            expectedStage = StaffRedeemStage.tokenRefresh;
-            expectedCode = 'user-token-expired';
-          case 'session-changed':
-            user.afterReload = () => auth.user = null;
-            expectedCode = 'session-changed';
-          case 'reloaded-user':
-            user.verified = false;
-            user.afterReload = () => auth.user = (_User()
-              ..tokenError = FirebaseAuthException(
-                code: 'network-request-failed',
-              ));
-            expectedStage = StaffRedeemStage.tokenRefresh;
-            expectedCode = 'network-request-failed';
-        }
-        await expectLater(
-          FirebaseStaffInvitations(
-            pilotPolicy: _normalPolicy,
-            auth: auth,
-          ).redeem('PRIVATE-INVITE'),
-          throwsA(
-            isA<StaffInvitationFailure>()
-                .having((e) => e.stage, 'stage', expectedStage)
-                .having((e) => e.code, 'code', expectedCode),
-          ),
-        );
-        if (scenario == 'token') expect(user.refreshed, true);
-      },
-      skip:
-          !((FirebaseEmulatorConfig.staffDemo ||
-                  FirebaseEmulatorConfig.ai1Mock) &&
-              FirebaseEmulatorConfig.enabled &&
-              !FirebaseEmulatorConfig.conflictingProfiles &&
-              FirebaseEmulatorConfig.host == '127.0.0.1'),
-    );
+            ));
+          expectedStage = StaffRedeemStage.tokenRefresh;
+          expectedCode = 'network-request-failed';
+      }
+      await expectLater(
+        FirebaseStaffInvitations(
+          pilotPolicy: _normalPolicy,
+          auth: auth,
+          transport: StaffCallableFunctions('demo-velora-staff'),
+        ).redeem('PRIVATE-INVITE'),
+        throwsA(
+          isA<StaffInvitationFailure>()
+              .having((e) => e.stage, 'stage', expectedStage)
+              .having((e) => e.code, 'code', expectedCode),
+        ),
+      );
+      if (scenario == 'token') expect(user.refreshed, true);
+    });
   }
   testWidgets(
     'expired redemption session shows sign-in guidance without provider details',
@@ -1844,53 +1806,6 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty,
       );
-    },
-  );
-  test(
-    'staff demo requires explicit loopback routing and uses only demo project',
-    () {
-      const normal = FirebaseOptions(
-        apiKey: 'public-placeholder',
-        appId: 'public-placeholder',
-        messagingSenderId: 'public-placeholder',
-        projectId: 'normal-placeholder',
-      );
-      if (FirebaseEmulatorConfig.staffDemo ||
-          FirebaseEmulatorConfig.ai1Mock ||
-          FirebaseEmulatorConfig.recipeConnectivity) {
-        if (!FirebaseEmulatorConfig.enabled ||
-            FirebaseEmulatorConfig.host != '127.0.0.1' ||
-            FirebaseEmulatorConfig.conflictingProfiles) {
-          expect(
-            () => FirebaseEmulatorConfig.optionsFor(normal),
-            throwsStateError,
-          );
-          return;
-        }
-        final options = FirebaseEmulatorConfig.optionsFor(normal);
-        expect(
-          options.projectId,
-          FirebaseEmulatorConfig.ai1Mock
-              ? 'demo-velora-ai1'
-              : FirebaseEmulatorConfig.recipeConnectivity
-              ? FirebaseEmulatorConfig.recipeProject
-              : 'demo-velora-staff',
-        );
-        expect(FirebaseEmulatorConfig.enabled, true);
-        expect(FirebaseEmulatorConfig.host, '127.0.0.1');
-      } else {
-        if (FirebaseEmulatorConfig.enabled) {
-          expect(
-            FirebaseEmulatorConfig.optionsFor(normal).projectId,
-            'demo-velora-workspaces',
-          );
-        } else {
-          expect(
-            () => FirebaseEmulatorConfig.optionsFor(normal),
-            throwsStateError,
-          );
-        }
-      }
     },
   );
 }

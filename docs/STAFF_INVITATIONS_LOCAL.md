@@ -1,3 +1,7 @@
+> Historical development document: Staff and Team emulator configurations, launchers and dedicated integration tests were retired on 2026-12-03. Do not execute the historical emulator commands. Use the current VELORA architecture and offline regression workflow.
+
+The current app uses the Worker Staff routes and Brevo. Follow the [current architecture](ARCHITECTURE.md#protected-worker-apis) and use the offline Staff, invitation HTTP and Brevo suites for local verification.
+
 # Phase 1B disposable staff invitation demo
 
 This is a local-only workflow. No deployment or production verification has been

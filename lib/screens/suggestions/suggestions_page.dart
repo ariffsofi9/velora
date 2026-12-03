@@ -17,8 +17,6 @@ import '../../repositories/workspace_saved_recipe_repository.dart' as saved;
 import '../../services/workspace_session.dart';
 import '../../services/secure_ai_service.dart';
 import 'widgets_suggestions/secure_ai_suggestions.dart';
-import '../../services/firebase_emulator_config.dart';
-import 'widgets_suggestions/ai1_mock_recipe_content.dart';
 
 import '../../widgets/suggestions/empty_card.dart';
 import '../../widgets/suggestions/suggestion_sections.dart';
@@ -432,10 +430,6 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
                             key: ObjectKey(widget.aiService),
                             workspaceSession: widget.workspaceSession,
                             service: widget.aiService!,
-                          )
-                        else if (FirebaseEmulatorConfig.ai1Mock)
-                          Ai1MockRecipeContent(
-                            workspaceSession: widget.workspaceSession,
                           )
                         else
                           RecipeSuggestionsContent(

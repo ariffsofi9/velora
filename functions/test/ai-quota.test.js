@@ -352,14 +352,14 @@ for (const attempt of ['no evidence', 'untrusted actor', 'stale fence', 'duplica
     assert.deepEqual(f.store.docs, before);
   });
 }
-test('new roots are default-denied by static Rules contract; module is unexported and network-free', () => {
+test('new roots are default-denied by static Rules contract; legacy deployment is retired and quota module is network-free', () => {
   const rules = fs.readFileSync(path.join(__dirname, '../../docs/firebase/workspace.firestore.rules'), 'utf8');
   assert.match(rules, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
   for (const root of ['ai_usage_users', 'ai_usage_workspaces', 'ai_generation_tickets', 'ai_generation_requests']) {
     assert.equal(rules.includes(`match /${root}/`), false);
   }
-  const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-  assert.equal(index.includes("require('./ai-quota')"), false);
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../../firebase.json'), 'utf8'));
+  assert.equal(Object.hasOwn(config, 'functions'), false);
   const source = fs.readFileSync(path.join(__dirname, '../src/ai-quota.js'), 'utf8');
   assert.doesNotMatch(source, /console\.|fetch\(|GROQ_API_KEY|onCall\(/);
 });

@@ -648,8 +648,9 @@ class WorkspaceInventoryTransport
     final captured = currentSession();
     if (!automaticallyConfirms ||
         captured == null ||
-        !captured.workspace.isActive)
+        !captured.workspace.isActive) {
       return null;
+    }
     final authority = captured.workspace.authorityRevision;
     bool current() =>
         captured.matches(currentSession()) &&
@@ -668,8 +669,9 @@ class WorkspaceInventoryTransport
             pending == null ||
             pending.request['expectedCafeId'] != captured.workspace.cafeId ||
             pending.request['expectedMembershipGeneration'] !=
-                captured.workspace.membershipGeneration)
+                captured.workspace.membershipGeneration) {
           return null;
+        }
         if (!pending.unresolved) return pending.result;
         if (pending.state == 'prepared') return null;
         return (await reconcile(pending)).result;

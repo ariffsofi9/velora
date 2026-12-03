@@ -216,37 +216,11 @@ class FirebaseStartupConfig {
     if (!isWeb && platform == TargetPlatform.android && androidFlavor != null) {
       _fail('Only unflavored Android is supported.');
     }
-    if (ai1Live) _fail('Live AI is not approved or configured.');
-    if (!emulators) {
-      _fail(
-        'Firebase selection requires a supported startup profile without conflicting settings.',
-      );
+    if (conflictsWithCloud) {
+      _fail('Emulator, demo and legacy AI startup settings are retired.');
     }
-    final count = [
-      staffDemo,
-      ai1Mock,
-      recipeConnectivity,
-    ].where((value) => value).length;
-    if (count > 1) _fail('Emulator profiles are mutually exclusive.');
-    if (count > 0 && host != '127.0.0.1') {
-      _fail('Named emulator profiles require exact 127.0.0.1.');
-    }
-    if (host != 'localhost' && host != '127.0.0.1') {
-      _fail('Emulator targets must remain loopback.');
-    }
-    final emulatorProject = ai1Mock
-        ? 'demo-velora-ai1'
-        : staffDemo
-        ? 'demo-velora-staff'
-        : recipeConnectivity
-        ? 'demo-velora-ai-connectivity'
-        : 'demo-velora-workspaces';
-    return FirebaseOptions(
-      apiKey: 'demo-only',
-      appId: '1:1234567890:web:demo',
-      messagingSenderId: '1234567890',
-      projectId: emulatorProject,
-      authDomain: '$emulatorProject.firebaseapp.com',
+    _fail(
+      'Firebase selection requires a supported startup profile without conflicting settings.',
     );
   }
 }

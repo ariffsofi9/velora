@@ -224,8 +224,8 @@ test('target episode change during removal retries and rejects stale generation'
 test('callable factory stays disabled before account or store I/O', async () => {
   const never = () => { throw Error('I/O forbidden'); };
   await assert.rejects(createStaffRemovalHandler({account: never, store: {runTransaction: never}, timestamp: never})({auth, data}), {code: 'failed-precondition'});
-  const index = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
-  assert.match(index, /createStaffRemovalHandler\(\{\s*enabled: false,/);
+  const config = JSON.parse(fs.readFileSync(path.join(__dirname, '../../firebase.json'), 'utf8'));
+  assert.equal(Object.hasOwn(config, 'functions'), false);
 });
 test('enabled offline handler checks fresh account and forwards trusted Auth', async () => {
   const f = fixture(); const account = async uid => ({uid, email: 'owner@example.test', emailVerified: true, disabled: false});

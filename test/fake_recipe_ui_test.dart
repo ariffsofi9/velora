@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/fake_recipe_client.dart';
-import 'package:velora/services/firebase_emulator_config.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/recipe_suggestions_content.dart';
@@ -53,7 +52,7 @@ class _Resolver extends WorkspaceResolver {
 
 class _Callable implements FakeRecipeCallable {
   @override
-  String projectId = FirebaseEmulatorConfig.recipeProject;
+  String projectId = 'demo-velora-ai-connectivity';
   final ids = <String>[];
   Completer<void>? pending;
   bool fail = false, empty = false;
@@ -103,6 +102,7 @@ void main() {
     WidgetTester tester, {
     WorkspaceSession? context,
     bool missing = false,
+    bool injectClient = true,
     double scale = 1,
   }) async {
     await tester.pumpWidget(
@@ -117,7 +117,7 @@ void main() {
           body: SingleChildScrollView(
             child: RecipeSuggestionsContent(
               workspaceSession: missing ? null : context ?? session,
-              client: client,
+              client: injectClient ? client : null,
             ),
           ),
         ),
@@ -143,15 +143,13 @@ void main() {
     await auth.changes.close();
   });
 
-  testWidgets('non-recipe profiles cannot dispatch even with injected client', (
+  testWidgets('default preview cannot dispatch without an injected client', (
     tester,
   ) async {
-    if (FakeRecipeClient.profileEnabled) return;
-    await show(tester);
-    await generate(tester);
+    await show(tester, injectClient: false);
     expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNull,
+      find.byKey(const ValueKey('preview-sample-recipes')),
+      findsOneWidget,
     );
     expect(callable.ids, isEmpty);
   });
@@ -164,7 +162,7 @@ void main() {
       isNull,
     );
   });
-  group('explicit isolated recipe profile UI', () {
+  group('injected offline recipe UI', () {
     for (final role in CafeRole.values) {
       testWidgets(
         '$role generates and opens honest read-only details at 320px / 2x text',
@@ -311,5 +309,5 @@ void main() {
       await settle(tester);
       expect(tester.takeException(), isNull);
     });
-  }, skip: !FakeRecipeClient.profileEnabled);
+  });
 }

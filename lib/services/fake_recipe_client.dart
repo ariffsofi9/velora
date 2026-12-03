@@ -1,9 +1,6 @@
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import '../models/fake_recipe_response.dart';
 import '../models/cafe_workspace.dart';
-import 'firebase_emulator_config.dart';
 import 'workspace_resolver.dart';
 import 'workspace_session.dart';
 
@@ -31,39 +28,8 @@ abstract interface class FakeRecipeCallable {
   Future<Map<String, dynamic>> invoke(Map<String, Object> data);
 }
 
-class FirebaseFakeRecipeCallable implements FakeRecipeCallable {
-  @override
-  String get projectId => Firebase.app().options.projectId;
-  @override
-  Future<Map<String, dynamic>> invoke(Map<String, Object> data) async {
-    // Enforce routing here as well as at application startup. No production URL.
-    if (!FirebaseEmulatorConfig.recipeConnectivity ||
-        FirebaseEmulatorConfig.ai1Mock ||
-        !FirebaseEmulatorConfig.enabled ||
-        FirebaseEmulatorConfig.staffDemo ||
-        FirebaseEmulatorConfig.host != '127.0.0.1' ||
-        projectId != FirebaseEmulatorConfig.recipeProject) {
-      throw const RecipeClientException(RecipeClientFailure.disabled);
-    }
-    final functions = FirebaseFunctions.instanceFor(
-      app: Firebase.app(),
-      region: 'asia-southeast1',
-    );
-    functions.useFunctionsEmulator('127.0.0.1', 45001);
-    return (await functions
-            .httpsCallable('suggestRecipes')
-            .call<Map<String, dynamic>>(data))
-        .data;
-  }
-}
-
 class FakeRecipeClient {
-  static const profileEnabled =
-      FirebaseEmulatorConfig.recipeConnectivity &&
-      FirebaseEmulatorConfig.enabled &&
-      !FirebaseEmulatorConfig.staffDemo &&
-      !FirebaseEmulatorConfig.ai1Mock &&
-      FirebaseEmulatorConfig.host == '127.0.0.1';
+  static const _fixtureProject = 'demo-velora-ai-connectivity';
   final WorkspaceSession session;
   final FirebaseAuth? auth;
   final WorkspaceResolver? resolver;
@@ -74,32 +40,29 @@ class FakeRecipeClient {
     this.resolver,
     this.callable,
   });
-  FirebaseAuth get _auth => auth ?? FirebaseAuth.instance;
+  bool get isAvailable =>
+      callable?.projectId == _fixtureProject && hasOfflineSession;
 
-  /// UI convenience only; authorization is always repeated by generate/backend.
-  bool get isAvailable {
-    if (!profileEnabled) return false;
-    try {
-      return (callable ?? FirebaseFakeRecipeCallable()).projectId ==
-              FirebaseEmulatorConfig.recipeProject &&
-          _auth.currentUser?.uid == session.uid;
-    } catch (_) {
-      return false;
-    }
-  }
+  bool get hasOfflineSession =>
+      auth != null &&
+      resolver != null &&
+      session.isActive &&
+      auth!.currentUser?.uid == session.uid;
 
-  Stream<User?> get authChanges => _auth.authStateChanges();
+  Stream<User?> get authChanges =>
+      auth?.authStateChanges() ?? const Stream.empty();
   Future<void> _authorize() async {
-    if (_auth.currentUser?.uid != session.uid) {
+    if (auth!.currentUser?.uid != session.uid) {
       throw const RecipeClientException(RecipeClientFailure.authentication);
     }
-    final context = await (resolver ?? WorkspaceResolver(auth: _auth))
-        .resolve();
-    if (_auth.currentUser?.uid != session.uid ||
+    final context = await resolver!.resolve();
+    if (auth!.currentUser?.uid != session.uid ||
         context.uid != session.uid ||
         context.cafeId != session.cafeId ||
         context.ownerUid != session.ownerUid ||
-        context.role != session.role) {
+        context.role != session.role ||
+        context.membershipGeneration != session.membershipGeneration ||
+        !session.isActive) {
       throw const RecipeClientException(RecipeClientFailure.contextChanged);
     }
   }
@@ -108,22 +71,17 @@ class FakeRecipeClient {
     required String requestId,
     int maxRecipes = 1,
   }) async {
-    // Check compile-time opt-in before accessing Firebase, Auth or transport.
-    if (!FirebaseEmulatorConfig.recipeConnectivity ||
-        FirebaseEmulatorConfig.ai1Mock ||
-        !FirebaseEmulatorConfig.enabled ||
-        FirebaseEmulatorConfig.staffDemo ||
-        FirebaseEmulatorConfig.host != '127.0.0.1') {
+    final transport = callable;
+    if (transport == null ||
+        transport.projectId != _fixtureProject ||
+        auth == null ||
+        resolver == null) {
       throw const RecipeClientException(RecipeClientFailure.disabled);
     }
     if (!RegExp(r'^[A-Za-z0-9_-]{16,64}$').hasMatch(requestId) ||
         maxRecipes < 1 ||
         maxRecipes > 3) {
       throw const RecipeClientException(RecipeClientFailure.invalidRequest);
-    }
-    final transport = callable ?? FirebaseFakeRecipeCallable();
-    if (transport.projectId != FirebaseEmulatorConfig.recipeProject) {
-      throw const RecipeClientException(RecipeClientFailure.disabled);
     }
     final response = await withVerifiedSession(
       () =>
@@ -136,12 +94,16 @@ class FakeRecipeClient {
     }
   }
 
-  /// Shared session validation only. Each transport must enforce its own profile
-  /// and project before calling this method. No role/cafe authority is sent.
+  /// Shared session validation. Each preview checks its injected transport
+  /// before calling this method. No role/cafe authority is sent.
   Future<T> withVerifiedSession<T>(Future<T> Function() action) async {
+    if (auth == null || resolver == null) {
+      throw const RecipeClientException(RecipeClientFailure.disabled);
+    }
+    final revision = session.authorityRevision;
     var changed = false;
-    var uid = _auth.currentUser?.uid;
-    final subscription = _auth.authStateChanges().listen(
+    var uid = auth!.currentUser?.uid;
+    final subscription = auth!.authStateChanges().listen(
       (user) {
         if (user?.uid != uid) changed = true;
         uid = user?.uid;
@@ -152,12 +114,12 @@ class FakeRecipeClient {
     );
     try {
       await _authorize();
-      if (changed) {
+      if (changed || session.authorityRevision != revision) {
         throw const RecipeClientException(RecipeClientFailure.contextChanged);
       }
       final response = await action();
       await _authorize();
-      if (changed) {
+      if (changed || session.authorityRevision != revision) {
         throw const RecipeClientException(RecipeClientFailure.contextChanged);
       }
       return response;
@@ -169,7 +131,7 @@ class FakeRecipeClient {
             ? RecipeClientFailure.unavailable
             : RecipeClientFailure.membership,
       );
-    } on FirebaseFunctionsException catch (error) {
+    } on FirebaseException catch (error) {
       throw RecipeClientException(switch (error.code) {
         'unauthenticated' => RecipeClientFailure.authentication,
         'permission-denied' => RecipeClientFailure.membership,

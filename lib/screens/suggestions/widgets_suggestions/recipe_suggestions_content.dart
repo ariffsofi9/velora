@@ -171,21 +171,20 @@ class _RecipeSuggestionsContentState extends State<RecipeSuggestionsContent> {
   }
 
   void _connect() {
-    if (!FakeRecipeClient.profileEnabled || widget.workspaceSession == null) {
-      return;
-    }
-    final candidate =
-        widget.client ?? FakeRecipeClient(session: widget.workspaceSession!);
-    final session = widget.workspaceSession!;
+    final candidate = widget.client;
+    final session = widget.workspaceSession;
+    if (candidate == null || session == null) return;
     if (candidate.session.uid != session.uid ||
         candidate.session.cafeId != session.cafeId ||
         candidate.session.ownerUid != session.ownerUid ||
-        candidate.session.role != session.role) {
+        candidate.session.role != session.role ||
+        candidate.session.membershipGeneration !=
+            session.membershipGeneration) {
       return;
     }
     _client = candidate;
     if (!_client!.isAvailable) return;
-    var uid = widget.workspaceSession!.uid;
+    var uid = session.uid;
     _authSubscription = _client!.authChanges.listen(
       (user) {
         if (user?.uid == uid) return;

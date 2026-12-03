@@ -7,7 +7,7 @@ import 'package:velora/models/inventory_item.dart';
 import 'package:velora/screens/suggestions/logic_suggestions/groq_recipe_formatter.dart';
 import 'package:velora/screens/suggestions/logic_suggestions/local_restock_formatter.dart';
 import 'package:velora/screens/suggestions/logic_suggestions/skipped_recipe_service.dart';
-import 'package:velora/screens/suggestions/utils_suggestions/recipe_parser.dart';
+import 'package:velora/logic/recipe_parser.dart';
 
 void main() {
   test('Legacy provider cannot send a request or invent recipes', () async {

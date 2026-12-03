@@ -41,7 +41,7 @@ http.StreamedResponse response(
   status,
   headers: {
     'content-type': contentType,
-    if (validationField != null) 'x-velora-setup-field': validationField,
+    'x-velora-setup-field': ?validationField,
   },
 );
 http.StreamedResponse success({bool created = true}) =>

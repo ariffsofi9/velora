@@ -1,6 +1,5 @@
 import 'android_pilot_policy.dart';
 import 'workspace_session.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 
 enum StockDirection { stockIn, stockOut }
 
@@ -84,6 +83,15 @@ abstract interface class WorkspaceInventoryStockAdjuster {
   );
 }
 
+class WorkspaceInventoryStockTransportException implements Exception {
+  final String code;
+  final Object? details;
+  const WorkspaceInventoryStockTransportException({
+    required this.code,
+    this.details,
+  });
+}
+
 abstract interface class WorkspaceInventoryStockCallable {
   Future<Map<String, dynamic>> call(Map<String, Object> data);
 }
@@ -91,21 +99,15 @@ abstract interface class WorkspaceInventoryStockCallable {
 class FirebaseWorkspaceInventoryStockCallable
     implements WorkspaceInventoryStockCallable {
   final AndroidPilotPolicy pilotPolicy;
-  final FirebaseFunctions? _functions;
 
-  FirebaseWorkspaceInventoryStockCallable({
-    required this.pilotPolicy,
-    FirebaseFunctions? functions,
-  }) : _functions = functions;
+  FirebaseWorkspaceInventoryStockCallable({required this.pilotPolicy});
 
   @override
   Future<Map<String, dynamic>> call(Map<String, Object> data) async {
     _requirePolicy(pilotPolicy);
-    final callable =
-        (_functions ?? FirebaseFunctions.instanceFor(region: 'asia-southeast1'))
-            .httpsCallable('adjustInventoryStock');
-    final response = await callable.call<Map<String, dynamic>>(data);
-    return response.data;
+    throw const WorkspaceInventoryStockException(
+      WorkspaceInventoryStockFailure.unavailable,
+    );
   }
 }
 
@@ -118,14 +120,10 @@ class FirebaseWorkspaceInventoryStockAdjuster
   FirebaseWorkspaceInventoryStockAdjuster({
     required this.pilotPolicy,
     this.session,
-    FirebaseFunctions? functions,
     WorkspaceInventoryStockCallable? callable,
   }) : _callable =
            callable ??
-           FirebaseWorkspaceInventoryStockCallable(
-             pilotPolicy: pilotPolicy,
-             functions: functions,
-           );
+           FirebaseWorkspaceInventoryStockCallable(pilotPolicy: pilotPolicy);
 
   @override
   Future<WorkspaceInventoryStockResult> adjustStock(
@@ -160,7 +158,7 @@ class FirebaseWorkspaceInventoryStockAdjuster
         version: data['version'] as int,
         adjusted: data['adjusted'] as bool,
       );
-    } on FirebaseFunctionsException catch (error) {
+    } on WorkspaceInventoryStockTransportException catch (error) {
       if (error.code == 'failed-precondition' &&
           error.details is Map &&
           (error.details as Map)['reason'] == 'insufficient-stock') {

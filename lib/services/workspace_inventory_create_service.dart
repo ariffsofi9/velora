@@ -1,6 +1,6 @@
 import 'android_pilot_policy.dart';
 import 'workspace_session.dart';
-import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 
 class WorkspaceInventoryCreateRequest {
   final String idempotencyKey;
@@ -83,21 +83,15 @@ abstract interface class WorkspaceInventoryCreateCallable {
 class FirebaseWorkspaceInventoryCreateCallable
     implements WorkspaceInventoryCreateCallable {
   final AndroidPilotPolicy pilotPolicy;
-  final FirebaseFunctions? _functions;
 
-  FirebaseWorkspaceInventoryCreateCallable({
-    required this.pilotPolicy,
-    FirebaseFunctions? functions,
-  }) : _functions = functions;
+  FirebaseWorkspaceInventoryCreateCallable({required this.pilotPolicy});
 
   @override
   Future<Map<String, dynamic>> call(Map<String, Object> data) async {
     _requirePolicy(pilotPolicy);
-    final callable =
-        (_functions ?? FirebaseFunctions.instanceFor(region: 'asia-southeast1'))
-            .httpsCallable('createInventoryItem');
-    final response = await callable.call<Map<String, dynamic>>(data);
-    return response.data;
+    throw const WorkspaceInventoryCreateException(
+      WorkspaceInventoryCreateFailure.unavailable,
+    );
   }
 }
 
@@ -109,14 +103,10 @@ class FirebaseWorkspaceInventoryCreator implements WorkspaceInventoryCreator {
   FirebaseWorkspaceInventoryCreator({
     required this.pilotPolicy,
     this.session,
-    FirebaseFunctions? functions,
     WorkspaceInventoryCreateCallable? callable,
   }) : _callable =
            callable ??
-           FirebaseWorkspaceInventoryCreateCallable(
-             pilotPolicy: pilotPolicy,
-             functions: functions,
-           );
+           FirebaseWorkspaceInventoryCreateCallable(pilotPolicy: pilotPolicy);
 
   @override
   Future<WorkspaceInventoryCreateResult> createItem(
@@ -137,7 +127,7 @@ class FirebaseWorkspaceInventoryCreator implements WorkspaceInventoryCreator {
         itemId: data['itemId'] as String,
         created: data['created'] as bool,
       );
-    } on FirebaseFunctionsException catch (error) {
+    } on FirebaseException catch (error) {
       throw WorkspaceInventoryCreateException(_mapCode(error.code));
     } on WorkspaceInventoryCreateException {
       rethrow;

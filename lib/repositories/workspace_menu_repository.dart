@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/menu_item.dart';
 import '../models/cafe_workspace.dart';
@@ -83,19 +82,14 @@ abstract interface class MenuCallable {
 
 class FirebaseMenuCallable implements MenuCallable {
   final AndroidPilotPolicy pilotPolicy;
-  final FirebaseFunctions? functions;
-  FirebaseMenuCallable({required this.pilotPolicy, this.functions});
+  FirebaseMenuCallable({required this.pilotPolicy});
   @override
   Future<Map<String, dynamic>> call(
     String name,
     Map<String, Object> data,
   ) async {
     _requireMenuPolicy(pilotPolicy);
-    return (await (functions ??
-                FirebaseFunctions.instanceFor(region: 'asia-southeast1'))
-            .httpsCallable(name)
-            .call<Map<String, dynamic>>(data))
-        .data;
+    throw const MenuException(MenuFailure.unavailable);
   }
 }
 
@@ -191,7 +185,7 @@ class FirebaseMenuRepository implements MenuRepository {
       await resolve();
       if (invalidated) throw const MenuException(MenuFailure.session);
       return dataResult;
-    } on FirebaseFunctionsException catch (error) {
+    } on FirebaseException catch (error) {
       throw MenuException(switch (error.code) {
         'aborted' => MenuFailure.stale,
         'already-exists' => MenuFailure.conflict,

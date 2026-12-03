@@ -1,35 +1,37 @@
 # VELORA
-### AI Smart Inventory Management for F&B Businesses
 
-**VELORA** is a Flutter-based mobile application designed to help cafés, bakeries, and restaurants manage inventory, monitor stock, organize recipes, and improve daily operations through AI-assisted features.
+VELORA is a Flutter and Dart inventory application for cafés, bakeries and restaurants. Android smartphones are the primary release target. Tablet acceptance is deferred, and Web and iOS are optional release targets.
 
-## Key Features
-- Inventory and ingredient management
-- Stock monitoring and activity tracking
-- Secure Owner and Staff role management
-- AI-powered recipe suggestions (planned integration)
-- Recipe discovery and saved recipes
-- Menu management and ingredient usage tracking
-- Firebase Authentication and Cloud Firestore integration
+## Current application
 
-## Technology Stack
-- **Frontend:** Flutter & Dart
-- **Backend:** Node.js (Secure HTTPS API)
-- **Database:** Firebase Cloud Firestore
-- **Authentication:** Firebase Authentication
-- **AI:** Groq API (planned)
-- **Platform:** Android, iOS & Tablet
+- Verified Owners and Staff manage workspace inventory, stock changes and histories. The app also provides a dashboard, profile, scoped CSV export where supported and Limited Offline Mode.
+- Firebase Authentication and Firestore run on the Spark plan. Firestore SDK transactions are the default for REAL inventory writes. The protected HTTPS rollback path and persistent recovery journals preserve the original operation identity and transport.
+- The Cloudflare Worker handles protected workspace creation and Staff management, including invitations and removal. Brevo delivers transactional email. Active Worker source and shared domains live in `functions/`.
+- Discover, provider-backed recipe generation and Shared Saved Recipes remain gated. The local recipe preview and inventory insights are available independently. Menu remains gated.
 
-## Development Status
+## Local verification
 
-**Currently in active development.**
+Use the installed SDK and dependencies. Run `flutter analyze --no-pub --fatal-infos --fatal-warnings` from the repository root, and `flutter test --no-pub` with the desired offline test files. Run `npm test` from `functions/` for the default Node regression. The Worker and HTTP tests can also be run explicitly with `node --test` and their offline test paths.
 
-Core backend security, inventory workflows, and recipe-related components have been implemented and tested offline. Live Firebase integration, physical-device testing, and production deployment are still pending.
+Firebase Emulator and demo profiles are retired. The historical runbooks document earlier experiments. Live operations, deployment and device acceptance have separate authorization and verification.
 
-## Project Goal
+- [Architecture](docs/ARCHITECTURE.md)
+- [Maintenance and troubleshooting](docs/MAINTENANCE.md)
+- [Project status and acceptance evidence](docs/PROJECT_STATUS.md)
+- [Release roadmap](docs/ROADMAP.md)
+- [Product specification](docs/SPEC.md)
 
-To develop a secure, intelligent, and user-friendly inventory management application that helps F&B businesses reduce manual work, improve stock visibility, and make better kitchen decisions.
+## Canonical REAL Android build
 
----
+Use all four accepted build configuration flags.
+Omitting the avatar upload flag selects the legacy profile editor.
 
-**VELORA — Smarter Inventory, Better Kitchen Decisions.**
+    flutter build apk --release --no-pub --dart-define=VELORA_FIREBASE_PROJECT=velora-73222 --dart-define=VELORA_PUBLIC_ORIGIN=https://rest-api.velora-smart-inventory.workers.dev --dart-define=VELORA_FIRESTORE_INVENTORY=true --dart-define=VELORA_PROFILE_AVATAR_UPLOAD=true
+
+Firebase Spark, direct Firestore inventory and Cloudflare Workers REST remain the active architecture.
+
+Keep the profile avatar flag enabled for the improved profile editor and dashboard avatars.
+Never place provider API keys in Dart defines or mobile source code.
+Do not enable unapproved AI flags.
+Preserve a verified working APK before rebuilding.
+Use in-place installation without uninstalling or clearing app data.

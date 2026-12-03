@@ -6,8 +6,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:velora/models/cafe_workspace.dart';
-import 'package:velora/services/owner_email_verification.dart';
-import 'package:velora/services/workspace_provisioning_service.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/workspace_store.dart';
 
@@ -41,7 +39,7 @@ final class QualificationRequest {
   });
 }
 
-typedef _Execution = Future<bool> Function(QualificationCase, _Budget);
+typedef _Execution = Future<bool?> Function(QualificationCase, _Budget);
 
 final class FirestoreRuntimeQualificationRunner {
   static const projectId = 'velora-spark-test';
@@ -83,6 +81,7 @@ final class FirestoreRuntimeQualificationRunner {
          if (host != null && host != 'firestore.googleapis.com') {
            throw const _WrongTarget();
          }
+         if (scenario == QualificationCase.ownerBootstrap) return null;
          if (!_identifier(bootstrapUid) ||
              !_identifier(expectedStaff.uid) ||
              !_identifier(expectedStaff.cafeId) ||
@@ -93,10 +92,7 @@ final class FirestoreRuntimeQualificationRunner {
              expectedStaff.membershipGeneration < 0) {
            throw const _InvalidFixture();
          }
-         final uid = switch (scenario) {
-           QualificationCase.ownerBootstrap => bootstrapUid,
-           QualificationCase.staffResolver => expectedStaff.uid,
-         };
+         final uid = expectedStaff.uid;
          void checkSession() {
            budget.check();
            final user = auth.currentUser;
@@ -106,44 +102,6 @@ final class FirestoreRuntimeQualificationRunner {
          }
 
          checkSession();
-         if (scenario == QualificationCase.ownerBootstrap) {
-           final provisioner = FirebaseWorkspaceProvisioner(
-             store: _BootstrapStore(
-               FirestoreWorkspaceBootstrapStore(
-                 firestore: firestore,
-                 timeout: transactionTimeout,
-                 maxAttempts: 1,
-               ),
-               uid,
-               budget,
-               checkSession,
-             ),
-             resolveProfile: () => authApp.options,
-             activeOptions: () => dataApp.options,
-             currentUid: () {
-               checkSession();
-               return uid;
-             },
-             verification: FirebaseOwnerEmailVerification(
-               auth: auth,
-               operationTimeout: const Duration(seconds: 5),
-             ),
-           );
-           final outcome = await provisioner.createWorkspace(
-             const WorkspaceCreationRequest(
-               businessName: 'Synthetic Rules Qualification',
-               businessType: 'Bakery',
-               address: '',
-               inventoryUnit: 'kg',
-               lowStockAlerts: false,
-               expiryReminders: false,
-               reminderDays: 1,
-             ),
-           );
-           checkSession();
-           return outcome.created;
-         }
-
          final store = FirestoreWorkspaceStore(
            firestore: firestore,
            timeout: transactionTimeout,
@@ -209,6 +167,7 @@ final class FirestoreRuntimeQualificationRunner {
     final budget = _Budget(_timeout);
     try {
       final passed = await execute(request.scenario, budget).timeout(_timeout);
+      if (passed == null) return QualificationStatus.unwired;
       if (passed) return QualificationStatus.passed;
     } on _WrongTarget {
       _halted = true;
@@ -306,70 +265,5 @@ final class _ResolverStore implements WorkspaceStore {
       _budget.attempt();
       return read(_BoundReader(reader, _paths, _checkSession));
     });
-  }
-}
-
-final class _BootstrapStore implements WorkspaceBootstrapStore {
-  final WorkspaceBootstrapStore _store;
-  final String _uid;
-  final _Budget _budget;
-  final void Function() _checkSession;
-  String? _cafeId;
-  _BootstrapStore(this._store, this._uid, this._budget, this._checkSession);
-
-  @override
-  String newCafeId() {
-    _checkSession();
-    if (_cafeId != null) throw StateError('Cafe ID already allocated');
-    return _cafeId = _store.newCafeId();
-  }
-
-  @override
-  Object serverTimestamp() => _store.serverTimestamp();
-
-  @override
-  Future<T> runTransaction<T>(
-    Future<T> Function(WorkspaceBootstrapTransaction) action,
-  ) {
-    _checkSession();
-    _budget.begin();
-    return _store.runTransaction((tx) async {
-      _budget.attempt();
-      final cafe = 'cafes/$_cafeId';
-      final mapping = 'user_cafe_memberships/$_uid';
-      final bounded = _BoundBootstrap(tx, mapping, [
-        cafe,
-        '$cafe/members/$_uid',
-        mapping,
-      ], _checkSession);
-      final result = await action(bounded);
-      _checkSession();
-      if (bounded._writes != 3) throw StateError('Incomplete bootstrap');
-      return result;
-    });
-  }
-}
-
-final class _BoundBootstrap extends _BoundReader
-    implements WorkspaceBootstrapTransaction {
-  final WorkspaceBootstrapTransaction _tx;
-  final List<String> _writePaths;
-  int _writes = 0;
-
-  _BoundBootstrap(
-    this._tx,
-    String mapping,
-    this._writePaths,
-    void Function() check,
-  ) : super(_tx, [mapping], check);
-
-  @override
-  void set(String path, Map<String, dynamic> data) {
-    _check();
-    if (_writes >= _writePaths.length || path != _writePaths[_writes]) {
-      throw StateError('Write outside the qualification fixture');
-    }
-    _writes++;
-    _tx.set(path, data);
   }
 }

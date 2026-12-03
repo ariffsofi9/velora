@@ -8,7 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/firebase_staging_options.dart';
 import 'package:velora/services/firebase_startup_config.dart';
-import 'package:velora/services/firebase_emulator_config.dart';
 import 'package:velora/main.dart' as app;
 
 // Synthetic parser fixtures only; never registered app values or used for I/O.
@@ -853,11 +852,28 @@ void main() {
     ),
   };
   for (final entry in profiles.entries) {
-    test('explicit emulator stays isolated: ${entry.key}', () {
-      final result = resolve(entry.value);
-      expect(result.projectId, entry.key);
-      expect(result.projectId, isNot('velora-73222'));
-    });
+    test(
+      'retired profile is rejected before initialization: ${entry.key}',
+      () async {
+        final policy = AndroidPilotPolicy.parse(
+          const {},
+          isWeb: true,
+          platform: TargetPlatform.android,
+        );
+        var initialized = false;
+        await expectLater(
+          app.initializeVeloraFirebase(
+            policy: policy,
+            configuration: entry.value,
+            isWeb: true,
+            platform: TargetPlatform.android,
+            initialize: (_) async => initialized = true,
+          ),
+          throwsA(isA<FirebaseConfigurationException>()),
+        );
+        expect(initialized, isFalse);
+      },
+    );
   }
   test('mixed profiles and non-loopback emulator targets fail closed', () {
     for (final config in [
@@ -876,34 +892,6 @@ void main() {
       const FirebaseStartupConfig(staffDemo: true, host: '127.0.0.1'),
     ]) {
       expect(() => resolve(config), throwsStateError);
-    }
-  });
-  test('legacy protected input cannot become a startup fallback', () {
-    final protected = options(project: 'velora-73222');
-    final current = FirebaseStartupConfig.current;
-    if (current.cloudProject != null) {
-      // Cloud profiles are tested through the pure resolver above, never main.
-      return;
-    }
-    if (current.staging ||
-        !current.emulators ||
-        current.ai1Live ||
-        FirebaseEmulatorConfig.conflictingProfiles ||
-        ([
-              current.staffDemo,
-              current.ai1Mock,
-              current.recipeConnectivity,
-            ].any((v) => v) &&
-            current.host != '127.0.0.1')) {
-      expect(
-        () => FirebaseEmulatorConfig.optionsFor(protected),
-        throwsStateError,
-      );
-    } else {
-      expect(
-        FirebaseEmulatorConfig.optionsFor(protected).projectId,
-        startsWith('demo-'),
-      );
     }
   });
   test(
@@ -944,6 +932,5 @@ void main() {
       expect(tester.takeException(), isNull);
     },
     variant: const TargetPlatformVariant({TargetPlatform.iOS}),
-    skip: FirebaseStartupConfig.current.emulators,
   );
 }

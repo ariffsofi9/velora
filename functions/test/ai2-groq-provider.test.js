@@ -6,7 +6,7 @@ const {randomBytes} = require('node:crypto');
 const {PROJECT, HOSTS, validateRecipes, createRecipeService} = require('../ai1/recipe-service');
 const {createGroqProvider, selectProvider, serveProvider, pipeProvider} = require('../ai1/groq-provider');
 const {protectRelaySecret} = require('../ai1/relay-credential');
-const {childEnvironment} = require('../ai1/run-emulators');
+const {childEnvironment} = require('../ai1/live-smoke');
 
 const secret = 'synthetic-ai2-credential';
 const environment = () => ({GCLOUD_PROJECT: PROJECT, FUNCTIONS_EMULATOR: 'true', ...HOSTS,

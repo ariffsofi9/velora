@@ -1,3 +1,5 @@
+> Historical staging preparation record. The old staging selectors, emulator commands and setup steps below reflect that checkpoint. The current separate Spark TEST selector is Web-only and has its own admission checks. See [ARCHITECTURE.md](ARCHITECTURE.md).
+
 # Firebase staging — S2.1 local safety preparation
 
 Target supplied by the user: **velora-fyp-staging**, display name **VELORA FYP

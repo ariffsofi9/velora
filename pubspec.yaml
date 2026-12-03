@@ -15,15 +15,12 @@ dependencies:
   cloud_firestore: ^6.0.3
   firebase_core: ^4.2.1
   firebase_auth: ^6.1.0
-  cupertino_icons: ^1.0.8
-  fl_chart: ^0.68.0
   http: ^1.2.2
   image_picker: ^1.2.2
   image: 4.12.0
   flutter_local_notifications: ^19.5.0
-  timezone: ^0.10.1
   shared_preferences: ^2.3.3
-  cloud_functions: ^6.5.1
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:

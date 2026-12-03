@@ -7,7 +7,7 @@ Use the [specification](SPEC.md) for release requirements, the [architecture](AR
 The REAL Android smartphone is the first release and UAT target. Firebase Spark provides Auth and direct Firestore inventory transactions, with Limited Offline Mode for supported read and recovery workflows. The Cloudflare REST API remains the trusted backend for protected operations.
 
 1. **Stable checkpoint reconciliation and manual GitHub save.** Use the existing user-reported REAL smartphone functional acceptance as the checkpoint baseline. Review Rules source parity and the exact staging manifest.
-2. **Manual cleanup, reference repair and validation.** Preserve active behavior, release evidence and journals. Review historical tooling in separate retirement batches. Manually save the validated cleanup.
+2. **Manual cleanup, reference repair and validation.** Finish the linked legacy retirement batch and verify the narrowed dependency graph. Preserve release evidence and journals, then manually save the validated cleanup.
 3. **Groq primary, DeepSeek fallback and Shared Saved Recipes.** Complete Discover using authorized workspace inventory, the existing Worker issue and generate flow, explicit recipe saves, and Owner archive and restore.
 4. **Smart Notifications and final optimization.** Verify low stock, out of stock, near expiry, expired items and delivery. Refine typography, startup responsiveness, UI polish and API and Firestore usage.
 5. **Final REAL Android smartphone acceptance.** Verify Auth, Owner and Staff lifecycle, workspace isolation, inventory, both providers, Saved Recipes, notifications, Profile, offline behavior, startup and themes.
@@ -38,17 +38,10 @@ Use Matt Pocock Skills for later architecture, maintainability and handover. Res
 
 Place new code with its owning feature and follow existing conventions. Keep the active Flutter and Worker layout while it serves its current callers. Treat the [future layout](ARCHITECTURE.md#future-repository-layout) as historical planning for larger changes.
 
-1. Capture current entry points, release manifests and focused test commands. The explicit `functions/package.json` test list omits Staff HTTP, invitation HTTP, Brevo and Worker admission suites.
-2. Start with approved unreferenced UI candidates and non-bundled design-source moves. Preserve any pending edits before removing their files. Keep the active Recent Activity card in its current location.
-3. Trace conditional imports, Gradle targets, Docker copy lists, Wrangler entry points, release scripts and fixture loaders before retiring any linked module. Preserve recovery and Worker import closures.
-4. Verify the specific routes, assets and tests affected by each approved batch. Record build results and REAL acceptance separately.
-
-### Retirement candidates from the review
-
-- **Superseded or unreferenced UI.** Review `lib/widgets/dashboard/recent_activity_card.dart`, `lib/core/utils_core/expiry_helper.dart`, `lib/screens/inventory/add_item/widgets_add/add_item_image_box.dart`, `lib/screens/inventory/widgets_inventory/mark_as_used_dialog.dart` and `lib/screens/reports/reports_page.dart`. The older activity card and expiry helper have live counterparts. Keep the scoped activity card and canonical inventory expiry policy.
-- **Bundled design references.** Check `assets/images/velora-dashboard-reference.png`, `assets/images/velora-dashboard-style1.png`, `assets/images/auth/asset_preview.png` and `assets/images/auth/botanical_asset_sheet.png` before moving them outside the bundle. Preserve `leaf_small_1.png` while visual tests use it and preserve the launcher icon input and generated platform icons.
-- **Emulator-only tooling.** Trace the six `firebase.*-emulator.json` configs, their launchers, scripts, docs and emulator-only tests. Treat `functions/scripts/run-staff-emulators.js`, `functions/scripts/staff-job-supervisor.cpp`, `functions/test/staff-emulator-preflight.test.js` and `functions/test/staff-job-supervisor.windows.test.js` as a linked batch. Keep the Spark Rules-only acceptance config separate. Trace remaining callable consumers before any dependency proposal and preserve the Groq validator in `functions/ai1/recipe-service.js`.
-- **Historical and local material.** Reconcile `README.md` with the current docs and retain `VELORA_PROGRESS.md` as historical evidence. Review the tracked `.wrangler/cache/cf.json` and unusual untracked root files with the owner. Preserve local exports, release evidence and recovery data.
+1. Keep the completed unused Dart-file deletions, design asset moves and workspace, Staff and Team emulator retirement. Preserve the active Recent Activity card and canonical expiry policy.
+2. Retire the remaining AI1, AI1 Mock and Recipe Connectivity tooling together. The AI1 Mock test consumes the Recipe Connectivity Web smoke harness. Keep shared recipe validation, portable smoke checks and offline presentation tests.
+3. Retire remaining callable wrappers only after migrating their offline consumers and reviewing the Firebase deployment configuration. Keep active Worker routes, dependency manifests, Rules and recovery data.
+4. Verify the post-retirement source, package graph and Android release separately. Preserve historical progress and final acceptance evidence. Review unrelated local artifacts after smartphone acceptance and GitHub verification.
 
 ## Platform scope and prior acceptance evidence
 
