@@ -311,6 +311,21 @@ void main() {
       final inventory = tester.widget<InventoryPage>(
         find.byType(InventoryPage),
       );
+      expect(find.byType(FloatingActionButton), findsNothing);
+      final inventoryState = tester.state(find.byType(InventoryPage));
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1920, 1080);
+      await tester.pump();
+      expect(tester.state(find.byType(InventoryPage)), same(inventoryState));
+      final navigationFinder = find.byType(VeloraBottomBar);
+      expect(tester.widget<VeloraBottomBar>(navigationFinder).currentIndex, 1);
+      final window = tester.view.physicalSize / tester.view.devicePixelRatio;
+      expect(tester.getRect(navigationFinder).bottom, window.height);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      await tester.pump();
       expect(inventory.inventoryCreator, isNull);
       expect(inventory.inventoryUpdater, isNull);
       expect(inventory.stockAdjuster, isNull);

@@ -5,33 +5,57 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
-import 'package:velora/models/inventory_item.dart';
-import 'package:velora/screens/auth/welcome_page.dart';
-import 'package:velora/screens/auth/splash_page.dart';
-import 'package:velora/services/auth_service.dart';
+import 'package:velora/repositories/workspace_activity_repository.dart';
 import 'package:velora/screens/auth/login_page.dart';
-import 'package:velora/screens/auth/signup_page.dart';
-import 'package:velora/screens/auth/forgot_password_page.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
-import 'package:velora/screens/inventory/add_item/add_item_page.dart';
-import 'package:velora/screens/inventory/item_details_page.dart';
+import 'package:velora/screens/inventory/inventory_page.dart';
 import 'package:velora/screens/inventory/widgets_inventory/inventory_card.dart';
-import 'package:velora/screens/inventory/widgets_inventory/inventory_search_bar.dart';
-import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
-import 'package:velora/screens/settings/widgets_settings/preferences_settings_card.dart';
-import 'package:velora/screens/settings/widgets_settings/logout_card.dart';
+import 'package:velora/screens/settings/appearance_page.dart';
 import 'dashboard_test_fakes.dart';
 
-class _PreviewSession extends Fake implements AuthService {
+class _ActivityFixture implements WorkspaceActivityDataSource {
   @override
-  Future<bool> canRestoreSession() async => false;
+  Future<List<WorkspaceActivityDocument>> fetchPage({
+    required String path,
+    required int limit,
+    required bool descending,
+    Object? startAfter,
+  }) async => [
+    for (final (index, name) in ['Tomatoes', 'Milk', 'Rice'].indexed)
+      WorkspaceActivityDocument(
+        id: 'activity-$index',
+        cursorToken: index,
+        data: {
+          'schemaVersion': 1,
+          'cafeId': dashboardSession.cafeId,
+          'itemId': 'item-$index',
+          'actorUid': dashboardSession.uid,
+          'type': 'inventory_created',
+          'createdAt': DateTime.now().subtract(
+            Duration(minutes: (index + 1) * 6),
+          ),
+          'requestHash': 'fixture-$index',
+          'itemName': name,
+          'quantity': index + 1,
+          'unit': 'pcs',
+        },
+      ),
+  ];
 }
+
+Widget _workspaceScreen(int currentIndex, Widget content) => Scaffold(
+  body: content,
+  bottomNavigationBar: VeloraBottomBar(
+    currentIndex: currentIndex,
+    onTap: (_) {},
+  ),
+);
 
 // Opt-in offline previews. Fixtures here are never production data.
 void main() {
   testWidgets(
-    'Capture white/brown reference previews at 393px',
+    'Capture representative screens in Light and Dark',
     (tester) async {
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
@@ -55,107 +79,151 @@ void main() {
           await loader.load();
         }
       });
-      final item = InventoryItem(
-        id: 'fixture-milk',
-        name: 'Milk',
-        category: 'Dairy',
-        quantity: 2,
-        expiryDate: DateTime.now().add(const Duration(days: 2)),
-        imageUrl: '',
-        createdAt: DateTime.now(),
-      );
-      final search = TextEditingController();
-      addTearDown(search.dispose);
-      final screens = <String, Widget Function()>{
-        'splash': () => TickerMode(
-          enabled: false,
-          child: SplashPage(authService: _PreviewSession()),
-        ),
-        'welcome': () => const WelcomePage(),
-        'login': () => const LoginPage(),
-        'register': () => const SignUpPage(),
-        'forgot': () => const ForgotPasswordPage(),
-        'dashboard': () => Scaffold(
-          body: DashboardPage(
+      final screens = <String, Widget Function(ThemeData)>{
+        'login': (_) => const LoginPage(),
+        'dashboard': (_) => _workspaceScreen(
+          0,
+          DashboardPage(
             workspaceSession: dashboardSession,
             inventoryRepository: dashboardInventoryRepository(),
             firestore: dashboardFirestore(),
+            activityRepository: WorkspaceActivityRepository(
+              session: dashboardSession,
+              dataSource: _ActivityFixture(),
+            ),
+            onCheckNotifications: () {},
+            onActivityTap: () {},
+          ),
+        ),
+        'inventory': (_) => _workspaceScreen(
+          1,
+          InventoryPage(
+            showStandaloneAdd: false,
+            workspaceSession: dashboardSession,
+            repository: dashboardInventoryRepository(),
+          ),
+        ),
+        'dashboard-loading': (_) => _workspaceScreen(
+          0,
+          DashboardPage(
+            workspaceSession: dashboardSession,
+            inventoryRepository: dashboardInventoryRepository(
+              stream: const Stream.empty(),
+            ),
+            firestore: dashboardFirestore(),
             onCheckNotifications: () {},
           ),
-          bottomNavigationBar: VeloraBottomBar(currentIndex: 0, onTap: (_) {}),
         ),
-        'inventory': () => Scaffold(
-          appBar: AppBar(title: const Text('Inventory')),
-          body: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                InventorySearchBar(controller: search, onChanged: (_) {}),
-                const SizedBox(height: 16),
-                InventoryCard(item: item, onTap: () {}),
-              ],
+        'inventory-loading': (_) => _workspaceScreen(
+          1,
+          InventoryPage(
+            showStandaloneAdd: false,
+            workspaceSession: dashboardSession,
+            repository: dashboardInventoryRepository(
+              stream: const Stream.empty(),
             ),
           ),
-          bottomNavigationBar: VeloraBottomBar(currentIndex: 1, onTap: (_) {}),
         ),
-        'add': () => const AddItemPage(),
-        'details': () => ItemDetailsPage(item: item),
-        'profile': () => Scaffold(
-          appBar: AppBar(title: const Text('Profile')),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                ProfileHeaderCard(user: null, onEdit: () {}),
-                const SizedBox(height: 16),
-                PreferencesSettingsCard(
-                  darkModePrep: false,
-                  onOpenAppearance: () {},
-                ),
-                const SizedBox(height: 16),
-                LogoutCard(onLogout: () {}),
-              ],
-            ),
-          ),
-          bottomNavigationBar: VeloraBottomBar(currentIndex: 4, onTap: (_) {}),
+        'appearance': (theme) => AppearancePage(
+          initialDarkModePreference: theme.brightness == Brightness.dark,
+          onPreferenceChanged: (_) async => true,
         ),
       };
-      for (final entry in screens.entries) {
-        final boundary = GlobalKey();
-        await tester.pumpWidget(
-          RepaintBoundary(
-            key: boundary,
-            child: MaterialApp(
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.light.copyWith(
-                textTheme: AppTheme.light.textTheme.apply(fontFamily: 'Roboto'),
-                primaryTextTheme: AppTheme.light.primaryTextTheme.apply(
-                  fontFamily: 'Roboto',
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final size in [
+          const Size(360, 800),
+          const Size(768, 1024),
+          const Size(1024, 768),
+          const Size(1280, 800),
+          const Size(1920, 1080),
+        ]) {
+          tester.view.physicalSize = size;
+          for (final entry in screens.entries) {
+            final boundary = GlobalKey();
+            await tester.pumpWidget(
+              RepaintBoundary(
+                key: boundary,
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  theme: theme.copyWith(
+                    textTheme: theme.textTheme.apply(fontFamily: 'Roboto'),
+                    primaryTextTheme: theme.primaryTextTheme.apply(
+                      fontFamily: 'Roboto',
+                    ),
+                  ),
+                  home: entry.value(theme),
                 ),
               ),
-              home: entry.value(),
-            ),
-          ),
-        );
-        await tester.runAsync(
-          () => precacheImage(
-            const AssetImage('assets/images/auth/logo_mark.png'),
-            tester.element(find.byType(Scaffold).first),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull, reason: entry.key);
-        final render =
-            boundary.currentContext!.findRenderObject()!
-                as RenderRepaintBoundary;
-        await tester.runAsync(() async {
-          final image = await render.toImage();
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File(
-            '${Directory.systemTemp.path}/velora-reference-${entry.key}.png',
-          ).writeAsBytes(bytes!.buffer.asUint8List());
-          image.dispose();
-        });
+            );
+            if (entry.key == 'login') {
+              await tester.runAsync(() async {
+                final context = tester.element(find.byType(Scaffold).first);
+                for (final asset in ['symbol', 'wordmark']) {
+                  await precacheImage(
+                    AssetImage(
+                      'assets/images/brand/$asset-${theme.brightness.name}.png',
+                    ),
+                    context,
+                  );
+                }
+              });
+            }
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull, reason: entry.key);
+            final bar = find.byType(VeloraBottomBar);
+            if (entry.key.startsWith('dashboard') ||
+                entry.key.startsWith('inventory')) {
+              expect(tester.getRect(bar).bottom, size.height);
+              expect(tester.getSize(bar).width, size.width);
+            } else {
+              expect(bar, findsNothing);
+            }
+            if (entry.key.startsWith('inventory')) {
+              expect(find.byType(FloatingActionButton), findsNothing);
+            }
+            if (entry.key.endsWith('-loading')) {
+              expect(find.byKey(ValueKey(entry.key)), findsOneWidget);
+              expect(find.byType(CircularProgressIndicator), findsNothing);
+            }
+            if (entry.key == 'login') {
+              expect(
+                tester.getSize(find.byType(TextField).first).width,
+                lessThanOrEqualTo(360),
+              );
+            }
+            if (entry.key == 'inventory' && size.width == 1280) {
+              expect(
+                tester.getSize(find.byType(InventoryCard).first).height,
+                lessThanOrEqualTo(72),
+              );
+            }
+            final render =
+                boundary.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            await tester.runAsync(() async {
+              final image = await render.toImage();
+              final bytes = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              final output = Directory(
+                '.dart_tool/redesign-responsive/dark-contract-screenshots',
+              );
+              await output.create(recursive: true);
+              await File(
+                '${output.path}/${entry.key}-${theme.brightness.name}-${size.width.toInt()}x${size.height.toInt()}.png',
+              ).writeAsBytes(bytes!.buffer.asUint8List());
+              image.dispose();
+            });
+            if (entry.key == 'dashboard') {
+              final activity = find.text('View All');
+              if (activity.evaluate().isEmpty) {
+                await tester.scrollUntilVisible(activity, 240);
+              }
+              expect(find.text('Tomatoes added to inventory'), findsOneWidget);
+              expect(find.text('View All'), findsOneWidget);
+            }
+          }
+        }
       }
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 3));

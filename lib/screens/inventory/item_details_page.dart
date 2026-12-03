@@ -228,18 +228,12 @@ class ItemDetailsPage extends StatelessWidget {
     final stockAttention = LowStockPolicy.attention(item);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
         title: const Text(
           'Item Details',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
       ),
       body: Center(
         child: ConstrainedBox(
@@ -355,7 +349,7 @@ class ItemDetailsPage extends StatelessWidget {
                           child: ItemDetailActionButton(
                             label: 'Stock In',
                             icon: Icons.add_circle_outline,
-                            color: AppColors.primary,
+                            color: AppColors.success,
                             onTap: () => _goToStock(
                               context,
                               StockAdjustmentType.stockIn,

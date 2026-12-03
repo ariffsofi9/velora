@@ -283,7 +283,7 @@ void main() {
     f.ports.hook = (_, _) => pending.future;
     await tester.pumpWidget(app(f));
     await tester.pump();
-    expect(find.text('Loading saved recipes…'), findsOneWidget);
+    expect(find.byKey(const ValueKey('saved-recipes-loading')), findsOneWidget);
     expect(f.ports.calls.length, 1);
     expect(f.ports.calls.single['request'], {
       'expectedCafeId': 'cafe',

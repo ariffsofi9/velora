@@ -1,4 +1,3 @@
-import '../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 class InventoryHeaderSummary extends StatelessWidget {
@@ -21,9 +20,9 @@ class InventoryHeaderSummary extends StatelessWidget {
 
     return Text(
       subtitle,
-      style: Theme.of(
-        context,
-      ).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }

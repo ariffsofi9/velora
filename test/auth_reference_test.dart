@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -8,11 +9,13 @@ import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/signup_page.dart';
 import 'package:velora/screens/auth/splash_page.dart';
+import 'package:velora/screens/auth/welcome_page.dart';
+import 'package:velora/widgets/auth/brand_intro.dart';
 import 'package:velora/services/auth_service.dart';
 
 class _PreviewSession extends Fake implements AuthService {
   @override
-  Future<bool> canRestoreSession() async => false;
+  Future<bool> canRestoreSession() => Completer<bool>().future;
 }
 
 Widget _app(Widget child, {double scale = 1, double keyboard = 0}) =>
@@ -93,7 +96,7 @@ void main() {
           scale: 2,
         ),
       );
-      expect(find.text('VELORA'), findsOneWidget);
+      expect(find.byType(VeloraWordmark), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 3));
@@ -164,8 +167,26 @@ void main() {
     );
   });
 
+  testWidgets('Welcome scrolls at 2x text and Get Started opens Login', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 360);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_app(const WelcomePage(), scale: 2));
+    final action = find.widgetWithText(FilledButton, 'Get Started');
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'Capture production Splash at three viewports and Login/Register at 393px',
+    'Capture branded Splash and Welcome at representative sizes',
     (tester) async {
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
@@ -190,93 +211,107 @@ void main() {
           await loader.load();
         }
       });
-      for (final entry in <String, Widget Function()>{
-        for (final viewport in ['393x852', '800x1200', '852x393'])
-          'splash-$viewport': () => TickerMode(
-            enabled: false,
-            child: SplashPage(authService: _PreviewSession()),
-          ),
-        'login': () => const LoginPage(),
-        'register': () => const SignUpPage(),
-      }.entries) {
-        final isSplash = entry.key.startsWith('splash-');
-        tester.view.physicalSize = switch (entry.key) {
-          'splash-800x1200' => const Size(800, 1200),
-          'splash-852x393' => const Size(852, 393),
-          _ => const Size(393, 852),
-        };
-        tester.view.padding = switch (entry.key) {
-          'splash-852x393' => const FakeViewPadding(
-            left: 24,
-            right: 24,
-            bottom: 16,
-          ),
-          _ when isSplash => const FakeViewPadding(top: 24, bottom: 16),
-          _ => const FakeViewPadding(),
-        };
-        final key = GlobalKey();
-        await tester.pumpWidget(
-          RepaintBoundary(
-            key: key,
-            child: MaterialApp(
-              debugShowCheckedModeBanner: false,
-              theme: AppTheme.light.copyWith(
-                textTheme: AppTheme.light.textTheme.apply(fontFamily: 'Roboto'),
-                primaryTextTheme: AppTheme.light.primaryTextTheme.apply(
-                  fontFamily: 'Roboto',
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final size in [
+          const Size(393, 852),
+          const Size(768, 1024),
+          const Size(852, 393),
+          const Size(1280, 800),
+        ]) {
+          for (final isSplash in [true, false]) {
+            tester.view.physicalSize = size;
+            tester.view.padding = size.height < 420
+                ? const FakeViewPadding(left: 24, right: 24, bottom: 16)
+                : const FakeViewPadding(top: 24, bottom: 16);
+            final screen = isSplash ? 'splash' : 'welcome';
+            final key = GlobalKey();
+            await tester.pumpWidget(
+              RepaintBoundary(
+                key: key,
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  theme: theme.copyWith(
+                    textTheme: theme.textTheme.apply(fontFamily: 'Roboto'),
+                    primaryTextTheme: theme.primaryTextTheme.apply(
+                      fontFamily: 'Roboto',
+                    ),
+                  ),
+                  home: isSplash
+                      ? TickerMode(
+                          enabled: false,
+                          child: SplashPage(authService: _PreviewSession()),
+                        )
+                      : const WelcomePage(),
                 ),
               ),
-              home: entry.value(),
-            ),
-          ),
-        );
-        await tester.runAsync(
-          () => precacheImage(
-            const AssetImage('assets/images/auth/logo_mark.png'),
-            tester.element(find.byType(Scaffold).first),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        if (isSplash) {
-          final safeBounds = Rect.fromLTRB(
-            tester.view.padding.left,
-            tester.view.padding.top,
-            tester.view.physicalSize.width - tester.view.padding.right,
-            tester.view.physicalSize.height - tester.view.padding.bottom,
-          );
-          for (final child in [
-            find.text('VELORA'),
-            find.text('AI SMART INVENTORY\nFOR F&B BUSINESSES'),
-            find.byType(LinearProgressIndicator),
-          ]) {
-            final bounds = tester.getRect(child);
-            expect(bounds.left, greaterThanOrEqualTo(safeBounds.left));
-            expect(bounds.top, greaterThanOrEqualTo(safeBounds.top));
-            expect(bounds.right, lessThanOrEqualTo(safeBounds.right));
-            expect(bounds.bottom, lessThanOrEqualTo(safeBounds.bottom));
+            );
+            await tester.runAsync(() async {
+              final context = tester.element(find.byType(Scaffold).first);
+              for (final asset in ['symbol', 'wordmark']) {
+                await precacheImage(
+                  AssetImage(
+                    'assets/images/brand/$asset-${theme.brightness.name}.png',
+                  ),
+                  context,
+                );
+              }
+            });
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            if (isSplash) {
+              final safeBounds = Rect.fromLTRB(
+                tester.view.padding.left,
+                tester.view.padding.top,
+                tester.view.physicalSize.width - tester.view.padding.right,
+                tester.view.physicalSize.height - tester.view.padding.bottom,
+              );
+              for (final child in [
+                find.byType(VeloraWordmark),
+                find.text('AI Smart Inventory for F&B Businesses'),
+                find.byType(LinearProgressIndicator),
+              ]) {
+                final bounds = tester.getRect(child);
+                expect(bounds.left, greaterThanOrEqualTo(safeBounds.left));
+                expect(bounds.top, greaterThanOrEqualTo(safeBounds.top));
+                expect(bounds.right, lessThanOrEqualTo(safeBounds.right));
+                expect(bounds.bottom, lessThanOrEqualTo(safeBounds.bottom));
+              }
+              expect(
+                tester
+                    .state<ScrollableState>(find.byType(Scrollable))
+                    .position
+                    .maxScrollExtent,
+                0,
+              );
+            }
+            if (!isSplash) {
+              final button = tester.getSize(
+                find.widgetWithText(FilledButton, 'Get Started'),
+              );
+              expect(button.width, lessThanOrEqualTo(400));
+              expect(button.height, greaterThanOrEqualTo(48));
+            }
+            final render =
+                key.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            await tester.runAsync(() async {
+              final image = await render.toImage();
+              final bytes = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              final out = Directory(
+                '.dart_tool/redesign-responsive/brand-intro-screenshots',
+              );
+              await out.create(recursive: true);
+              await File(
+                '${out.path}/$screen-${theme.brightness.name}-${size.width.toInt()}x${size.height.toInt()}.png',
+              ).writeAsBytes(bytes!.buffer.asUint8List());
+              image.dispose();
+            });
           }
-          expect(
-            tester
-                .state<ScrollableState>(find.byType(Scrollable))
-                .position
-                .maxScrollExtent,
-            0,
-          );
         }
-        final render =
-            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        await tester.runAsync(() async {
-          final image = await render.toImage();
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          await File(
-            '${Directory.systemTemp.path}/velora-auth-batch-${entry.key}.png',
-          ).writeAsBytes(bytes!.buffer.asUint8List());
-          image.dispose();
-        });
       }
       await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 3));
     },
     skip: !const bool.fromEnvironment('AUTH_SCREENSHOT'),
   );

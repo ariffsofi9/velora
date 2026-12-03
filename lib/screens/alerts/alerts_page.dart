@@ -80,7 +80,6 @@ class _AlertsPageState extends State<AlertsPage> {
       child: Text(
         'Alerts are unavailable because workspace access was not verified.',
         textAlign: TextAlign.center,
-        style: TextStyle(color: AppColors.textSecondary),
       ),
     ),
   );
@@ -126,25 +125,16 @@ class _AlertsPageState extends State<AlertsPage> {
   Widget build(BuildContext context) {
     final itemsStream = _itemsStream;
     if (itemsStream == null || !_hasVerifiedInventory) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: SafeArea(child: _accessUnavailable),
-      );
+      return const Scaffold(body: SafeArea(child: _accessUnavailable));
     }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
         title: const Text(
           'Alerts',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
       ),
       body: StreamBuilder<List<InventoryItem>>(
         key: ObjectKey(itemsStream),
@@ -264,7 +254,7 @@ class _InventoryAlertCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
@@ -296,16 +286,13 @@ class _InventoryAlertCard extends StatelessWidget {
                   children: [
                     Text(
                       name,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       message,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
                       ),
@@ -313,7 +300,10 @@ class _InventoryAlertCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+              Icon(
+                Icons.chevron_right,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
         ),
@@ -326,12 +316,12 @@ class _EmptyAlerts extends StatelessWidget {
   const _EmptyAlerts();
 
   @override
-  Widget build(BuildContext context) => const Center(
+  Widget build(BuildContext context) => Center(
     child: Text(
       'No active alerts.\nYour inventory looks good.',
       textAlign: TextAlign.center,
       style: TextStyle(
-        color: AppColors.textSecondary,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
         fontWeight: FontWeight.w400,
         height: 1.5,
       ),

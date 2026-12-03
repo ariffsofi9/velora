@@ -48,54 +48,6 @@ service cloud.firestore {
       return isMember(cafeId) &&
         get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid;
     }
-    // S2 LOCAL DRAFT: create-only Owner bootstrap. No lifecycle activation.
-    function bootstrapKeys(data, keys) {
-      return data.keys().hasAll(keys) && data.keys().hasOnly(keys);
-    }
-    function bootstrapBase(data) {
-      return data.status == 'active' && data.schemaVersion is int && data.schemaVersion == 1 &&
-        data.createdAt == request.time && data.updatedAt == request.time;
-    }
-    function bootstrapCafe(data, uid) {
-      let prefs = data.inventoryPreferences;
-      return bootstrapKeys(data, ['ownerUid', 'name', 'businessType', 'address',
-          'inventoryPreferences', 'status', 'schemaVersion', 'createdAt', 'updatedAt']) &&
-        bootstrapBase(data) && data.ownerUid == uid &&
-        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
-        data.name.matches('[^\\x00-\\x1f\\x7f-\\x9f]*') &&
-        data.businessType in ['Restaurant', 'Café', 'Bakery'] &&
-        data.address is string && data.address.size() <= 200 &&
-        data.address.matches('[^\\x00-\\x1f\\x7f-\\x9f]*') &&
-        prefs is map && bootstrapKeys(prefs,
-          ['unit', 'lowStockAlerts', 'expiryReminders', 'reminderDays']) &&
-        prefs.unit in ['kg', 'g', 'L', 'ml', 'pcs'] &&
-        prefs.lowStockAlerts is bool && prefs.expiryReminders is bool &&
-        prefs.reminderDays is int && prefs.reminderDays in [1, 3, 7];
-    }
-    function bootstrapMapping(data, uid, cafeId) {
-      return bootstrapKeys(data,
-          ['uid', 'cafeId', 'status', 'schemaVersion', 'createdAt', 'updatedAt']) &&
-        bootstrapBase(data) && data.uid == uid && data.cafeId == cafeId;
-    }
-    function bootstrapMember(data, uid, cafeId) {
-      return bootstrapKeys(data,
-          ['uid', 'cafeId', 'role', 'status', 'schemaVersion', 'createdAt', 'updatedAt']) &&
-        bootstrapBase(data) && data.uid == uid && data.cafeId == cafeId && data.role == 'owner';
-    }
-    function ownerBootstrap(cafeId) {
-      let uid = request.auth.uid;
-      let cafePath = /databases/$(database)/documents/cafes/$(cafeId);
-      let memberPath = /databases/$(database)/documents/cafes/$(cafeId)/members/$(uid);
-      let mappingPath = /databases/$(database)/documents/user_cafe_memberships/$(uid);
-      // At most 3 exists + 3 getAfter per write, 18 for the three creates,
-      // without assuming cache savings. Reads have their own existing predicates.
-      return request.auth.token.email_verified == true &&
-        cafeId is string && cafeId.size() > 0 && cafeId.size() <= 128 &&
-        !exists(cafePath) && !exists(memberPath) && !exists(mappingPath) &&
-        bootstrapCafe(getAfter(cafePath).data, uid) &&
-        bootstrapMember(getAfter(memberPath).data, uid, cafeId) &&
-        bootstrapMapping(getAfter(mappingPath).data, uid, cafeId);
-    }
     function validProfileCreate(uid) {
       let data = request.resource.data;
       return signedIn() && request.auth.uid == uid &&
@@ -120,6 +72,67 @@ service cloud.firestore {
         data.photoUrl is string && data.photoUrl.size() <= 2048 &&
         data.updatedAt == request.time;
     }
+    // Private profile thumbnails.
+    // Reuse canonical workspace membership authorization.
+
+    function avatarSelf(uid) {
+      return signedIn() &&
+        request.auth.uid == uid &&
+        request.auth.token.email_verified == true;
+    }
+
+    function avatarMember(uid) {
+      let mapping = get(/databases/$(database)/documents/user_cafe_memberships/$(uid)).data;
+
+      return mapping.cafeId is string &&
+        member(mapping.cafeId);
+    }
+
+    function validAvatarWrite(uid) {
+      let data = request.resource.data;
+      let mapping = get(/databases/$(database)/documents/user_cafe_memberships/$(uid)).data;
+
+      return data.keys().hasAll([
+          'imageBytes',
+          'cafeId',
+          'membershipGeneration',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'imageBytes',
+          'cafeId',
+          'membershipGeneration',
+          'updatedAt'
+        ]) &&
+        data.cafeId is string &&
+        data.cafeId == mapping.cafeId &&
+        member(data.cafeId) &&
+        data.membershipGeneration is int &&
+        data.membershipGeneration >= 0 &&
+        data.membershipGeneration <= 9007199254740991 &&
+        data.membershipGeneration ==
+          mapping.get('membershipGeneration', 0) &&
+        data.updatedAt == request.time &&
+        (
+          data.imageBytes == null ||
+          (
+            data.imageBytes is bytes &&
+            data.imageBytes.size() > 0 &&
+            data.imageBytes.size() <= 102400
+          )
+        );
+    }
+
+    match /profile_avatars/{uid} {
+      allow get: if avatarSelf(uid) &&
+        avatarMember(uid);
+
+      allow create, update: if avatarSelf(uid) &&
+        validAvatarWrite(uid);
+
+      allow list, delete: if false;
+    }
+
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow create: if validProfileCreate(uid);
@@ -128,36 +141,216 @@ service cloud.firestore {
     }
     match /user_cafe_memberships/{uid} {
       // Same-cafe staff can read the owner's mapping for resolver consistency.
-      allow get: if signedIn() && (request.auth.uid == uid ||
-        (isMember(resource.data.cafeId) &&
-         get(/databases/$(database)/documents/cafes/$(resource.data.cafeId)).data.ownerUid == uid));
-      allow create: if signedIn() && request.auth.uid == uid &&
-        ownerBootstrap(request.resource.data.cafeId);
-      allow list, update, delete: if false;
+      allow get: if signedIn() && request.auth.token.email_verified == true &&
+        (request.auth.uid == uid ||
+         (isMember(resource.data.cafeId) &&
+          get(/databases/$(database)/documents/cafes/$(resource.data.cafeId)).data.ownerUid == uid));
+      allow list, write: if false;
     }
     match /cafes/{cafeId} {
       allow get: if isMember(cafeId);
-      allow create: if signedIn() && ownerBootstrap(cafeId);
-      allow list, update, delete: if false;
+      allow list, write: if false;
       match /members/{uid} {
         allow get: if isMember(cafeId) && (request.auth.uid == uid ||
           isOwner(cafeId) ||
           get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == uid);
         allow list: if isOwner(cafeId);
-        allow create: if signedIn() && request.auth.uid == uid && ownerBootstrap(cafeId);
-        allow update, delete: if false;
+        allow write: if false;
+      }
+      // Inserted inside match /cafes/{cafeId}. The activity create is the single
+      // authorization point. Companion grants require that exact activity to be NEW.
+      function invItem(id) {
+        return /databases/$(database)/documents/cafes/$(cafeId)/inventory/$(id);
+      }
+      function invMovement(id) {
+        return /databases/$(database)/documents/cafes/$(cafeId)/inventory_movements/$(id);
+      }
+      function invActivity(id) {
+        return /databases/$(database)/documents/cafes/$(cafeId)/activities/$(id);
+      }
+      function invInteger(n, min) { return n is int && n >= min && n <= 9007199254740991; }
+      function invText(s, min, max) {
+        return s is string && s.size() >= min && s.size() <= max && s == s.trim() &&
+          s.matches('[^\\x00-\\x1f\\x7f-\\x9f]*');
+      }
+      function invId(s) {
+        // Only a single document segment can be interpolated into a scoped path.
+        return s is string && s.matches('[^/\\\\]{1,128}') && !(s in ['.', '..']);
+      }
+      function invUnit(u) { return u in ['kg', 'g', 'L', 'ml', 'pcs']; }
+      function invActiveLink(data, uid) {
+        return data.schemaVersion is int && link(data,uid,cafeId);
+      }
+      function invGenerations(mapping, member) {
+        let generation = mapping.get('membershipGeneration',-1);
+        let memberGeneration = member.get('membershipGeneration',-1);
+        return generation is int && memberGeneration is int && generation == memberGeneration &&
+          (generation == -1 ? !('membershipGeneration' in mapping) && !('membershipGeneration' in member) :
+            generation >= 0 && generation <= 9007199254740991);
+      }
+      function invOwnerLinks(owner) {
+        let member = get(/databases/$(database)/documents/cafes/$(cafeId)/members/$(owner)).data;
+        let mapping = get(/databases/$(database)/documents/user_cafe_memberships/$(owner)).data;
+        return member.role == 'owner' && invActiveLink(mapping,owner) && invActiveLink(member,owner) &&
+          invGenerations(mapping,member);
+      }
+      function invMember(generation) {
+        let uid = request.auth.uid;
+        let mapping = get(/databases/$(database)/documents/user_cafe_memberships/$(uid)).data;
+        let membership = get(/databases/$(database)/documents/cafes/$(cafeId)/members/$(uid)).data;
+        let cafe = get(/databases/$(database)/documents/cafes/$(cafeId)).data;
+        let owner = cafe.ownerUid;
+        return cafe.status == 'active' && cafe.schemaVersion is int && cafe.schemaVersion == 1 &&
+          invActiveLink(mapping,uid) && invActiveLink(membership,uid) && invGenerations(mapping,membership) &&
+          (generation == null || generation == mapping.get('membershipGeneration',0)) &&
+          (uid == owner ? membership.role == 'owner' : membership.role == 'staff' && invId(owner) && invOwnerLinks(owner));
+      }
+      function invAuthorized(generation) {
+        return signedIn() && request.auth.token.email_verified == true && invMember(generation);
+      }
+      function invRead() { return invAuthorized(null); }
+      function invMetadataValues(m) {
+        return invText(m.name,1,100) && invText(m.category,1,60) && invUnit(m.unit) &&
+          invText(m.imageUrl,0,2048) &&
+          (m.imageUrl == '' || m.imageUrl.matches('https://[^/@?#\\s]+([/?#][^\\s]*)?')) &&
+          m.expiryDate is timestamp && m.expiryDate == m.expiryDate.date();
+      }
+      function invValidMetadata(m) {
+        return m is map && m.keys().hasOnly(['name','category','unit','imageUrl','expiryDate']) && invMetadataValues(m);
+      }
+      function invMetadataMatches(m, i) {
+        return m == {'name': i.name, 'category': i.category, 'unit': i.unit,
+          'imageUrl': i.imageUrl, 'expiryDate': i.expiryDate};
+      }
+      function invNewActivity(id, itemId) {
+        return id is string && id.matches('inventory_(create|stock|update|lifecycle)_[0-9a-f]{64}') &&
+          !exists(invActivity(id)) && getAfter(invActivity(id)).data.itemId == itemId;
+      }
+      function invItemWrite(itemId) {
+        return signedIn() && invNewActivity(request.resource.data.directActivityId, itemId);
+      }
+      function invMovementWrite(id) {
+        let m = request.resource.data;
+        let initial = m.type == 'initial_stock';
+        return signedIn() && m.requestHash.matches('[0-9a-f]{64}') &&
+          id == (initial ? 'create_' : 'stock_') + m.requestHash &&
+          invNewActivity((initial ? 'inventory_create_' : 'inventory_stock_') + m.requestHash, m.itemId);
+      }
+      function invBase(a) {
+        return a.cafeId == cafeId && (a.type == 'inventory_created' || invId(a.itemId)) &&
+          a.actorUid == request.auth.uid && a.schemaVersion is int && a.schemaVersion == 1 &&
+          a.createdAt == request.time && a.payloadHash == 'firestore-v1' &&
+          a.operationKey is string && a.operationKey.matches('[A-Za-z0-9_-]{16,128}') &&
+          a.requestHash == hashing.sha256(request.auth.uid + '\u0000' + cafeId + '\u0000' + a.operationKey).toHexString().lower() &&
+          invInteger(a.generation,0);
+      }
+      function invAuditKeys(a, extra) {
+        return a.keys().hasOnly(['cafeId','itemId','actorUid','schemaVersion','createdAt',
+          'requestHash','operationKey','generation','payloadHash','type'].concat(extra));
+      }
+      function invCreate(a,id,i) {
+        let path = invMovement('create_' + a.requestHash);
+        let m = getAfter(path).data;
+        let metadata = a.metadata;
+        return id == 'inventory_create_' + a.requestHash && a.itemId == 'item_' + a.requestHash &&
+          !exists(invItem(a.itemId)) && !exists(path) &&
+          invAuditKeys(a,['metadata','itemName','quantity','unit']) &&
+          invValidMetadata(metadata) && a.itemName == metadata.name && a.unit == metadata.unit &&
+          invInteger(a.quantity,0) && i.quantity is int && i.quantity == a.quantity &&
+          i.diff(metadata).affectedKeys().hasOnly(['cafeId','quantity','schemaVersion','createdBy',
+            'createdAt','updatedAt','createRequestHash','createPayloadHash','directActivityId','lifecycleState']) &&
+          i.cafeId == cafeId && i.schemaVersion is int && i.schemaVersion == 1 &&
+          i.createdBy == a.actorUid && i.createdAt == request.time && i.updatedAt == request.time &&
+          i.createRequestHash == a.requestHash && i.createPayloadHash == a.payloadHash &&
+          i.directActivityId == id && i.lifecycleState == 'active' &&
+          m.schemaVersion is int && m.quantity is int && m == {
+            'cafeId': cafeId, 'itemId': a.itemId, 'actorUid': a.actorUid, 'schemaVersion': 1,
+            'createdAt': a.createdAt, 'requestHash': a.requestHash, 'type': 'initial_stock',
+            'quantity': a.quantity, 'unit': a.unit
+          };
+      }
+      function invAdvance(a,id,i) {
+        return invInteger(i.version,2) && a.resultVersion is int && i.version == a.resultVersion &&
+          i.version == a.fromVersion + 1 && i.updatedAt == a.createdAt &&
+          i.updatedBy == a.actorUid && i.directActivityId == id;
+      }
+      function invStock(a,id,b,i) {
+        let path = invMovement('stock_' + a.requestHash);
+        let m = getAfter(path).data;
+        let delta = a.direction == 'in' ? a.quantity : -a.quantity;
+        return id == 'inventory_stock_' + a.requestHash && !exists(path) &&
+          invAuditKeys(a,['direction','quantity','unit','reason','previousQuantity','resultingQuantity','fromVersion','resultVersion']) &&
+          b.get('lifecycleState','active') == 'active' && invAdvance(a,id,i) &&
+          i.diff(b).affectedKeys().hasOnly(['quantity','version','updatedAt','updatedBy','directActivityId','lastStockRequestHash']) &&
+          i.lastStockRequestHash == a.requestHash && a.quantity is int && a.quantity > 0 &&
+          a.direction in ['in','out'] && a.reason == a.reason.trim() &&
+          a.reason.matches('[^\\x00-\\x1f\\x7f-\\x9f]{0,200}') && a.unit == b.get('unit','pcs') && invUnit(a.unit) &&
+          a.previousQuantity is int && a.previousQuantity == b.quantity &&
+          a.resultingQuantity is int && invInteger(i.quantity,0) &&
+          i.quantity == b.quantity + delta && a.resultingQuantity == i.quantity &&
+          m.schemaVersion is int && m.quantity is int &&
+          !m.keys().hasAny(['operationKey','generation']) &&
+          m.diff(a).affectedKeys().hasOnly(['operationKey','generation','type','delta']) &&
+          m.type == (delta > 0 ? 'stock_in' : 'stock_out') && m.delta is int && m.delta == delta &&
+          m.fromVersion is int && m.resultVersion is int && m.previousQuantity is int && m.resultingQuantity is int;
+      }
+      function invEditChanges(a,id,b,i) {
+        let editable = ['name','category','unit','imageUrl','expiryDate'].toSet();
+        let changed = i.diff(b).affectedKeys();
+        let reported = a.changedFields.toSet();
+        return a.updated == true && reported.size() > 0 && reported.size() == a.changedFields.size() &&
+          reported == changed.intersection(editable) && invMetadataValues(a.metadata) &&
+          invAdvance(a,id,i) && i.lastUpdateRequestHash == a.requestHash &&
+          changed.difference(editable).hasOnly(['version','updatedAt','updatedBy','directActivityId','lastUpdateRequestHash']);
+      }
+      function invEdit(a,id,b,i) {
+        return id == 'inventory_update_' + a.requestHash && b.get('lifecycleState','active') == 'active' &&
+          invAuditKeys(a,['metadata','updated','changedFields','fromVersion','resultVersion']) &&
+          invMetadataMatches(a.metadata,i) && a.changedFields is list &&
+          (a.type == 'inventory_update_noop' ? a.updated == false && a.changedFields == [] &&
+            i == b && a.resultVersion is int && a.resultVersion == a.fromVersion : invEditChanges(a,id,b,i));
+      }
+      function invLifecycle(a,id,b,i) {
+        let archive = a.type == 'inventory_archived';
+        return id == 'inventory_lifecycle_' + a.requestHash && invAdvance(a,id,i) &&
+          invAuditKeys(a,['fromState','resultState','preservedQuantity','fromVersion','resultVersion']) &&
+          a.fromState == b.get('lifecycleState','active') && a.fromState == (archive ? 'active' : 'archived') &&
+          a.resultState == i.lifecycleState && a.resultState == (archive ? 'archived' : 'active') &&
+          a.preservedQuantity is int && a.preservedQuantity == b.quantity &&
+          i.lastLifecycleRequestHash == a.requestHash &&
+          i.diff(b).affectedKeys().hasOnly(['version','updatedAt','updatedBy','directActivityId','lastLifecycleRequestHash',
+            'lifecycleState','archivedBy','archivedAt']) &&
+          (archive ? i.archivedBy == a.actorUid && i.archivedAt == request.time :
+            !i.keys().hasAny(['archivedBy','archivedAt']));
+      }
+      function invExisting(a,id,i) {
+        let b = get(invItem(a.itemId)).data;
+        let version = b.get('version',1);
+        return b.get('cafeId',cafeId) == cafeId && b.get('schemaVersion',1) is int && b.get('schemaVersion',1) == 1 &&
+          invInteger(b.quantity,0) && invInteger(version,1) && a.fromVersion is int && a.fromVersion == version &&
+          (a.type == 'inventory_stock_adjusted' ? invStock(a,id,b,i) :
+           (a.type in ['inventory_updated','inventory_update_noop'] ? invEdit(a,id,b,i) :
+            a.type in ['inventory_archived','inventory_restored'] && invLifecycle(a,id,b,i)));
+      }
+      function invAuthorize(a,id) {
+        return invAuthorized(a.generation) && invBase(a) &&
+          (a.type == 'inventory_created' ? invCreate(a,id,getAfter(invItem(a.itemId)).data) :
+            invExisting(a,id,getAfter(invItem(a.itemId)).data));
       }
       match /inventory/{itemId} {
-        allow get, list: if isMember(cafeId);
-        allow create, update, delete: if false;
+        allow get, list: if invRead();
+        allow create, update: if invItemWrite(itemId);
+        allow delete: if false;
       }
       match /inventory_movements/{movementId} {
-        allow get, list: if isMember(cafeId);
-        allow create, update, delete: if false;
+        allow get, list: if invRead();
+        allow create: if invMovementWrite(movementId);
+        allow update, delete: if false;
       }
       match /activities/{activityId} {
-        allow get, list: if isMember(cafeId);
-        allow create, update, delete: if false;
+        allow get, list: if invRead();
+        allow create: if invAuthorize(request.resource.data,activityId);
+        allow update, delete: if false;
       }
       // Future AI paths intentionally have no grants yet.
       match /menu_items/{itemId} {

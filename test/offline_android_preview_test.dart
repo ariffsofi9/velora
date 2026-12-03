@@ -114,7 +114,7 @@ void main() {
     (tester) async {
       _setSize(tester, const Size(800, 1200));
       await _sample(tester);
-      expect(find.text('Inventory Overview'), findsOneWidget);
+      expect(find.text('Total Items'), findsOneWidget);
       expect(find.text('Low Stock'), findsOneWidget);
       expect(find.text('Near Expiry'), findsOneWidget);
       expect(find.text('Expired'), findsOneWidget);
@@ -214,12 +214,15 @@ void main() {
         _setSize(tester, size);
         await _sample(tester);
         VeloraBottomBar nav() => tester.widget(find.byType(VeloraBottomBar));
-        expect(nav().side, size.width > size.height);
+        expect(
+          tester.getRect(find.byType(VeloraBottomBar)).bottom,
+          size.height,
+        );
         await _text(tester, 'Inventory');
         expect(nav().currentIndex, 1);
         tester.view.physicalSize = Size(size.height, size.width);
         await tester.pumpAndSettle();
-        expect(nav().side, size.height >= 720 && size.height > size.width);
+        expect(tester.getRect(find.byType(VeloraBottomBar)).bottom, size.width);
         expect(nav().currentIndex, 1);
         tester.view.physicalSize = size;
         await tester.pumpAndSettle();
@@ -267,7 +270,7 @@ void main() {
       await tester.enterText(search, '  OAT ');
       await tester.pumpAndSettle();
       expect(find.byType(InventoryCard), findsOneWidget);
-      await _text(tester, 'Dairy alternatives');
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Dairy alternatives'));
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Near Expiry'));
       expect(find.text('Oat milk'), findsOneWidget);
       await _text(tester, 'Home');
@@ -306,8 +309,8 @@ void main() {
     }
 
     final scheme = AppTheme.light.colorScheme;
-    expect(scheme.primary, const Color(0xFF866F47));
-    expect(scheme.secondary, const Color(0xFFEADFCC));
+    expect(scheme.primary, const Color(0xFF885B42));
+    expect(scheme.secondary, const Color(0xFFF0E5DC));
     expect(AppTheme.light.scaffoldBackgroundColor, Colors.white);
     for (final (foreground, background) in [
       (scheme.onPrimary, scheme.primary),

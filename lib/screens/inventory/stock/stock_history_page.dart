@@ -132,7 +132,6 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
     appBar: AppBar(
       title: const Text(
         'Stock History',
@@ -187,16 +186,14 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
       children: [
         Text(
           widget.item.name,
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Newest movements first',
-          style: TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 16),
         for (final movement in _movements) ...[
@@ -211,7 +208,7 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
             _failureMessage(_loadMoreFailure!),
             key: const ValueKey('stock-history-load-more-error'),
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.danger),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
           const SizedBox(height: 8),
         ],
@@ -227,13 +224,15 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                 : Text(_loadMoreFailure == null ? 'Load More' : 'Retry'),
           )
         else
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
             child: Text(
               'End of stock history',
-              key: ValueKey('stock-history-end'),
+              key: const ValueKey('stock-history-end'),
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
       ],
@@ -264,7 +263,11 @@ class _MovementCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final stockIn = movement.type == InventoryMovementType.stockIn;
     final stockOut = movement.type == InventoryMovementType.stockOut;
-    final color = stockOut ? AppColors.warning : AppColors.success;
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final color = stockOut
+        ? (dark ? AppDarkColors.warning : AppColors.warning)
+        : (dark ? AppDarkColors.success : AppColors.success);
     final title = switch (movement.type) {
       InventoryMovementType.initialStock => 'Initial Stock',
       InventoryMovementType.stockIn => 'Stock In',
@@ -276,9 +279,9 @@ class _MovementCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: dark ? colors.surfaceContainer : colors.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,7 +310,9 @@ class _MovementCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             _formatDate(movement.createdAt),
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           if (movement.previousQuantity != null &&
               movement.resultingQuantity != null) ...[
@@ -356,7 +361,7 @@ class _HistoryState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 48, color: AppColors.primary),
+          Icon(icon, size: 48, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 16),
           Text(
             title,
@@ -367,7 +372,9 @@ class _HistoryState extends StatelessWidget {
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(color: AppColors.textSecondary),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           if (onAction != null && actionLabel != null) ...[
             const SizedBox(height: 16),

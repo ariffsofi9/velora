@@ -6,58 +6,34 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {compose, composeCaptured} = require('../../tool/prepare_inventory_rules.cjs');
-const baseline = fs.readFileSync(path.join(__dirname,'../../docs/firebase/workspace.firestore.rules'),'utf8').replace(/\r\n/g,'\n');
-const rules = compose();
+const rules = fs.readFileSync(path.join(__dirname,'../../docs/firebase/workspace.firestore.rules'),'utf8').replace(/\r\n/g,'\n');
 
-test('captured preparation preserves policy outside the three inventory grants', () => {
-  const deployed = baseline.replace(/    \/\/ S2 LOCAL DRAFT:[\s\S]*?(?=    function validProfileCreate)/, '')
-    .replace(/    function isMember\(cafeId\) \{[\s\S]*?\n    \}/,
-      '    function isMember(cafeId) { return signedIn() && member(cafeId); }')
-    .replace(/      allow create: if signedIn\(\)[^\n]*ownerBootstrap\([^\n]*\);\n/g, '')
-    .replace(/      allow create: if signedIn\(\) && request.auth.uid == uid &&\n        ownerBootstrap\(request.resource.data.cafeId\);\n/, '');
-  const bytes = Buffer.from(deployed.replace(/\n/g, '\r\n'));
+// Project only the three inventory grants back to their pre-cutover shapes.
+const baseline = rules
+  .replace(/      \/\/ Inserted inside match[\s\S]*?(?=      match \/inventory\/)/, '')
+  .replace(/allow get, list: if invRead\(\);/g, 'allow get, list: if isMember(cafeId);')
+  .replace(/allow create, update: if invItemWrite\(itemId\);\n        allow delete: if false;/,
+    'allow create, update, delete: if false;')
+  .replace(/allow create: if inv(?:MovementWrite|Authorize)\([^\n]*\);\n        allow update, delete: if false;/g,
+    'allow create, update, delete: if false;');
+
+test('captured preparation reproduces the tracked inventory policy and preserves the surrounding grants', () => {
+  assert.match(rules, /match \/profile_avatars\/\{uid\}/);
+  assert.match(rules, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
+  const bytes = Buffer.from(baseline.replace(/\n/g, '\r\n'));
   const hash = createHash('sha256').update(bytes).digest('hex');
-  const candidate = composeCaptured(bytes, hash);
+  assert.equal(composeCaptured(bytes, hash), rules);
   assert.throws(() => composeCaptured(bytes, 'bad'), /hash mismatch/);
-  assert.ok(candidate.includes('function isMember(cafeId) { return signedIn() && member(cafeId); }'));
-  assert.doesNotMatch(candidate, /ownerBootstrap/);
-  const restored = candidate
-    .replace(/      \/\/ Inserted inside match[\s\S]*?(?=      match \/inventory\/)/, '')
-    .replace(/allow get, list: if invRead\(\);/g, 'allow get, list: if isMember(cafeId);')
-    .replace(/allow create, update: if invItemWrite\(itemId\);\n        allow delete: if false;/,
-      'allow create, update, delete: if false;')
-    .replace(/allow create: if inv(?:MovementWrite|Authorize)\([^\n]*\);\n        allow update, delete: if false;/g,
-      'allow create, update, delete: if false;');
-  assert.equal(restored, deployed);
+  assert.throws(() => compose(rules), /Review changed inventory Rules baseline/);
+  assert.throws(() => compose(baseline.replace('/inventory/{itemId}', '/changed/{itemId}')),
+    /Review changed inventory Rules baseline/);
 });
 
-test('candidate changes only the three inventory read and write blocks', () => {
-  const grants = source => source.match(/^\s*allow [^\n]+/gm).map(line => line.trim());
-  const old = grants(baseline);
-  const added = grants(rules);
-  for (const rule of old) {
-    const i = added.indexOf(rule);
-    if (i >= 0) added.splice(i, 1);
-    else assert.ok(['allow create, update, delete: if false;',
-      'allow get, list: if isMember(cafeId);'].includes(rule), rule);
-  }
-  assert.deepEqual(added, [
-    'allow get, list: if invRead();',
-    'allow create, update: if invItemWrite(itemId);', 'allow delete: if false;',
-    'allow get, list: if invRead();',
-    'allow create: if invMovementWrite(movementId);', 'allow update, delete: if false;',
-    'allow get, list: if invRead();',
-    'allow create: if invAuthorize(request.resource.data,activityId);', 'allow update, delete: if false;',
-  ]);
-  assert.ok(rules.includes('match /{document=**} { allow read, write: if false; }'));
-  assert.throws(()=>compose(baseline.replace('/inventory/{itemId}', '/changed/{itemId}')));
-});
 test('candidate inserts inventory predicates at the complete reviewed match block', () => {
   const comment = '// Example declaration:       match /inventory/{itemId} {\n';
-  const candidate = compose(comment + baseline);
-  assert.ok(candidate.startsWith(comment));
-  assert.equal(candidate.slice(comment.length), rules);
+  assert.equal(compose(comment + baseline), comment + rules);
 });
+
 test('activity source binds actor, verified email, active canonical pairs, role and expected generation', () => {
   for (const predicate of ['invAuthorized(a.generation) && invBase(a)',
     'a.actorUid == request.auth.uid','invActiveLink(mapping,uid) && invActiveLink(membership,uid)',

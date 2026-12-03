@@ -1,10 +1,9 @@
-import '../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
-import '../../settings/widgets_settings/settings_section_card.dart';
+import 'settings_section_card.dart';
 
 class PreferencesSettingsCard extends StatelessWidget {
-  final bool darkModePrep;
+  final bool? darkModePrep;
   final VoidCallback onOpenAppearance;
 
   const PreferencesSettingsCard({
@@ -15,6 +14,14 @@ class PreferencesSettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    final themeLabel = darkModePrep == null
+        ? 'System'
+        : darkModePrep!
+        ? 'Dark'
+        : 'Light';
+
     return SettingsSectionCard(
       title: 'Appearance',
       children: [
@@ -25,28 +32,29 @@ class PreferencesSettingsCard extends StatelessWidget {
             height: 42,
             width: 42,
             decoration: BoxDecoration(
-              color: AppColors.nude,
-              borderRadius: BorderRadius.circular(14),
+              color: colors.secondaryContainer,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.palette_outlined, color: AppColors.primary),
+            child: Icon(
+              Icons.palette_outlined,
+              color: colors.onSecondaryContainer,
+            ),
           ),
-          title: const Text(
+          title: Text(
             'App Appearance',
             style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+              color: colors.onSurface,
             ),
           ),
           subtitle: Text(
-            darkModePrep
-                ? 'Dark preview saved · App remains Light'
-                : 'Light preview · Theme controls',
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textSecondary,
-            ),
+            '$themeLabel \u00B7 Theme controls',
+            style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            color: colors.onSurfaceVariant,
+          ),
         ),
       ],
     );

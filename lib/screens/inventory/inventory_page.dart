@@ -1,8 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
-import '../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_tokens.dart';
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_inventory_movement_repository.dart';
@@ -14,6 +15,7 @@ import '../../services/workspace_inventory_update_service.dart';
 import '../../services/workspace_inventory_stock_service.dart';
 import '../../services/workspace_inventory_lifecycle_service.dart';
 import '../../services/inventory_csv_export_service.dart';
+import '../../widgets/loading_skeleton.dart';
 import 'add_item/add_item_page.dart';
 import 'archived_items_page.dart';
 import 'item_details_page.dart';
@@ -36,6 +38,7 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceInventoryMovementReader? movementReader;
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
   final InventoryCsvExportService? csvExportService;
+  final bool showStandaloneAdd;
 
   const InventoryPage({
     super.key,
@@ -48,6 +51,7 @@ class InventoryPage extends StatefulWidget {
     this.movementReader,
     this.lifecycleManager,
     this.csvExportService,
+    this.showStandaloneAdd = true,
   });
 
   /// Used by the opt-in WorkspaceGate handoff with a synthetic read repository.
@@ -540,26 +544,33 @@ class _InventoryPageState extends State<InventoryPage> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.workspaceSession,
-    builder: (context, _) => _buildContent(context),
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, constraints) =>
+          _buildContent(context, constraints.maxWidth),
+    ),
   );
 
-  Widget _buildContent(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final isSmallPhone = screenWidth < 370;
-    final horizontalPadding = isSmallPhone ? 16.0 : 20.0;
+  Widget _buildContent(BuildContext context, double width) {
+    final isSmallPhone = width < 370;
+    final horizontalPadding = AppLayout.pageMargin(width);
+    final titleSpacing =
+        math.max(0.0, (width - AppLayout.inventoryMaxWidth) / 2) +
+        horizontalPadding;
     final recovery = _recovery;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
         centerTitle: false,
         automaticallyImplyLeading: false,
+        titleSpacing: titleSpacing,
+        actionsPadding: EdgeInsetsDirectional.only(end: titleSpacing),
         title: Text(
           'Inventory',
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: isSmallPhone ? 20 : 22,
             fontWeight: FontWeight.w700,
           ),
@@ -592,25 +603,27 @@ class _InventoryPageState extends State<InventoryPage> {
                   key: const ValueKey('inventory-read-error'),
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.cloud_off_rounded,
-                      color: AppColors.textSecondary,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                       size: 42,
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Inventory could not be loaded.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: AppColors.textPrimary,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Text(
+                    Text(
                       'Check your connection and try again.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ),
                     const SizedBox(height: 16),
                     OutlinedButton.icon(
@@ -625,17 +638,21 @@ class _InventoryPageState extends State<InventoryPage> {
           }
 
           if (!snapshot.hasData) {
-            return const Center(
-              child: Column(
-                key: ValueKey('inventory-loading'),
-                mainAxisSize: MainAxisSize.min,
+            return LoadingRowsView(
+              key: const ValueKey('inventory-loading'),
+              label: 'Loading inventory',
+              maxWidth: AppLayout.inventoryMaxWidth,
+              padding: EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+                vertical: AppSpacing.lg,
+              ),
+              header: const Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircularProgressIndicator(color: AppColors.primary),
-                  SizedBox(height: 12),
-                  Text(
-                    'Loading inventory…',
-                    style: TextStyle(color: AppColors.textSecondary),
-                  ),
+                  SkeletonBlock(height: 48),
+                  SizedBox(height: AppSpacing.md),
+                  SkeletonBlock(height: 36),
+                  SizedBox(height: AppSpacing.md),
                 ],
               ),
             );
@@ -650,16 +667,18 @@ class _InventoryPageState extends State<InventoryPage> {
 
           return Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.inventoryMaxWidth,
+              ),
               child: CustomScrollView(
                 slivers: [
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
                         horizontalPadding,
-                        6,
+                        AppSpacing.sm,
                         horizontalPadding,
-                        12,
+                        AppSpacing.md,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -669,38 +688,59 @@ class _InventoryPageState extends State<InventoryPage> {
                             visibleItems: visibleItems.length,
                             isSmallPhone: isSmallPhone,
                           ),
-                          const SizedBox(height: 10),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: OutlinedButton.icon(
-                              key: const ValueKey('export-inventory-csv'),
-                              onPressed: _exporting ? null : _chooseExport,
-                              icon: _exporting
-                                  ? const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : const Icon(Icons.download_outlined),
-                              label: const Text('Export CSV'),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          InventorySearchBar(
-                            controller: _searchController,
-                            onChanged: (value) {
-                              setState(() => _searchQuery = value);
+                          const SizedBox(height: AppSpacing.sm),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final search = InventorySearchBar(
+                                controller: _searchController,
+                                onChanged: (value) {
+                                  setState(() => _searchQuery = value);
+                                },
+                              );
+                              final export = OutlinedButton.icon(
+                                key: const ValueKey('export-inventory-csv'),
+                                onPressed: _exporting ? null : _chooseExport,
+                                icon: _exporting
+                                    ? const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.download_outlined),
+                                label: const Text('Export CSV'),
+                              );
+                              if (constraints.maxWidth >= 480 &&
+                                  MediaQuery.textScalerOf(context).scale(14) <=
+                                      19) {
+                                return Row(
+                                  children: [
+                                    Expanded(child: search),
+                                    const SizedBox(width: AppSpacing.md),
+                                    export,
+                                  ],
+                                );
+                              }
+                              return Column(
+                                children: [
+                                  search,
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: export,
+                                  ),
+                                ],
+                              );
                             },
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: AppSpacing.sm),
                           InventoryFilterChips(
                             selectedFilter: _selectedFilter,
                             onSelected: (value) {
                               setState(() => _selectedFilter = value);
                             },
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: AppSpacing.sm),
                           InventoryListControls(
                             // Recreate form-field state when controlled values change.
                             key: ValueKey((
@@ -739,11 +779,18 @@ class _InventoryPageState extends State<InventoryPage> {
                             key: const ValueKey('inventory-no-matches'),
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text(
+                              const Icon(
+                                Icons.search_off_outlined,
+                                size: AppIconSize.standard,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
                                 'No matching items found.',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  color: AppColors.textSecondary,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -761,9 +808,11 @@ class _InventoryPageState extends State<InventoryPage> {
                     SliverPadding(
                       padding: EdgeInsets.fromLTRB(
                         horizontalPadding,
-                        4,
+                        AppSpacing.xs,
                         horizontalPadding,
-                        110,
+                        widget.showStandaloneAdd || recovery != null
+                            ? 110 // Clearance for the standalone FAB or recovery sheet.
+                            : AppSpacing.xl,
                       ),
                       sliver: SliverList.builder(
                         itemCount: visibleItems.length,
@@ -786,14 +835,18 @@ class _InventoryPageState extends State<InventoryPage> {
       bottomSheet: recovery != null && _isRecoveryCurrent(recovery)
           ? _recoverySheet(context, recovery)
           : null,
-      floatingActionButton: FloatingActionButton(
-        onPressed: widget.workspaceSession.isActive ? _goToAddItem : null,
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        child: const Icon(Icons.add_rounded, size: 30),
-      ),
+      floatingActionButton: !widget.showStandaloneAdd
+          ? null
+          : FloatingActionButton(
+              onPressed: widget.workspaceSession.isActive ? _goToAddItem : null,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+              elevation: 4,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Icon(Icons.add_rounded, size: 30),
+            ),
     );
   }
 }

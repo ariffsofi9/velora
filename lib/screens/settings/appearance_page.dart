@@ -1,10 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
 
 class AppearancePage extends StatefulWidget {
-  final bool initialDarkModePreference;
-  final Future<bool> Function(bool) onPreferenceChanged;
+  final bool? initialDarkModePreference;
+  final Future<bool> Function(bool?) onPreferenceChanged;
 
   const AppearancePage({
     super.key,
@@ -17,7 +19,7 @@ class AppearancePage extends StatefulWidget {
 }
 
 class _AppearancePageState extends State<AppearancePage> {
-  late bool _darkPreview;
+  late bool? _darkPreview;
 
   @override
   void initState() {
@@ -28,7 +30,7 @@ class _AppearancePageState extends State<AppearancePage> {
   bool _saving = false;
   String? _saveError;
 
-  Future<void> _selectPreview(bool dark) async {
+  Future<void> _selectPreview(bool? dark) async {
     if (_saving || _darkPreview == dark) return;
     setState(() {
       _saving = true;
@@ -47,85 +49,111 @@ class _AppearancePageState extends State<AppearancePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
-    appBar: AppBar(
-      title: const Text(
-        'Appearance',
-        style: TextStyle(fontWeight: FontWeight.w700),
-      ),
-    ),
-    body: SafeArea(
-      top: false,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-            children: [
-              const _SectionTitle('Theme Preview'),
-              const SizedBox(height: 10),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final narrow = constraints.maxWidth < 360;
-                  final cards = [
-                    _ThemeChoice(
-                      key: const ValueKey('appearance-light'),
-                      label: 'Light',
-                      icon: Icons.light_mode_outlined,
-                      selected: !_darkPreview,
-                      onTap: _saving ? null : () => _selectPreview(false),
-                    ),
-                    _ThemeChoice(
-                      key: const ValueKey('appearance-dark'),
-                      label: 'Dark',
-                      icon: Icons.dark_mode_outlined,
-                      selected: _darkPreview,
-                      onTap: _saving ? null : () => _selectPreview(true),
-                    ),
-                  ];
-                  if (narrow) {
-                    return Column(
-                      children: cards
-                          .map(
-                            (card) => Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: card,
-                            ),
-                          )
-                          .toList(),
-                    );
-                  }
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: cards
-                        .map(
-                          (card) => Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: card,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              _PreviewNotice(darkPreview: _darkPreview),
-              if (_saving) const LinearProgressIndicator(),
-              if (_saveError != null)
-                Semantics(liveRegion: true, child: Text(_saveError!)),
-              const SizedBox(height: 24),
-              const _SectionTitle('Brand Colors'),
-              const SizedBox(height: 10),
-              const _ColorPreview(),
-              const SizedBox(height: 24),
-            ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final inset = AppLayout.pageMargin(constraints.maxWidth);
+      final gutter = (constraints.maxWidth - AppLayout.settingsMaxWidth) / 2;
+      final hasBack = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
+      return Scaffold(
+        appBar: AppBar(
+          titleSpacing: math.max(inset, gutter + inset - (hasBack ? 56 : 0)),
+          title: const Text(
+            'Appearance',
+            style: TextStyle(fontWeight: FontWeight.w700),
           ),
         ),
-      ),
-    ),
+        body: SafeArea(
+          top: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppLayout.settingsMaxWidth,
+              ),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  inset,
+                  AppSpacing.md,
+                  inset,
+                  AppSpacing.xl,
+                ),
+                children: [
+                  const _SectionTitle('Theme'),
+                  const SizedBox(height: AppSpacing.md),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final narrow =
+                          constraints.maxWidth < 340 ||
+                          MediaQuery.textScalerOf(context).scale(14) > 19;
+                      final cards = [
+                        _ThemeChoice(
+                          key: const ValueKey('appearance-light'),
+                          label: 'Light',
+                          icon: Icons.light_mode_outlined,
+                          selected: _darkPreview == false,
+                          onTap: _saving ? null : () => _selectPreview(false),
+                        ),
+                        _ThemeChoice(
+                          key: const ValueKey('appearance-dark'),
+                          label: 'Dark',
+                          icon: Icons.dark_mode_outlined,
+                          selected: _darkPreview == true,
+                          onTap: _saving ? null : () => _selectPreview(true),
+                        ),
+                        _ThemeChoice(
+                          key: const ValueKey('appearance-system'),
+                          label: 'System',
+                          icon: Icons.devices_outlined,
+                          selected: _darkPreview == null,
+                          onTap: _saving ? null : () => _selectPreview(null),
+                        ),
+                      ];
+                      if (narrow) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: cards
+                              .map(
+                                (card) => Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
+                                  ),
+                                  child: card,
+                                ),
+                              )
+                              .toList(),
+                        );
+                      }
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (
+                            var index = 0;
+                            index < cards.length;
+                            index++
+                          ) ...[
+                            if (index > 0) const SizedBox(width: AppSpacing.sm),
+                            Expanded(child: cards[index]),
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  const Text('System follows your device appearance.'),
+                  if (_saving) const LinearProgressIndicator(),
+                  if (_saveError != null)
+                    Semantics(liveRegion: true, child: Text(_saveError!)),
+                  const SizedBox(height: AppSpacing.xl),
+                  const _SectionTitle('Brand Colors'),
+                  const SizedBox(height: AppSpacing.md),
+                  const _ColorPreview(),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -135,14 +163,8 @@ class _SectionTitle extends StatelessWidget {
   const _SectionTitle(this.text);
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      color: AppColors.textPrimary,
-      fontSize: 17,
-      fontWeight: FontWeight.w600,
-    ),
-  );
+  Widget build(BuildContext context) =>
+      Text(text, style: Theme.of(context).textTheme.titleMedium);
 }
 
 class _ThemeChoice extends StatelessWidget {
@@ -160,80 +182,53 @@ class _ThemeChoice extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: selected ? AppColors.nude : AppColors.surface,
-    borderRadius: BorderRadius.circular(14),
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 92),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              color: onTap == null
-                  ? AppColors.textSecondary
-                  : AppColors.primary,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: TextStyle(
-                color: onTap == null
-                    ? AppColors.textSecondary
-                    : AppColors.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _PreviewNotice extends StatelessWidget {
-  final bool darkPreview;
-
-  const _PreviewNotice({required this.darkPreview});
-
-  @override
   Widget build(BuildContext context) {
-    final colors = darkPreview
-        ? const ColorScheme.dark()
-        : Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline_rounded, color: colors.primary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              '${darkPreview ? 'Dark' : 'Light'} preview is selected. Velora remains in Light mode.',
-              style: TextStyle(
-                color: colors.onSurface,
-                height: 1.4,
-                fontWeight: FontWeight.w400,
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: selected,
+      child: Material(
+        color: selected ? colors.primaryContainer : colors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: AppSpacing.minTouchTarget,
+            ),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(
+                color: selected ? colors.primary : colors.outlineVariant,
               ),
             ),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: AppSpacing.xs,
+              children: [
+                Icon(
+                  selected ? Icons.check_rounded : icon,
+                  size: 20,
+                  color: onTap == null
+                      ? colors.onSurfaceVariant
+                      : colors.primary,
+                ),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: onTap == null
+                        ? colors.onSurfaceVariant
+                        : colors.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }
@@ -243,21 +238,13 @@ class _ColorPreview extends StatelessWidget {
   const _ColorPreview();
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: AppColors.border),
-    ),
-    child: const Wrap(
-      spacing: 20,
-      runSpacing: 12,
-      children: [
-        _ColorSwatch(label: 'Primary', color: AppColors.primary),
-        _ColorSwatch(label: 'Secondary', color: AppColors.nude),
-      ],
-    ),
+  Widget build(BuildContext context) => const Wrap(
+    spacing: AppSpacing.lg,
+    runSpacing: AppSpacing.sm,
+    children: [
+      _ColorSwatch(label: 'Primary', color: AppColors.primary),
+      _ColorSwatch(label: 'Secondary', color: AppColors.nude),
+    ],
   );
 }
 
@@ -268,23 +255,22 @@ class _ColorSwatch extends StatelessWidget {
   const _ColorSwatch({required this.label, required this.color});
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 104,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget build(BuildContext context) => Wrap(
+    spacing: AppSpacing.sm,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Container(
+        width: 20,
+        height: 20,
+        decoration: BoxDecoration(
+          color: color,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-      ],
-    ),
+      ),
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+    ],
   );
 }

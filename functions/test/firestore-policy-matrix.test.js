@@ -44,10 +44,11 @@ test('matrix is bound to the reviewed canonical Rules', () => {
   assert.equal(matrix.schemaVersion, 1);
   assert.deepEqual(matrix.baseline, {
     projectId: 'velora-73222',
-    commit: '6e679c9c67efa7050732cc635b722cb86cad545d',
+    publishedRuleset: 'projects/velora-73222/rulesets/3ed9aa40-01b6-42d4-b490-5be6bf509376',
+    publishedRulesSha256: '61bf5bff9a2f8551ba12b334c7437e46845ebe9ef6e6b6450e2705e5f58e9b87',
     rulesPath,
     hashEncoding: 'UTF-8 with LF line endings',
-    rulesSha256: '73844e2174c028696bf5b36f22fbc2a6e2a3f6849ad9848913135e393d173611',
+    rulesSha256: 'd6b3e0ee56ae314b39e6ea2e6abf7487afdd980663262ca3ab437551676e6702',
   });
   assert.equal(createHash('sha256').update(rules, 'utf8').digest('hex'), matrix.baseline.rulesSha256);
 });

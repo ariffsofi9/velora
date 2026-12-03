@@ -185,7 +185,7 @@ void main() {
           scale: 2,
         ),
       );
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(const ValueKey('dashboard-loading')), findsOneWidget);
       stream.addError(StateError('offline'));
       await tester.pump();
       expect(find.text('Inventory health unavailable'), findsOneWidget);
@@ -583,7 +583,10 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('recent-activity-loading')),
+        findsOneWidget,
+      );
       expect(source.paths, ['cafes/dashboard-cafe/activities']);
       source.pending.removeAt(0).completeError(StateError('private error'));
       await tester.pumpAndSettle();
@@ -631,7 +634,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('canonical events sort newest first and display at most 20', (
+  testWidgets('canonical events sort newest first and display at most five', (
     tester,
   ) async {
     final source = _ActivitySource();
@@ -678,12 +681,11 @@ void main() {
           ),
         )
         .toList();
-    expect(rows.length, 20);
+    expect(rows.length, 5);
     expect(rows.first.key, const ValueKey('recent-24'));
-    expect(rows.last.key, const ValueKey('recent-5'));
+    expect(rows.last.key, const ValueKey('recent-20'));
     for (final title in [
       'Item Created',
-      'Item Updated',
       'Update Checked',
       'Stock Out',
       'Item Archived',

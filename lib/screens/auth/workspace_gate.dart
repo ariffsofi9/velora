@@ -4,7 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_tokens.dart';
 import '../../models/cafe_workspace.dart';
 import '../../services/workspace_resolver.dart';
 import '../../services/offline_verified_workspace_inventory.dart';
@@ -613,7 +612,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
   }
 
   Widget _buildWorkspaceStatus() => Scaffold(
-    backgroundColor: AppColors.background,
+    backgroundColor: Theme.of(context).scaffoldBackgroundColor,
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -621,15 +620,17 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: _loading
-                ? const Column(
+                ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      CircularProgressIndicator(color: AppColors.primary),
-                      SizedBox(height: 18),
+                      CircularProgressIndicator(
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                      const SizedBox(height: 18),
                       Text(
                         'Verifying your workspace…',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ],
                   )
@@ -639,13 +640,15 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
                       Container(
                         width: 64,
                         height: 64,
-                        decoration: const BoxDecoration(
-                          color: AppColors.nude,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primaryContainer,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.lock_outline_rounded,
-                          color: AppColors.primary,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.onPrimaryContainer,
                           size: 30,
                         ),
                       ),
@@ -660,8 +663,8 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
                       Text(
                         _message,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           height: 1.45,
                           fontWeight: FontWeight.w400,
                         ),

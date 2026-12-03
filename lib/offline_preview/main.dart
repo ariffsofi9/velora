@@ -13,7 +13,6 @@ import '../screens/inventory/widgets_inventory/inventory_list_controls.dart';
 import '../screens/inventory/widgets_inventory/inventory_search_bar.dart';
 import '../screens/inventory/widgets_inventory/item_detail_info_card.dart';
 import '../widgets/dashboard/dashboard_content.dart';
-import '../widgets/responsive_navigation.dart';
 import 'fixtures.dart';
 import 'walkthrough_pages.dart';
 
@@ -74,12 +73,7 @@ class _PreviewWorkspaceState extends State<_PreviewWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    final side = usesSideNavigation(context);
-    final bar = VeloraBottomBar(
-      currentIndex: _tab,
-      side: side,
-      onTap: _selectDestination,
-    );
+    final bar = VeloraBottomBar(currentIndex: _tab, onTap: _selectDestination);
     return Scaffold(
       appBar: previewBar(switch (_tab) {
         1 => 'Inventory',
@@ -88,21 +82,14 @@ class _PreviewWorkspaceState extends State<_PreviewWorkspace> {
         _ => 'Dashboard',
       }),
       body: SafeArea(
-        child: Row(
-          children: [
-            if (side) ...[bar, const VerticalDivider(width: 1)],
-            Expanded(
-              child: switch (_tab) {
-                1 => _inventory(),
-                3 => _recipes(),
-                4 => _profile(),
-                _ => _dashboard(),
-              },
-            ),
-          ],
-        ),
+        child: switch (_tab) {
+          1 => _inventory(),
+          3 => _recipes(),
+          4 => _profile(),
+          _ => _dashboard(),
+        },
       ),
-      bottomNavigationBar: side ? null : bar,
+      bottomNavigationBar: bar,
     );
   }
 

@@ -66,10 +66,8 @@ void main() {
     expect(find.text('Verified'), findsNothing);
   });
 
-  testWidgets('appearance saves only the supported local preview preference', (
-    tester,
-  ) async {
-    final changes = <bool>[];
+  testWidgets('appearance saves local theme preferences', (tester) async {
+    final changes = <bool?>[];
     await tester.pumpWidget(
       _app(
         AppearancePage(
@@ -86,9 +84,9 @@ void main() {
     await tester.pump();
 
     expect(changes, [true]);
-    expect(find.textContaining('Dark preview is selected'), findsOne);
-    expect(find.textContaining('Velora remains in Light mode'), findsOne);
-    expect(find.text('System'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('appearance-system')));
+    await tester.pump();
+    expect(changes, [true, null]);
     expect(find.text('Reduced Motion'), findsNothing);
   });
 

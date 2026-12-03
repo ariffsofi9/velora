@@ -8,6 +8,7 @@ import 'package:velora/screens/auth/splash_page.dart';
 import 'package:velora/screens/auth/welcome_page.dart';
 import 'package:velora/screens/auth/workspace_gate.dart';
 import 'package:velora/services/auth_service.dart';
+import 'package:velora/widgets/auth/brand_intro.dart';
 
 class _Session extends Fake implements AuthService {
   Future<bool> result;
@@ -53,13 +54,13 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(_app(const WelcomePage(), scale: scale));
         await tester.pumpAndSettle();
-        expect(find.text('Velora'), findsOneWidget);
+        expect(find.byType(VeloraWordmark), findsOneWidget);
         expect(find.text('AI Smart Inventory for F&B'), findsOneWidget);
         final button = find.widgetWithText(FilledButton, 'Get Started');
         await tester.ensureVisible(button);
         await tester.pumpAndSettle();
         expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
-        expect(tester.getSize(button).width, lessThanOrEqualTo(440));
+        expect(tester.getSize(button).width, lessThanOrEqualTo(400));
         expect(tester.takeException(), isNull);
       });
     }
@@ -78,29 +79,51 @@ void main() {
     );
   });
 
-  testWidgets('Restorable session opens the workspace gate after the delay', (
+  testWidgets(
+    'Restorable session opens the workspace gate as soon as restoration completes',
+    (tester) async {
+      final session = Completer<bool>();
+      final observer = _Observer();
+      await tester.pumpWidget(
+        _app(
+          SplashPage(authService: _Session(session.future)),
+          observer: observer,
+        ),
+      );
+      expect(find.byType(SplashPage), findsOneWidget);
+      session.complete(true);
+      // Flush routing without resolving a real Firebase workspace.
+      await tester.idle();
+      final route = observer.top! as MaterialPageRoute<dynamic>;
+      expect(
+        route.builder(tester.element(find.byType(SplashPage))),
+        isA<WorkspaceGate>(),
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('Restoration waits for a covering route to close', (
     tester,
   ) async {
     final session = Completer<bool>();
-    final observer = _Observer();
     await tester.pumpWidget(
-      _app(
-        SplashPage(authService: _Session(session.future)),
-        observer: observer,
+      _app(SplashPage(authService: _Session(session.future))),
+    );
+    final navigator = Navigator.of(tester.element(find.byType(SplashPage)));
+    navigator.push<void>(
+      MaterialPageRoute(
+        builder: (_) => const Scaffold(body: Text('Covering route')),
       ),
     );
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.byType(SplashPage), findsOneWidget);
-    await tester.pump(const Duration(seconds: 1));
-    session.complete(true);
-    // Flush routing without resolving a real Firebase workspace.
-    await tester.idle();
-    final route = observer.top! as MaterialPageRoute<dynamic>;
-    expect(
-      route.builder(tester.element(find.byType(SplashPage))),
-      isA<WorkspaceGate>(),
-    );
-    await tester.pumpWidget(const SizedBox());
+    session.complete(false);
+    await tester.pumpAndSettle();
+    expect(find.text('Covering route'), findsOneWidget);
+    expect(find.byType(WelcomePage), findsNothing);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(WelcomePage), findsOneWidget);
   });
 
   testWidgets(
@@ -109,7 +132,6 @@ void main() {
       final session = Completer<bool>();
       final auth = _Session(session.future);
       await tester.pumpWidget(_app(SplashPage(authService: auth)));
-      await tester.pump(const Duration(seconds: 3));
       session.completeError(StateError('offline'));
       await tester.pumpAndSettle();
       expect(find.byType(SplashPage), findsOneWidget);

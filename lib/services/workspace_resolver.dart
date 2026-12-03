@@ -200,7 +200,7 @@ class WorkspaceResolver {
     String? code,
     String? errorType,
   }) {
-    if (!kDebugMode) return;
+    // Diagnostic fields below contain sanitized stage and error categories only.
     final fields = <String>[
       'result=${_safeDiagnosticToken(result)}',
       'operation=${_safeDiagnosticToken(operation)}',

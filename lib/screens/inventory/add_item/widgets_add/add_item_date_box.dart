@@ -1,4 +1,3 @@
-import '../../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 class AddItemDateBox extends StatelessWidget {
@@ -19,6 +18,7 @@ class AddItemDateBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final isEmpty = selectedDate == null;
 
+    final colors = Theme.of(context).colorScheme;
     return InkWell(
       onTap: enabled ? onTap : null,
       borderRadius: BorderRadius.circular(14),
@@ -26,9 +26,13 @@ class AddItemDateBox extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 52),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: Theme.of(context).inputDecorationTheme.fillColor,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(
+            color: colors.brightness == Brightness.dark
+                ? colors.outline
+                : colors.outlineVariant,
+          ),
         ),
         child: Row(
           children: [
@@ -38,16 +42,14 @@ class AddItemDateBox extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: isEmpty
-                      ? AppColors.textSecondary
-                      : AppColors.textPrimary,
+                  color: isEmpty ? colors.onSurfaceVariant : colors.onSurface,
                 ),
               ),
             ),
-            const Icon(
+            Icon(
               Icons.calendar_month_outlined,
               size: 20,
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
             ),
           ],
         ),

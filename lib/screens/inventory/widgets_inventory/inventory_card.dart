@@ -27,47 +27,47 @@ class InventoryCard extends StatelessWidget {
   IconData _icon(String category) {
     final value = category.toLowerCase();
 
-    if (value.contains('dairy')) return Icons.local_drink_rounded;
-    if (value.contains('meat')) return Icons.restaurant_rounded;
-    if (value.contains('vegetable')) return Icons.eco_rounded;
-    if (value.contains('fruit')) return Icons.apple_rounded;
-    if (value.contains('grain')) return Icons.rice_bowl_rounded;
+    if (value.contains('dairy')) return Icons.local_drink_outlined;
+    if (value.contains('meat')) return Icons.restaurant_outlined;
+    if (value.contains('vegetable')) return Icons.eco_outlined;
+    if (value.contains('fruit')) return Icons.apple_outlined;
+    if (value.contains('grain')) return Icons.rice_bowl_outlined;
 
-    return Icons.inventory_2_rounded;
+    return Icons.inventory_2_outlined;
   }
 
-  Widget _imageOrIcon(bool isSmall) {
-    final size = isSmall ? 58.0 : 66.0;
+  Widget _imageOrIcon(BuildContext context) {
+    const size = 40.0;
 
     return Container(
       height: size,
       width: size,
       decoration: BoxDecoration(
-        color: AppColors.secondary,
-        borderRadius: BorderRadius.circular(18),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(8),
         child: hasImage
             ? kIsWeb
                   ? Icon(
                       _icon(item.category),
-                      color: AppColors.textPrimary,
-                      size: isSmall ? 28 : 31,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      size: AppIconSize.standard,
                     )
                   : Image.file(
                       File(item.imageUrl),
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stack) => Icon(
                         _icon(item.category),
-                        color: AppColors.textPrimary,
-                        size: isSmall ? 28 : 31,
+                        color: Theme.of(context).colorScheme.onSurface,
+                        size: AppIconSize.standard,
                       ),
                     )
             : Icon(
                 _icon(item.category),
-                color: AppColors.textPrimary,
-                size: isSmall ? 28 : 31,
+                color: Theme.of(context).colorScheme.onSurface,
+                size: AppIconSize.standard,
               ),
       ),
     );
@@ -77,77 +77,116 @@ class InventoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final expiryText = InventoryExpiryPolicy.label(item.expiryDate, now: now);
     final days = InventoryExpiryPolicy.daysUntil(item.expiryDate, now: now);
+    final dark = Theme.of(context).brightness == Brightness.dark;
     final (expiryColor, expirySurface) = switch (days) {
-      < 0 => (AppColors.danger, AppColors.dangerSurface),
-      <= InventoryExpiryPolicy.nearExpiryDays => (
-        AppColors.warning,
-        AppColors.warningSurface,
+      < 0 => (
+        dark ? AppDarkColors.error : AppColors.danger,
+        dark ? AppDarkColors.errorSurface : AppColors.dangerSurface,
       ),
-      _ => (AppColors.success, AppColors.successSurface),
+      <= InventoryExpiryPolicy.nearExpiryDays => (
+        dark ? AppDarkColors.warning : AppColors.warning,
+        dark ? AppDarkColors.warningSurface : AppColors.warningSurface,
+      ),
+      _ => (
+        dark ? AppDarkColors.success : AppColors.success,
+        dark ? AppDarkColors.successSurface : AppColors.successSurface,
+      ),
     };
     final attention = LowStockPolicy.attention(item);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final secondary = theme.textTheme.bodySmall?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    final quantity = Text(
+      '${item.quantity} ${item.unit} in stock',
+      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final status = Wrap(
+      spacing: AppSpacing.xs,
+      runSpacing: AppSpacing.xs,
+      children: [
+        if (attention != null)
+          _tag(
+            attention.label,
+            dark ? AppDarkColors.error : AppColors.danger,
+            dark ? AppDarkColors.errorSurface : AppColors.dangerSurface,
+          ),
+        _tag(expiryText, expiryColor, expirySurface),
+      ],
+    );
     return Material(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 4),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.border)),
+          padding: const EdgeInsets.symmetric(
+            vertical: AppSpacing.sm,
+            horizontal: AppSpacing.xs,
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _imageOrIcon(MediaQuery.sizeOf(context).width < 370),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.name,
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      '${item.category} \u2022 ${item.quantity} ${item.unit} in stock',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final columns =
+                  constraints.maxWidth >= 640 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 19;
+              return Row(
+                crossAxisAlignment: columns
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
+                children: [
+                  _imageOrIcon(context),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _tag(expiryText, expiryColor, expirySurface),
-                        if (attention != null)
-                          _tag(
-                            attention.label,
-                            AppColors.danger,
-                            AppColors.dangerSurface,
+                        Text(item.name, style: theme.textTheme.titleSmall),
+                        if (columns)
+                          Text(item.category, style: secondary)
+                        else ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          Wrap(
+                            spacing: AppSpacing.sm,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              quantity,
+                              Text(item.category, style: secondary),
+                            ],
                           ),
+                          const SizedBox(height: AppSpacing.xs),
+                          status,
+                        ],
                       ],
                     ),
+                  ),
+                  if (columns) ...[
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(flex: 2, child: quantity),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(flex: 3, child: status),
                   ],
-                ),
-              ),
-              const SizedBox(width: 4),
-              if (onHistory != null)
-                IconButton(
-                  tooltip: 'Stock history for ${item.name}',
-                  onPressed: onHistory,
-                  icon: const Icon(Icons.history_rounded),
-                )
-              else
-                const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.textSecondary,
-                  size: 20,
-                ),
-            ],
+                  const SizedBox(width: AppSpacing.xs),
+                  if (onHistory != null)
+                    IconButton(
+                      tooltip: 'Stock history for ${item.name}',
+                      onPressed: onHistory,
+                      icon: const Icon(Icons.history_rounded),
+                    )
+                  else
+                    Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+                ],
+              );
+            },
           ),
         ),
       ),

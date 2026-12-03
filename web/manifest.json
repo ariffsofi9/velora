@@ -1,32 +1,32 @@
 {
-    "name": "velora",
-    "short_name": "velora",
+    "name": "VELORA",
+    "short_name": "VELORA",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#F8F7F2",
-    "theme_color": "#526F52",
-    "description": "A new Flutter project.",
+    "background_color": "#FAF7F2",
+    "theme_color": "#3B271B",
+    "description": "AI Smart Inventory for F&B Businesses",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
         {
-            "src": "icons/Icon-192.png",
+            "src": "icons/velora-192.png",
             "sizes": "192x192",
             "type": "image/png"
         },
         {
-            "src": "icons/Icon-512.png",
+            "src": "icons/velora-512.png",
             "sizes": "512x512",
             "type": "image/png"
         },
         {
-            "src": "icons/Icon-maskable-192.png",
+            "src": "icons/velora-maskable-192.png",
             "sizes": "192x192",
             "type": "image/png",
             "purpose": "maskable"
         },
         {
-            "src": "icons/Icon-maskable-512.png",
+            "src": "icons/velora-maskable-512.png",
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "maskable"

@@ -15,13 +15,18 @@ class AddItemDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Container(
       constraints: const BoxConstraints(minHeight: 52),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: Theme.of(context).inputDecorationTheme.fillColor,
         borderRadius: BorderRadius.circular(AppRadius.control),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: colors.brightness == Brightness.dark
+              ? colors.outline
+              : colors.outlineVariant,
+        ),
       ),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(

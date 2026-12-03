@@ -1,10 +1,10 @@
+import '../../../widgets/loading_skeleton.dart';
+import '../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 import '../../../models/workspace_activity.dart';
 import '../../../repositories/workspace_activity_repository.dart';
 import '../../../services/workspace_session.dart';
-import '../../../widgets/dashboard/dashboard_style.dart';
-import '../../../widgets/dashboard/activity_thumbnail.dart';
 
 class RecentActivityCard extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
@@ -61,19 +61,27 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
   };
 
   IconData _icon(WorkspaceActivity activity) => switch (activity.type) {
-    WorkspaceActivityType.inventoryCreated => Icons.add_circle_rounded,
+    WorkspaceActivityType.inventoryCreated => Icons.add_circle_outline,
     WorkspaceActivityType.inventoryStockAdjusted =>
       activity.direction == 'in'
-          ? Icons.add_circle_rounded
-          : Icons.remove_circle_rounded,
+          ? Icons.add_circle_outline
+          : Icons.remove_circle_outline,
     _ => Icons.history_rounded,
   };
 
-  Color _color(WorkspaceActivity activity) =>
-      activity.type == WorkspaceActivityType.inventoryStockAdjusted &&
-          activity.direction == 'out'
-      ? DashboardStyle.danger
-      : DashboardStyle.primary;
+  Color _color(BuildContext context, WorkspaceActivity activity) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    if (activity.type == WorkspaceActivityType.inventoryStockAdjusted) {
+      if (activity.direction == 'out') {
+        return dark ? AppDarkColors.warning : AppColors.warning;
+      }
+      if (activity.direction == 'in') {
+        return dark ? AppDarkColors.success : AppColors.success;
+      }
+    }
+    return colors.primary;
+  }
 
   String _timeAgo(DateTime time) {
     final diff = DateTime.now().difference(time);
@@ -107,7 +115,10 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
-      decoration: DashboardStyle.card,
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -117,7 +128,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                 child: Text(
                   'Recent Activity',
                   style: text.titleMedium?.copyWith(
-                    color: DashboardStyle.forest,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -132,9 +143,11 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
           ),
           const SizedBox(height: 12),
           if (widget.workspaceSession == null)
-            const Text(
+            Text(
               'Open Activity to view your workspace inventory history.',
-              style: TextStyle(color: DashboardStyle.secondary),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             )
           else
             FutureBuilder<WorkspaceActivityPage>(
@@ -144,9 +157,11 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                 if (!_valid || snapshot.hasError) {
                   return Column(
                     children: [
-                      const Text(
+                      Text(
                         'Recent activity cannot load right now.',
-                        style: TextStyle(color: DashboardStyle.danger),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                       if (_valid)
                         TextButton(
@@ -157,42 +172,42 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                   );
                 }
                 if (!snapshot.hasData) {
-                  return const SizedBox(
-                    height: 90,
-                    child: Center(
-                      child: CircularProgressIndicator(
-                        color: DashboardStyle.primary,
-                      ),
+                  return const LoadingSkeleton(
+                    key: ValueKey('recent-activity-loading'),
+                    label: 'Loading recent activity',
+                    child: SkeletonRows(
+                      count: 3,
+                      leadingSize: 28,
+                      rowHeight: 56,
                     ),
                   );
                 }
                 final docs = [...snapshot.data!.activities]
                   ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-                final visible = docs
-                    .take(WorkspaceActivityRepository.pageSize)
-                    .toList();
+                final visible = docs.take(5).toList();
                 if (docs.isEmpty) {
-                  return const Text(
+                  return Text(
                     'No stock activity yet.',
-                    style: TextStyle(color: DashboardStyle.secondary),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   );
                 }
                 return Column(
                   children: visible.map((doc) {
                     final type = doc;
-                    final color = _color(type);
-                    final image =
-                        (widget.inventoryItems[doc.itemId]?['imageUrl'] ?? '')
-                            .toString();
+                    final color = _color(context, type);
                     return Container(
                       key: ValueKey('recent-${doc.id}'),
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(
                         border: doc == visible.last
                             ? null
-                            : const Border(
+                            : Border(
                                 bottom: BorderSide(
-                                  color: DashboardStyle.border,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.outlineVariant,
                                 ),
                               ),
                       ),
@@ -202,10 +217,12 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                           CircleAvatar(
                             radius: 14,
                             backgroundColor: color.withAlpha(20),
-                            child: Icon(_icon(type), color: color, size: 18),
+                            child: Icon(
+                              _icon(type),
+                              color: color,
+                              size: AppIconSize.compact,
+                            ),
                           ),
-                          const SizedBox(width: 8),
-                          ActivityThumbnail(imageUrl: image),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Column(
@@ -214,7 +231,9 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                                 Text(
                                   _formatType(type),
                                   style: text.titleSmall?.copyWith(
-                                    color: DashboardStyle.forest,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurface,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -222,7 +241,9 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                                 Text(
                                   _message(doc),
                                   style: text.bodySmall?.copyWith(
-                                    color: DashboardStyle.secondary,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
                                     fontWeight: FontWeight.w400,
                                   ),
                                 ),
@@ -233,7 +254,9 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                                   Text(
                                     _timeAgo(doc.createdAt),
                                     style: text.bodySmall?.copyWith(
-                                      color: DashboardStyle.secondary,
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
                                     ),
                                   ),
                                 ],
@@ -247,7 +270,9 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                             Text(
                               _timeAgo(doc.createdAt),
                               style: text.bodySmall?.copyWith(
-                                color: DashboardStyle.secondary,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                               ),
                             ),
                           ],

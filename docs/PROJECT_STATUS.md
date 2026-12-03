@@ -1,16 +1,17 @@
 # VELORA project status
 
-## Current checkpoint, 2026-12-01 MYT
+## Current checkpoint, 2026-12-03 MYT
 
-| Checkpoint | Verified state |
+| Checkpoint | Observed state |
 | --- | --- |
-| Repository | `main` at `bdb49275d672a598af60a9ae0f18762c8359a6d8`, with existing uncommitted work. The release is a separately identified application snapshot. |
+| Repository | The local pre-checkpoint baseline is `main` at `af6dad6bdd22a3112c611a903a502e93c4f960cb`, with uncommitted work. The cached `origin/main` matched. Live GitHub HEAD was not checked. |
 | REAL project and package | Firebase `velora-73222`, Android `com.example.velora`. |
-| Production Worker | Deployment readback recorded `rest-api` version `190ca9e2-9609-4e64-8175-021355af9d71` at 100% in deployment `a3d6226d-1bad-4a87-926b-0eead0c5b42a`. |
-| Current milestone | **REAL acceptance.** The user reported 8 Web Staff Removal passes, 0 failures and 1 result not verified. Android phone and tablet acceptance remain open. |
-| Next milestone | Manual GitHub checkpoint after REAL acceptance, then **Hallmark UI/UX Redesign and Dark Mode**. |
+| Production Worker | Historical read-back recorded `rest-api` version `190ca9e2-9609-4e64-8175-021355af9d71` at 100% in deployment `a3d6226d-1bad-4a87-926b-0eead0c5b42a`. Live status was not checked during reconciliation. |
+| REAL Android smartphone | Functional acceptance passed according to the user. The [local APK](../.dart_tool/mobile-acceptance/20261203-054739-965/velora-real-profile-workspace-repaired.apk) matches the recorded SHA-256 `B3E0A1F06C2DEE0058CCD9D6A644B44240F04F4506DBCE0D0A82F2515B8A5A42`. Final release acceptance remains pending. Tablet acceptance is deferred. iOS and Web are optional release targets. |
+| Firestore Rules | The tracked local source uses the recorded `3ed9aa40-01b6-42d4-b490-5be6bf509376` candidate plus verified-email checks for general workspace reads and membership-mapping reads. Owner bootstrap remains on the Worker. Local source SHA-256 `D6B3E0EE56AE314B39E6EA2E6ABF7487AFDD980663262CA3AB437551676E6702`. Production parity requires separately approved publication and acceptance. |
+| Current and next milestones | Review and manually save the local source-progress checkpoint. Follow with approved manual cleanup, reference repair, and Groq primary, DeepSeek fallback and Shared Saved Recipes. Smart Notifications and final smartphone acceptance are pending. |
 
-The [master roadmap](ROADMAP.md#development-sequence) places Hallmark before repository cleanup, legacy retirement and Groq AI.
+The [master roadmap](ROADMAP.md#development-sequence) records the release order and deferred platforms.
 
 The shared Flutter app uses Firebase Authentication, business-scoped Firestore and SDK inventory transactions. It includes setup, dashboard, inventory search, filters and sorting, stock and activity histories, profile, scoped CSV export where supported, verified Team Management and Limited Offline Mode. The Worker handles protected provisioning and Staff operations, Brevo sends transactional invitations, and journals preserve uncertain outcomes. See the [architecture](ARCHITECTURE.md), [specification](SPEC.md) and [roadmap](ROADMAP.md).
 
@@ -56,9 +57,11 @@ The user reported completing Brevo sender verification, key generation and Dashb
 - **Focused verification.** The new registration and post-redemption routing regressions passed. Across the selected Flutter tests, 329 passed and 29 skipped. One Stock Out recovery assertion failed and reproduced with the pre-onboarding gate. The 166 invitation and Staff backend tests and seven offline inventory Rules source checks passed.
 - **REAL acceptance pending.** Use the corrected clients to register with a fresh private invitation, verify the email, and redeem. Check the Dashboard business name and category, ordinary inventory access, password-only relogin, and access denial after removal. Record Web, Android phone and physical tablet separately.
 
-## Permanent cross-platform requirement
+## Platform priorities and prior cross-platform evidence
 
-Android phones, Android tablets and Web are equal VELORA targets. Every shared feature milestone implements and verifies both Android and Web, including authentication, workspace and business settings, dashboard, inventory and histories, staff, session and offline recovery, saved recipes, Brevo, Groq, and UI and Dark Mode. Shared behavior lives in Flutter. Platform adapters handle storage, lifecycle and notifications where required. Report build checks and REAL functional acceptance separately for each platform.
+The REAL Android smartphone is the first release and UAT target. Tablet acceptance is deferred. iOS and Web are optional. Keep shared behavior in Flutter and use platform adapters for storage, lifecycle and notifications. Record build checks and REAL functional acceptance separately for each target that is exercised.
+
+The following records document prior Android and Web work.
 
 The REAL Chrome profiles explicitly opt in to Workspace and Staff access from `http://localhost:58561`. Production builds keep that opt-in off. Workspace creation uses the existing IndexedDB recovery journal on Web and SQLite on Android. Both use the same authenticated Worker provisioning path and direct Firestore inventory. Journals stay in their original device or browser origin.
 
@@ -116,7 +119,7 @@ Limited Offline Mode retains confirmed inventory, history, activity and availabl
 
 Local verification during resumption passed 2,683 Flutter tests with 92 skips, 126 final focused Flutter regressions, 401 standard backend tests and 242 additional backend contracts. The focused and broad counts overlap. Final Dart analysis reports zero errors, zero warnings and five existing informational lints. Offline Android release and local REAL Web release builds passed. APK identity, checksum and exact commands are recorded in the inventory runbook. The Rules checks exercise source contracts. Rules compilation, deployed enforcement, live reconciliation and Android/HTTPS Web acceptance require the owner's controlled review.
 
-The repository remains on `main` at `bdb49275d672a598af60a9ae0f18762c8359a6d8`. Existing uncommitted work was preserved. The manual cutover procedure covers deployed baseline preservation, prior uncertain operations, older clients and rollback. [Inventory deployment and acceptance runbook](firebase/inventory-cutover.md)
+At that checkpoint, the repository was on `main` at `bdb49275d672a598af60a9ae0f18762c8359a6d8` with existing uncommitted work. The manual cutover procedure covers deployed baseline preservation, prior uncertain operations, older clients and rollback. [Inventory deployment and acceptance runbook](firebase/inventory-cutover.md)
 
 ## Historical source and verification snapshot, 2026-11-02 MYT
 

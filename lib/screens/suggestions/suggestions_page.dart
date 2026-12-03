@@ -333,7 +333,6 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
     );
     if (!_verified || itemsStream == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
         appBar: AppBar(
           title: const Text('Discover'),
           actions: [savedRecipesAction],
@@ -347,7 +346,9 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
                     ? 'Discover is unavailable because workspace access was not verified.'
                     : 'AI Insights is unavailable because workspace access was not verified.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -355,7 +356,6 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
       );
     }
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Discover'),
         actions: [savedRecipesAction],
@@ -375,11 +375,11 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
+                      Text(
                         'Inventory is unavailable. Check your connection and try again.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: AppColors.textSecondary,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontWeight: FontWeight.w400,
                         ),
                       ),

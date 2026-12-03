@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../logic/low_stock_policy.dart';
-import 'dashboard_style.dart';
 
 class InventoryOverview extends StatelessWidget {
   final int total;
@@ -32,7 +31,7 @@ class InventoryOverview extends StatelessWidget {
     StockAttention? stockAttention,
   }) => Expanded(
     child: Material(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: color.withValues(alpha: .22)),
@@ -43,7 +42,10 @@ class InventoryOverview extends StatelessWidget {
             : onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 6,
+            vertical: AppSpacing.sm,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -52,7 +54,7 @@ class InventoryOverview extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 spacing: 6,
                 children: [
-                  Icon(icon, color: color, size: 20),
+                  Icon(icon, color: color, size: 18),
                   Text(
                     '$value',
                     key: ValueKey(key),
@@ -67,7 +69,7 @@ class InventoryOverview extends StatelessWidget {
                 label,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: AppColors.textSecondary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -83,48 +85,35 @@ class InventoryOverview extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Material(
-        color: AppColors.surface,
+        color: Theme.of(context).colorScheme.secondaryContainer,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: AppColors.border),
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
         ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
               children: [
-                Text(
-                  'Inventory Overview',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '$total',
-                        key: const ValueKey('total-count'),
-                        style: Theme.of(context).textTheme.displaySmall
-                            ?.copyWith(fontWeight: FontWeight.w700),
-                      ),
+                Expanded(
+                  child: Text(
+                    'Total Items',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSecondaryContainer,
                     ),
-                    const Icon(
-                      Icons.bar_chart_rounded,
-                      color: DashboardStyle.primary,
-                      size: 28,
-                    ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Total Items',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.textSecondary,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    '$total',
+                    key: const ValueKey('total-count'),
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSecondaryContainer,
+                    ),
                   ),
                 ),
               ],
@@ -141,7 +130,7 @@ class InventoryOverview extends StatelessWidget {
               StockAttention.lowStock.label,
               lowStock,
               Icons.inventory_2_outlined,
-              AppColors.danger,
+              Theme.of(context).colorScheme.error,
               'low-stock-count',
               stockAttention: StockAttention.lowStock,
             ),
@@ -150,7 +139,7 @@ class InventoryOverview extends StatelessWidget {
               StockAttention.outOfStock.label,
               outOfStock,
               Icons.remove_circle_outline,
-              AppColors.danger,
+              Theme.of(context).colorScheme.error,
               'out-of-stock-count',
               stockAttention: StockAttention.outOfStock,
             ),
@@ -159,7 +148,9 @@ class InventoryOverview extends StatelessWidget {
               'Near Expiry',
               nearExpiry,
               Icons.schedule_outlined,
-              AppColors.warning,
+              Theme.of(context).brightness == Brightness.dark
+                  ? AppDarkColors.warning
+                  : AppColors.warning,
               'near-expiry-count',
             ),
             _status(
@@ -167,7 +158,7 @@ class InventoryOverview extends StatelessWidget {
               'Expired',
               expired,
               Icons.event_busy_outlined,
-              AppColors.danger,
+              Theme.of(context).colorScheme.error,
               'expired-count',
             ),
           ];

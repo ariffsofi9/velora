@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
+import '../../widgets/loading_skeleton.dart';
 import '../../services/android_pilot_policy.dart';
 import '../auth/workspace_gate.dart';
 import 'dart:async';
@@ -459,9 +460,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     final hasPrevious = _previousCursors.isNotEmpty;
     final previousCursor = hasPrevious ? _previousCursors.last : null;
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         title: const Text(
           'Team Management',
           style: TextStyle(fontWeight: FontWeight.w700),
@@ -486,11 +485,9 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
                   );
                 }
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(
-                      color: AppColors.primary,
-                      semanticsLabel: 'Loading team membership',
-                    ),
+                  return const LoadingRowsView(
+                    key: ValueKey('team-loading'),
+                    label: 'Loading team membership',
                   );
                 }
 
@@ -590,11 +587,7 @@ class _VerifiedTeamView extends StatelessWidget {
         const SizedBox(height: 24),
         Text(
           'Verified Members (${roster.members.length})',
-          style: const TextStyle(
-            color: AppColors.textPrimary,
-            fontSize: 18,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 10),
         if (roster.workspace.role == CafeRole.owner &&
@@ -706,9 +699,9 @@ class _TeamHeader extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AppColors.border),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -732,11 +725,7 @@ class _TeamHeader extends StatelessWidget {
             ),
             const Text(
               'Your business team',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
             ),
           ],
         ),
@@ -746,8 +735,8 @@ class _TeamHeader extends StatelessWidget {
           role == 'Owner'
               ? 'Your owner membership is verified.'
               : 'Your staff membership is verified.',
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontWeight: FontWeight.w400,
           ),
         ),
@@ -789,9 +778,9 @@ class _MemberCard extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AppColors.border),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -810,20 +799,14 @@ class _MemberCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                name,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
               if (email.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
                   email,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
@@ -888,18 +871,14 @@ class _NoTrustedTeam extends StatelessWidget {
       const Text(
         'Team members unavailable',
         textAlign: TextAlign.center,
-        style: TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 22,
-          fontWeight: FontWeight.w700,
-        ),
+        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
       ),
       const SizedBox(height: 10),
       Text(
         message,
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          color: AppColors.textSecondary,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
           height: 1.5,
           fontWeight: FontWeight.w400,
         ),

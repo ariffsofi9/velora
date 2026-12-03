@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
-import 'dashboard_style.dart';
+
+import '../../core/theme/app_tokens.dart';
 
 class DashboardHeader extends StatelessWidget {
   final Widget notificationBell;
   final String? firstName;
   final String? photoUrl;
+  final Widget? avatar;
   final String? businessIdentity;
   const DashboardHeader({
     super.key,
     required this.notificationBell,
     this.firstName,
     this.photoUrl,
+    this.avatar,
     this.businessIdentity,
   });
 
@@ -30,17 +33,23 @@ class DashboardHeader extends StatelessWidget {
       children: [
         Semantics(
           label: photo == null ? 'Profile' : 'Profile photo',
-          child: CircleAvatar(
-            radius: 20,
-            backgroundColor: DashboardStyle.primary.withValues(alpha: .10),
-            foregroundImage: photo,
-            onForegroundImageError: photo == null ? null : (error, stack) {},
-            child: Icon(
-              Icons.person_outline,
-              color: DashboardStyle.primary,
-              size: 22,
-            ),
-          ),
+          child:
+              avatar ??
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: Theme.of(
+                  context,
+                ).colorScheme.primary.withValues(alpha: .10),
+                foregroundImage: photo,
+                onForegroundImageError: photo == null
+                    ? null
+                    : (error, stack) {},
+                child: Icon(
+                  Icons.person_outline,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 22,
+                ),
+              ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -52,8 +61,8 @@ class DashboardHeader extends StatelessWidget {
                 style: (name.isEmpty ? text.titleLarge : text.bodySmall)
                     ?.copyWith(
                       color: name.isEmpty
-                          ? DashboardStyle.forest
-                          : DashboardStyle.secondary,
+                          ? Theme.of(context).colorScheme.onSurface
+                          : Theme.of(context).colorScheme.onSurfaceVariant,
                       fontWeight: name.isEmpty
                           ? FontWeight.w700
                           : FontWeight.w400,
@@ -66,22 +75,23 @@ class DashboardHeader extends StatelessWidget {
                   style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ],
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpacing.xs),
               Text(
-                date.toUpperCase(),
-                style: text.labelSmall?.copyWith(
-                  color: DashboardStyle.secondary,
-                  letterSpacing: .8,
+                date,
+                style: text.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w400,
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                businessIdentity ?? 'Your inventory at a glance.',
-                style: text.bodySmall?.copyWith(
-                  color: DashboardStyle.secondary,
+              if (businessIdentity case final identity?) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  identity,
+                  style: text.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

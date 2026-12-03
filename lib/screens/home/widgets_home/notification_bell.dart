@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../widgets/dashboard/dashboard_style.dart';
-
 /// Safe bell shell. Notification history stays disabled until it is scoped.
 class NotificationBell extends StatelessWidget {
   final VoidCallback? onTap;
@@ -36,13 +34,15 @@ class NotificationBell extends StatelessWidget {
           height: 48,
           width: 48,
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: DashboardStyle.border),
+            border: Border.all(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.notifications_rounded,
-            color: DashboardStyle.primary,
+            color: Theme.of(context).colorScheme.primary,
           ),
         ),
       ),

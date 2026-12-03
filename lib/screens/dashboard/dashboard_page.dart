@@ -10,8 +10,12 @@ import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart';
 import '../../services/workspace_session.dart';
 import '../../services/secure_ai_service.dart';
+import '../../core/theme/app_tokens.dart';
+import '../../widgets/loading_skeleton.dart';
 import '../../widgets/dashboard/dashboard_content.dart';
-import '../../widgets/dashboard/dashboard_style.dart';
+import '../../widgets/workspace_profile_avatar.dart';
+import '../../services/android_pilot_policy.dart';
+import '../auth/workspace_gate.dart';
 import '../../widgets/dashboard/inventory_health_card.dart';
 import '../home/widgets_home/notification_bell.dart';
 import '../home/widgets_home/recent_activity_card.dart';
@@ -52,6 +56,11 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
+  static const _avatarUploadEnabled = bool.fromEnvironment(
+    'VELORA_PROFILE_AVATAR_UPLOAD',
+    defaultValue: false,
+  );
+
   late WorkspaceInventoryRepository _inventoryRepository;
   late Stream<List<InventoryItem>> _inventoryStream;
 
@@ -171,7 +180,7 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: DashboardStyle.background,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: StreamBuilder<List<InventoryItem>>(
           key: ObjectKey(_inventoryStream),
@@ -186,7 +195,7 @@ class _DashboardPageState extends State<DashboardPage> {
               );
             }
             if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
+              return const _DashboardSkeleton();
             }
 
             final items = snapshot.data!;
@@ -205,9 +214,28 @@ class _DashboardPageState extends State<DashboardPage> {
                 ? FirebaseAuth.instance.currentUser
                 : null;
 
+            final pilot = _avatarUploadEnabled
+                ? AndroidPilotAuthScope.read(context)
+                : null;
+
+            final showAvatar =
+                _avatarUploadEnabled &&
+                user != null &&
+                widget.firestore == null &&
+                (pilot == null ||
+                    pilot.policy.state == AndroidPilotState.normal);
+
             return DashboardContent(
               firstName: user?.displayName,
-              photoUrl: user?.photoURL,
+              photoUrl: _avatarUploadEnabled ? null : user?.photoURL,
+              avatar: showAvatar
+                  ? WorkspaceProfileAvatar(
+                      auth: FirebaseAuth.instance,
+                      session: widget.workspaceSession,
+                      displayName: user.displayName ?? '',
+                      radius: 20,
+                    )
+                  : null,
               businessIdentity: widget.workspaceSession.businessIdentityLabel,
               totalItems: items.length,
               nearExpiry: _nearExpiryCount(items),
@@ -243,6 +271,90 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
     );
   }
+}
+
+class _DashboardSkeleton extends StatelessWidget {
+  const _DashboardSkeleton();
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scale = MediaQuery.textScalerOf(context).scale(14);
+      final split =
+          constraints.maxWidth >= AppLayout.dashboardSplitWidth && scale <= 19;
+      final gutter = AppLayout.pageMargin(constraints.maxWidth);
+      const activity = SkeletonRows(count: 3, leadingSize: 28, rowHeight: 56);
+      final summary = LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 345 && scale <= 19 ? 4 : 2;
+          final tileWidth =
+              (constraints.maxWidth - (columns - 1) * AppSpacing.sm) / columns;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SkeletonBlock(height: 60),
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (var index = 0; index < 4; index++)
+                    SkeletonBlock(width: tileWidth, height: 60),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const SkeletonBlock(height: 60),
+              const SizedBox(height: AppSpacing.lg),
+              const Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SkeletonBlock(width: 112, height: 18),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              const SkeletonBlock(height: 64),
+            ],
+          );
+        },
+      );
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppLayout.dashboardMaxWidth,
+          ),
+          child: LoadingSkeleton(
+            key: const ValueKey('dashboard-loading'),
+            label: 'Loading dashboard',
+            child: ListView(
+              padding: EdgeInsets.symmetric(
+                horizontal: gutter,
+                vertical: AppSpacing.lg,
+              ),
+              children: [
+                const Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SkeletonBlock(width: 180, height: 36),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                if (split)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: summary),
+                      const SizedBox(width: AppSpacing.lg),
+                      const Expanded(flex: 2, child: activity),
+                    ],
+                  )
+                else ...[
+                  summary,
+                  const SizedBox(height: AppSpacing.lg),
+                  activity,
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 // The nested root still offers Back to the enclosing Dashboard route.

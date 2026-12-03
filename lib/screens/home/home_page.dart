@@ -11,8 +11,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import 'widgets_home/bottom_bar.dart';
-import '../../widgets/responsive_navigation.dart';
-import '../../widgets/dashboard/dashboard_style.dart';
 import '../../logic/low_stock_policy.dart';
 import '../../services/android_pilot_policy.dart';
 import '../../services/mutation_recovery_service.dart';
@@ -449,6 +447,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         onActivityTap: _openActivity,
       ),
       InventoryPage(
+        showStandaloneAdd: false,
         workspaceSession: widget.workspaceSession,
         mutationsUnavailableMessage: _inventoryUnavailableMessage,
         repository: _inventoryRepository,
@@ -539,11 +538,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final side = usesSideNavigation(context);
     final navigation = VeloraBottomBar(
       currentIndex: _selectedIndex,
       onTap: _changePage,
-      side: side,
     );
     final content = widget.workspaceSession.canReadCached
         ? KeyedSubtree(
@@ -552,14 +549,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           )
         : const Center(child: Text('Workspace access could not be verified.'));
     return Scaffold(
-      backgroundColor: DashboardStyle.background,
-      body: Row(
-        children: [
-          if (side) navigation,
-          Expanded(key: const ValueKey('workspace-content'), child: content),
-        ],
+      body: KeyedSubtree(
+        key: const ValueKey('workspace-content'),
+        child: content,
       ),
-      bottomNavigationBar: side ? null : navigation,
+      bottomNavigationBar: navigation,
     );
   }
 }

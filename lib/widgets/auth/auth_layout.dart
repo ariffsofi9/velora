@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
+import 'brand_intro.dart';
 
 class AuthLayout extends StatelessWidget {
   final String title;
@@ -16,7 +17,6 @@ class AuthLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
     body: SafeArea(
       child: LayoutBuilder(
         builder: (context, size) => SingleChildScrollView(
@@ -42,13 +42,8 @@ class AuthLayout extends StatelessWidget {
                         ? (size.maxHeight < 650 ? 12 : 24)
                         : (size.maxHeight < 650 ? 24 : 72),
                   ),
-                  Image.asset(
-                    'assets/images/auth/logo_mark.png',
-                    height: 48,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Velora leaf logo',
-                  ),
-                  const SizedBox(height: 16),
+                  const VeloraBrandSymbol(size: 48),
+                  const SizedBox(height: AppSpacing.lg),
                   Text(
                     title,
                     textAlign: TextAlign.center,
@@ -56,7 +51,7 @@ class AuthLayout extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: AppSpacing.sm),
                   Text(
                     subtitle,
                     textAlign: TextAlign.center,
@@ -65,9 +60,9 @@ class AuthLayout extends StatelessWidget {
                       fontWeight: FontWeight.w400,
                     ),
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: AppSpacing.xxl),
                   ...children,
-                  const SizedBox(height: 24),
+                  const SizedBox(height: AppSpacing.xl),
                 ],
               ),
             ),
@@ -85,6 +80,7 @@ class AuthField extends StatelessWidget {
   final bool enabled;
   final Widget? suffix;
   final TextInputType? keyboardType;
+  final Iterable<String>? autofillHints;
   const AuthField({
     super.key,
     required this.label,
@@ -93,30 +89,32 @@ class AuthField extends StatelessWidget {
     this.enabled = true,
     this.suffix,
     this.keyboardType,
+    this.autofillHints,
   });
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
+    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
     child: TextField(
       controller: controller,
       obscureText: obscure,
       enabled: enabled,
       keyboardType: keyboardType,
+      autofillHints: autofillHints,
       style: const TextStyle(fontWeight: FontWeight.w400),
       decoration: InputDecoration(
         labelText: label,
-        floatingLabelBehavior: FloatingLabelBehavior.auto,
+        floatingLabelBehavior: FloatingLabelBehavior.always,
         labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w400,
         ),
         floatingLabelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w600,
         ),
         hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
           fontWeight: FontWeight.w400,
         ),
         prefixIcon: Icon(

@@ -341,7 +341,6 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
     if (!_allowed) return const PilotAccessBlockedPage();
     final horizontal = MediaQuery.sizeOf(context).width < 370 ? 16.0 : 20.0;
     return Scaffold(
-      backgroundColor: AppColors.surface,
       appBar: AppBar(
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       ),
@@ -467,7 +466,7 @@ class _ItemSummary extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
-      color: AppColors.surface,
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(16),
       border: Border.all(color: AppColors.border),
     ),
@@ -485,7 +484,9 @@ class _ItemSummary extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           'Version ${item.version}',
-          style: const TextStyle(color: AppColors.textSecondary),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     ),

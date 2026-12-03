@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/core/theme/app_tokens.dart';
@@ -9,16 +10,15 @@ import 'package:velora/screens/notifications/widgets_notification/notification_h
 import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
 import 'package:velora/screens/settings/widgets_settings/logout_card.dart';
 import 'package:velora/screens/settings/widgets_settings/preferences_settings_card.dart';
-import 'package:velora/widgets/responsive_navigation.dart';
 
 void main() {
   test(
     'Shared typography stays readable on light surfaces and primary buttons',
     () {
       final theme = AppTheme.light;
-      expect(theme.colorScheme.primary, const Color(0xFF866F47));
+      expect(theme.colorScheme.primary, const Color(0xFF885B42));
       expect(theme.scaffoldBackgroundColor, Colors.white);
-      expect(AppColors.nude, const Color(0xFFEADFCC));
+      expect(AppColors.nude, const Color(0xFFF0E5DC));
       expect(theme.textTheme.headlineSmall?.color, AppColors.textPrimary);
       expect(theme.textTheme.titleLarge?.color, AppColors.textPrimary);
       expect(theme.textTheme.bodyMedium?.color, AppColors.textPrimary);
@@ -35,11 +35,74 @@ void main() {
       expect(theme.bottomSheetTheme.modalBackgroundColor, AppColors.surface);
     },
   );
+  test('Dark workspace text and control boundaries meet contrast targets', () {
+    final theme = AppTheme.dark;
+    final colors = theme.colorScheme;
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance();
+      final y = b.computeLuminance();
+      return x >= y ? (x + .05) / (y + .05) : (y + .05) / (x + .05);
+    }
+
+    for (final (foreground, background) in [
+      (colors.onSurface, colors.surface),
+      (colors.onSurfaceVariant, colors.surfaceContainer),
+      (AppDarkColors.supportingText, colors.surfaceContainerHigh),
+      (colors.onSurface, theme.dialogTheme.backgroundColor!),
+      (colors.onPrimary, colors.primary),
+      (colors.primary, colors.secondaryContainer),
+      (colors.onInverseSurface, colors.inverseSurface),
+      (AppDarkColors.error, AppDarkColors.errorSurface),
+      (AppDarkColors.warning, AppDarkColors.warningSurface),
+      (AppDarkColors.success, AppDarkColors.successSurface),
+      (AppDarkColors.information, colors.surfaceContainerHigh),
+    ]) {
+      expect(contrast(foreground, background), greaterThanOrEqualTo(4.5));
+    }
+    expect(
+      contrast(colors.outline, colors.surfaceContainer),
+      greaterThanOrEqualTo(3),
+    );
+    expect(
+      contrast(colors.primary, colors.surfaceContainerHigh),
+      greaterThanOrEqualTo(3),
+    );
+  });
+
+  testWidgets('System theme follows platform brightness', (tester) async {
+    final dispatcher = tester.platformDispatcher;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    late Color background;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: AppTheme.modeFor(null),
+        home: Builder(
+          builder: (context) {
+            background = Theme.of(context).scaffoldBackgroundColor;
+            return const Scaffold();
+          },
+        ),
+      ),
+    );
+    expect(background, AppColors.background);
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(background, AppDarkColors.background);
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpAndSettle();
+    expect(background, AppColors.background);
+  });
+
   for (final size in [
     const Size(320, 568),
-    const Size(393, 852),
+    const Size(360, 800),
     const Size(768, 1024),
-    const Size(768, 600),
+    const Size(1024, 768),
+    const Size(1280, 800),
+    const Size(1920, 1080),
   ]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(
@@ -51,16 +114,13 @@ void main() {
           addTearDown(tester.view.resetDevicePixelRatio);
           final actions = <int>[];
           var selected = 0;
-          late bool side;
           await tester.pumpWidget(
             MaterialApp(
               theme: AppTheme.light,
               home: StatefulBuilder(
                 builder: (context, setState) {
-                  side = usesSideNavigation(context);
                   final bar = VeloraBottomBar(
                     currentIndex: selected,
-                    side: side,
                     onTap: (index) {
                       actions.add(index);
                       if (index != 2) setState(() => selected = index);
@@ -71,8 +131,13 @@ void main() {
                       context,
                     ).copyWith(textScaler: TextScaler.linear(scale)),
                     child: Scaffold(
-                      body: side ? Row(children: [bar]) : const SizedBox(),
-                      bottomNavigationBar: side ? null : bar,
+                      body: ListView.builder(
+                        key: const ValueKey('scrollable-content'),
+                        itemCount: 40,
+                        itemBuilder: (_, index) =>
+                            ListTile(title: Text('Row $index')),
+                      ),
+                      bottomNavigationBar: bar,
                     ),
                   );
                 },
@@ -80,7 +145,28 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(side, size.width > size.height);
+          final bar = find.byType(VeloraBottomBar);
+          final content = find.byKey(const ValueKey('scrollable-content'));
+          final add = find.byTooltip('Add Item');
+          final barBounds = tester.getRect(bar);
+          expect(barBounds.bottom, size.height);
+          expect(barBounds.width, size.width);
+          expect(tester.getRect(content).bottom, barBounds.top);
+          expect(tester.getCenter(add).dx, size.width / 2);
+          expect(tester.getSize(add), const Size(48, 48));
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          expect(actions, [0]);
+          actions.clear();
+          await tester.scrollUntilVisible(find.text('Row 39'), 500);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(find.text('Row 39'));
+          await tester.pumpAndSettle();
+          expect(find.text('Row 39').hitTestable(), findsOneWidget);
+          final scroll = tester.state<ScrollableState>(
+            find.descendant(of: content, matching: find.byType(Scrollable)),
+          );
+          final scrollOffset = scroll.position.pixels;
           for (final label in ['Home', 'Inventory', 'Discover', 'Profile']) {
             final target = find
                 .ancestor(of: find.text(label), matching: find.byType(InkWell))
@@ -104,6 +190,24 @@ void main() {
             ),
           );
           expect(selectedItem, findsOneWidget);
+          tester.view.physicalSize = const Size(1000, 700);
+          await tester.pumpAndSettle();
+          expect(tester.getRect(bar).bottom, 700);
+          expect(selectedItem, findsOneWidget);
+          expect(
+            scroll.position.pixels,
+            scrollOffset.clamp(0, scroll.position.maxScrollExtent),
+          );
+          if (size == const Size(360, 800) && scale == 1) {
+            addTearDown(tester.view.resetPadding);
+            addTearDown(tester.view.resetViewInsets);
+            tester.view.padding = const FakeViewPadding(bottom: 24);
+            await tester.pumpAndSettle();
+            expect(tester.getRect(add).bottom, lessThanOrEqualTo(676));
+            tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+            await tester.pumpAndSettle();
+            expect(tester.getRect(content).bottom, lessThanOrEqualTo(420));
+          }
           expect(tester.takeException(), isNull);
         },
       );

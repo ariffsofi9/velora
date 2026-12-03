@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
@@ -69,7 +70,13 @@ Future<void> main() async {
   }
   if (!policy.isRestricted) {
     await FirebaseEmulatorConfig.connectIfEnabled();
-    await LocalNotificationService.init();
+    unawaited(LocalNotificationService.init());
+  }
+  try {
+    final preferences = await SharedPreferences.getInstance();
+    AppTheme.mode.value = AppTheme.modeFor(preferences.getBool('darkModePrep'));
+  } catch (_) {
+    AppTheme.mode.value = ThemeMode.system;
   }
   runApp(
     FirebaseStartupProfile(
@@ -135,21 +142,26 @@ class VeloraApp extends StatelessWidget {
       '/alerts': blocked,
       '/business-setup': blocked,
     };
-    final app = MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Velora',
-      theme: AppTheme.light,
-      routes: routes,
-      onGenerateInitialRoutes: (initial) => [
-        MaterialPageRoute<void>(
-          settings: RouteSettings(name: initial),
-          builder: (context) => !contained || initial == '/'
-              ? SplashPage(pilot: pilot)
-              : (routes[initial] ?? blocked)(context),
-        ),
-      ],
-      onUnknownRoute: (settings) =>
-          MaterialPageRoute<void>(settings: settings, builder: blocked),
+    final app = ValueListenableBuilder<ThemeMode>(
+      valueListenable: AppTheme.mode,
+      builder: (context, mode, _) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        title: 'Velora',
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: mode,
+        routes: routes,
+        onGenerateInitialRoutes: (initial) => [
+          MaterialPageRoute<void>(
+            settings: RouteSettings(name: initial),
+            builder: (context) => !contained || initial == '/'
+                ? SplashPage(pilot: pilot)
+                : (routes[initial] ?? blocked)(context),
+          ),
+        ],
+        onUnknownRoute: (settings) =>
+            MaterialPageRoute<void>(settings: settings, builder: blocked),
+      ),
     );
     if (pilot != null) {
       return AndroidPilotAuthScope(dependencies: pilot!, child: app);

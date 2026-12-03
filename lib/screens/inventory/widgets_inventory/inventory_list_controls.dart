@@ -26,6 +26,7 @@ class InventoryListControls extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final category = _field(
+          context,
           label: 'Category',
           child: showCategoryChips
               ? Wrap(
@@ -43,8 +44,8 @@ class InventoryListControls extends StatelessWidget {
                         showCheckmark: false,
                         labelStyle: TextStyle(
                           color: value == selectedCategory
-                              ? AppColors.surface
-                              : AppColors.textPrimary,
+                              ? Theme.of(context).colorScheme.onPrimary
+                              : Theme.of(context).colorScheme.onSurface,
                         ),
                         onSelected: (_) => onCategoryChanged(value),
                       ),
@@ -66,6 +67,7 @@ class InventoryListControls extends StatelessWidget {
                 ),
         );
         final sort = _field(
+          context,
           label: 'Sort by',
           child: DropdownButtonFormField<InventorySortOption>(
             key: const ValueKey('inventory-sort-order'),
@@ -83,7 +85,8 @@ class InventoryListControls extends StatelessWidget {
           ),
         );
 
-        if (constraints.maxWidth < 520) {
+        if (constraints.maxWidth < 300 ||
+            MediaQuery.textScalerOf(context).scale(14) > 19) {
           return Column(children: [category, const SizedBox(height: 12), sort]);
         }
         return Row(
@@ -98,17 +101,21 @@ class InventoryListControls extends StatelessWidget {
     );
   }
 
-  Widget _field({required String label, required Widget child}) => Column(
+  Widget _field(
+    BuildContext context, {
+    required String label,
+    required Widget child,
+  }) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(
         label,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.onSurface,
           fontWeight: FontWeight.w600,
         ),
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: AppSpacing.xs),
       child,
     ],
   );

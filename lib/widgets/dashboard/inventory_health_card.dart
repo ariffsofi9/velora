@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'dashboard_style.dart';
 
 class InventoryHealthCard extends StatelessWidget {
   final int total;
@@ -39,9 +38,9 @@ class InventoryHealthCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: DashboardStyle.primary.withValues(alpha: .08),
+        color: Theme.of(context).colorScheme.primary.withValues(alpha: .08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: DashboardStyle.border),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -54,7 +53,7 @@ class InventoryHealthCard extends StatelessWidget {
                 : total == 0
                 ? Icons.inventory_2_outlined
                 : Icons.check_circle_outline,
-            color: DashboardStyle.primary,
+            color: Theme.of(context).colorScheme.primary,
             size: 18,
           ),
           const SizedBox(width: 8),
@@ -65,7 +64,7 @@ class InventoryHealthCard extends StatelessWidget {
                 Text(
                   title,
                   style: text.titleSmall?.copyWith(
-                    color: DashboardStyle.forest,
+                    color: Theme.of(context).colorScheme.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -73,7 +72,7 @@ class InventoryHealthCard extends StatelessWidget {
                 Text(
                   message,
                   style: text.bodySmall?.copyWith(
-                    color: DashboardStyle.secondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w400,
                   ),
                 ),

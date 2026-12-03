@@ -103,6 +103,15 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
         return resolved;
       },
       retryVerification: (error) {
+        final category = error is WorkspaceResolutionException
+            ? error.failure.name
+            : error is TimeoutException
+            ? 'timeout'
+            : error is FirebaseException
+            ? 'firebase'
+            : 'unexpected';
+
+        debugPrint('{"stage":"workspace-authority","failure":"$category"}');
         if (error is WorkspaceResolutionException) {
           _failure = error.failure;
         } else if (error is WorkspaceNetworkUnavailable ||
@@ -143,6 +152,7 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
         _offlineRetries = 0;
         _authorityBarrier?.remove();
         _authorityBarrier = null;
+        debugPrint('{"stage":"workspace-authority","ready":$ready}');
         setState(() => _ready = ready);
         if (!ready) {
           inventory?.releaseVerifiedWorkspace(_boundSession);
@@ -192,6 +202,7 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
       },
     );
     _verificationTimeout = Timer(const Duration(seconds: 15), () {
+      debugPrint('{"stage":"workspace-authority","state":"initial-timeout"}');
       _failure = WorkspaceFailure.unavailable;
       _monitor.invalidate();
     });
@@ -214,9 +225,7 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
   }
 
   void _awaitServerAuthority() {
-    if (kDebugMode) {
-      debugPrint('{"stage":"workspace-authority","state":"awaiting-server"}');
-    }
+    debugPrint('{"stage":"workspace-authority","state":"awaiting-server"}');
     _monitor.suspendAuthority();
   }
 

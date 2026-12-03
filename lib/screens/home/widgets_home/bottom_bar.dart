@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
-import '../../../widgets/dashboard/dashboard_style.dart';
+
+import '../../../core/theme/app_tokens.dart';
 
 class VeloraBottomBar extends StatelessWidget {
   final int currentIndex;
-  final bool side;
   final ValueChanged<int> onTap;
   const VeloraBottomBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
-    this.side = false,
   });
 
-  Widget _item(int index, String label, IconData icon) {
+  Widget _item(
+    ColorScheme colors,
+    int index,
+    String label,
+    IconData icon,
+    IconData selectedIcon,
+  ) {
     final selected = index == currentIndex;
-    final color = selected ? DashboardStyle.primary : DashboardStyle.secondary;
+    final color = selected ? colors.primary : colors.onSurfaceVariant;
     return Semantics(
       selected: selected,
       button: true,
@@ -24,24 +29,31 @@ class VeloraBottomBar extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            padding: const EdgeInsets.symmetric(
+              vertical: AppSpacing.sm,
+              horizontal: 2,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: selected
-                        ? DashboardStyle.border
+                        ? colors.secondaryContainer
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: SizedBox(
                     width: 44,
                     height: 30,
-                    child: Icon(icon, color: color, size: 22),
+                    child: Icon(
+                      selected ? selectedIcon : icon,
+                      color: color,
+                      size: AppIconSize.standard,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
                   label,
                   textAlign: TextAlign.center,
@@ -59,13 +71,13 @@ class VeloraBottomBar extends StatelessWidget {
     );
   }
 
-  Widget _add() => Center(
+  Widget _add(ColorScheme colors) => Center(
     heightFactor: 1,
     child: SizedBox(
-      width: 52,
-      height: 52,
+      width: AppSpacing.minTouchTarget,
+      height: AppSpacing.minTouchTarget,
       child: Material(
-        color: DashboardStyle.primary,
+        color: colors.primary,
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -73,10 +85,14 @@ class VeloraBottomBar extends StatelessWidget {
           child: Semantics(
             button: true,
             label: 'Add Item',
-            child: const Tooltip(
+            child: Tooltip(
               message: 'Add Item',
               excludeFromSemantics: true,
-              child: Icon(Icons.add, color: Colors.white, size: 30),
+              child: Icon(
+                Icons.add,
+                color: colors.onPrimary,
+                size: AppIconSize.standard,
+              ),
             ),
           ),
         ),
@@ -86,61 +102,49 @@ class VeloraBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final surface = colors.brightness == Brightness.dark
+        ? colors.surfaceContainer
+        : colors.surface;
     final destinations = [
-      _item(0, 'Home', Icons.home_rounded),
-      _item(1, 'Inventory', Icons.inventory_2_outlined),
-      _add(),
-      _item(3, 'Discover', Icons.explore_outlined),
-      _item(4, 'Profile', Icons.person_outline_rounded),
+      _item(colors, 0, 'Home', Icons.home_outlined, Icons.home),
+      _item(
+        colors,
+        1,
+        'Inventory',
+        Icons.inventory_2_outlined,
+        Icons.inventory_2,
+      ),
+      _add(colors),
+      _item(colors, 3, 'Discover', Icons.explore_outlined, Icons.explore),
+      _item(colors, 4, 'Profile', Icons.person_outline, Icons.person),
     ];
-    return side
-        ? Material(
-            color: Colors.white,
-            child: SafeArea(
-              child: SizedBox(
-                width: 92,
-                child: ListView(
-                  padding: const EdgeInsets.all(8),
-                  children: destinations,
+    return Material(
+      color: surface,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: surface,
+          border: Border(top: BorderSide(color: colors.outlineVariant)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Row(
+                  children: [
+                    for (final destination in destinations)
+                      Expanded(child: destination),
+                  ],
                 ),
               ),
             ),
-          )
-        : Material(
-            color: DashboardStyle.background,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: const Border(
-                  top: BorderSide(color: DashboardStyle.border),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: DashboardStyle.forest.withValues(alpha: .02),
-                    blurRadius: 8,
-                    offset: const Offset(0, -1),
-                  ),
-                ],
-              ),
-              child: SafeArea(
-                top: false,
-                child: Center(
-                  heightFactor: 1,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 800),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Row(
-                        children: [
-                          for (final destination in destinations)
-                            Expanded(child: destination),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -1,4 +1,3 @@
-import '../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 class InventoryEmptyState extends StatelessWidget {
@@ -18,29 +17,31 @@ class InventoryEmptyState extends StatelessWidget {
               height: 110,
               width: 110,
               decoration: BoxDecoration(
-                color: AppColors.nude,
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
                 borderRadius: BorderRadius.circular(32),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.inventory_2_rounded,
                 size: 52,
-                color: AppColors.primary,
+                color: Theme.of(context).colorScheme.primary,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Your inventory is empty',
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                color: Theme.of(context).colorScheme.onSurface,
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               'Add your first item to start tracking food expiry.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             const SizedBox(height: 22),
             ElevatedButton.icon(
@@ -48,7 +49,7 @@ class InventoryEmptyState extends StatelessWidget {
               icon: const Icon(Icons.add_rounded),
               label: const Text('Add Item'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: Theme.of(context).colorScheme.primary,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 22,

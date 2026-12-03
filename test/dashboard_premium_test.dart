@@ -211,9 +211,7 @@ void main() {
       final context = tester.element(find.byType(DashboardHeader));
       expect(
         find.text(
-          MaterialLocalizations.of(
-            context,
-          ).formatMediumDate(DateTime.now()).toUpperCase(),
+          MaterialLocalizations.of(context).formatMediumDate(DateTime.now()),
         ),
         findsOneWidget,
       );

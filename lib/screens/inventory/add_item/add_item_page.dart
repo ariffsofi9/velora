@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import '../../../services/android_pilot_policy.dart';
 import '../../auth/workspace_gate.dart';
-import '../../../core/theme/app_tokens.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -333,7 +332,6 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   Widget _buildContent(BuildContext context) {
     if (!_allowed) return const PilotAccessBlockedPage();
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: SingleChildScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

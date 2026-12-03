@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import '../../widgets/loading_skeleton.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/saved_recipe.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart'
@@ -288,7 +289,11 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                   ),
                   const SizedBox(height: 16),
                   if (_loading && _items.isEmpty)
-                    const _Loading('Loading saved recipes…')
+                    const LoadingSkeleton(
+                      key: ValueKey('saved-recipes-loading'),
+                      label: 'Loading saved recipes',
+                      child: SkeletonRows(count: 3, rowHeight: 100),
+                    )
                   else if (_items.isEmpty && _error == null)
                     _Message(switch (_mode) {
                       'active' => 'No active saved recipes.',

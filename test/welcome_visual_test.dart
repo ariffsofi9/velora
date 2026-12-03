@@ -11,7 +11,7 @@ import 'package:velora/screens/auth/welcome_page.dart';
 // Opt-in Windows preview using installed fonts; no font assets added to the app.
 void main() {
   testWidgets(
-    'Capture cream Welcome fallback at 393px',
+    'Capture branded Welcome at 393px',
     (tester) async {
       tester.view.physicalSize = const Size(393, 852);
       tester.view.devicePixelRatio = 1;
@@ -45,12 +45,15 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(
-        () => precacheImage(
-          const AssetImage('assets/images/auth/logo_mark.png'),
-          tester.element(find.byType(WelcomePage)),
-        ),
-      );
+      await tester.runAsync(() async {
+        final context = tester.element(find.byType(WelcomePage));
+        for (final name in ['symbol', 'wordmark']) {
+          await precacheImage(
+            AssetImage('assets/images/brand/$name-light.png'),
+            context,
+          );
+        }
+      });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       final render =

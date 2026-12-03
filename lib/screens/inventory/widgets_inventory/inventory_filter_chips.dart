@@ -1,4 +1,3 @@
-import '../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 class InventoryFilterChips extends StatelessWidget {
@@ -15,6 +14,8 @@ class InventoryFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -25,18 +26,17 @@ class InventoryFilterChips extends StatelessWidget {
           label: Text(filter),
           selected: isSelected,
           onSelected: (_) => onSelected(filter),
-          selectedColor: AppColors.primary,
-          backgroundColor: Colors.white,
-          labelStyle: TextStyle(
-            color: isSelected ? Colors.white : AppColors.textSecondary,
+          showCheckmark: false,
+          selectedColor: colors.primary,
+          backgroundColor: colors.surfaceContainerLow,
+          labelStyle: theme.textTheme.labelMedium?.copyWith(
+            color: isSelected ? colors.onPrimary : colors.onSurfaceVariant,
             fontWeight: FontWeight.w600,
           ),
           side: BorderSide(
-            color: isSelected ? AppColors.primary : AppColors.border,
+            color: isSelected ? colors.primary : colors.outlineVariant,
           ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         );
       }).toList(),
     );

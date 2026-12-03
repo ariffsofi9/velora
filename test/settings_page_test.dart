@@ -99,7 +99,7 @@ WorkspaceSession _session({
   ),
 );
 
-Widget _app(
+MaterialApp _app(
   _Auth auth,
   WorkspaceSession? session, {
   Future<SharedPreferences> Function()? preferences,
@@ -411,17 +411,43 @@ void main() {
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Light preview is selected'), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(
+              find
+                  .descendant(
+                    of: find.byKey(const ValueKey('appearance-system')),
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },
   );
 
   testWidgets(
-    'appearance remains a locally saved preview and profile edit remains reachable',
+    'appearance saves the local theme and profile edit remains reachable',
     (tester) async {
       final auth = _Auth();
-      await tester.pumpWidget(_app(auth, _session()));
+      final initialMode = AppTheme.mode.value;
+      addTearDown(() => AppTheme.mode.value = initialMode);
+      final settings = _app(auth, _session());
+      await tester.pumpWidget(
+        ValueListenableBuilder<ThemeMode>(
+          valueListenable: AppTheme.mode,
+          builder: (context, mode, _) => MaterialApp(
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: mode,
+            home: settings.home,
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).onEdit,
@@ -436,12 +462,19 @@ void main() {
         true,
       );
       expect(
-        find.textContaining('Velora remains in Light mode'),
+        find.text('System follows your device appearance.'),
         findsOneWidget,
       );
       expect(
         Theme.of(tester.element(find.text('Appearance'))).brightness,
-        Brightness.light,
+        Brightness.dark,
+      );
+      await tester.tap(find.byKey(const ValueKey('appearance-system')));
+      await tester.pumpAndSettle();
+      expect(AppTheme.mode.value, ThemeMode.system);
+      expect(
+        (await SharedPreferences.getInstance()).containsKey('darkModePrep'),
+        isFalse,
       );
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
@@ -553,7 +586,20 @@ void main() {
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(find.textContaining('Light preview is selected'), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(
+              find
+                  .descendant(
+                    of: find.byKey(const ValueKey('appearance-system')),
+                    matching: find.byType(Semantics),
+                  )
+                  .first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },

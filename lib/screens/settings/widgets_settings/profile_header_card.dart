@@ -4,16 +4,22 @@ import 'package:flutter/material.dart';
 
 class ProfileHeaderCard extends StatelessWidget {
   final User? user;
+  final Widget? avatar;
+  final bool allowLegacyPhoto;
   final VoidCallback? onEdit;
 
   const ProfileHeaderCard({
     super.key,
     required this.user,
+    this.avatar,
+    this.allowLegacyPhoto = true,
     required this.onEdit,
   });
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
     final name = user?.displayName?.trim().isNotEmpty == true
         ? user!.displayName!
         : user == null
@@ -21,7 +27,7 @@ class ProfileHeaderCard extends StatelessWidget {
         : 'No display name';
 
     final email = user?.email ?? 'No email connected';
-    final photoUrl = user?.photoURL?.trim();
+    final photoUrl = allowLegacyPhoto ? user?.photoURL?.trim() : null;
     final uri = photoUrl == null ? null : Uri.tryParse(photoUrl);
     final photo =
         uri != null &&
@@ -37,10 +43,10 @@ class ProfileHeaderCard extends StatelessWidget {
         .join();
 
     return Material(
-      color: Colors.white,
+      color: dark ? colors.surfaceContainer : colors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: colors.outlineVariant),
       ),
       child: InkWell(
         onTap: onEdit,
@@ -50,19 +56,20 @@ class ProfileHeaderCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: AppColors.nude,
-                foregroundImage: photo,
-                onForegroundImageError: photo == null ? null : (_, _) {},
-                child: Text(
-                  initials.isEmpty ? 'V' : initials,
-                  style: const TextStyle(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.w700,
+              avatar ??
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: colors.primaryContainer,
+                    foregroundImage: photo,
+                    onForegroundImageError: photo == null ? null : (_, _) {},
+                    child: Text(
+                      initials.isEmpty ? 'V' : initials,
+                      style: TextStyle(
+                        color: colors.onPrimaryContainer,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
-              ),
               const SizedBox(width: 16),
               Expanded(
                 child: Column(
@@ -73,15 +80,19 @@ class ProfileHeaderCard extends StatelessWidget {
                     Text(
                       email,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
+                        color: colors.onSurfaceVariant,
                       ),
                     ),
                     if (user != null) ...[
                       const SizedBox(height: 5),
                       if (user!.emailVerified)
-                        const Text(
+                        Text(
                           'Verified',
-                          style: TextStyle(color: AppColors.verified),
+                          style: TextStyle(
+                            color: dark
+                                ? AppDarkColors.information
+                                : AppColors.verified,
+                          ),
                         )
                       else
                         const Text('Email unverified'),
@@ -90,9 +101,9 @@ class ProfileHeaderCard extends StatelessWidget {
                       const SizedBox(height: 8),
                       Text(
                         'Tap to edit profile',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.primary,
-                        ),
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.primary),
                       ),
                     ],
                   ],
@@ -100,9 +111,9 @@ class ProfileHeaderCard extends StatelessWidget {
               ),
               if (onEdit != null) ...[
                 const SizedBox(width: 8),
-                const Icon(
+                Icon(
                   Icons.chevron_right,
-                  color: AppColors.textSecondary,
+                  color: colors.onSurfaceVariant,
                   size: 20,
                 ),
               ],

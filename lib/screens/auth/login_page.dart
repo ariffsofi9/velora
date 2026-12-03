@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/auth/auth_layout.dart';
+import '../../widgets/auth/brand_intro.dart';
 import '../../services/auth_service.dart';
 import '../../services/workspace_resolver.dart';
 import '../../services/android_pilot_policy.dart';
@@ -176,11 +177,13 @@ class _LoginPageState extends State<LoginPage> {
               label: 'Email address',
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
               enabled: !isLoading && widget.invitationCode == null,
             ),
             AuthField(
               label: 'Password',
               controller: passwordController,
+              autofillHints: const [AutofillHints.password],
               obscure: hidePassword,
               suffix: IconButton(
                 tooltip: hidePassword ? 'Show password' : 'Hide password',
@@ -294,125 +297,65 @@ class _LoginLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          const IgnorePointer(child: CustomPaint(painter: _LoginCurves())),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+      appBar: onBack == null
+          ? null
+          : AppBar(leading: BackButton(onPressed: onBack)),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: EdgeInsets.symmetric(
+              horizontal: AppLayout.pageMargin(constraints.maxWidth),
+              vertical: AppSpacing.lg,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: math.max(
+                  0.0,
+                  constraints.maxHeight - AppSpacing.xxl,
+                ),
+              ),
+              child: Align(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(0.0, constraints.maxHeight - 36),
+                  constraints: const BoxConstraints(
+                    maxWidth: AppLayout.formMaxWidth,
                   ),
-                  child: Align(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 420),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            child: IconButton(
-                              tooltip: 'Back',
-                              icon: const BackButtonIcon(),
-                              onPressed: onBack,
-                            ),
-                          ),
-                          Center(
-                            child: Image.asset(
-                              'assets/images/auth/logo_mark.png',
-                              width: 48,
-                              height: 48,
-                              fit: BoxFit.contain,
-                              excludeFromSemantics: true,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'VELORA',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontFamily: 'Georgia',
-                              fontFamilyFallback: ['Noto Serif', 'serif'],
-                              fontSize: 22,
-                              letterSpacing: 4,
-                              color: Color(0xFF604936),
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          Text(
-                            'Welcome Back',
-                            textAlign: TextAlign.center,
-                            style: text.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            'Log in to continue to Velora',
-                            textAlign: TextAlign.center,
-                            style: text.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w400,
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          ...children,
+                          const VeloraBrandSymbol(size: AppSpacing.xxl),
+                          const SizedBox(width: AppSpacing.sm),
+                          const Flexible(child: VeloraWordmark(height: 20)),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        'Welcome Back',
+                        style: text.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Log in to continue to Velora',
+                        style: text.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      ...children,
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
-}
-
-class _LoginCurves extends CustomPainter {
-  const _LoginCurves();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final extent = math.min(size.shortestSide * .34, 180.0);
-    final paint = Paint()
-      ..color = AppColors.secondary
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-
-    void drawCorner() {
-      for (final sweep in [.42, .63]) {
-        final path = Path()
-          ..moveTo(0, extent * sweep)
-          ..cubicTo(
-            extent * .42,
-            extent * sweep,
-            extent * .69,
-            extent * .13,
-            extent * (1 + sweep),
-            0,
-          );
-        canvas.drawPath(path, paint);
-      }
-    }
-
-    drawCorner();
-    canvas.save();
-    canvas.translate(size.width, size.height);
-    canvas.rotate(math.pi);
-    drawCorner();
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _LoginCurves oldDelegate) => false;
 }

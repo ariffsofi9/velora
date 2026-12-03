@@ -4,32 +4,44 @@ Use the [specification](SPEC.md) for release requirements, the [architecture](AR
 
 ## Development sequence
 
-1. **REAL Android, Tablet, Web and Staff Removal Acceptance.** Complete the remaining device, consumed-invitation and offline revocation checks.
-2. **Manual GitHub checkpoint.**
-3. **Hallmark UI/UX Redesign and Dark Mode.**
-4. **Conservative Repository Cleanup and Maintainability Improvement.**
-5. **Verified Legacy and Emulator Retirement.** Trace consumers and retain recovery and rollback evidence.
-6. **Groq AI Integration and Shared Saved Recipes.** Verify workspace-scoped suggestions, explicit saves and Owner archive and restore.
-7. **Smart Notifications and Backend Integration.** Qualify stock and membership triggers and delivery on each platform.
-8. **Final Release and UAT.** Qualify Android, tablet and HTTPS Web. Complete optimization, testing, survey and FYP delivery.
+The REAL Android smartphone is the first release and UAT target. Firebase Spark provides Auth and direct Firestore inventory transactions, with Limited Offline Mode for supported read and recovery workflows. The Cloudflare REST API remains the trusted backend for protected operations.
 
-### Deferred Hallmark activity requirement
+1. **Stable checkpoint reconciliation and manual GitHub save.** Use the existing user-reported REAL smartphone functional acceptance as the checkpoint baseline. Review Rules source parity and the exact staging manifest.
+2. **Manual cleanup, reference repair and validation.** Preserve active behavior, release evidence and journals. Review historical tooling in separate retirement batches. Manually save the validated cleanup.
+3. **Groq primary, DeepSeek fallback and Shared Saved Recipes.** Complete Discover using authorized workspace inventory, the existing Worker issue and generate flow, explicit recipe saves, and Owner archive and restore.
+4. **Smart Notifications and final optimization.** Verify low stock, out of stock, near expiry, expired items and delivery. Refine typography, startup responsiveness, UI polish and API and Firestore usage.
+5. **Final REAL Android smartphone acceptance.** Verify Auth, Owner and Staff lifecycle, workspace isolation, inventory, both providers, Saved Recipes, notifications, Profile, offline behavior, startup and themes.
+6. **UAT, survey and FYP completion.** Prepare the stable Android APK, installation instructions, UAT scenarios, survey, feedback analysis and FYP documentation.
 
-Show at most the latest five records on Dashboard Recent Activity. **View All** opens the complete history. Preserve all activity records. Consider a bounded Dashboard query and paginated full history. Keep presentation consistent across Android phones, tablets and Web in Light and Dark Mode.
+Tablet acceptance is deferred. iOS and Web are optional. Public app-store publication, advanced forecasting and costing are deferred.
+
+### Hallmark design foundation and review
+
+Material Design 3, the VELORA theme tokens and the responsive sizing and density contract guide Stage A. Use local Flutter layout constraints, accessible touch targets, text scaling and real F&B workflows to set proportions. The warm-brown reference may inform color and mood only. The warm mocha, soft beige and neutral palette remains the design direction.
+
+Use universal bottom navigation in the workspace shell across Android and Web, including tablet and desktop windows. Keep the surface full width and center the five controls within a 520 logical-pixel group. The responsive sizing and density contract continues to govern the page content. Full-screen flows keep their own navigation.
+
+The approved Notched V uses Espresso (#3B271B), Cinnamon (#8B5E43), Sand (#E8D9C9) and Cream (#FAF7F2). Use the dimensional mark on introductory screens and the simplified silhouette for Android and Web icons. Splash and Welcome cap content at 360 and 400 logical pixels respectively. Both layouts use 24 logical-pixel padding and scroll on short viewports. Splash loading reflects session restoration. Visual acceptance of Splash, Welcome, Login, Dashboard, Inventory and Appearance remains open.
+
+Show at most the latest five records on Dashboard Recent Activity. **View All** opens the complete history. Preserve all activity records. Use progressive loading where data volume justifies it. Apply the [iconography and list standards](SPEC.md#iconography-and-list-density) as each screen is refined. Keep presentation consistent across Android phones, tablets and Web in Light and Dark Mode.
+
+Review Login, Dashboard, Inventory and Appearance before extending the redesign. Use the [application states and forms contract](SPEC.md#application-states-interactions-and-forms) and [spacing contract](SPEC.md#spacing-padding-and-visual-rhythm) for each remaining screen. Check each screen against the [Dark Mode accessibility contract](SPEC.md#dark-mode-and-accessibility).
+
+- Redesign Splash, Register, Verify Email and Business Setup. Verify Email needs clear instructions, resend feedback and safe rechecking on app resume. Preserve verified-email and session guards.
+- Align Add Item, Edit Item, Item Details, Stock In, Stock Out and History.
+- Keep Owner and Staff Team Management compact. Staff may view active members of their own business without other members' email addresses or Owner-only actions. Verify any required roster authorization change separately.
+- Use a blue Verified label in Profile and align Alerts, AI Suggestions and Saved Recipes. Discover, Shared Saved Recipes and Smart Notifications retain separate activation gates.
 
 Use Matt Pocock Skills for later architecture, maintainability and handover. Reserve Flutter Trim for cleanup analysis. Simplify Codebase remains optional.
 
 ## Agreed repository maintenance plan
 
-Place new code with its owning feature using the [future layout](ARCHITECTURE.md#future-repository-layout). Follow existing local conventions while the migration is pending. Reuse existing implementations, and add files or abstractions only when they have a clear responsibility.
+Place new code with its owning feature and follow existing conventions. Keep the active Flutter and Worker layout while it serves its current callers. Treat the [future layout](ARCHITECTURE.md#future-repository-layout) as historical planning for larger changes.
 
-When structural work is approved, follow this order:
-
-1. Reconcile onboarding with the canonical docs and capture current entrypoints, release manifests and focused test commands. The explicit `functions/package.json` test list omits the Staff HTTP, invitation HTTP, Brevo and Worker admission suites. Record how to run them before changing test discovery.
-2. Pilot the live Recent Activity card move from Home into Dashboard. Update the Dashboard import and the Dashboard and Activity test imports. Run targeted analysis and those tests.
-3. Group active Inventory and Team code with their tests one slice at a time. Keep file moves separate from behavior changes and retain the roster Auth-stream regression.
-4. Map consumers before moving recovery or backend modules. Include conditional imports, Gradle targets, Docker copy lists, Wrangler entrypoints, release scripts and fixture loaders. Check module resolution and local Worker packaging after an approved backend move. Verify matching Android and Web builds after structural migrations and record REAL acceptance separately.
-5. Retire legacy paths in their own milestone. Approve an exact remove, modify, preserve and review manifest after checking source, test, asset, build and operational references. A missing import alone does not establish removability.
+1. Capture current entry points, release manifests and focused test commands. The explicit `functions/package.json` test list omits Staff HTTP, invitation HTTP, Brevo and Worker admission suites.
+2. Start with approved unreferenced UI candidates and non-bundled design-source moves. Preserve any pending edits before removing their files. Keep the active Recent Activity card in its current location.
+3. Trace conditional imports, Gradle targets, Docker copy lists, Wrangler entry points, release scripts and fixture loaders before retiring any linked module. Preserve recovery and Worker import closures.
+4. Verify the specific routes, assets and tests affected by each approved batch. Record build results and REAL acceptance separately.
 
 ### Retirement candidates from the review
 
@@ -38,15 +50,13 @@ When structural work is approved, follow this order:
 - **Emulator-only tooling.** Trace the six `firebase.*-emulator.json` configs, their launchers, scripts, docs and emulator-only tests. Treat `functions/scripts/run-staff-emulators.js`, `functions/scripts/staff-job-supervisor.cpp`, `functions/test/staff-emulator-preflight.test.js` and `functions/test/staff-job-supervisor.windows.test.js` as a linked batch. Keep the Spark Rules-only acceptance config separate. Trace remaining callable consumers before any dependency proposal and preserve the Groq validator in `functions/ai1/recipe-service.js`.
 - **Historical and local material.** Reconcile `README.md` with the current docs and retain `VELORA_PROGRESS.md` as historical evidence. Review the tracked `.wrangler/cache/cf.json` and unusual untracked root files with the owner. Preserve local exports, release evidence and recovery data.
 
-## Cross-Platform Feature Parity
+## Platform scope and prior acceptance evidence
 
-Develop Android phones, Android tablets and Web together in every shared milestone. Use one Flutter implementation for authentication, workspace and business settings, dashboard, inventory and histories, staff, session stability, offline reconnection, inventory recovery, Brevo, Groq, shared saved recipes, and UI/UX including Dark Mode. Use platform adapters for storage, lifecycle and notifications where needed.
-
-Build Android and Web from the same application source snapshot and shared REAL Firebase, Worker and inventory settings. Record build identifiers and any intentional platform differences. The local REAL Chrome workspace profile may opt in to `http://localhost:58561`. Production Web keeps that opt-in disabled. Require separate Android and Web functional acceptance before marking a shared feature complete.
+Use the shared Flutter source for supported targets and retain platform adapters for storage, lifecycle and notifications. For optional Web work, the local REAL Chrome workspace profile may explicitly opt in to `http://localhost:58561`. Keep that opt-in disabled in production Web builds.
 
 Apply Minimum Necessary Security with two workspace roles. Verified active Owners and Staff receive ordinary inventory access through canonical workspace membership. Owner authorization protects team and workspace administration. Preserve workspace isolation, atomic inventory and history, and duplicate prevention. Recovery holds should cover conflicting operations and their affected documents so independent work can continue.
 
-**Workspace** is the F&B category shown in setup and Profile. **Business Name** identifies the individual business in the UI. Many independent businesses can use the same category, and each account has one active business membership. The existing unique business ID scopes data access. The shared Flutter alignment is implemented and passed focused local verification. Android and Web REAL acceptance remains open.
+**Workspace** is the F&B category shown in setup and Profile. **Business Name** identifies the individual business in the UI. Many independent businesses can use the same category, and each account has one active business membership. The existing unique business ID scopes data access. The shared Flutter alignment passed focused local verification at that checkpoint.
 
 The user confirmed REAL Android acceptance for the recovery APK installation, Owner sign-in and existing workspace access, a fresh independent Add and both history updates, minimize and resume, and cached reads during a temporary disconnect. Internet connectivity returned. The user also confirmed Inventory Recovery Check outcome and Android–Web inventory synchronization.
 
@@ -57,7 +67,7 @@ The user confirmed REAL Android acceptance for the recovery APK installation, Ow
 
 Preserve unresolved historical records. Reuse the existing recovery APK and Web artifacts unless a concrete defect requires source changes.
 
-The user reported REAL Chrome invitation issuance and inbox delivery. The latest corrected Web build recorded 8 Staff Removal passes, zero failures and one result not verified. Record the remaining phone and physical tablet results separately. Follow the development sequence above.
+The user reported REAL Chrome invitation issuance and inbox delivery. The latest corrected Web build recorded 8 Staff Removal passes, zero failures and one result not verified. Keep this earlier Web result separate from the user-reported smartphone checkpoint and the future final smartphone acceptance.
 
 ## Historical approval and planning notes
 

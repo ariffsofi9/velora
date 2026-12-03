@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_tokens.dart';
 
 class InventorySearchBar extends StatelessWidget {
   final TextEditingController controller;
@@ -20,11 +19,13 @@ class InventorySearchBar extends StatelessWidget {
         hintText: 'Search items...',
         prefixIcon: const Icon(Icons.search_rounded),
         filled: true,
-        fillColor: AppColors.background,
+        fillColor: Theme.of(context).colorScheme.surface,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
         ),
       ),
     );

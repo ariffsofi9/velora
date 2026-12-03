@@ -3,39 +3,79 @@ import 'package:flutter/material.dart';
 import 'app_tokens.dart';
 
 abstract final class AppTheme {
-  static ThemeData get light {
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: AppColors.primary,
-          brightness: Brightness.light,
-        ).copyWith(
-          primary: AppColors.primary,
-          onPrimary: AppColors.surface,
-          primaryContainer: AppColors.nude,
-          onPrimaryContainer: AppColors.textPrimary,
-          secondary: AppColors.secondary,
-          onSecondary: AppColors.textPrimary,
-          secondaryContainer: AppColors.border,
-          onSecondaryContainer: AppColors.textPrimary,
-          tertiary: AppColors.lavender,
-          onTertiary: AppColors.textPrimary,
-          tertiaryContainer: AppColors.lavender,
-          onTertiaryContainer: AppColors.textPrimary,
-          surface: AppColors.surface,
-          onSurface: AppColors.textPrimary,
-          onSurfaceVariant: AppColors.textSecondary,
-          outline: AppColors.textSecondary,
-          outlineVariant: AppColors.border,
-          error: AppColors.danger,
-          onError: AppColors.surface,
-          surfaceTint: Colors.transparent,
-        );
+  static final mode = ValueNotifier(ThemeMode.system);
+
+  static ThemeMode modeFor(bool? dark) => switch (dark) {
+    true => ThemeMode.dark,
+    false => ThemeMode.light,
+    null => ThemeMode.system,
+  };
+
+  static final light = _build(Brightness.light);
+  static final dark = _build(Brightness.dark);
+
+  static ThemeData _build(Brightness brightness) {
+    final light = brightness == Brightness.light;
+    final seeded = ColorScheme.fromSeed(
+      seedColor: AppColors.primary,
+      brightness: brightness,
+    );
+    final scheme = light
+        ? seeded.copyWith(
+            primary: AppColors.primary,
+            onPrimary: AppColors.surface,
+            primaryContainer: AppColors.nude,
+            onPrimaryContainer: AppColors.textPrimary,
+            secondary: AppColors.secondary,
+            onSecondary: AppColors.textPrimary,
+            secondaryContainer: AppColors.border,
+            onSecondaryContainer: AppColors.textPrimary,
+            tertiary: AppColors.lavender,
+            onTertiary: AppColors.textPrimary,
+            tertiaryContainer: AppColors.lavender,
+            onTertiaryContainer: AppColors.textPrimary,
+            surface: AppColors.surface,
+            onSurface: AppColors.textPrimary,
+            onSurfaceVariant: AppColors.textSecondary,
+            outline: AppColors.textSecondary,
+            outlineVariant: AppColors.border,
+            error: AppColors.danger,
+            onError: AppColors.surface,
+            surfaceTint: Colors.transparent,
+            surfaceContainerLow: AppColors.secondary,
+          )
+        : seeded.copyWith(
+            primary: AppDarkColors.primary,
+            onPrimary: AppDarkColors.background,
+            primaryContainer: AppDarkColors.selected,
+            onPrimaryContainer: AppDarkColors.text,
+            secondary: AppDarkColors.secondaryText,
+            onSecondary: AppDarkColors.background,
+            secondaryContainer: AppDarkColors.selected,
+            onSecondaryContainer: AppDarkColors.text,
+            surface: AppDarkColors.background,
+            surfaceDim: AppDarkColors.background,
+            surfaceContainerLowest: AppDarkColors.background,
+            surfaceContainerLow: AppDarkColors.surface,
+            surfaceContainer: AppDarkColors.surface,
+            surfaceContainerHigh: AppDarkColors.elevated,
+            surfaceContainerHighest: AppDarkColors.selected,
+            onSurface: AppDarkColors.text,
+            onSurfaceVariant: AppDarkColors.secondaryText,
+            outline: AppDarkColors.controlBorder,
+            outlineVariant: AppDarkColors.border,
+            error: AppDarkColors.error,
+            onError: AppDarkColors.background,
+            errorContainer: AppDarkColors.errorSurface,
+            onErrorContainer: AppDarkColors.error,
+            inverseSurface: AppDarkColors.text,
+            onInverseSurface: AppDarkColors.background,
+            inversePrimary: AppBrandColors.cinnamon,
+            surfaceTint: Colors.transparent,
+          );
     final base = ThemeData(useMaterial3: true, colorScheme: scheme);
     final textTheme = base.textTheme
-        .apply(
-          bodyColor: AppColors.textPrimary,
-          displayColor: AppColors.textPrimary,
-        )
+        .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface)
         .copyWith(
           headlineLarge: const TextStyle(
             fontSize: 32,
@@ -59,10 +99,10 @@ abstract final class AppTheme {
           ),
           bodyLarge: const TextStyle(fontSize: 16, height: 1.5),
           bodyMedium: const TextStyle(fontSize: 14, height: 1.5),
-          bodySmall: const TextStyle(
+          bodySmall: TextStyle(
             fontSize: 12,
             height: 1.5,
-            color: AppColors.textSecondary,
+            color: scheme.onSurfaceVariant,
           ),
           labelLarge: const TextStyle(
             fontSize: 14,
@@ -71,8 +111,8 @@ abstract final class AppTheme {
         )
         .apply(
           fontFamily: base.textTheme.bodyMedium?.fontFamily,
-          bodyColor: AppColors.textPrimary,
-          displayColor: AppColors.textPrimary,
+          bodyColor: scheme.onSurface,
+          displayColor: scheme.onSurface,
         );
     final controlShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.control),
@@ -93,16 +133,16 @@ abstract final class AppTheme {
     );
     final primaryButtonStyle = buttonStyle.copyWith(
       backgroundColor: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.disabled)) return AppColors.border;
-        if (states.contains(WidgetState.pressed)) return AppColors.primaryDark;
-        return AppColors.primary;
+        if (states.contains(WidgetState.disabled)) return scheme.outlineVariant;
+        if (states.contains(WidgetState.pressed)) return scheme.primary;
+        return scheme.primary;
       }),
       foregroundColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) {
-          return AppColors.textSecondary;
+          return scheme.onSurfaceVariant;
         }
-        if (states.contains(WidgetState.pressed)) return AppColors.surface;
-        return AppColors.surface;
+        if (states.contains(WidgetState.pressed)) return scheme.onPrimary;
+        return scheme.onPrimary;
       }),
       elevation: const WidgetStatePropertyAll(0),
     );
@@ -113,13 +153,28 @@ abstract final class AppTheme {
       );
     }
 
+    final surface = light ? scheme.surface : scheme.surfaceContainer;
+    final overlay = light ? scheme.surface : scheme.surfaceContainerHigh;
+    final fieldBorder = light ? scheme.outlineVariant : scheme.outline;
     return base.copyWith(
-      scaffoldBackgroundColor: AppColors.background,
+      canvasColor: light ? base.canvasColor : overlay,
+      focusColor: scheme.primary.withValues(alpha: .24),
+      dropdownMenuTheme: DropdownMenuThemeData(
+        menuStyle: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(overlay),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: overlay,
+        surfaceTintColor: Colors.transparent,
+      ),
+      scaffoldBackgroundColor: scheme.surface,
       textTheme: textTheme,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: scheme.surface,
+        foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         scrolledUnderElevation: 0,
@@ -132,16 +187,16 @@ abstract final class AppTheme {
         style: buttonStyle.copyWith(
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? AppColors.textSecondary
-                : AppColors.textPrimary,
+                ? scheme.onSurfaceVariant
+                : scheme.onSurface,
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? AppColors.surface
-                : AppColors.secondary,
+                ? scheme.surface
+                : scheme.secondaryContainer,
           ),
-          side: const WidgetStatePropertyAll(
-            BorderSide(color: AppColors.border),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: scheme.outlineVariant),
           ),
         ),
       ),
@@ -149,8 +204,8 @@ abstract final class AppTheme {
         style: buttonStyle.copyWith(
           foregroundColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.disabled)
-                ? AppColors.textSecondary
-                : AppColors.primaryDark,
+                ? scheme.onSurfaceVariant
+                : scheme.primary,
           ),
         ),
       ),
@@ -164,34 +219,34 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: surface,
         contentPadding: const EdgeInsets.all(AppSpacing.lg),
         constraints: const BoxConstraints(minHeight: AppSpacing.minTouchTarget),
         hintStyle: textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
+          color: light ? scheme.onSurfaceVariant : AppDarkColors.supportingText,
         ),
         labelStyle: textTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
+          color: scheme.onSurfaceVariant,
         ),
-        border: inputBorder(AppColors.border),
-        enabledBorder: inputBorder(AppColors.border),
-        disabledBorder: inputBorder(AppColors.border),
-        focusedBorder: inputBorder(AppColors.primaryDark, 2),
-        errorBorder: inputBorder(AppColors.danger),
-        focusedErrorBorder: inputBorder(AppColors.danger, 2),
+        border: inputBorder(scheme.outlineVariant),
+        enabledBorder: inputBorder(fieldBorder),
+        disabledBorder: inputBorder(scheme.outlineVariant),
+        focusedBorder: inputBorder(scheme.primary, 2),
+        errorBorder: inputBorder(scheme.error),
+        focusedErrorBorder: inputBorder(scheme.error, 2),
       ),
       cardTheme: CardThemeData(
-        color: AppColors.surface,
+        color: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: scheme.surface,
+        backgroundColor: overlay,
         surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
@@ -204,8 +259,8 @@ abstract final class AppTheme {
         contentTextStyle: textTheme.bodyMedium,
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: scheme.surface,
-        modalBackgroundColor: scheme.surface,
+        backgroundColor: overlay,
+        modalBackgroundColor: overlay,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
@@ -221,8 +276,8 @@ abstract final class AppTheme {
         shape: controlShape,
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: AppColors.secondary,
-        selectedColor: AppColors.primary,
+        backgroundColor: scheme.secondaryContainer,
+        selectedColor: scheme.primary,
         labelStyle: WidgetStateTextStyle.resolveWith(
           (states) => textTheme.labelLarge!.copyWith(
             color: states.contains(WidgetState.selected)
@@ -235,33 +290,33 @@ abstract final class AppTheme {
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: AppColors.surface,
+        backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        indicatorColor: AppColors.border,
+        indicatorColor: scheme.secondaryContainer,
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => textTheme.labelMedium?.copyWith(
             color: states.contains(WidgetState.selected)
-                ? AppColors.primaryDark
-                : AppColors.textSecondary,
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
           ),
         ),
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             color: states.contains(WidgetState.selected)
-                ? AppColors.primaryDark
-                : AppColors.textSecondary,
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
           ),
         ),
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: AppColors.surface,
-        selectedItemColor: AppColors.primaryDark,
-        unselectedItemColor: AppColors.textSecondary,
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: scheme.surface,
+        selectedItemColor: scheme.primary,
+        unselectedItemColor: scheme.onSurfaceVariant,
         elevation: 0,
       ),
-      dividerTheme: const DividerThemeData(
-        color: AppColors.border,
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant,
         thickness: 1,
         space: AppSpacing.xl,
       ),

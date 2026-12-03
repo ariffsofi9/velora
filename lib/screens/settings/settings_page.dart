@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../core/theme/app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,21 +17,26 @@ import '../team/team_management_page.dart';
 import 'appearance_page.dart';
 import 'widgets_settings/app_info_card.dart';
 import 'widgets_settings/edit_profile_dialog.dart';
+import 'edit_profile_page.dart';
+import '../../repositories/profile_avatar_repository.dart';
 import 'widgets_settings/logout_card.dart';
 import 'widgets_settings/preferences_settings_card.dart';
 import 'widgets_settings/profile_header_card.dart';
+import '../../widgets/workspace_profile_avatar.dart';
 import 'widgets_settings/settings_section_card.dart';
 
 class SettingsPage extends StatefulWidget {
   final AndroidPilotAuthDependencies? pilot;
   final WorkspaceSession? workspaceSession;
   final FirebaseAuth? auth;
+  final FirebaseFirestore? avatarFirestore;
   final Future<SharedPreferences> Function()? preferences;
   const SettingsPage({
     super.key,
     this.pilot,
     this.workspaceSession,
     this.auth,
+    this.avatarFirestore,
     this.preferences,
   });
 
@@ -53,6 +60,13 @@ class _SettingsPageState extends State<SettingsPage> {
   StreamSubscription<User?>? _authChanges;
   int _generation = 0;
   Route<dynamic>? _destination;
+
+  static const _avatarUploadEnabled = bool.fromEnvironment(
+    'VELORA_PROFILE_AVATAR_UPLOAD',
+    defaultValue: false,
+  );
+
+  bool _avatarEditorOpening = false;
   bool _loggingOut = false, _saving = false, _preferencesReady = false;
   bool _preferencesLoading = false;
   String? _preferencesError;
@@ -81,7 +95,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  bool darkModePrep = false;
+  bool? darkModePrep;
 
   @override
   void initState() {
@@ -198,7 +212,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final prefs = await _preferences();
       if (!_current(generation)) return;
       setState(() {
-        darkModePrep = prefs.getBool('darkModePrep') ?? false;
+        darkModePrep = prefs.getBool('darkModePrep');
         _preferencesReady = true;
         _preferencesError = null;
       });
@@ -221,7 +235,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<bool> _savePreview(bool value) async {
+  Future<bool> _savePreview(bool? value) async {
     if (!mounted || !_authorized || !_preferencesReady || _saving) {
       return false;
     }
@@ -230,9 +244,13 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       final prefs = await _preferences();
       if (!_current(generation)) return false;
-      if (!await prefs.setBool('darkModePrep', value)) return false;
+      final saved = value == null
+          ? await prefs.remove('darkModePrep')
+          : await prefs.setBool('darkModePrep', value);
+      if (!saved) return false;
       if (!_current(generation)) return false;
       setState(() => darkModePrep = value);
+      AppTheme.mode.value = AppTheme.modeFor(value);
       return true;
     } catch (_) {
       return false;
@@ -264,7 +282,127 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _openAvatarEditor(User user, int generation) async {
+    final session = widget.workspaceSession;
+
+    if (_avatarEditorOpening ||
+        _destination != null ||
+        session == null ||
+        !_current(generation) ||
+        _contained ||
+        !_allows(AndroidPilotCapability.profileWrites)) {
+      return;
+    }
+
+    final auth = _auth;
+    final pilot = _pilot;
+
+    _avatarEditorOpening = true;
+
+    bool bindingCurrent() =>
+        mounted &&
+        _avatarEditorOpening &&
+        generation == _generation &&
+        !_loggingOut &&
+        identical(auth, _auth) &&
+        identical(pilot, _pilot) &&
+        identical(session, widget.workspaceSession) &&
+        session.canReadCached &&
+        auth.currentUser?.uid == user.uid &&
+        auth.currentUser?.emailVerified == true &&
+        (_pilot?.policy.isValid ?? true) &&
+        !_contained &&
+        _allows(AndroidPilotCapability.profileWrites);
+
+    bool current() =>
+        bindingCurrent() && session.isActive && _current(generation);
+
+    void requireCurrent() {
+      if (!current()) {
+        throw StateError('Current verified workspace required.');
+      }
+    }
+
+    try {
+      requireCurrent();
+
+      final repository = ProfileAvatarRepository(
+        auth: auth,
+        firestore:
+            widget.avatarFirestore ??
+            FirebaseFirestore.instanceFor(app: auth.app),
+        session: session,
+        isCurrent: current,
+      );
+
+      // Never open the editor with an unconfirmed photo state.
+      final avatar = await repository.read();
+      requireCurrent();
+
+      final account = auth.currentUser!;
+      final initialName = account.displayName ?? '';
+      final initialEmail = account.email;
+
+      if (initialEmail == null || initialEmail.isEmpty) {
+        throw StateError('Verified email required.');
+      }
+
+      if (!mounted ||
+          _destination != null ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+
+      var confirmed = false;
+
+      await _openDestination(
+        MaterialPageRoute<bool>(
+          builder: (_) => EditProfilePage(
+            displayName: initialName,
+            email: initialEmail,
+            emailVerified: account.emailVerified,
+            imageBytes: avatar?.imageBytes,
+            authorityChanges: session,
+            canSaveChanges: current,
+            isCurrent: bindingCurrent,
+            onSave: (name, photoChanged, bytes) async {
+              requireCurrent();
+
+              await repository.saveProfileChanges(
+                initialName: initialName,
+                displayName: name,
+                photoChanged: photoChanged,
+                imageBytes: bytes,
+              );
+
+              requireCurrent();
+              confirmed = true;
+            },
+          ),
+        ),
+      );
+
+      if (current()) {
+        setState(() {});
+
+        if (confirmed) {
+          _feedback('Profile changes saved.');
+        }
+      }
+    } catch (_) {
+      if (current()) {
+        _feedback('Profile could not be verified. Please try again.');
+      }
+    } finally {
+      _avatarEditorOpening = false;
+    }
+  }
+
   Future<void> _openEditProfile(User user, int generation) async {
+    if (_avatarUploadEnabled) {
+      await _openAvatarEditor(user, generation);
+      return;
+    }
     if (!_current(generation) ||
         !_allows(AndroidPilotCapability.profileWrites)) {
       return;
@@ -372,7 +510,8 @@ class _SettingsPageState extends State<SettingsPage> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(oldWidget.pilot, widget.pilot) ||
-        !identical(oldWidget.auth, widget.auth)) {
+        !identical(oldWidget.auth, widget.auth) ||
+        !identical(oldWidget.avatarFirestore, widget.avatarFirestore)) {
       _invalidatePresentation();
       _saving = false;
       _preferencesReady = false;
@@ -400,7 +539,6 @@ class _SettingsPageState extends State<SettingsPage> {
         authorized && _allows(AndroidPilotCapability.preferenceWrites);
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -410,18 +548,14 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 const Text(
                   'Profile',
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Account, workspace and settings',
                   style: TextStyle(
                     fontSize: 14,
-                    color: AppColors.textSecondary,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -455,8 +589,31 @@ class _SettingsPageState extends State<SettingsPage> {
                   )
                 else
                   ProfileHeaderCard(
+                    allowLegacyPhoto: !_avatarUploadEnabled,
+                    avatar:
+                        _avatarUploadEnabled &&
+                            user != null &&
+                            workspace != null &&
+                            !_contained
+                        ? WorkspaceProfileAvatar(
+                            auth: _auth,
+                            firestore: widget.avatarFirestore,
+                            session: workspace,
+                            displayName: user.displayName ?? '',
+                            radius: 28,
+                            isCurrent: () => _current(generation),
+                          )
+                        : null,
                     user: user,
-                    onEdit: user == null
+                    onEdit:
+                        user == null ||
+                            (_avatarUploadEnabled &&
+                                (_contained ||
+                                    workspace == null ||
+                                    !workspace.isActive ||
+                                    !_allows(
+                                      AndroidPilotCapability.profileWrites,
+                                    )))
                         ? null
                         : () => _openEditProfile(user, generation),
                   ),
@@ -576,16 +733,13 @@ class _AccountTile extends StatelessWidget {
         ),
         child: Icon(icon, color: AppColors.primary),
       ),
-      title: Text(
-        title,
-        style: const TextStyle(
-          fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
-        ),
-      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(
         subtitle,
-        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+        style: TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       ),
       trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
     );

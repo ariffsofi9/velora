@@ -820,7 +820,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Next page'));
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-loading')), findsOneWidget);
 
     const replacementWorkspace = CafeWorkspace(
       cafeId: 'cafe-b',
@@ -883,13 +883,14 @@ void main() {
     },
   );
 
-  testWidgets('Missing trusted membership shows an honest empty state', (
+  testWidgets('Missing trusted membership shows unavailable, not empty', (
     tester,
   ) async {
     await tester.pumpWidget(
       app(
         TeamManagementPage(
           auth: _Auth(),
+          members: _Members(),
           resolver: _Resolver.failure(WorkspaceFailure.missingMembership),
         ),
       ),
@@ -992,7 +993,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byKey(const ValueKey('team-loading')), findsOneWidget);
     auth.user = null;
     auth.changes.add(null);
     await tester.pumpAndSettle();

@@ -30,12 +30,23 @@ class ItemDetailHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final expired = expiryText.trim().toLowerCase().startsWith('expired');
+    final badgeBg = dark
+        ? (expired
+              ? AppDarkColors.errorSurface
+              : colors.surfaceContainerHighest)
+        : expiryBg;
+    final badgeText = dark
+        ? (expired ? AppDarkColors.error : colors.onSurface)
+        : expiryColor;
     return Container(
       padding: EdgeInsets.all(isSmall ? 18 : 22),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: dark ? colors.surfaceContainer : colors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Column(
         children: [
@@ -43,8 +54,8 @@ class ItemDetailHero extends StatelessWidget {
             item: item,
             hasImage: hasImage,
             icon: icon,
-            iconBg: iconBg,
-            iconColor: iconColor,
+            iconBg: dark ? colors.primaryContainer : iconBg,
+            iconColor: dark ? colors.onPrimaryContainer : iconColor,
             isSmall: isSmall,
           ),
           const SizedBox(height: 18),
@@ -54,27 +65,27 @@ class ItemDetailHero extends StatelessWidget {
             style: TextStyle(
               fontSize: isSmall ? 22 : 25,
               fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
+              color: colors.onSurface,
             ),
           ),
           const SizedBox(height: 6),
           Text(
             item.category,
-            style: const TextStyle(
+            style: TextStyle(
               fontWeight: FontWeight.w400,
-              color: AppColors.textSecondary,
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
             decoration: BoxDecoration(
-              color: expiryBg,
+              color: badgeBg,
               borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               expiryText,
-              style: TextStyle(fontWeight: FontWeight.w600, color: expiryColor),
+              style: TextStyle(fontWeight: FontWeight.w600, color: badgeText),
             ),
           ),
         ],
@@ -141,24 +152,38 @@ class ItemDetailTipsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final expired = expiryText.trim().toLowerCase().startsWith('expired');
+    final foreground = expired
+        ? (dark ? AppDarkColors.error : AppColors.danger)
+        : colors.onSurface;
+    final background = expired
+        ? (dark ? AppDarkColors.errorSurface : AppColors.dangerSurface)
+        : (dark ? colors.surfaceContainer : colors.surface);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
+        color: background,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFFDE68A)),
+        border: Border.all(color: colors.outlineVariant),
       ),
       child: Row(
         children: [
-          const Icon(Icons.lightbulb_rounded, color: Color(0xFFF59E0B)),
+          Icon(
+            expired ? Icons.warning_amber_rounded : Icons.lightbulb_outline,
+            color: expired ? foreground : colors.primary,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Tip: This item status is $expiryText. Use near-expiry items first to reduce food waste.',
+              expired
+                  ? 'Do not use expired ingredients. Review and record disposal.'
+                  : 'Check expiry and ingredient condition before use. Prioritize safe near-expiry ingredients.',
               style: TextStyle(
                 height: 1.4,
                 fontWeight: FontWeight.w400,
-                color: expiryColor,
+                color: foreground,
               ),
             ),
           ),

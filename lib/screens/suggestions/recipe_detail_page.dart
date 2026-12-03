@@ -36,17 +36,12 @@ class _RecipeDetailPageState extends _RecipeDetailDialogs {
     final isSmall = MediaQuery.of(context).size.width < 370;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
+
         title: const Text(
           'Recipe Details',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w700,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: Center(

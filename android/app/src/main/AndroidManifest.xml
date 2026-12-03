@@ -4,7 +4,7 @@
     <application
         android:label="velora"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_velora">
         <!-- Selection must happen in Dart. Never auto-initialize the protected
              legacy google-services.json project before startup validation. -->
         <provider

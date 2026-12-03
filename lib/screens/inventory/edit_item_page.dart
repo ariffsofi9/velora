@@ -349,9 +349,7 @@ class _EditItemPageState extends State<EditItemPage> {
   Widget _buildContent(BuildContext context) {
     if (!_allowed) return const PilotAccessBlockedPage();
     return Scaffold(
-      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
         elevation: 0,
         centerTitle: true,
         title: const Text('Edit Item'),
@@ -368,10 +366,12 @@ class _EditItemPageState extends State<EditItemPage> {
           ),
           child: Column(
             children: [
-              const Text(
+              Text(
                 'Quantity is read-only. Use Stock In or Stock Out when secure stock adjustments are enabled.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               if (_confirmationPending) ...[
                 const SizedBox(height: 16),
