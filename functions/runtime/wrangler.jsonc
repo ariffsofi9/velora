@@ -31,6 +31,8 @@
       "vars": {
         "VELORA_ENVIRONMENT": "real",
         "VELORA_FIREBASE_PROJECT": "velora-73222",
+        "VELORA_DISCOVER_AI": "v1",
+        "VELORA_SAVED_RECIPES": "v1",
         "VELORA_PUBLIC_ORIGIN": "https://rest-api.velora-smart-inventory.workers.dev",
         "VELORA_ENABLE_LOCAL_FRONTEND": "true",
         "ADMISSION_PROJECT_LIMIT": "8",

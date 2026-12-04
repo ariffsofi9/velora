@@ -378,17 +378,14 @@ void main() {
       expect(f.ports.calls.last['operation'], 'get');
       expect((f.ports.calls.last['request'] as Map)['recipeId'], id(1));
       expect(find.text('Full recipe 1'), findsOneWidget);
-      expect(
-        find.text('Workspace-submitted recipe; AI origin not verified.'),
-        findsOneWidget,
-      );
+      expect(find.text('Saved workspace recipe'), findsOneWidget);
       expect(find.text('Canonical recommendation.'), findsOneWidget);
-      await visible(tester, find.textContaining('ingredient-id'));
+      await visible(tester, find.textContaining('Ingredient unavailable'));
       expect(find.textContaining('0.125 L'), findsOneWidget);
       await visible(tester, find.text('2. Second canonical step.'));
       expect(find.text('1. First canonical step.'), findsOneWidget);
-      await visible(tester, find.text('Version: 1'));
-      expect(find.text('Version: 1'), findsOneWidget);
+      await visible(tester, find.textContaining('Updated:'));
+      expect(find.textContaining('Updated:'), findsOneWidget);
       for (final forbidden in [
         'Cook Now',
         'Save',
@@ -421,12 +418,17 @@ void main() {
           findsOneWidget,
         );
         await open(tester);
-        expect(find.text('Submitted attribution: $kind'), findsOneWidget);
+        expect(
+          find.text(kind == 'sample' ? 'Sample recipe' : 'Mock recipe'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Submitted attribution:'), findsNothing);
+        expect(find.textContaining('Claimed ticket:'), findsNothing);
         expect(find.text('Validated AI recipe'), findsNothing);
       },
     );
   }
-  testWidgets('archived detail retains status and archive actor/time', (
+  testWidgets('archived detail retains status and local archive time', (
     tester,
   ) async {
     final f = Fixture();
@@ -451,10 +453,10 @@ void main() {
     await tester.pumpAndSettle();
     await open(tester);
     expect(find.text('Archived'), findsOneWidget);
-    await visible(tester, find.text('Archived by: owner'));
-    await visible(tester, find.text('Archived (UTC): $instant'));
-    expect(find.text('Archived (UTC): $instant'), findsOneWidget);
-    expect(find.text('Version: 2'), findsOneWidget);
+    await visible(tester, find.textContaining('Archived:'));
+    expect(find.textContaining('Archived:'), findsOneWidget);
+    expect(find.textContaining('Archived by:'), findsNothing);
+    expect(find.textContaining('Claimed ticket:'), findsNothing);
   });
   testWidgets('detail loading, read error and explicit detail retry', (
     tester,
@@ -618,7 +620,7 @@ void main() {
           await tester.pumpWidget(app(f, scale: scale));
           await tester.pumpAndSettle();
           await open(tester);
-          await visible(tester, find.text('Version: 1'));
+          await visible(tester, find.textContaining('Updated:'));
           expect(tester.takeException(), isNull);
         },
       );

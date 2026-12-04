@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createDiscoverProviderRouter} from '../runtime/discover-provider-router.mjs';
+
+const groq = 'synthetic-groq-placeholder';
+const deepseek = 'synthetic-deepseek-placeholder';
+const deny = async () => {
+  throw Error('Unexpected network dispatch');
+};
+
+test('DeepSeek-only configuration selects DeepSeek', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_DEEPSEEK_API_KEY: deepseek,
+  }, deny);
+
+  assert.equal(router.providerName, 'deepseek');
+  assert.equal(router.getSecret(), deepseek);
+  assert.equal(router.fallback, undefined);
+});
+
+test('Groq-only configuration selects Groq', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_GROQ_API_KEY: groq,
+  }, deny);
+
+  assert.equal(router.providerName, 'groq');
+  assert.equal(router.getSecret(), groq);
+  assert.equal(router.fallback, undefined);
+});
+
+test('Both credentials select Groq and DeepSeek fallback', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_GROQ_API_KEY: groq,
+    VELORA_DEEPSEEK_API_KEY: deepseek,
+  }, deny);
+
+  assert.equal(router.providerName, 'groq');
+  assert.equal(router.fallback.providerName, 'deepseek');
+  assert.equal(router.fallback.getSecret(), deepseek);
+});
+
+test('Missing credentials cannot dispatch a live provider', () => {
+  const router = createDiscoverProviderRouter({}, deny);
+
+  assert.equal(router.getSecret(), null);
+});
+
+test('Invalid Groq credential selects available DeepSeek', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_GROQ_API_KEY: 'invalid key',
+    VELORA_DEEPSEEK_API_KEY: deepseek,
+  }, deny);
+
+  assert.equal(router.providerName, 'deepseek');
+  assert.equal(router.getSecret(), deepseek);
+});

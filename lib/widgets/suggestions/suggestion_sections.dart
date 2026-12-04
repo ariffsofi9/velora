@@ -75,7 +75,7 @@ class NearExpirySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (nearExpiry.isEmpty) {
-      return const EmptyCard(text: 'No near-expiry items found.');
+      return const EmptyCard(text: 'No items nearing expiry.');
     }
 
     return Column(
@@ -104,7 +104,7 @@ class NearExpirySection extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            '${item.quantity} ${item.unit} ? ${daysLeftText(item.expiryDate)}',
+                            '${item.quantity} ${item.unit} \u00b7 ${daysLeftText(item.expiryDate)}',
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                         ],
@@ -130,7 +130,7 @@ class SuggestionSectionTitle extends StatelessWidget {
     return Text(
       title,
       style: TextStyle(
-        fontSize: 19,
+        fontSize: 17,
         fontWeight: FontWeight.w600,
         color: Theme.of(context).colorScheme.onSurface,
       ),

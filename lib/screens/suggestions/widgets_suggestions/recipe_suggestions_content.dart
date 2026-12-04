@@ -28,14 +28,22 @@ class LocalRestockReminder extends StatelessWidget {
             children: [
               Text(suggestion.itemName, style: text.titleMedium),
               const SizedBox(height: AppSpacing.xs),
-              Text(suggestion.priorityLabel, style: text.bodySmall),
+              Text(
+                suggestion.priorityLabel,
+                style: text.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: suggestion.priority == 1
+                      ? Theme.of(context).colorScheme.error
+                      : Theme.of(context).colorScheme.primary,
+                ),
+              ),
               const SizedBox(height: AppSpacing.sm),
               Text(suggestion.reason, style: text.bodyMedium),
               const SizedBox(height: AppSpacing.sm),
               Text(suggestion.suggestion, style: text.bodyMedium),
               const SizedBox(height: AppSpacing.md),
               Text(
-                '${suggestion.quantity} in stock · ${suggestion.category}',
+                '${suggestion.quantity} ${suggestion.unit} in stock · ${suggestion.category}',
                 style: text.bodySmall,
               ),
               if (suggestion.daysLeft != null)
@@ -86,7 +94,7 @@ class RecipePresentation {
     description: recipe.whyRecommended,
     metadata: isDemo
         ? 'Injected mock recipe - no AI provider was called.'
-        : 'Validated AI recipe',
+        : 'Inventory-based AI suggestion',
     ingredients: [
       for (final ingredient in recipe.ingredients)
         RecipeIngredientPresentation(
@@ -524,23 +532,25 @@ class RecipePresentationDetails extends StatelessWidget {
               MediaQuery.sizeOf(context).width < 375 ? 16 : 18,
             ),
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.card),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: recipe.image == null
-                      ? const _MissingRecipeImage()
-                      : Image(
-                          image: recipe.image!,
-                          fit: BoxFit.cover,
-                          semanticLabel:
-                              recipe.imageDescription ?? recipe.title,
-                          errorBuilder: (_, _, _) =>
-                              const _MissingRecipeImage(),
-                        ),
+              if (isDemo || recipe.image != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.card),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: recipe.image == null
+                        ? const _MissingRecipeImage()
+                        : Image(
+                            image: recipe.image!,
+                            fit: BoxFit.cover,
+                            semanticLabel:
+                                recipe.imageDescription ?? recipe.title,
+                            errorBuilder: (_, _, _) =>
+                                const _MissingRecipeImage(),
+                          ),
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
+              if (isDemo || recipe.image != null)
+                const SizedBox(height: AppSpacing.lg),
               if (isDemo) ...[
                 Text(
                   'Sample recipe • Presentation demo',
@@ -548,7 +558,10 @@ class RecipePresentationDetails extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.sm),
               ],
-              Text(recipe.title, style: text.headlineMedium),
+              Text(
+                recipe.title,
+                style: isDemo ? text.headlineMedium : text.titleLarge,
+              ),
               if (recipe.description?.trim().isNotEmpty ?? false) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(recipe.description!, style: text.bodyLarge),
@@ -575,19 +588,21 @@ class RecipePresentationDetails extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              _RecipeSection(
-                title: 'Preparation',
-                children: [
-                  if (recipe.preparation.isEmpty)
-                    const Text('No preparation notes supplied.'),
-                  for (final note in recipe.preparation)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: Text(note),
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
+              if (isDemo || recipe.preparation.isNotEmpty) ...[
+                _RecipeSection(
+                  title: 'Preparation',
+                  children: [
+                    if (recipe.preparation.isEmpty)
+                      const Text('No preparation notes supplied.'),
+                    for (final note in recipe.preparation)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                        child: Text(note),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               _RecipeSection(
                 title: 'How to Make It',
                 children: [

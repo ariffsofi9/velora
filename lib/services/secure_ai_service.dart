@@ -207,13 +207,15 @@ class SecureAiResult {
   final int eligibleCount;
   final int usedCount;
   final bool isDemo;
+  final String provider;
   const SecureAiResult(
     this.ticketId,
     this.recipes,
     this.eligibleCount,
     this.usedCount,
-    this.isDemo,
-  );
+    this.isDemo, {
+    this.provider = 'groq',
+  });
 
   factory SecureAiResult.parse(
     Object? raw,
@@ -234,7 +236,7 @@ class SecureAiResult {
       'usedCount',
     });
     if (data['schemaVersion'] != 2 ||
-        data['provider'] != 'groq' ||
+        !['groq', 'deepseek'].contains(data['provider']) ||
         data['ticketId'] != ticketId ||
         !['ok', 'no_suggestions'].contains(data['status']) ||
         data['recipes'] is! List ||
@@ -318,6 +320,7 @@ class SecureAiResult {
       (selection['eligibleCount'] as num).toInt(),
       (selection['usedCount'] as num).toInt(),
       isDemo,
+      provider: data['provider'] as String,
     );
   }
 }

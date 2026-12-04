@@ -1,6 +1,6 @@
 import {createApplication} from '../backend/application.mjs';
 import {createBrevoInvitationDispatch} from '../backend/brevo-invitation-dispatch.mjs';
-import {createWorkerGroqDependencies} from './discover-groq-dependencies.mjs';
+import {createDiscoverProviderRouter} from './discover-provider-router.mjs';
 import {createRealWorkerAccess, REAL_PROJECT_ID} from '../backend/backend-errors.mjs';
 import {exactHttpsOrigin} from '../backend/http-policy.mjs';
 import {createWorkloadAccessToken} from '../backend/workload-access-token.mjs';
@@ -125,7 +125,7 @@ export function createWorkerApplication(env, testDependencies) {
       emailDispatch = createBrevoInvitationDispatch({apiKey: env.BREVO_API_KEY, sender: env.BREVO_SENDER_EMAIL,
         senderName: env.BREVO_SENDER_NAME, fetchImpl: (url, init) => fetch(url, init)});
     } catch { /* Missing or invalid configuration leaves code sharing available. */ }
-    const ai = env.VELORA_DISCOVER_AI === 'v1' ? createWorkerGroqDependencies(env) : undefined;
+    const ai = env.VELORA_DISCOVER_AI === 'v1' ? createDiscoverProviderRouter(env) : undefined;
     return createApplication({projectId, realWorker, publicOrigin, allowedOrigins: [publicOrigin], admission, emailDispatch,
       onRemovalEmail: outcome => console.log({event: 'staff-removal-email', outcome}),
       ...(ai?.getSecret() ? {ai} : {}),

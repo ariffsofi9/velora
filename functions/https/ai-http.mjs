@@ -6,7 +6,7 @@ import {createAuthenticatedJsonHttp, DOMAIN_HTTP_STATUSES} from './authenticated
 // Provider and secret dependencies come exclusively from trusted composition.
 // The canonical handler owns digest, admission, fencing and output validation.
 export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdentity, store,
-  getAccount, transport, getSecret, now = Date.now, timeoutMs = 15000,
+  getAccount, transport, getSecret, providerName, fallback, now = Date.now, timeoutMs = 15000,
   accountTimeoutMs = 5000, verificationTimeoutMs = 5000, bodyTimeoutMs = 5000,
   cleanupTimeoutMs = 100, scheduleTimeout} = {}) {
   requireBackendProject(projectId, realWorker);
@@ -17,7 +17,7 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     throw Error('Explicit AI dependencies required');
   }
   const quota = quotaDomain.createAiQuota({store, now, requirePayloadDigest: true, recoverOnIssue: !!realWorker});
-  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, timeoutMs,
+  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, providerName, fallback, timeoutMs,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
   return createAuthenticatedJsonHttp({projectId, storeProjectId, verifyIdentity,
     verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs,

@@ -70,7 +70,7 @@ function parseRecipe(value) {
 function parseAttribution(value) {
   fields(value, ['kind', 'provider', 'ticketId']);
   if (!['unspecified', 'claimed-ai', 'sample', 'mock'].includes(value.kind) ||
-      ![null, 'groq'].includes(value.provider) ||
+      ![null, 'groq', 'deepseek'].includes(value.provider) ||
       (value.ticketId !== null && !digest(value.ticketId)) ||
       (value.kind !== 'claimed-ai' && (value.provider !== null || value.ticketId !== null))) fail('invalid-argument');
   return {kind: value.kind, provider: value.provider, ticketId: value.ticketId};

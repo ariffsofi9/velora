@@ -66,7 +66,7 @@ class GroqRecipeResponse {
     ]);
     if (data['schemaVersion'] is! int ||
         data['schemaVersion'] != 2 ||
-        data['provider'] != 'groq' ||
+        !['groq', 'deepseek'].contains(data['provider']) ||
         data['requestId'] != expectedRequestId ||
         !['ok', 'no_suggestions'].contains(data['status'])) {
       _invalid();

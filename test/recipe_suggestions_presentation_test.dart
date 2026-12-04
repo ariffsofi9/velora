@@ -283,11 +283,8 @@ void main() {
             find.text('0.125 L \u00b7 Ingredient ID: milk-id'),
             findsOneWidget,
           );
-          await tester.scrollUntilVisible(
-            find.text('No preparation notes supplied.'),
-            150,
-          );
-          expect(find.text('No preparation notes supplied.'), findsOneWidget);
+          expect(find.text('No preparation notes supplied.'), findsNothing);
+          expect(find.text('No recipe image provided'), findsNothing);
           await tester.scrollUntilVisible(
             find.text('Stir for 4 minutes.'),
             150,
@@ -297,7 +294,7 @@ void main() {
             recipe.metadata,
             demo
                 ? 'Injected mock recipe - no AI provider was called.'
-                : 'Validated AI recipe',
+                : 'Inventory-based AI suggestion',
           );
           expect(find.text('Cook Now'), findsNothing);
           expect(tester.takeException(), isNull);

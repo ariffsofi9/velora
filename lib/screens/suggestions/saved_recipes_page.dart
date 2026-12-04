@@ -4,15 +4,31 @@ import 'package:flutter/scheduler.dart';
 import '../../widgets/loading_skeleton.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/saved_recipe.dart';
+import '../../models/inventory_item.dart';
+import '../../logic/inventory_expiry_policy.dart';
+import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart'
     hide SavedRecipesPage;
 
 const _expired = 'Workspace access changed. Reopen Saved Recipes.';
 
+String _localDate(BuildContext context, Object? value) {
+  final date = value is String ? DateTime.tryParse(value)?.toLocal() : null;
+  if (date == null) return 'Unavailable';
+  final locale = MaterialLocalizations.of(context);
+  return '${locale.formatShortDate(date)} '
+      '${locale.formatTimeOfDay(TimeOfDay.fromDateTime(date))}';
+}
+
 /// The workspace session owns the repository and its lifetime.
 class SavedRecipesPage extends StatefulWidget {
   final WorkspaceSavedRecipeRepository repository;
-  const SavedRecipesPage({super.key, required this.repository});
+  final WorkspaceInventoryRepository? inventoryRepository;
+  const SavedRecipesPage({
+    super.key,
+    required this.repository,
+    this.inventoryRepository,
+  });
   @override
   State<SavedRecipesPage> createState() => _SavedRecipesPageState();
 }
@@ -232,6 +248,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
           builder: (_) => _SavedRecipeDetailsPage(
             repository: source,
             recipeId: item.recipeId,
+            inventoryRepository: widget.inventoryRepository,
             access: access,
             parentCurrent: parentCurrent,
             onChanged: () {
@@ -248,7 +265,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     appBar: AppBar(title: const Text('Saved Recipes')),
     body: !current
         ? const _Message(_expired)
@@ -283,6 +300,18 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                             '${mode[0].toUpperCase()}${mode.substring(1)}',
                           ),
                           selected: mode == _mode,
+                          selectedColor: Theme.of(context).colorScheme.primary,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainerHighest,
+                          checkmarkColor: Theme.of(
+                            context,
+                          ).colorScheme.onPrimary,
+                          labelStyle: TextStyle(
+                            color: mode == _mode
+                                ? Theme.of(context).colorScheme.onPrimary
+                                : Theme.of(context).colorScheme.onSurface,
+                          ),
                           onSelected: (_) => _filter(mode),
                         ),
                     ],
@@ -313,11 +342,17 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                             ),
                             Text(item.isArchived ? 'Archived' : 'Active'),
                             _Provenance(item.provenance),
-                            Text('Updated (UTC): ${item.updatedAt}'),
+                            Text(
+                              'Updated: ${_localDate(context, item.updatedAt)}',
+                            ),
                             const SizedBox(height: 8),
                             OutlinedButton(
                               onPressed: () => _open(item),
-                              child: Text('View recipe: ${item.title}'),
+                              child: Text(
+                                'View recipe: ${item.title}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           ],
                         ),
@@ -352,11 +387,13 @@ class _SavedRecipeDetailsPage extends StatefulWidget {
   final VoidCallback onChanged;
   final WorkspaceSavedRecipeRepository repository;
   final String recipeId;
+  final WorkspaceInventoryRepository? inventoryRepository;
   final ValueNotifier<bool> access;
   final bool Function() parentCurrent;
   const _SavedRecipeDetailsPage({
     required this.repository,
     required this.recipeId,
+    this.inventoryRepository,
     required this.access,
     required this.parentCurrent,
     required this.onChanged,
@@ -367,6 +404,38 @@ class _SavedRecipeDetailsPage extends StatefulWidget {
 
 class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
   bool _changing = false;
+  Map<String, InventoryItem>? _currentInventory;
+
+  Widget _ingredientRow(SavedRecipeIngredient ingredient) {
+    final item = _currentInventory?[ingredient.itemId];
+    final available =
+        item != null &&
+        !item.isArchived &&
+        item.unit == ingredient.unit &&
+        item.quantity >= ingredient.quantity &&
+        !InventoryExpiryPolicy.isExpired(item.expiryDate);
+
+    final status = _currentInventory == null
+        ? 'Current availability not confirmed'
+        : available
+        ? 'Available when checked'
+        : 'Review inventory before use';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${ingredient.quantity} ${ingredient.unit} '
+            '\u00b7 ${item?.name ?? 'Ingredient unavailable'}',
+          ),
+          Text(status, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+
   Future<void> _change(SavedRecipe item) async {
     if (_changing || !ensureCurrent() || !session!.workspace.isOwner) return;
     final epoch = revision;
@@ -409,6 +478,7 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
   @override
   void clearData() {
     _item = null;
+    _currentInventory = null;
     _loading = false;
     _error = null;
   }
@@ -440,6 +510,30 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
     try {
       final item = await repository.get(widget.recipeId);
       if (!accepts(requestRevision)) return;
+
+      Map<String, InventoryItem>? checkedInventory;
+      final inventory = widget.inventoryRepository;
+
+      if (inventory != null &&
+          identical(inventory.session, session?.workspace) &&
+          inventory.session.isActive &&
+          !inventory.session.limitedOffline) {
+        try {
+          final items = await inventory.getItems().timeout(
+            const Duration(seconds: 8),
+          );
+          if (accepts(requestRevision) &&
+              inventory.session.isActive &&
+              !inventory.session.limitedOffline) {
+            checkedInventory = {for (final i in items) i.id: i};
+          }
+        } catch (_) {
+          // Saved recipes remain readable when fresh stock cannot be checked.
+        }
+      }
+
+      if (!accepts(requestRevision)) return;
+      _currentInventory = checkedInventory;
       _item = item;
       _loading = false;
       refresh();
@@ -460,7 +554,7 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
   Widget build(BuildContext context) {
     final item = _item;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(title: const Text('Saved Recipe Details')),
       body: !current
           ? const _Message(_expired)
@@ -506,13 +600,8 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
                       'Ingredients',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    for (var i = 0; i < item.recipe.ingredients.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text(
-                          '${i + 1}. Ingredient ID: ${item.recipe.ingredients[i].itemId}\n${item.recipe.ingredients[i].quantity} ${item.recipe.ingredients[i].unit}',
-                        ),
-                      ),
+                    for (final ingredient in item.recipe.ingredients)
+                      _ingredientRow(ingredient),
                     Text(
                       'Preparation steps',
                       style: Theme.of(context).textTheme.titleLarge,
@@ -523,24 +612,12 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
                         child: Text('${i + 1}. ${item.recipe.steps[i]}'),
                       ),
                     const Divider(),
-                    Text('Version: ${item.version}'),
-                    for (final field in [
-                      'createdBy',
-                      'createdAt',
-                      'updatedBy',
-                      'updatedAt',
-                      'archivedBy',
-                      'archivedAt',
-                    ])
+                    Text(
+                      'Updated: ${_localDate(context, item.data['updatedAt'])}',
+                    ),
+                    if (item.isArchived)
                       Text(
-                        '${switch (field) {
-                          'createdBy' => 'Created by',
-                          'createdAt' => 'Created (UTC)',
-                          'updatedBy' => 'Updated by',
-                          'updatedAt' => 'Updated (UTC)',
-                          'archivedBy' => 'Archived by',
-                          _ => 'Archived (UTC)',
-                        }}: ${item.data[field] ?? 'Not applicable'}',
+                        'Archived: ${_localDate(context, item.data['archivedAt'])}',
                       ),
                   ],
                 ),
@@ -553,24 +630,19 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
 class _Provenance extends StatelessWidget {
   final SavedRecipeProvenance provenance;
   const _Provenance(this.provenance);
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const Text('Workspace-submitted recipe; AI origin not verified.'),
-      if (['sample', 'mock'].contains(provenance.attribution.kind))
-        Text(
-          '${provenance.attribution.kind == 'sample' ? 'Sample' : 'Mock'} recipe',
-        ),
-      Text('Source: ${provenance.source}'),
-      Text('Evidence: ${provenance.evidence}'),
-      Text('Submitted attribution: ${provenance.attribution.kind}'),
-      if (provenance.attribution.provider != null)
-        Text('Claimed provider: ${provenance.attribution.provider}'),
-      if (provenance.attribution.ticketId != null)
-        Text('Claimed ticket: ${provenance.attribution.ticketId}'),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final kind = provenance.attribution.kind;
+    return Text(
+      kind == 'sample'
+          ? 'Sample recipe'
+          : kind == 'mock'
+          ? 'Mock recipe'
+          : 'Saved workspace recipe',
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+  }
 }
 
 class _Message extends StatelessWidget {

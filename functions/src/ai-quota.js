@@ -50,7 +50,7 @@ async function authority(tx, auth, expected, extraPaths = () => []) {
   const ownerGeneration = activeMembershipGeneration(ownerMap, ownerMember, ownerUid, cafeId, ownerUid);
   if (generation === null || ownerGeneration === null) fail('permission-denied');
   assertMutationEpisode(episode, cafeId, generation, AiQuotaError);
-  return {current: {uid, cafeId, generation, ownerUid, ownerGeneration},
+  return {cafe, current: {uid, cafeId, generation, ownerUid, ownerGeneration},
     records: ownerUid === uid ? values : values.slice(2)};
 }
 
@@ -276,15 +276,48 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     return results;
   }
   // Trusted read-only callback, executed within the same authority transaction.
+  // Read-only verification of the same admitted and dispatched request.
+  async function inspectDispatched({auth, expected, ticketId, payloadDigest, fence}) {
+    if (!nonce(ticketId) || !nonce(fence)) fail('invalid-argument');
+
+    return transaction(async tx => {
+      const {current, records: [ticket, receipt, old]} = await authority(
+        tx, auth, expected, (uid, cafeId) => [
+          ticketPath(ticketId),
+          receiptPath(ticketId),
+          workspacePath(cafeId),
+        ]);
+
+      validTicket(ticket, ticketId);
+      sameAuthority(ticket, current);
+      checkDigest(ticket, payloadDigest);
+      validReceipt(receipt, ticket, ticketId);
+
+      const time = clock();
+      const workspace = usage(old, Math.floor(time / DAY), current.cafeId);
+      const lock = workspace.lock;
+
+      if (!old || ticket.state !== 'dispatched' ||
+          receipt.fence !== fence || lock?.fence !== fence ||
+          lock?.ticketId !== ticketId ||
+          lock.until !== receipt.leaseUntil ||
+          time < receipt.admittedAt || time >= lock.until) {
+        fail('failed-precondition');
+      }
+
+      return true;
+    });
+  }
+
   async function inspectTicket({auth, expected, ticketId, payloadDigest, read}) {
     if (!nonce(ticketId) || typeof read !== 'function') fail('invalid-argument');
     return transaction(async tx => {
-      const {current, records: [ticket]} = await authority(tx, auth, expected, () => [ticketPath(ticketId)]);
+      const {cafe, current, records: [ticket]} = await authority(tx, auth, expected, () => [ticketPath(ticketId)]);
       validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
-      return read(tx, current);
+      return read(tx, current, cafe);
     });
   }
-  return {issue, admit, cleanupExpired, inspectTicket,
+  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};

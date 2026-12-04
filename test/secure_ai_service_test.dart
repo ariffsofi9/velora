@@ -83,6 +83,14 @@ class _ProbeTransport implements SecureAiTransport {
 }
 
 void main() {
+  test('DeepSeek result preserves actual provider attribution', () {
+    final data = result()..['provider'] = 'deepseek';
+
+    final parsed = SecureAiResult.parse(data, ticket, 1, isDemo: false);
+
+    expect(parsed.provider, 'deepseek');
+    expect(parsed.recipes, hasLength(1));
+  });
   for (final invalid in [false, true]) {
     for (final max in [-1, 1, 3]) {
       test(

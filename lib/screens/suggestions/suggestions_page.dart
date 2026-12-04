@@ -177,7 +177,10 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
     _openingSavedRecipes = true;
     late final MaterialPageRoute<void> route;
     route = MaterialPageRoute<void>(
-      builder: (_) => saved_ui.SavedRecipesPage(repository: repository),
+      builder: (_) => saved_ui.SavedRecipesPage(
+        repository: repository,
+        inventoryRepository: _repository,
+      ),
     );
     _savedRecipesRoute = route;
     try {
@@ -491,8 +494,23 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SuggestionSectionTitle(title: 'Recipe discovery'),
+        if (widget.workspaceSession?.workspaceCategory case final category?)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              '$category workspace',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.sm),
-        const Text('Explore recipes using ingredients in your workspace.'),
+        Text(
+          'Make more of what you have.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
         const SizedBox(height: AppSpacing.lg),
         if (service != null && !service.isDemo)
           SecureAiSuggestions(
@@ -523,11 +541,26 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
         if (ingredients.isEmpty)
           const EmptyCard(text: 'No in-stock, unexpired ingredients.')
         else ...[
-          for (final item in ingredients.values.take(5))
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Text('${item.name} · ${item.quantity} ${item.unit}'),
-            ),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final item in ingredients.values.take(5))
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: Theme.of(
+                    context,
+                  ).colorScheme.surfaceContainerHighest,
+                  label: Text(
+                    '${item.name} · ${item.quantity} ${item.unit}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+            ],
+          ),
           if (ingredients.length > 5)
             Text('+${ingredients.length - 5} more in Inventory'),
         ],

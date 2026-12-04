@@ -86,7 +86,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           }),
           attribution: SavedRecipeAttribution.parse({
             'kind': 'claimed-ai',
-            'provider': 'groq',
+            'provider': result.provider,
             'ticketId': result.ticketId,
           }),
         ),
@@ -295,14 +295,16 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
               widget.ingredients == null
                   ? 'Recipes for your café'
                   : 'AI recipe suggestions',
-              style: Theme.of(context).textTheme.titleLarge,
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontSize: 16),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
               widget.service.isDemo
                   ? 'Mock demo only. No AI provider is called.'
                   : widget.service.available
-                  ? 'AI suggestions from your workspace.'
+                  ? 'Discover recipes using ingredients available in your inventory.'
                   : 'AI suggestions are unavailable until secure service integration is approved.',
             ),
             const SizedBox(height: AppSpacing.md),
@@ -334,6 +336,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
               if (_result!.recipes.isEmpty)
                 const Text('No suggestions for eligible inventory.'),
               for (final recipe in _result!.recipes) ...[
+                const SizedBox(height: AppSpacing.md),
+                const Divider(),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
                   recipe.title,
                   style: Theme.of(context).textTheme.titleMedium,
@@ -343,8 +348,17 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                     '${widget.ingredients?[ingredient.itemId]?.name ?? ingredient.itemId}: '
                     '${ingredient.quantityLabel} ${ingredient.unit}',
                   ),
-                for (final step in recipe.steps) Text(step),
-                Text(recipe.whyRecommended),
+                if (_result!.isDemo)
+                  for (final step in recipe.steps) Text(step),
+                Text(
+                  recipe.whyRecommended,
+                  maxLines: _result!.isDemo ? null : 3,
+                  overflow: _result!.isDemo
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 if (widget.savedRecipes?.canMutate == true && !_result!.isDemo)
                   OutlinedButton(
                     onPressed: _saving == null && !_saved.contains(recipe)

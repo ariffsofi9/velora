@@ -50,6 +50,7 @@ class _InventoryLifecycleActionButtonState
       (_policy.state == AndroidPilotState.normal ||
           _policy.permits(AndroidPilotCapability.inventoryMutations));
   bool get _current => mounted && _allowed;
+  bool get _ownerDelete => widget.workspaceSession?.isOwner == true;
 
   @override
   void didChangeDependencies() {
@@ -111,10 +112,18 @@ class _InventoryLifecycleActionButtonState
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: Text(archived ? 'Restore item?' : 'Archive item?'),
+        title: Text(
+          archived
+              ? 'Restore item?'
+              : _ownerDelete
+              ? 'Delete item?'
+              : 'Archive item?',
+        ),
         content: Text(
           archived
               ? 'This item will return to active inventory with its stock unchanged.'
+              : _ownerDelete
+              ? 'This item will be removed from active inventory. You can restore it from Archived Items. Stock history will be preserved.'
               : 'This item will leave active inventory. Stock and history will be preserved.',
         ),
         actions: [
@@ -126,7 +135,13 @@ class _InventoryLifecycleActionButtonState
           FilledButton(
             key: const ValueKey('lifecycle-confirm'),
             onPressed: () => Navigator.pop(context, true),
-            child: Text(archived ? 'Restore' : 'Archive'),
+            child: Text(
+              archived
+                  ? 'Restore'
+                  : _ownerDelete
+                  ? 'Delete'
+                  : 'Archive',
+            ),
           ),
         ],
       ),
@@ -245,8 +260,16 @@ class _InventoryLifecycleActionButtonState
               : Icon(
                   widget.item.isArchived
                       ? Icons.unarchive_outlined
+                      : _ownerDelete
+                      ? Icons.delete_outline
                       : Icons.archive_outlined,
                 ),
-          label: Text(widget.item.isArchived ? 'Restore Item' : 'Archive Item'),
+          label: Text(
+            widget.item.isArchived
+                ? 'Restore Item'
+                : _ownerDelete
+                ? 'Delete Item'
+                : 'Archive Item',
+          ),
         );
 }

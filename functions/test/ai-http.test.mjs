@@ -127,8 +127,25 @@ for (const uid of ['owner', 'staff']) test(`${uid} issue/generate uses atomic qu
   assert.equal(request.redirect, 'error'); assert.equal(request.headers.Authorization, `Bearer ${secret}`);
   assert.equal(body.model, 'openai/gpt-oss-20b'); assert.equal(body.max_completion_tokens, 2048);
   assert.equal(JSON.parse(body.messages[1].content).inventory[0].id, 'i1');
-  assert.equal(request.body.includes(secret), false); assert.equal(request.body.includes('cafe'), false);
-  assert.equal(request.body.includes(businessType), false);
+  // Business classification is approved provider context.
+  // Raw workspace identifiers and credentials are not.
+  assert.equal(request.body.includes(secret), false);
+
+  const providerContext = JSON.parse(body.messages[1].content);
+
+  assert.deepEqual(providerContext, {
+    maxRecipes: 1,
+    businessType,
+    inventory: [
+      {id: 'i1', name: 'Rice', quantity: 5, unit: 'pcs'},
+    ],
+  });
+
+  assert.equal(request.body.includes('"cafe"'), false);
+  assert.equal(request.body.includes('cafes/cafe'), false);
+  assert.equal(request.body.includes('"expectedCafeId"'), false);
+  assert.equal(request.body.includes('"ownerUid"'), false);
+  assert.equal(request.body.includes('"membershipGeneration"'), false);
   assert.ok(f.fake.calls.filter(c => c.method === 'runQuery').every(c => c.url.endsWith('/cafes/cafe:runQuery') &&
     c.body.structuredQuery.limit === 101));
   assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], before['cafes/cafe/inventory/item']);

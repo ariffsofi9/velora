@@ -513,3 +513,83 @@ test('authorized empty list is distinct from unavailable or malformed data', asy
     {schemaVersion: 1, cafeId: 'a', items: [], nextCursor: null});
   assert.equal(f.store.commits, 0);
 });
+
+
+
+for (const provider of ['groq', 'deepseek']) {
+  test(`Readiness: ${provider} shared recipe round-trip`, async () => {
+    const f = fixture();
+
+    const input = {
+      ...save(),
+      attribution: {
+        kind: 'claimed-ai',
+        provider,
+        ticketId: 'a'.repeat(64),
+      },
+    };
+
+    const ack = await f.call('save', input, 'staff');
+
+    for (const user of ['owner', 'staff']) {
+      const detail = (await f.call(
+        'get',
+        {recipeId: ack.recipeId},
+        user,
+      )).item;
+
+      assert.deepEqual(detail.recipe, input.recipe);
+      assert.deepEqual(detail.submittedAttribution, input.attribution);
+      assert.equal(detail.provenanceEvidence, 'unverified-attribution');
+
+      const page = await f.call(
+        'list',
+        {mode: 'active', limit: 20, cursor: null},
+        user,
+      );
+
+      assert.equal(page.items.length, 1);
+      assert.equal(page.items[0].submittedAttribution.provider, provider);
+    }
+
+    const replay = await f.call('save', input, 'staff');
+    assert.equal(replay.recipeId, ack.recipeId);
+    assert.equal(replay.replayed, true);
+
+    await assert.rejects(f.call(
+      'get',
+      {recipeId: ack.recipeId, expectedCafeId: 'b'},
+      'outsider',
+    ), error('not-found'));
+
+    await assert.rejects(
+      f.call('lifecycle', lifecycle(ack), 'staff'),
+      error('permission-denied'),
+    );
+
+    const archived = await f.call(
+      'lifecycle',
+      lifecycle(ack),
+      'owner',
+    );
+
+    assert.equal(archived.isArchived, true);
+
+    const restored = await f.call(
+      'lifecycle',
+      lifecycle(archived, 'restore', 'restore-readiness-0001'),
+      'owner',
+    );
+
+    assert.equal(restored.isArchived, false);
+
+    const final = (await f.call(
+      'get',
+      {recipeId: ack.recipeId},
+      'staff',
+    )).item;
+
+    assert.equal(final.submittedAttribution.provider, provider);
+    assert.equal(final.provenanceEvidence, 'unverified-attribution');
+  });
+}
