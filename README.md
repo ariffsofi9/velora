@@ -4,7 +4,7 @@ VELORA is a Flutter and Dart inventory application for cafés, bakeries and rest
 
 ## Current application
 
-- Verified Owners and Staff manage workspace inventory, stock changes and histories. The app also provides a dashboard, profile, scoped CSV export where supported and Limited Offline Mode.
+- Verified Owners and Staff manage workspace inventory, stock changes and histories. The app also provides a dashboard, profile and Limited Offline Mode.
 - Firebase Authentication and Firestore run on the Spark plan. Firestore SDK transactions are the default for REAL inventory writes. The protected HTTPS rollback path and persistent recovery journals preserve the original operation identity and transport.
 - The Cloudflare Worker handles protected workspace creation and Staff management, including invitations and removal. Brevo delivers transactional email. Active Worker source and shared domains live in `functions/`.
 - Discover, provider-backed recipe generation and Shared Saved Recipes remain gated. The local recipe preview and inventory insights are available independently. Menu remains gated.

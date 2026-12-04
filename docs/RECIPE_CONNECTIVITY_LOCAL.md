@@ -1,3 +1,5 @@
+> Historical development evidence. Do not use retired environment commands for REAL application development.
+
 > Historical Recipe Connectivity record. The commands below describe the retired emulator workflow. Current preview coverage uses injected fixtures in 	est/fake_recipe_client_test.dart, 	est/fake_recipe_ui_test.dart and 	est/ai1_mock_recipe_test.dart. The app keeps its built-in sample recipe preview.
 
 # Week 3 Batch 1 — fake recipe connectivity

@@ -23,14 +23,8 @@ abstract interface class WorkspaceInventoryDataSource {
   Future<List<WorkspaceInventoryDocument>> readCollection(String path);
 }
 
-abstract interface class WorkspaceInventoryExportDataSource {
-  Future<List<WorkspaceInventoryDocument>> readServerCollection(String path);
-}
-
 class FirestoreWorkspaceInventoryDataSource
-    implements
-        WorkspaceInventoryDataSource,
-        WorkspaceInventoryExportDataSource {
+    implements WorkspaceInventoryDataSource {
   final FirebaseFirestore _firestore;
 
   FirestoreWorkspaceInventoryDataSource({FirebaseFirestore? firestore})
@@ -55,15 +49,6 @@ class FirestoreWorkspaceInventoryDataSource
             .collection(path)
             .get(const GetOptions(source: Source.server)),
       );
-
-  @override
-  Future<List<WorkspaceInventoryDocument>> readServerCollection(
-    String path,
-  ) async => _documents(
-    await _firestore
-        .collection(path)
-        .get(const GetOptions(source: Source.server)),
-  );
 
   List<WorkspaceInventoryDocument> _documents(
     QuerySnapshot<Map<String, dynamic>> snapshot,
@@ -162,18 +147,6 @@ class WorkspaceInventoryRepository {
       List<InventoryItem>.unmodifiable(_allItems(docs)),
     );
     return all.where((i) => !i.isArchived).toList();
-  }
-
-  Future<List<InventoryItem>> getAllItems() async {
-    final source = _dataSource;
-    if (source is! WorkspaceInventoryExportDataSource) {
-      throw const WorkspaceInventoryDataException();
-    }
-    return _allItems(
-      await (source as WorkspaceInventoryExportDataSource).readServerCollection(
-        collectionPath,
-      ),
-    );
   }
 
   List<InventoryItem> _allItems(List<WorkspaceInventoryDocument> documents) {

@@ -50,7 +50,6 @@ flutter:
 
   assets:
     - assets/images/
-    - assets/images/velora_app_icon_final.png
     - assets/images/auth/
     - assets/images/brand/symbol-light.png
     - assets/images/brand/symbol-dark.png

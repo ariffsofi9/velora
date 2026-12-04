@@ -644,6 +644,35 @@ void _inventoryUiCases() {
   );
 
   testWidgets(
+    'empty inventory recovery closes without dispatching any mutation',
+    (tester) async {
+      final engine = (await tester.runAsync(
+        () async => FakeTransactionalJournalEngine(),
+      ))!;
+      final store = PlatformJournalStore(
+        engine: engine,
+        sha256: syntheticSha256,
+      );
+      final handoff = await _openInventory(tester, guardedStore: store);
+
+      final before = Map.of(engine.values);
+
+      await _submitInventory(tester, find.byKey(_openInventoryRecovery));
+
+      expect(
+        find.byKey(const ValueKey('inventory-recovery-close')),
+        findsNothing,
+      );
+      expect(find.text('Check outcome'), findsNothing);
+      expect(find.text('No pending inventory changes.'), findsOneWidget);
+      expect(handoff.requests, isEmpty);
+      expect(engine.values, before);
+
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'guarded Staff Stock Out blocks a new key after reopening until explicit recovery',
     (tester) async {
       final engine = (await tester.runAsync(

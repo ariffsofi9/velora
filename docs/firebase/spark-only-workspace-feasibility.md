@@ -1,3 +1,5 @@
+> Historical development evidence. Do not use retired environment commands for REAL application development.
+
 # Spark-only workspace provisioning feasibility
 
 2026-11-06 (Asia/Kuala_Lumpur). FEASIBILITY ONLY; no implementation/cloud operations.

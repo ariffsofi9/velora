@@ -5,7 +5,7 @@ const {createAiQuota, AiQuotaError} = require('./ai-quota');
 const {mutationEpisode} = require('./mutation-episode');
 const {assertResponseBytes} = require('./secure-ai-callable-contract');
 // Pure shape/quantity validation only; demo isolation and provider code stay intact.
-const {validateRecipes} = require('../ai1/recipe-service');
+const {validateRecipes} = require('./recipe-validation');
 const GROQ_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const MODEL = 'openai/gpt-oss-20b';
 const MODEL_VERSION = 1;

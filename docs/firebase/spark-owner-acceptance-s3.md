@@ -1,3 +1,5 @@
+> Historical development evidence. Do not use retired environment commands for REAL application development.
+
 # S3: isolated Spark Owner acceptance readiness
 
 ## Checkpoint update through S4.11 (2026-11-07)

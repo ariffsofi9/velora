@@ -6,7 +6,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_tokens.dart';
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../services/workspace_inventory_https_transport.dart'
@@ -386,14 +385,17 @@ class _EditItemPageState extends State<EditItemPage> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7ED),
+                    color: Theme.of(context).colorScheme.errorContainer,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Column(
                     children: [
-                      const Text(
+                      Text(
                         'This item changed elsewhere. Your edits were not saved.',
                         textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
                       ),
                       TextButton.icon(
                         key: const ValueKey('reload-latest-item'),
@@ -413,7 +415,7 @@ class _EditItemPageState extends State<EditItemPage> {
                 ),
               ],
               const SizedBox(height: 18),
-              _formCard(),
+              _formCard(context),
             ],
           ),
         ),
@@ -421,12 +423,13 @@ class _EditItemPageState extends State<EditItemPage> {
     );
   }
 
-  Widget _formCard() => Container(
+  Widget _formCard(BuildContext context) => Container(
+    key: const ValueKey('edit-item-form-surface'),
     padding: const EdgeInsets.all(18),
     decoration: BoxDecoration(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surfaceContainer,
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: AppColors.border),
+      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: Column(
       children: [

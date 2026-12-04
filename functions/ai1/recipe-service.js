@@ -8,9 +8,7 @@ const CONNECTIVITY_PROJECT = 'demo-velora-ai-connectivity';
 const CONNECTIVITY_HOSTS = {FIREBASE_AUTH_EMULATOR_HOST: '127.0.0.1:49099',
   FIRESTORE_EMULATOR_HOST: '127.0.0.1:48080'};
 
-class RecipeError extends Error {
-  constructor(code, message) { super(message); this.code = code; }
-}
+const {RecipeError, validateRecipes} = require('../src/recipe-validation');
 function reject(code, message) { throw new RecipeError(code, message); }
 function assertIsolated(env = process.env) {
   if (env.FUNCTIONS_EMULATOR !== 'true' || env.GCLOUD_PROJECT !== PROJECT ||
@@ -118,45 +116,6 @@ function inventory(documents, cafeId, now) {
   }
   return result.sort((a, b) => a.id.localeCompare(b.id));
 }
-function validateRecipes(value, items, max, providerName = 'fake') {
-  if (!Array.isArray(value) || value.length > max) {
-    reject('internal', 'Invalid recipe provider response.');
-  }
-  const ids = new Set(items.map((item) => item.id));
-  return value.map((recipe) => {
-    const live = providerName === 'groq';
-    const ingredientIds = live && Array.isArray(recipe?.ingredients) ?
-      recipe.ingredients.map((i) => i?.itemId) : recipe?.ingredientItemIds;
-    if (!exact(recipe, ['title', live ? 'ingredients' : 'ingredientItemIds', 'steps', 'whyRecommended']) ||
-        !text(recipe.title, 100) || !text(recipe.whyRecommended, 300) ||
-        !Array.isArray(ingredientIds) || ingredientIds.length < 1 ||
-        ingredientIds.length > 10 ||
-        new Set(ingredientIds).size !== ingredientIds.length ||
-        ingredientIds.some((itemId) => !ids.has(itemId)) ||
-        !Array.isArray(recipe.steps) || recipe.steps.length < 1 || recipe.steps.length > 8 ||
-        recipe.steps.some((step) => !text(step, 300))) {
-      reject('internal', 'Invalid recipe provider response.');
-    }
-    if (live) {
-      const stock = new Map(items.map((i) => [i.id, i]));
-      const ingredients = recipe.ingredients.map((i) => {
-        const item = stock.get(i.itemId);
-        if (!exact(i, ['itemId', 'quantity', 'unit']) ||
-            !Number.isFinite(i.quantity) || i.quantity <= 0 || i.quantity > 1000000 ||
-            i.quantity > item.quantity || i.unit !== item.unit ||
-            (i.unit === 'pcs' && !Number.isInteger(i.quantity))) {
-          reject('internal', 'Invalid recipe ingredient quantities or units.');
-        }
-        return {itemId: i.itemId, quantity: i.quantity, unit: i.unit};
-      });
-      return {title: recipe.title, ingredients, steps: [...recipe.steps],
-        whyRecommended: recipe.whyRecommended};
-    }
-    return {title: recipe.title, ingredientItemIds: [...ingredientIds],
-      steps: [...recipe.steps], whyRecommended: recipe.whyRecommended};
-  });
-}
-
 // Per-process replay/concurrency protection only, deliberately no database writes.
 function createRecipeService({store, provider, verifyIdentity, env = process.env,
   now = () => new Date(), providerName = 'fake', isolation = 'ai1'}) {

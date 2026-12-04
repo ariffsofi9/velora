@@ -1,3 +1,5 @@
+> Historical development evidence. Do not use retired environment commands for REAL application development.
+
 > Historical AI1 and AI2 qualification record. Firebase Emulator and demo profiles are retired. The commands below record earlier work. For current development, use offline recipe validation and synthetic smoke tests. The Groq, DeepSeek and Saved Recipes activation gates are tracked in [ROADMAP.md](ROADMAP.md).
 
 # AI-1: disposable recipe callable foundation

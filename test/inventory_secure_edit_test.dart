@@ -164,6 +164,38 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  for (final theme in [AppTheme.light, AppTheme.dark]) {
+    testWidgets('Edit Item form respects ${theme.brightness.name} theme', (
+      tester,
+    ) async {
+      final item = _item();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: EditItemPage(
+            item: item,
+            workspaceSession: _session,
+            updater: _Updater([]),
+            repository: _repository(item),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final surface = tester.widget<Container>(
+        find.byKey(const ValueKey('edit-item-form-surface')),
+      );
+      final decoration = surface.decoration! as BoxDecoration;
+
+      expect(decoration.color, theme.colorScheme.surfaceContainer);
+      expect(
+        (decoration.border! as Border).top.color,
+        theme.colorScheme.outlineVariant,
+      );
+      expect(find.text('Save Changes'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
   for (final mode in ['changed', 'unchanged', 'lost']) {
     testWidgets('REAL guarded Edit Item confirms and refreshes: $mode', (
       tester,

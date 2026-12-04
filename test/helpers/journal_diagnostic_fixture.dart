@@ -3,29 +3,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
-import '../models/cafe_workspace.dart';
-import '../services/android_pilot_policy.dart';
-import '../services/android_sqlite_journal_engine.dart';
-import '../services/mutation_recovery_service.dart';
-import '../services/offline_verified_workspace_inventory.dart';
-import '../services/platform_journal_store.dart';
-import '../services/workspace_inventory_https_transport.dart';
-import '../services/workspace_inventory_stock_service.dart';
-import '../services/workspace_session.dart';
+import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/services/android_pilot_policy.dart';
+import 'package:velora/services/android_sqlite_journal_engine.dart';
+import 'package:velora/services/mutation_recovery_service.dart';
+import 'package:velora/services/offline_verified_workspace_inventory.dart';
+import 'package:velora/services/workspace_inventory_https_transport.dart';
+import 'package:velora/services/workspace_inventory_stock_service.dart';
+import 'package:velora/services/workspace_session.dart';
 
 const _project = AndroidSqliteJournalEngine.projectId;
 const _uid = 'synthetic-journal-owner';
 const _cafe = 'synthetic-journal-cafe';
 const _operation = 'adjust-stock';
 const _key = 'synthetic-stock-restart-0001';
-const _email = 'synthetic@example.invalid';
-const _channel = MethodChannel('velora/journal_diagnostic');
 
 /// The UI exposes only these fixed codes and sequence numbers.
 enum DiagnosticStage {
@@ -104,20 +98,6 @@ final class DiagnosticTrace extends ChangeNotifier {
 
 final class _Rejected implements Exception {
   const _Rejected();
-}
-
-final class _TracedChannel extends MethodChannel {
-  final DiagnosticTrace trace;
-  _TracedChannel(this.trace) : super(AndroidSqliteJournalEngine.channelName);
-
-  @override
-  Future<T?> invokeMethod<T>(String method, [dynamic arguments]) =>
-      method == 'snapshot'
-      ? trace.stage(
-          DiagnosticStage.nativeSnapshot,
-          () => super.invokeMethod<T>(method, arguments),
-        )
-      : super.invokeMethod<T>(method, arguments);
 }
 
 final class _TracedPersistence implements MutationJournalPersistence {
@@ -322,100 +302,6 @@ final class JournalDiagnostic {
   }
 }
 
-void main() => runApp(const MaterialApp(home: _DiagnosticPage()));
-
-class _DiagnosticPage extends StatefulWidget {
-  const _DiagnosticPage();
-
-  @override
-  State<_DiagnosticPage> createState() => _DiagnosticPageState();
-}
-
-class _DiagnosticPageState extends State<_DiagnosticPage> {
-  final _trace = DiagnosticTrace();
-  late final _diagnostic = JournalDiagnostic(
-    trace: _trace,
-    auth: _SyntheticAuth(),
-    directory: () async {
-      if (!Platform.isAndroid) throw const _Rejected();
-      final path = await _channel.invokeMethod<String>('receiptDirectory');
-      if (path == null || path.isEmpty) throw const _Rejected();
-      return Directory(path);
-    },
-    persistence: (workspace) => PlatformJournalStore(
-      engine: AndroidSqliteJournalEngine(
-        workspace: workspace,
-        channel: _TracedChannel(_trace),
-      ),
-      sha256: _syntheticDigest,
-    ).mutations,
-  );
-  String _status = 'Checking diagnostic attempt marker…';
-  bool _available = false;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_checkAttempt());
-  }
-
-  Future<void> _checkAttempt() async {
-    final available = await _diagnostic.canPrepare();
-    if (!mounted) return;
-    setState(() {
-      _available = available;
-      _status = available
-          ? 'Ready for one diagnostic Prepare.'
-          : 'STOP. A prior attempt exists or storage is unavailable.';
-    });
-  }
-
-  Future<void> _run() async {
-    if (!_available || _diagnostic.attempted) return;
-    setState(() {
-      _available = false;
-      _status = 'Prepare running…';
-    });
-    final prepared = await _diagnostic.prepare();
-    if (!mounted) return;
-    setState(() {
-      _status = prepared
-          ? 'Prepare completed. Unresolved journal and receipt verified.'
-          : 'STOP. Preserve diagnostic storage and record the trace.';
-    });
-  }
-
-  @override
-  void dispose() {
-    _trace.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Offline journal diagnostic')),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(24),
-        children: [
-          Text('Process: $pid'),
-          const SizedBox(height: 12),
-          Text(_status),
-          const SizedBox(height: 16),
-          FilledButton(
-            onPressed: _available ? _run : null,
-            child: const Text('Prepare once'),
-          ),
-          ListenableBuilder(
-            listenable: _trace,
-            builder: (context, _) => SelectableText(_trace.events.join('\n')),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 // Deterministic fixture digest for this isolated APK. Production hashing and
 // collision resistance are outside this qualification.
 String _syntheticDigest(String value) {
@@ -424,64 +310,4 @@ String _syntheticDigest(String value) {
     hash = ((hash ^ byte) * 16777619) & 0xffffffff;
   }
   return List.filled(8, hash.toRadixString(16).padLeft(8, '0')).join();
-}
-
-class _SyntheticAuth implements FirebaseAuth {
-  @override
-  final FirebaseApp app = _SyntheticApp();
-
-  @override
-  final User currentUser = _SyntheticUser();
-
-  @override
-  Stream<User?> authStateChanges() => Stream<User?>.multi((events) {
-    events.add(currentUser);
-  });
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _SyntheticApp implements FirebaseApp {
-  @override
-  FirebaseOptions get options => const FirebaseOptions(
-    apiKey: 'synthetic',
-    appId: 'synthetic',
-    messagingSenderId: 'synthetic',
-    projectId: _project,
-  );
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _SyntheticUser implements User {
-  @override
-  String get uid => _uid;
-  @override
-  String get email => _email;
-  @override
-  bool get emailVerified => true;
-
-  @override
-  Future<String?> getIdToken([bool forceRefresh = false]) async {
-    String segment(Object value) =>
-        base64Url.encode(utf8.encode(jsonEncode(value))).replaceAll('=', '');
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final header = segment({'alg': 'RS256', 'kid': 'synthetic'});
-    final claims = segment({
-      'sub': uid,
-      'aud': _project,
-      'iss': 'https://securetoken.google.com/$_project',
-      'email': email,
-      'email_verified': true,
-      'exp': now + 300,
-      'iat': now,
-      'auth_time': now,
-    });
-    return '$header.$claims.c3ludGhldGlj';
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

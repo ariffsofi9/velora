@@ -2,7 +2,7 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:velora/journal_qualification/indexed_db_journal_engine.dart';
+import 'package:velora/services/indexed_db_journal_engine.dart';
 import 'package:velora/services/platform_journal_store.dart';
 
 import 'mutation_recovery_service_test.dart' show syntheticSha256;

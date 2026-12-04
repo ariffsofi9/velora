@@ -13,7 +13,7 @@
 
 The [master roadmap](ROADMAP.md#development-sequence) records the release order and deferred platforms.
 
-The shared Flutter app uses Firebase Authentication, business-scoped Firestore and SDK inventory transactions. It includes setup, dashboard, inventory search, filters and sorting, stock and activity histories, profile, scoped CSV export where supported, verified Team Management and Limited Offline Mode. The Worker handles protected provisioning and Staff operations, Brevo sends transactional invitations, and journals preserve uncertain outcomes. See the [architecture](ARCHITECTURE.md), [specification](SPEC.md) and [roadmap](ROADMAP.md).
+The shared Flutter app uses Firebase Authentication, business-scoped Firestore and SDK inventory transactions. It includes setup, dashboard, inventory search, filters and sorting, stock and activity histories, profile, verified Team Management and Limited Offline Mode. The Worker handles protected provisioning and Staff operations, Brevo sends transactional invitations, and journals preserve uncertain outcomes. See the [architecture](ARCHITECTURE.md), [specification](SPEC.md) and [roadmap](ROADMAP.md).
 
 Version `1733924d-addf-4749-b534-8691d130e971` remains the recorded Worker rollback checkpoint.
 
@@ -244,3 +244,12 @@ Android smartphones remain the primary release target.
 Tablet acceptance is deferred. Web and iOS remain optional.
 
 Functionality First, Clean Architecture Second, Maintainability Always.
+
+
+### Inventory export retirement
+
+The optional CSV export feature was retired from the application
+because its download implementation supported Web only, while
+Android smartphones are the primary VELORA delivery target.
+Inventory management, stock and activity histories, archived items,
+workspace isolation, and recovery functionality remain supported.

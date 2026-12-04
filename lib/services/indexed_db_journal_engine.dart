@@ -6,7 +6,7 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 
-import '../services/platform_journal_store.dart';
+import 'platform_journal_store.dart';
 
 Never _unavailable() => throw const PlatformJournalFailure();
 

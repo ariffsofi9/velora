@@ -5,7 +5,7 @@ import 'dart:js_interop';
 
 import 'package:web/web.dart' as web;
 
-import '../journal_qualification/indexed_db_journal_engine.dart';
+import 'indexed_db_journal_engine.dart';
 import 'platform_journal_store.dart';
 import 'real_workspace_origin.dart';
 import 'workspace_session.dart';

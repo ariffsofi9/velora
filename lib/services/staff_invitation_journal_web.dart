@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import '../journal_qualification/indexed_db_journal_engine.dart';
+import 'indexed_db_journal_engine.dart';
 import 'invitation_recovery_service.dart';
 import 'workspace_session.dart';
 

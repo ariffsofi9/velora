@@ -1,4 +1,6 @@
-﻿# VELORA v1.0 — Development Progress
+> Historical development evidence. Do not use retired environment commands for REAL application development.
+
+# VELORA v1.0 — Development Progress
 
 ## Completed
 - Owner registration, email verification and Business Setup.

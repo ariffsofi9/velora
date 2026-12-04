@@ -1,3 +1,5 @@
+> Historical development evidence. Do not use retired environment commands for REAL application development.
+
 > Historical development document: Staff and Team emulator configurations, launchers and dedicated integration tests were retired on 2026-12-03. Do not execute the historical emulator commands. Use the current VELORA architecture and offline regression workflow.
 
 The current app uses the Worker Staff routes and Brevo. Follow the [current architecture](ARCHITECTURE.md#protected-worker-apis) and use the offline Staff, invitation HTTP and Brevo suites for local verification.

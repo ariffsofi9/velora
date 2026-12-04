@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:velora/journal_diagnostic/main.dart';
+import 'helpers/journal_diagnostic_fixture.dart';
 
 import 'mutation_recovery_service_test.dart' show FakeMutationPersistence;
 

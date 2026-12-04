@@ -23,7 +23,7 @@ test('independent REST composition loads only its runtime and shared domain modu
       // Keep SDKs, the legacy entry point and feasibility controllers out of
       // the actual transitive module graph, including CommonJS dependencies.
       if (relative === 'src/index.js' ||
-          !/^(?:(?:runtime|backend|https|src)\/[^/]+\.(?:js|mjs)|ai1\/recipe-service\.js)$/.test(relative)) {
+          !/^(?:(?:runtime|backend|https|src)\/[^/]+\.(?:js|mjs))$/.test(relative)) {
         forbidden.push(relative);
         assert.fail(`Unexpected REST runtime dependency: ${relative}`);
       }
@@ -43,7 +43,7 @@ test('independent REST composition loads only its runtime and shared domain modu
     assert.equal(app.projectId, projectId);
     assert.equal(typeof app.fetch, 'function');
     for (const module of ['runtime/node-entry.mjs', 'backend/application.mjs',
-      'src/inventory-stock.js', 'src/mutation-episode.js', 'ai1/recipe-service.js']) {
+      'src/inventory-stock.js', 'src/mutation-episode.js', 'src/recipe-validation.js']) {
       assert.ok(resolvedFiles.has(module), `Missing verified module: ${module}`);
     }
     assert.deepEqual(forbidden, []);

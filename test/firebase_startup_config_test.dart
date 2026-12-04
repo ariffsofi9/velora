@@ -6,7 +6,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:velora/firebase_staging_options.dart';
 import 'package:velora/services/firebase_startup_config.dart';
 import 'package:velora/main.dart' as app;
 
@@ -244,89 +243,29 @@ void main() {
     );
   });
 
-  const sparkOptions = FirebaseOptions(
-    apiKey: 'offline-test-key',
-    appId: '1:123456789:web:offline',
-    messagingSenderId: '123456789',
-    projectId: 'velora-spark-test',
-    authDomain: 'velora-spark-test.firebaseapp.com',
-  );
-  test(
-    'separate Spark Web profile requires verified local config and never falls back',
-    () {
-      const config = FirebaseStartupConfig(cloudProject: 'velora-spark-test');
-      expect(
-        config.resolve(isWeb: true, platform: TargetPlatform.windows).projectId,
-        'velora-spark-test',
+  test('retired Spark TEST never initializes Firebase', () async {
+    for (final isWeb in [true, false]) {
+      final policy = AndroidPilotPolicy.parse(
+        const {},
+        isWeb: isWeb,
+        platform: TargetPlatform.android,
       );
-      expect(
-        () => config.resolve(
-          isWeb: true,
-          platform: TargetPlatform.windows,
-          sparkTestWebOptions: null,
-        ),
-        throwsA(isA<FirebaseConfigurationException>()),
-      );
-      expect(
-        config
-            .resolve(
-              isWeb: true,
-              platform: TargetPlatform.windows,
-              sparkTestWebOptions: sparkOptions,
-            )
-            .projectId,
-        'velora-spark-test',
-      );
-      expect(
-        () => config.resolve(
-          isWeb: true,
-          platform: TargetPlatform.windows,
-          sparkTestWebOptions: DefaultFirebaseOptions.web,
-        ),
-        throwsA(isA<FirebaseConfigurationException>()),
-      );
-      expect(
-        () => config.resolve(
-          isWeb: false,
-          platform: TargetPlatform.android,
-          sparkTestWebOptions: sparkOptions,
-        ),
-        throwsA(isA<FirebaseConfigurationException>()),
-      );
-    },
-  );
-  for (final config in [
-    const FirebaseStartupConfig(
-      cloudProject: 'velora-spark-test',
-      stagingFlagPresent: true,
-    ),
-    const FirebaseStartupConfig(
-      cloudProject: 'velora-spark-test',
-      emulatorFlagPresent: true,
-    ),
-    const FirebaseStartupConfig(
-      cloudProject: 'velora-spark-test',
-      staffDemo: true,
-    ),
-    const FirebaseStartupConfig(
-      cloudProject: 'velora-spark-test',
-      host: '127.0.0.1',
-    ),
-  ]) {
-    test(
-      'Spark test profile rejects conflicting selection ${config.hashCode}',
-      () {
-        expect(
-          () => config.resolve(
-            isWeb: true,
-            platform: TargetPlatform.windows,
-            sparkTestWebOptions: sparkOptions,
+      var initialized = false;
+      await expectLater(
+        app.initializeVeloraFirebase(
+          policy: policy,
+          configuration: const FirebaseStartupConfig(
+            cloudProject: 'velora-spark-test',
           ),
-          throwsA(isA<FirebaseConfigurationException>()),
-        );
-      },
-    );
-  }
+          isWeb: isWeb,
+          platform: TargetPlatform.android,
+          initialize: (_) async => initialized = true,
+        ),
+        throwsA(isA<FirebaseConfigurationException>()),
+      );
+      expect(initialized, isFalse);
+    }
+  });
 
   const cloud = FirebaseStartupConfig(cloudProject: 'velora-73222');
   test(
@@ -641,10 +580,6 @@ void main() {
     );
   });
   const staging = FirebaseStartupConfig(staging: true);
-  test('retired staging options remain unconfigured', () {
-    expect(StagingFirebaseOptions.web, isNull);
-    expect(StagingFirebaseOptions.android, isNull);
-  });
   test(
     'staging requires real registered configuration; current scaffold is empty',
     () {
@@ -711,7 +646,6 @@ void main() {
           isWeb: false,
           platform: TargetPlatform.android,
           androidFlavor: 'staging',
-          androidOptions: options(),
         ),
         throwsA(
           isA<FirebaseConfigurationException>().having(
@@ -730,7 +664,6 @@ void main() {
           isWeb: false,
           platform: TargetPlatform.android,
           androidFlavor: flavor,
-          androidOptions: options(),
         ),
         throwsStateError,
       );
@@ -756,63 +689,39 @@ void main() {
       );
     }
   });
-  test(
-    'Android staging rejects missing and protected native-equivalent options',
-    () {
-      for (final native in <FirebaseOptions?>[
-        null,
-        options(project: 'velora-73222'),
-      ]) {
-        expect(
-          () => staging.resolve(
-            isWeb: false,
-            platform: TargetPlatform.android,
-            androidFlavor: 'staging',
-            androidOptions: native,
-          ),
-          throwsStateError,
-        );
-      }
-      expect(
-        () => staging.resolve(
-          isWeb: false,
-          platform: TargetPlatform.android,
-          androidFlavor: 'staging',
-          androidOptions: options(appId: '1:123:android:fixture'),
-        ),
-        throwsStateError,
-      ); // Registration does not lift the native verification gate.
-    },
-  );
-  test(
-    'Android variant has exact package and cannot use legacy Google Services fallback',
-    () {
-      final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-      expect(gradle, contains('applicationId = "com.example.velora.staging"'));
-      expect(gradle, contains('create("staging")'));
-      expect(gradle, contains('applicationId = "com.example.velora"'));
-      expect(
-        gradle.indexOf('if (!stagingJson.isFile)'),
-        lessThan(gradle.indexOf('android {')),
-      );
-      expect(gradle, contains('src/staging/google-services.json'));
-      expect(gradle, contains('legacy fallback forbidden'));
-      expect(
-        gradle,
-        contains(
-          'registration/configuration review and native verification require separate approval',
-        ),
-      );
-      expect(
-        File('android/app/src/staging/google-services.json').existsSync(),
-        false,
-      );
-      final activity = File(
-        'android/app/src/main/kotlin/com/example/velora/MainActivity.kt',
-      ).readAsStringSync();
-      expect(activity, contains('package com.example.velora'));
-    },
-  );
+  test('retired staging rejects Android before initialization', () async {
+    final policy = AndroidPilotPolicy.parse(
+      const {},
+      isWeb: false,
+      platform: TargetPlatform.android,
+    );
+    var initialized = false;
+
+    await expectLater(
+      app.initializeVeloraFirebase(
+        policy: policy,
+        configuration: const FirebaseStartupConfig(staging: true),
+        isWeb: false,
+        platform: TargetPlatform.android,
+        initialize: (_) async => initialized = true,
+      ),
+      throwsA(isA<FirebaseConfigurationException>()),
+    );
+
+    expect(initialized, isFalse);
+  });
+
+  test('Android retains only the REAL application package', () {
+    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+    expect(gradle, contains('applicationId = "com.example.velora"'));
+    expect(gradle, isNot(contains('create("staging")')));
+    expect(gradle, isNot(contains('com.example.velora.staging')));
+    expect(gradle, contains('REAL Android Firebase'));
+    expect(gradle, contains('conflictingCloudProfile'));
+    expect(gradle, contains('VELORA_STAGING'));
+    expect(gradle, contains('Android Google Services identity does not match'));
+  });
+
   test(
     'unsupported staging platform and unapproved live profile are blocked',
     () {
@@ -912,8 +821,8 @@ void main() {
         true,
       );
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
-      expect(gradle, contains('VELORA_STAGING=true'));
-      expect(gradle, contains('Android staging BLOCKED'));
+      expect(gradle, contains('VELORA_STAGING'));
+      expect(gradle, contains('Retired Android profile is not supported'));
       expect(
         File('lib/main.dart').readAsStringSync(),
         isNot(contains('DefaultFirebaseOptions')),

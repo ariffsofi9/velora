@@ -209,3 +209,19 @@ repair every application bug.
 - [Roadmap](ROADMAP.md)
 - [Product specification](SPEC.md)
 - [Inventory cutover](firebase/inventory-cutover.md)
+
+
+## REAL-only application maintenance
+
+The supported application uses the REAL Firebase project velora-73222.
+Spark TEST and staging application configurations are retired.
+
+The standalone Android diagnostic, qualification and preview projects
+are retired. Shared SQLite and IndexedDB recovery infrastructure remains.
+
+The Web journal engine is in lib/services/indexed_db_journal_engine.dart.
+Synthetic diagnostic and browser recovery fixtures are under test/helpers.
+
+Keep automated REAL application regression tests and isolated Worker tests.
+The default Node test script is a subset; supplemental HTTP, provider,
+security and Worker runtime tests remain necessary.

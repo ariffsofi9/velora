@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_tokens.dart';
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_inventory_movement_repository.dart';
@@ -103,7 +102,7 @@ class _ArchivedItemsPageState extends State<ArchivedItemsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.background,
+    backgroundColor: Theme.of(context).colorScheme.surface,
     appBar: AppBar(title: const Text('Archived Items')),
     body: StreamBuilder<List<InventoryItem>>(
       key: ObjectKey(_stream),
@@ -135,13 +134,16 @@ class _ArchivedItemsPageState extends State<ArchivedItemsPage> {
         }
         final items = snapshot.data ?? const <InventoryItem>[];
         if (items.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Text(
                 'No archived items.',
-                key: ValueKey('archived-empty'),
+                key: const ValueKey('archived-empty'),
                 textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
           );

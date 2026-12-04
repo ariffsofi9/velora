@@ -9,8 +9,8 @@ import 'dart:js_interop';
 import 'package:web/web.dart' as web;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:velora/journal_qualification/indexed_db_journal_engine.dart';
-import 'package:velora/journal_qualification/web_main.dart';
+import 'package:velora/services/indexed_db_journal_engine.dart';
+import 'helpers/chrome_recovery_qualification.dart';
 import 'package:velora/services/platform_journal_store.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
 

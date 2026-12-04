@@ -2,7 +2,6 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import 'package:flutter/widgets.dart';
 import '../firebase_options.dart';
-import '../firebase_spark_test_options.dart';
 import 'android_pilot_policy.dart';
 
 class FirebaseConfigurationException extends StateError {
@@ -103,10 +102,8 @@ class FirebaseStartupConfig {
     required bool isWeb,
     required TargetPlatform platform,
     FirebaseOptions? webOptions = DefaultFirebaseOptions.web,
-    FirebaseOptions? androidOptions,
     String? androidFlavor = appFlavor,
     FirebaseOptions cloudOptions = DefaultFirebaseOptions.android,
-    FirebaseOptions? sparkTestWebOptions = SparkTestFirebaseOptions.web,
   }) {
     if (pilotPolicy != null) {
       if (!pilotPolicy.isValid ||
@@ -137,36 +134,6 @@ class FirebaseStartupConfig {
         (pilotPolicy?.state == AndroidPilotState.normal && !conflictsWithCloud
             ? AndroidPilotPolicy.approvedProject
             : null);
-    if (project == SparkTestFirebaseOptions.projectId) {
-      // Separate Web-only acceptance target. Native Android remains blocked
-      // until its project registration/Google Services identity is reviewed.
-      final options = sparkTestWebOptions;
-      if (!isWeb ||
-          conflictsWithCloud ||
-          options == null ||
-          options.projectId != SparkTestFirebaseOptions.projectId ||
-          !RegExp(r'^[0-9]+$').hasMatch(options.messagingSenderId) ||
-          options.messagingSenderId ==
-              DefaultFirebaseOptions.web.messagingSenderId ||
-          !options.appId.startsWith('1:${options.messagingSenderId}:web:') ||
-          options.appId.split(':').length != 4 ||
-          options.appId.split(':').last.isEmpty ||
-          options.apiKey.isEmpty ||
-          options.apiKey == DefaultFirebaseOptions.web.apiKey ||
-          options.apiKey == DefaultFirebaseOptions.android.apiKey ||
-          options.authDomain !=
-              '${SparkTestFirebaseOptions.projectId}.firebaseapp.com' ||
-          (options.storageBucket != null &&
-              options.storageBucket !=
-                  '${SparkTestFirebaseOptions.projectId}.firebasestorage.app' &&
-              options.storageBucket !=
-                  '${SparkTestFirebaseOptions.projectId}.appspot.com')) {
-        _fail(
-          'Spark test profile blocked: verified separate Web app configuration required; no production fallback.',
-        );
-      }
-      return options;
-    }
     if (project != null) {
       if (project != AndroidPilotPolicy.approvedProject ||
           (!isWeb && platform != TargetPlatform.android) ||
