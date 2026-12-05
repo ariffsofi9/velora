@@ -17,6 +17,7 @@ function messageFor({invitation, recipient, businessName, businessType}, base) {
     ? categoryAliases.get(businessType) ?? businessType.trim()
     : 'Unspecified';
   const link = base ? `${base}${prefix}${invitation.code}` : undefined;
+  const manualCode = invitation.shortCode ?? invitation.code;
   const expiry = new Intl.DateTimeFormat('en-MY', {
     timeZone: 'Asia/Kuala_Lumpur',
     dateStyle: 'medium',
@@ -35,8 +36,8 @@ function messageFor({invitation, recipient, businessName, businessType}, base) {
     ${link
       ? `<p style="margin:24px 0"><a href="${escapeHtml(link)}" style="display:inline-block;background:#885B42;color:#fff;padding:14px 24px;border-radius:10px;text-decoration:none">Accept Invitation</a></p>
          <p>Open VELORA, choose Join with an Invitation, then use the invitation from your email.</p>
-         <p>Manual code:</p><p style="overflow-wrap:anywhere;word-break:break-all">${escapeHtml(invitation.code)}</p>`
-      : `<p>Invitation code:</p><p style="overflow-wrap:anywhere;word-break:break-all">${escapeHtml(invitation.code)}</p>`}
+         <p>Manual code:</p><p style="font-size:26px;font-weight:bold;letter-spacing:4px;overflow-wrap:anywhere">${escapeHtml(manualCode)}</p>`
+      : `<p>Invitation code:</p><p style="font-size:26px;font-weight:bold;overflow-wrap:anywhere">${escapeHtml(manualCode)}</p>`}
     <p>Use your invited email address. Verify your email before joining.</p>
     <p>Open VELORA and choose Join with an Invitation.</p>
     <p style="font-size:12px;color:#666">Keep this invitation private. If you were not expecting it, ignore this email.</p>
@@ -51,7 +52,7 @@ function messageFor({invitation, recipient, businessName, businessType}, base) {
       `Workspace category: ${category || 'Unspecified'}`,
       '',
       ...(base ? [`Accept Invitation: ${base}${prefix}${invitation.code}`] : []),
-      `Invitation code: ${invitation.code}`,
+      `Invitation code: ${manualCode}`,
       `Expires at ${invitation.expiresAt} (UTC).`,
       '',
       'On the VELORA Login page, choose Join with an Invitation.',

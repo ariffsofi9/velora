@@ -639,7 +639,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                       Text(identity),
                   if (!widget.ownerMode)
                     const Text(
-                      'Verify your invited email, then paste your invitation link or one-time code.',
+                      'Verify your invited email, then enter your 6-digit code or paste your invitation link.',
                     ),
                   const SizedBox(height: 20),
                   if (_available)

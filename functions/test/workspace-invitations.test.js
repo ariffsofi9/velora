@@ -407,3 +407,86 @@ test('historical business aliases and stored types preserve idempotency',async()
   assert.equal((await createWorkspace({...args,data:{...data,businessType:'Catering'}})).created,false);
   assert.equal(store.docs.get('cafes/a').businessType,'Catering');
 });
+
+test('manual invitation code is six digits and joins the invited account', async () => {
+  const f = fixture();
+  const invite = await f.create();
+  assert.match(invite.shortCode, /^[0-9]{6}$/);
+  assert.match(invite.code, /^[a-f0-9]{32}\.[a-f0-9]{64}$/);
+  const joined = await redeem(f, {code: invite.shortCode});
+  assert.equal(joined.cafeId, 'a');
+  await assert.rejects(redeem(f, invite), code('failed-precondition'));
+});
+
+test('long invitation token consumes the same manual invitation', async () => {
+  const f = fixture();
+  const invite = await f.create();
+  await redeem(f, invite);
+  await assert.rejects(
+    redeem(f, {code: invite.shortCode}),
+    code('failed-precondition')
+  );
+});
+
+test('manual code cannot be redeemed by another verified email', async () => {
+  const f = fixture();
+  const invite = await f.create();
+  await assert.rejects(invitations.redeemStaffInvitation({
+    ...f.base,
+    auth: {uid: 'other', token: {
+      email_verified: true, email: 'other@example.test'
+    }},
+    data: {code: invite.shortCode}
+  }), code('permission-denied'));
+  assert.equal(f.store.docs.has('user_cafe_memberships/other'), false);
+  assert.equal((await redeem(f, {code: invite.shortCode})).cafeId, 'a');
+});
+
+test('manual code requires verified email', async () => {
+  const f = fixture();
+  const invite = await f.create();
+  await assert.rejects(invitations.redeemStaffInvitation({
+    ...f.base,
+    auth: {...f.staff, token: {...f.staff.token, email_verified: false}},
+    data: {code: invite.shortCode}
+  }), code('failed-precondition'));
+});
+
+test('expired manual invitation cannot join', async () => {
+  const f = fixture();
+  const invite = await f.create();
+  f.advance();
+  await assert.rejects(
+    redeem(f, {code: invite.shortCode}),
+    code('failed-precondition')
+  );
+});
+
+test('manual invitation attempts share the existing redemption limit', async () => {
+  const f = fixture();
+  const invite = await f.create();
+  const wrong = invite.shortCode === '000000' ? '000001' : '000000';
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await assert.rejects(redeem(f, {code: wrong}), code('permission-denied'));
+  }
+  await assert.rejects(
+    redeem(f, {code: invite.shortCode}),
+    code('resource-exhausted')
+  );
+});
+
+test('email contains the manual code and preserves the secure link', async () => {
+  const {createStaffInvitationEmail} = await emailDelivery;
+  const {options} = emailFixture();
+  let message;
+  const issued = await createStaffInvitationEmail({
+    approvedLanding,
+    dispatch: async value => {
+      message = value;
+      return 'accepted';
+    }
+  })(options);
+  assert.ok(message.text.includes(`Invitation code: ${issued.invitation.shortCode}`));
+  assert.ok(message.html.includes(issued.invitation.shortCode));
+  assert.ok(message.text.includes(`${approvedLanding}#invite=${issued.invitation.code}`));
+});

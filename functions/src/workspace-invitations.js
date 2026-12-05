@@ -3,7 +3,7 @@ const {activeMembershipGeneration} = require('./membership-generation');
 const {mutationEpisode} = require('./mutation-episode');
 const {removedStaff, applyStaffRejoin} = require('./membership-rejoin');
 
-const {randomBytes, createHash, timingSafeEqual} = require('node:crypto');
+const {randomBytes, randomInt, createHash, timingSafeEqual} = require('node:crypto');
 class InvitationError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
@@ -76,6 +76,9 @@ async function issueStaffInvitation({auth, data, store, now = () => new Date(),
   const invitationId = random(16).toString('hex');
   const secret = random(32).toString('hex');
   const code = `${invitationId}.${secret}`;
+  // The manual code is an alternative credential, not the link token.
+  const shortCode = String(randomInt(0, 1000000)).padStart(6, '0');
+  const shortPath = `workspace_invite_requests/short_${hash(`${targetEmail}\0${shortCode}`)}`;
   const time = now(); const expires = new Date(time.getTime() + 24 * 60 * 60 * 1000);
   const business = await store.runTransaction(async (tx) => {
     const authority = await owner(tx, uid);
@@ -121,9 +124,12 @@ async function issueStaffInvitation({auth, data, store, now = () => new Date(),
     }
     const invitePath = `workspace_invitations/${invitationId}`;
     if (await tx.get(invitePath)) fail('unavailable', 'Please create a new invitation request.');
+    // Never overwrite another invitation's manual-code mapping.
+    if (await tx.get(shortPath)) fail('unavailable', 'Please create a new invitation request.');
+    tx.create(shortPath, {invitationId, createdAt: toTimestamp(time)});
     tx.create(invitePath, {cafeId, ownerUid: uid, email: targetEmail, role: 'staff',
       issuerBindingVersion: 1, issuerMembershipGeneration: generation,
-      tokenHash: hash(code), status: 'pending', schemaVersion: 1,
+      tokenHash: hash(code), shortCodeHash: hash(shortCode), status: 'pending', schemaVersion: 1,
       createdAt: toTimestamp(time), expiresAt: toTimestamp(expires), ...binding});
     tx.create(receipt, {uid, cafeId, invitationId, createdAt: toTimestamp(time)});
     if (tx.pendingInvitations) tx.set(recipientPath, {cafeId, invitationId});
@@ -132,7 +138,7 @@ async function issueStaffInvitation({auth, data, store, now = () => new Date(),
     return {businessName: name.length <= 80 && !/\p{Cc}/u.test(name) ? name : '',
       businessType: authority.businessType};
   });
-  return {invitation: {invitationId, code, expiresAt: expires.toISOString()},
+  return {invitation: {invitationId, code, shortCode, expiresAt: expires.toISOString()},
     recipient: targetEmail, ...business};
 }
 
@@ -169,7 +175,8 @@ async function redeemStaffInvitation({auth, data, store, now = () => new Date(),
   const uid = actor(auth); input(data, ['code']);
   if (auth.token?.email_verified !== true) fail('failed-precondition', 'Verify your email and sign in again before joining.');
   const address = email(auth.token.email);
-  if (typeof data.code !== 'string' || !/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(data.code)) {
+  const manual = typeof data.code === 'string' && /^[0-9]{6}$/.test(data.code);
+  if (typeof data.code !== 'string' || (!manual && !/^[a-f0-9]{32}\.[a-f0-9]{64}$/.test(data.code))) {
     fail('invalid-argument', 'Invalid invitation code.');
   }
   const time = now();
@@ -181,11 +188,19 @@ async function redeemStaffInvitation({auth, data, store, now = () => new Date(),
     const counter = {count: (rate?.count ?? 0) + 1, updatedAt: toTimestamp(time)};
     if (rate) tx.update(path, counter); else tx.create(path, counter);
   });
-  const invitationId = data.code.split('.')[0];
   return store.runTransaction(async (tx) => {
+    let invitationId = data.code.split('.')[0];
+    if (manual) {
+      const shortPath = `workspace_invite_requests/short_${hash(`${address}\0${data.code}`)}`;
+      const lookup = await tx.get(shortPath);
+      invitationId = lookup?.invitationId;
+      if (typeof invitationId !== 'string' || !/^[a-f0-9]{32}$/.test(invitationId)) {
+        fail('permission-denied', 'Invitation is invalid or not available for this account.');
+      }
+    }
     const path = `workspace_invitations/${invitationId}`;
     const invite = await tx.get(path);
-    const digest = invite?.tokenHash;
+    const digest = manual ? invite?.shortCodeHash : invite?.tokenHash;
     if (!invite || invite.schemaVersion !== 1 || !id(invite.ownerUid) || !id(invite.cafeId) ||
         invite.role !== 'staff' || typeof digest !== 'string' || !/^[a-f0-9]{64}$/.test(digest) ||
         !timingSafeEqual(Buffer.from(digest, 'hex'), Buffer.from(hash(data.code), 'hex')) || invite.email !== address) {

@@ -272,6 +272,7 @@ class StaffInvitationCreation {
     if (response is Map<String, dynamic>) {
       final id = response['invitationId'];
       final code = response['code'];
+      final shortCode = response['shortCode'];
       final expiry = response['expiresAt'];
       if (id is String &&
           id.length == 32 &&
@@ -298,7 +299,18 @@ class StaffInvitationCreation {
             'unavailable' || null => StaffInvitationDelivery.unavailable,
             _ => StaffInvitationDelivery.unknown,
           };
-          return StaffInvitation(id, code, expiry, delivery: delivery);
+          if (shortCode != null &&
+              (shortCode is! String ||
+                  shortCode.length != 6 ||
+                  !RegExp(r'^[0-9]{6}$').hasMatch(shortCode))) {
+            throw const FormatException('Invalid manual invitation code.');
+          }
+          return StaffInvitation(
+            id,
+            shortCode is String ? shortCode : code,
+            expiry,
+            delivery: delivery,
+          );
         }
       }
     }
