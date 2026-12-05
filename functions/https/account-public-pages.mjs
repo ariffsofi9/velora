@@ -1,6 +1,6 @@
 // Public, read-only pages. Account mutations happen only in Firebase Auth.
 const fingerprint = 'D3:4D:11:0B:A4:2E:B6:1D:5A:36:43:A9:E8:A9:AC:49:E1:48:E0:07:4A:B1:32:68:40:15:64:49:8A:BB:40:3D';
-const keyHash = '7654950e83a26f28660e141e1a09f2f29ae7202534effeb4598ceac1d95a1930';
+const keyHashes = ['7654950e83a26f28660e141e1a09f2f29ae7202534effeb4598ceac1d95a1930', 'dab33a4085b7fed20804fa871d298a3211839e8c114247b04bf20d2e971faa2b'];
 const headers = {'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff', 'x-robots-tag': 'noindex, nofollow',
   'cross-origin-opener-policy': 'same-origin'};
@@ -53,7 +53,8 @@ export function createAccountPublicPages(publicOrigin) {
   try {
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
     const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
-    if (hash !== ${JSON.stringify(keyHash)}) { stop('This link is not configured for VELORA. Request a new link.'); return; }
+    const approvedKeyHashes = ${JSON.stringify(keyHashes)};
+    if (!approvedKeyHashes.includes(hash)) { stop('This link is not configured for VELORA. Request a new link.'); return; }
     const [{initializeApp}, sdk] = await Promise.all([
       import('https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js'),

@@ -41,3 +41,41 @@ test('account action page does not reflect action secrets and requires explicit 
   assert.equal(handle(new Request(origin + '/account/open?x=1')).status, 404);
   assert.ok((await handle(new Request(origin + '/account/open')).text()).includes('Open VELORA'));
 });
+
+test('account action accepts only the two configured VELORA key hashes', async () => {
+  const html = await handle(new Request(origin + '/account/action')).text();
+  const match = html.match(/const approvedKeyHashes = (\[[^\r\n]+\]);/);
+  assert.ok(match);
+  assert.deepEqual(JSON.parse(match[1]), [
+    '7654950e83a26f28660e141e1a09f2f29ae7202534effeb4598ceac1d95a1930',
+    'dab33a4085b7fed20804fa871d298a3211839e8c114247b04bf20d2e971faa2b',
+  ]);
+  assert.ok(html.includes('if (!approvedKeyHashes.includes(hash))'));
+
+  const script = html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+  const elements = new Map();
+  const key = 'AIza' + 'x'.repeat(35);
+
+  await new vm.Script(script).runInNewContext({
+    document: {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, {});
+        return elements.get(id);
+      },
+    },
+    location: {
+      search: '?mode=resetPassword&apiKey=' + key + '&oobCode=fixture',
+      pathname: '/account/action',
+    },
+    history: {replaceState() {}},
+    addEventListener() {},
+    URLSearchParams,
+    TextEncoder,
+    crypto,
+  });
+
+  assert.equal(elements.get('status').textContent,
+    'This link is not configured for VELORA. Request a new link.');
+  assert.equal(elements.get('reset').hidden, true);
+  assert.equal(elements.get('apply').hidden, true);
+});
