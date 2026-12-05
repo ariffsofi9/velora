@@ -11,6 +11,8 @@ import {createMenuHttp} from '../https/menu-http.mjs';
 import {createAiHttp} from '../https/ai-http.mjs';
 import {createSavedRecipesHttp} from '../https/saved-recipes-http.mjs';
 import {createHttpPolicy} from './http-policy.mjs';
+import {createStaffInvitationLanding} from '../https/staff-invitation-landing.mjs';
+import {createAccountPublicPages} from '../https/account-public-pages.mjs';
 
 const inventoryRoutes = ['/inventory/create', '/inventory/update', '/inventory/adjust-stock', '/inventory/lifecycle', '/inventory/reconcile'];
 const invitationRoutes = ['/staff/create', '/staff/revoke', '/staff/redeem', '/staff/reconcile'];
@@ -28,9 +30,9 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   verificationTimeoutMs = 5000, bodyTimeoutMs = 5000, cleanupTimeoutMs = 100,
   transactionTimeoutMs = 20000, rpcTimeoutMs = 5000, maxResponseBytes = 262144,
   workspaceIdFactory, allowInvitationRejoin = false, enableSavedRecipes = false, ai, emailDispatch,
-  onRemovalEmail} = {}) {
+  onRemovalEmail, enableInvitationLinks = false} = {}) {
   requireBackendProject(projectId, realWorker);
-  if (typeof enableSavedRecipes !== 'boolean') throw new BackendError('configuration', 'invalid-configuration');
+  if (typeof enableInvitationLinks !== 'boolean' || typeof enableSavedRecipes !== 'boolean') throw new BackendError('configuration', 'invalid-configuration');
   const hasCredential = credential !== undefined;
   const hasProvider = injectedAccessToken !== undefined;
   const invalidCredentials = realWorker
@@ -65,10 +67,12 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     getAccount, timeoutMs: identityTimeoutMs}) : undefined;
   const rejoin = {allowRejoin: allowInvitationRejoin, resolveAccount, accountTimeoutMs: identityTimeoutMs};
   const common = {projectId, storeProjectId: store.projectId, verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs};
+  const approvedLanding = realWorker ? `${publicOrigin}/staff/accept` : undefined;
+  const emailLanding = enableInvitationLinks ? approvedLanding : undefined;
   // Validate the existing boundary's budgets at construction without any I/O.
   createInventoryHttp({...common, verifyIdentity, store, timestamp: store.timestamp,
     toTimestamp: store.toTimestamp, deleteValue: store.deleteValue});
-  createInvitationHttp({...common, ...rejoin, verifyIdentity, store, now: () => new Date(now()), emailDispatch});
+  createInvitationHttp({...common, ...rejoin, verifyIdentity, store, now: () => new Date(now()), emailDispatch, approvedLanding: emailLanding});
   createWorkspaceHttp({...common, verifyIdentity, store, timestamp: store.timestamp,
     ...(workspaceIdFactory === undefined ? {} : {idFactory: workspaceIdFactory})});
   createStaffHttp({...common, verifyIdentity, store, timestamp: store.timestamp, getAccount,
@@ -135,7 +139,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
             : aiOptions && aiRoutes.includes(path)
               ? createAiHttp({...common, ...aiOptions, getAccount, verifyIdentity: capture, store: scopedStore})
               : createInvitationHttp({...common, ...rejoin, verifyIdentity: capture, store: scopedStore,
-                now: () => new Date(now()), emailDispatch});
+                now: () => new Date(now()), emailDispatch, approvedLanding: emailLanding});
     // No universal membership gate: onboarding/redemption retain their actual
     // canonical admission policies. Callable disabled flags remain untouched.
     return operation(request);
@@ -143,5 +147,12 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   const fetch = createHttpPolicy({projectId, realWorker, publicOrigin, allowedOrigins, enableLocalFrontend, maxConcurrent, admission,
     routes: [...inventoryRoutes, ...invitationRoutes, ...workspaceRoutes, ...staffRoutes, ...menuRoutes,
       ...(aiOptions ? aiRoutes : []), ...(enableSavedRecipes ? recipeRoutes : [])], handler});
-  return Object.freeze({projectId, fetch});
+  const landing = approvedLanding
+    ? createStaffInvitationLanding(approvedLanding)
+    : undefined;
+  const publicPages = realWorker ? createAccountPublicPages(publicOrigin) : undefined;
+  return Object.freeze({projectId, fetch: (request, deferCleanup) =>
+    publicPages?.(request) ?? (landing && request.url === approvedLanding
+      ? landing(request)
+      : fetch(request, deferCleanup))});
 }

@@ -98,3 +98,18 @@ test('incomplete configuration, invalid key or prior abort never dispatches', as
   assert.equal(await dispatch(message, {idempotencyKey: key, signal: AbortSignal.abort()}), 'not-attempted');
   assert.equal(calls, 0);
 });
+
+test('HTML invitation preserves plain-text fallback and idempotency', async () => {
+  const html = '<p>Fixture invitation</p>';
+  const dispatch = adapter(async (url, options) => {
+    const body = JSON.parse(options.body);
+    assert.equal(body.htmlContent, html);
+    assert.equal(body.textContent, message.text);
+    assert.equal(body.to[0].contactPixelTrackingConsent, false);
+    assert.ok(body.headers.idempotencyKey);
+    return Response.json({messageId: 'fixture-html'}, {status: 201});
+  });
+  assert.equal(await dispatch({...message, html}, {
+    idempotencyKey: key, signal,
+  }), 'accepted');
+});

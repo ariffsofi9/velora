@@ -5,13 +5,47 @@ export {parseStaffInvitationLink} from './staff-invitation-link.mjs';
 const prefix = '#invite=';
 const categoryAliases = new Map([['cafe', 'Café'], ['bakery', 'Bakery'], ['restaurant', 'Restaurant']]);
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;',
+    '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
 function messageFor({invitation, recipient, businessName, businessType}, base) {
   const category = typeof businessType === 'string' && !/\p{Cc}/u.test(businessType)
     ? categoryAliases.get(businessType) ?? businessType.trim()
     : 'Unspecified';
+  const link = base ? `${base}${prefix}${invitation.code}` : undefined;
+  const expiry = new Intl.DateTimeFormat('en-MY', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(invitation.expiresAt));
+
+  const html = `<div style="max-width:520px;margin:auto;padding:24px;font-family:Arial,sans-serif;color:#302820">
+    <p style="color:#885B42;font-size:20px;font-weight:bold">VELORA</p>
+    <h1 style="font-size:24px">Join your workspace</h1>
+    <p>You have been invited to join <strong>${escapeHtml(businessName)}</strong>.</p>
+    <div style="background:#FAF7F2;padding:16px;border-radius:12px">
+      <p>Role: Staff</p>
+      <p>Business: ${escapeHtml(category || 'Unspecified')}</p>
+      <p>Expires: ${escapeHtml(expiry)} (MYT)</p>
+    </div>
+    ${link
+      ? `<p style="margin:24px 0"><a href="${escapeHtml(link)}" style="display:inline-block;background:#885B42;color:#fff;padding:14px 24px;border-radius:10px;text-decoration:none">Accept Invitation</a></p>
+         <p>Open VELORA, choose Join with an Invitation, then use the invitation from your email.</p>
+         <p>Manual code:</p><p style="overflow-wrap:anywhere;word-break:break-all">${escapeHtml(invitation.code)}</p>`
+      : `<p>Invitation code:</p><p style="overflow-wrap:anywhere;word-break:break-all">${escapeHtml(invitation.code)}</p>`}
+    <p>Use your invited email address. Verify your email before joining.</p>
+    <p>Open VELORA and choose Join with an Invitation.</p>
+    <p style="font-size:12px;color:#666">Keep this invitation private. If you were not expecting it, ignore this email.</p>
+  </div>`;
+
   return {
     to: recipient,
     subject: 'Your VELORA Staff invitation',
+    html,
     text: [
       `You have been invited to join ${businessName} as Staff in VELORA.`,
       `Workspace category: ${category || 'Unspecified'}`,

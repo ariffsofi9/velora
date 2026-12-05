@@ -142,15 +142,17 @@ void main() {
       expect(auth.addresses, ['owner@example.test']);
       expect(find.text(ForgotPasswordPage.confirmationMessage), findsOneWidget);
       expect(find.text('Check your inbox and spam folder.'), findsOneWidget);
-      expect(find.text('Send again in 60s'), findsOneWidget);
+      expect(find.text('Send again in 01:00'), findsOneWidget);
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull,
       );
       await tester.pump(const Duration(seconds: 59));
-      expect(find.text('Send again in 1s'), findsOneWidget);
+      expect(find.text('Send again in 00:01'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Send Reset Link'), findsOneWidget);
+      expect(find.text('Resend Link'), findsOneWidget);
+      expect(find.text('Check your email'), findsOneWidget);
+      expect(find.text('Use another email'), findsOneWidget);
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
@@ -171,7 +173,7 @@ void main() {
           find.text(ForgotPasswordPage.confirmationMessage),
           findsOneWidget,
         );
-        expect(find.text('Send again in 60s'), findsOneWidget);
+        expect(find.text('Send again in 01:00'), findsOneWidget);
         expect(find.textContaining(code), findsNothing);
         await tester.pumpWidget(const SizedBox());
       },

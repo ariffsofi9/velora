@@ -1,208 +1,208 @@
-import '../../core/theme/app_tokens.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
-import 'app_notification.dart';
-import 'notification_card.dart';
+import 'notification_service.dart';
 
-class NotificationHistoryPage extends StatefulWidget {
-  const NotificationHistoryPage({super.key});
+class NotificationHistoryPage extends StatelessWidget {
+  final NotificationService service;
 
-  @override
-  State<NotificationHistoryPage> createState() =>
-      _NotificationHistoryPageState();
-}
+  const NotificationHistoryPage({super.key, required this.service});
 
-class _NotificationHistoryPageState extends State<NotificationHistoryPage> {
-  final List<AppNotification> _notifications = [
-    AppNotification(
-      id: '1',
-      title: 'Near Expiry Alert',
-      message: 'Milk will expire soon. Try to use it first.',
-      createdAt: DateTime.now().subtract(const Duration(minutes: 8)),
-      priority: NotificationPriority.high,
-      isRead: false,
-    ),
-    AppNotification(
-      id: '2',
-      title: 'Low Stock Alert',
-      message: 'Egg quantity is low. You may need to restock.',
-      createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-      priority: NotificationPriority.medium,
-      isRead: false,
-    ),
-    AppNotification(
-      id: '3',
-      title: 'Inventory Reminder',
-      message: 'Check your inventory today to avoid food waste.',
-      createdAt: DateTime.now().subtract(const Duration(days: 1)),
-      priority: NotificationPriority.low,
-      isRead: true,
-    ),
-  ];
+  Future<void> _clear(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear history?'),
+        content: const Text(
+          'This removes notification history on this device only. '
+          'Inventory and current alerts will not change.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
 
-  int get unreadCount {
-    return _notifications.where((item) => !item.isRead).length;
-  }
-
-  void _toggleRead(String id) {
-    setState(() {
-      final index = _notifications.indexWhere((item) => item.id == id);
-      if (index == -1) return;
-
-      final current = _notifications[index];
-
-      _notifications[index] = current.copyWith(isRead: !current.isRead);
-    });
-  }
-
-  void _dismissNotification(String id) {
-    setState(() {
-      _notifications.removeWhere((item) => item.id == id);
-    });
-  }
-
-  void _markAllAsRead() {
-    setState(() {
-      for (int i = 0; i < _notifications.length; i++) {
-        _notifications[i] = _notifications[i].copyWith(isRead: true);
-      }
-    });
+    if (confirmed == true && context.mounted && service.canAccess) {
+      await service.clearHistory();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        title: const Text(
-          'Notifications',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        iconTheme: const IconThemeData(color: AppColors.textPrimary),
-        actions: [
-          if (_notifications.isNotEmpty)
-            TextButton(
-              onPressed: _markAllAsRead,
-              child: const Text(
-                'Read all',
-                style: TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w600,
+      appBar: AppBar(title: const Text('Notifications')),
+      body: SafeArea(
+        child: AnimatedBuilder(
+          animation: Listenable.merge([service, service.session]),
+          builder: (context, _) {
+            if (!service.canAccess) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Text(
+                    'Notification history requires verified workspace access.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            }
+
+            if (!service.ready || service.hasError) {
+              return Center(
+                child: service.hasError
+                    ? TextButton.icon(
+                        onPressed: () => unawaited(service.load()),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry notifications'),
+                      )
+                    : const CircularProgressIndicator(),
+              );
+            }
+
+            final history = service.history;
+
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+                  children: [
+                    Text(
+                      'Notification preferences',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Control Android alerts on this device. '
+                      'Inventory alerts and history remain available.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          SwitchListTile(
+                            title: const Text('Low Stock & Out of Stock'),
+                            secondary: const Icon(Icons.inventory_2_outlined),
+                            value: service.stockEnabled,
+                            onChanged: (value) =>
+                                unawaited(service.setStockEnabled(value)),
+                          ),
+                          const Divider(height: 1),
+                          SwitchListTile(
+                            title: const Text('Near Expiry & Expired'),
+                            secondary: const Icon(Icons.event_busy_outlined),
+                            value: service.expiryEnabled,
+                            onChanged: (value) =>
+                                unawaited(service.setExpiryEnabled(value)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Alerts are checked while VELORA is active. '
+                      'Android notification permission is required.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Notification history',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text('${service.unreadCount} unread'),
+                    if (history.isNotEmpty)
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          TextButton(
+                            onPressed: () => unawaited(service.markAllRead()),
+                            child: const Text('Read all'),
+                          ),
+                          TextButton(
+                            onPressed: () => unawaited(_clear(context)),
+                            child: const Text('Clear history'),
+                          ),
+                        ],
+                      ),
+                    if (history.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 32),
+                        child: Column(
+                          children: [
+                            Icon(Icons.notifications_none, size: 32),
+                            SizedBox(height: 12),
+                            Text('No notifications yet'),
+                            SizedBox(height: 6),
+                            Text(
+                              'New inventory alerts will appear here.',
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                      ),
+                    for (final item in history)
+                      Card(
+                        margin: const EdgeInsets.only(top: 8),
+                        child: ListTile(
+                          leading: Icon(
+                            item.isRead
+                                ? Icons.notifications_none
+                                : Icons.notifications_active_outlined,
+                            color: item.isRead
+                                ? colors.onSurfaceVariant
+                                : colors.primary,
+                          ),
+                          title: Text(
+                            item.title,
+                            style: TextStyle(
+                              fontWeight: item.isRead
+                                  ? FontWeight.w400
+                                  : FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(item.message),
+                              const SizedBox(height: 6),
+                              Text(
+                                '${MaterialLocalizations.of(context).formatMediumDate(item.createdAt.toLocal())} '
+                                '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(item.createdAt.toLocal()))}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                          trailing: IconButton(
+                            tooltip: item.isRead ? 'Mark unread' : 'Mark read',
+                            icon: Icon(
+                              item.isRead
+                                  ? Icons.mark_email_unread_outlined
+                                  : Icons.done_rounded,
+                            ),
+                            onPressed: () =>
+                                unawaited(service.toggleRead(item.id)),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _HeaderCard(unreadCount: unreadCount),
-          Expanded(
-            child: _notifications.isEmpty
-                ? const _EmptyNotificationView()
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
-                    itemCount: _notifications.length,
-                    itemBuilder: (context, index) {
-                      final notification = _notifications[index];
-
-                      return NotificationCard(
-                        notification: notification,
-                        onToggleRead: () => _toggleRead(notification.id),
-                        onDismiss: () => _dismissNotification(notification.id),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _HeaderCard extends StatelessWidget {
-  final int unreadCount;
-
-  const _HeaderCard({required this.unreadCount});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withAlpha(64),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          const CircleAvatar(
-            radius: 24,
-            backgroundColor: Colors.white24,
-            child: Icon(Icons.notifications_rounded, color: Colors.white),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Smart Alerts',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  unreadCount == 0
-                      ? 'All notifications are read'
-                      : '$unreadCount unread notification',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyNotificationView extends StatelessWidget {
-  const _EmptyNotificationView();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Padding(
-        padding: EdgeInsets.all(24),
-        child: Text(
-          'No notifications yet.\nYour smart alerts will appear here.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 14,
-            height: 1.5,
-            fontWeight: FontWeight.w600,
-          ),
+            );
+          },
         ),
       ),
     );

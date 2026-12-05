@@ -1,6 +1,6 @@
 import {fragmentPattern, landingUrl} from '../backend/staff-invitation-link.mjs';
 
-// Local composition only. The public Worker does not register this route.
+// Exact-address landing. Invitation redemption remains authenticated.
 export function createStaffInvitationLanding(approvedLanding) {
   const address = landingUrl(approvedLanding);
   return request => {
@@ -53,7 +53,7 @@ export function createStaffInvitationLanding(approvedLanding) {
 })();
 </script>
 <link rel="icon" href="data:,">
-<style nonce="${nonce}">body{max-width:34rem;margin:12vh auto;padding:0 1.25rem;font:1rem/1.6 system-ui;color:#14273a}button{font:inherit;padding:.55rem 1rem;cursor:pointer}output{display:block;overflow-wrap:anywhere}</style>
+<style nonce="${nonce}">body{max-width:34rem;margin:12vh auto;padding:0 1.25rem;font:1rem/1.6 system-ui;color:#302820;background:#FAF7F2}button{font:inherit;padding:.8rem 1.2rem;cursor:pointer;background:#885B42;color:white;border:0;border-radius:10px}output{display:block;overflow-wrap:anywhere}</style>
 </head><body><main><p>VELORA</p><h1>Join your workspace</h1>
 <p>New to VELORA? Register with your invited email, choose your password and verify the address.</p>
 <p>On the VELORA Login Page, enter your email and password and choose <strong>Sign in to join with an invitation</strong>.</p>

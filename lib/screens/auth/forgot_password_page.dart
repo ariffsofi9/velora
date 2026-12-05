@@ -3,15 +3,11 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_tokens.dart';
 import '../../services/auth_service.dart';
 import '../../services/android_pilot_policy.dart';
 import 'login_page.dart';
 import 'workspace_gate.dart';
 
-const _ivory = AppColors.background;
-const _sage = AppColors.primary;
-const _forest = AppColors.textPrimary;
 
 class ForgotPasswordPage extends StatefulWidget {
   static const confirmationMessage =
@@ -41,6 +37,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _email;
   bool _loading = false;
+  bool _sent = false;
   bool _feedbackError = false;
   String? _feedback;
   int _cooldown = 0;
@@ -55,6 +52,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   void _invalidateRequest() {
     _revision++;
     _loading = false;
+    _sent = false;
     _feedback = null;
     _cooldown = 0;
     _timer?.cancel();
@@ -133,7 +131,10 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       await (pilot?.authService ?? injected ?? AuthService())
           .sendPasswordResetEmail(email: address);
       if (!current()) return;
-      setState(() => _cooldown = 60);
+      setState(() {
+        _cooldown = 60;
+        _sent = true;
+      });
       _timer?.cancel();
       _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
         if (!mounted) {
@@ -185,183 +186,169 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: const BorderSide(color: AppColors.border),
-    );
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme;
+    final countdown =
+        '${(_cooldown ~/ 60).toString().padLeft(2, '0')}:'
+        '${(_cooldown % 60).toString().padLeft(2, '0')}';
+
     return Scaffold(
-      backgroundColor: _ivory,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back to Login',
+          onPressed: _loading ? null : _backToLogin,
+          icon: const Icon(Icons.arrow_back),
+        ),
+      ),
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.all(constraints.maxWidth < 360 ? 16 : 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Form(
-                    key: _form,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            tooltip: 'Back to Login',
-                            onPressed: _loading ? null : _backToLogin,
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            icon: const Icon(Icons.arrow_back, color: _forest),
-                          ),
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Form(
+                key: _form,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer,
+                          borderRadius: BorderRadius.circular(16),
                         ),
-                        const SizedBox(height: 32),
-                        const Icon(Icons.lock_outline, size: 36, color: _sage),
-                        const SizedBox(height: 24),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            'Forgot password?',
-                            textAlign: TextAlign.center,
-                            style: text.headlineSmall?.copyWith(
-                              color: _forest,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                        child: Icon(
+                          _sent
+                              ? Icons.mark_email_read_outlined
+                              : Icons.lock_outline,
+                          size: 28,
+                          color: colors.onPrimaryContainer,
                         ),
-                        const SizedBox(height: 12),
-                        Text(
-                          "Enter your email and we'll send you a password reset link.",
-                          textAlign: TextAlign.center,
-                          style: text.bodyMedium?.copyWith(
-                            color: AppColors.textSecondary,
-                            height: 1.5,
-                          ),
-                        ),
-                        const SizedBox(height: 32),
-                        TextFormField(
-                          controller: _email,
-                          enabled: !_loading && _allowed,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.done,
-                          autofillHints: const [AutofillHints.email],
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          validator: (value) =>
-                              AuthService.isValidResetEmail(value ?? '')
-                              ? null
-                              : 'Please enter a valid email address.',
-                          onFieldSubmitted: (_) {
-                            _send();
-                          },
-                          onChanged: (_) {
-                            if (_feedback != null) {
-                              setState(() => _feedback = null);
-                            }
-                          },
-                          decoration: InputDecoration(
-                            labelText: 'Email address',
-                            filled: true,
-                            fillColor: Colors.white,
-                            contentPadding: const EdgeInsets.all(16),
-                            constraints: const BoxConstraints(minHeight: 52),
-                            prefixIcon: const Icon(
-                              Icons.mail_outline,
-                              color: _sage,
-                            ),
-                            border: border,
-                            enabledBorder: border,
-                            focusedBorder: border.copyWith(
-                              borderSide: const BorderSide(
-                                color: _sage,
-                                width: 2,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _sage,
-                            foregroundColor: Colors.white,
-                            disabledBackgroundColor: AppColors.border,
-                            disabledForegroundColor: _forest,
-                            minimumSize: const Size.fromHeight(52),
-                            padding: const EdgeInsets.all(16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed: !_allowed || _loading || _cooldown > 0
-                              ? null
-                              : _send,
-                          child: Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              if (_loading)
-                                const SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: _sage,
-                                  ),
-                                ),
-                              Text(
-                                _loading
-                                    ? 'Sending Reset Link'
-                                    : _cooldown > 0
-                                    ? 'Send again in ${_cooldown}s'
-                                    : 'Send Reset Link',
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (!_allowed || _feedback != null) ...[
-                          const SizedBox(height: 16),
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              !_allowed ? _unavailable : _feedback!,
-                              textAlign: TextAlign.center,
-                              style: text.bodyMedium?.copyWith(
-                                color: _feedbackError
-                                    ? AppColors.danger
-                                    : _forest,
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        Text(
-                          'Check your inbox and spam folder.',
-                          textAlign: TextAlign.center,
-                          style: text.bodySmall?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextButton(
-                          onPressed: _loading ? null : _backToLogin,
-                          style: TextButton.styleFrom(
-                            foregroundColor: _sage,
-                            minimumSize: const Size(48, 48),
-                          ),
-                          child: const Text('Back to Login'),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 20),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        _sent ? 'Check your email' : 'Forgot password?',
+                        textAlign: TextAlign.center,
+                        style: text.headlineSmall?.copyWith(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (!_sent)
+                      Text(
+                        'Enter your email to receive a password reset link.',
+                        textAlign: TextAlign.center,
+                        style: text.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    if (!_allowed || _feedback != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            !_allowed ? _unavailable : _feedback!,
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium?.copyWith(
+                              color: _feedbackError
+                                  ? colors.error
+                                  : colors.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_sent) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Check your inbox and spam folder.',
+                        textAlign: TextAlign.center,
+                        style: text.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    Visibility(
+                      visible: !_sent,
+                      maintainState: true,
+                      child: TextFormField(
+                        controller: _email,
+                        enabled: !_loading && _allowed,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.email],
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        validator: (value) =>
+                            AuthService.isValidResetEmail(value ?? '')
+                            ? null
+                            : 'Please enter a valid email address.',
+                        onFieldSubmitted: (_) => _send(),
+                        onChanged: (_) {
+                          if (_feedback != null) {
+                            setState(() => _feedback = null);
+                          }
+                        },
+                        decoration: const InputDecoration(
+                          labelText: 'Email address',
+                          prefixIcon: Icon(Icons.mail_outline, size: 20),
+                          border: OutlineInputBorder(),
+                          constraints: BoxConstraints(minHeight: 52),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      onPressed: !_allowed || _loading || _cooldown > 0
+                          ? null
+                          : _send,
+                      child: Text(
+                        _loading
+                            ? 'Sending Reset Link'
+                            : _cooldown > 0
+                            ? 'Send again in $countdown'
+                            : _sent
+                            ? 'Resend Link'
+                            : 'Send Reset Link',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    if (_sent)
+                      TextButton(
+                        onPressed: _loading || !_allowed
+                            ? null
+                            : () {
+                                setState(() {
+                                  _sent = false;
+                                  _feedback = null;
+                                  _feedbackError = false;
+                                });
+                              },
+                        child: const Text('Use another email'),
+                      ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: _loading ? null : _backToLogin,
+                      child: const Text('Back to Login'),
+                    ),
+                  ],
                 ),
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     );

@@ -9,12 +9,15 @@ import '../../services/workspace_session.dart';
 import '../../services/workspace_inventory_https_transport.dart';
 import '../inventory/item_details_page.dart';
 import '../notifications/widgets_notification/notification_filter_bar.dart';
+import '../notifications/notification_page.dart';
+import '../notifications/notification_service.dart';
 
 class AlertsPage extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
   final WorkspaceInventoryRepository? repository;
   final HttpsWorkspaceInventory? inventoryMutations;
   final StockAttention? initialStockAttention;
+  final NotificationService? notifications;
 
   const AlertsPage({
     super.key,
@@ -22,6 +25,7 @@ class AlertsPage extends StatefulWidget {
     this.repository,
     this.inventoryMutations,
     this.initialStockAttention,
+    this.notifications,
   });
 
   @override
@@ -39,6 +43,7 @@ class _AlertsPageState extends State<AlertsPage> {
     'All',
     ...StockAttention.values.map((attention) => attention.label),
     'Near Expiry',
+    'Expired',
   ];
 
   @override
@@ -87,12 +92,19 @@ class _AlertsPageState extends State<AlertsPage> {
   bool _isNearExpiry(InventoryItem item, DateTime now) =>
       InventoryExpiryPolicy.isNearExpiry(item.expiryDate, now: now);
 
+  bool _isExpired(InventoryItem item, DateTime now) =>
+      InventoryExpiryPolicy.isExpired(item.expiryDate, now: now);
+
   bool _matchesFilter({
     required StockAttention? attention,
     required bool isNearExpiry,
+    required bool isExpired,
   }) {
     if (_selectedFilter == 'Near Expiry') return isNearExpiry;
-    if (_selectedFilter == 'All') return attention != null || isNearExpiry;
+    if (_selectedFilter == 'Expired') return isExpired;
+    if (_selectedFilter == 'All') {
+      return attention != null || isNearExpiry || isExpired;
+    }
     return attention?.label == _selectedFilter;
   }
 
@@ -135,6 +147,20 @@ class _AlertsPageState extends State<AlertsPage> {
           'Alerts',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
+        actions: [
+          if (widget.notifications case final service?)
+            IconButton(
+              tooltip: 'Notification history',
+              icon: const Icon(Icons.history_rounded),
+              onPressed: service.canAccess
+                  ? () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => NotificationPage(service: service),
+                      ),
+                    )
+                  : null,
+            ),
+        ],
       ),
       body: StreamBuilder<List<InventoryItem>>(
         key: ObjectKey(itemsStream),
@@ -167,6 +193,7 @@ class _AlertsPageState extends State<AlertsPage> {
                 return _matchesFilter(
                   attention: LowStockPolicy.attention(item),
                   isNearExpiry: _isNearExpiry(item, now),
+                  isExpired: _isExpired(item, now),
                 );
               })
               .toList(growable: false);
@@ -200,7 +227,15 @@ class _AlertsPageState extends State<AlertsPage> {
                                   quantity: item.quantity,
                                   unit: item.unit,
                                   attention: LowStockPolicy.attention(item),
-                                  isNearExpiry: _isNearExpiry(item, now),
+                                  expiryMessage:
+                                      _isExpired(item, now) ||
+                                          _isNearExpiry(item, now)
+                                      ? InventoryExpiryPolicy.label(
+                                          item.expiryDate,
+                                          now: now,
+                                        )
+                                      : null,
+                                  isExpired: _isExpired(item, now),
                                   onTap: () =>
                                       _openItem(item, session, repository),
                                 );
@@ -223,7 +258,8 @@ class _InventoryAlertCard extends StatelessWidget {
   final int quantity;
   final String unit;
   final StockAttention? attention;
-  final bool isNearExpiry;
+  final String? expiryMessage;
+  final bool isExpired;
   final VoidCallback onTap;
 
   const _InventoryAlertCard({
@@ -232,7 +268,8 @@ class _InventoryAlertCard extends StatelessWidget {
     required this.quantity,
     required this.unit,
     required this.attention,
-    required this.isNearExpiry,
+    required this.expiryMessage,
+    required this.isExpired,
     required this.onTap,
   });
 
@@ -243,11 +280,8 @@ class _InventoryAlertCard extends StatelessWidget {
       StockAttention.lowStock => 'Low stock: $quantity $unit left',
       null => null,
     };
-    final message = [
-      ?stockMessage,
-      if (isNearExpiry) 'Expiring soon',
-    ].join(' · ');
-    final color = attention != null
+    final message = [?stockMessage, ?expiryMessage].join(' · ');
+    final color = attention != null || isExpired
         ? _AlertsPageState.red
         : _AlertsPageState.orange;
 
@@ -256,7 +290,7 @@ class _InventoryAlertCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainer,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
       ),
       child: InkWell(
         onTap: onTap,
@@ -273,7 +307,7 @@ class _InventoryAlertCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  attention != null
+                  attention != null || isExpired
                       ? Icons.warning_amber_rounded
                       : Icons.access_time_rounded,
                   color: color,

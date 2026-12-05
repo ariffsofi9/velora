@@ -32,6 +32,9 @@ import '../inventory/inventory_page.dart';
 import '../suggestions/suggestions_page.dart';
 import '../settings/settings_page.dart';
 import '../alerts/alerts_page.dart';
+import '../notifications/notification_page.dart';
+import '../notifications/notification_service.dart';
+import '../../models/inventory_item.dart';
 import '../activity/activity_page.dart';
 import '../auth/workspace_gate.dart';
 import '../inventory/add_item/add_item_page.dart';
@@ -135,6 +138,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _realInventoryRevision = 0;
   AndroidPilotPolicy? _policy;
   WorkspaceSession? _recoverySession;
+  NotificationService? _notifications;
+  StreamSubscription<List<InventoryItem>>? _notificationSubscription;
+  int _notificationRevision = 0;
+  bool _notificationsForeground = true;
   late final _buildPolicy = AndroidPilotPolicy.fromBuildConfiguration(
     isWeb: kIsWeb,
     platform: defaultTargetPlatform,
@@ -160,6 +167,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!identical(_policy, policy)) {
       _policy = policy;
       _configureInventoryMutations();
+      _configureNotifications();
       _configurePages();
     }
   }
@@ -180,6 +188,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (sessionChanged || transportChanged) {
       _configureInventoryMutations();
+      _configureNotifications();
     }
     if (sessionChanged ||
         transportChanged ||
@@ -407,6 +416,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _stopNotifications();
+    _notifications?.dispose();
+    _notifications = null;
     _invalidateInventoryMutations();
     unawaited(_inventorySessionChanges.close());
     super.dispose();
@@ -420,7 +432,105 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _recoverInventory();
+    _notificationsForeground = state == AppLifecycleState.resumed;
+
+    if (_notificationsForeground) {
+      _recoverInventory();
+      _watchNotifications();
+    } else {
+      _stopNotifications();
+    }
+  }
+
+  void _stopNotifications() {
+    _notificationRevision++;
+    unawaited(_notificationSubscription?.cancel());
+    _notificationSubscription = null;
+  }
+
+  void _configureNotifications() {
+    _stopNotifications();
+    _notifications?.dispose();
+    _notifications = null;
+
+    const project = String.fromEnvironment('VELORA_FIREBASE_PROJECT');
+
+    if (project != HttpsWorkspaceInventory.realProject ||
+        kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        widget.offlineInventoryRest != null ||
+        _policy?.state != AndroidPilotState.normal ||
+        _buildPolicy.state != AndroidPilotState.normal) {
+      return;
+    }
+
+    final workspace = widget.workspaceSession;
+    final FirebaseAuth auth;
+
+    try {
+      auth = FirebaseAuth.instance;
+      if (auth.app.options.projectId != project) return;
+    } catch (_) {
+      return;
+    }
+
+    bool current() =>
+        mounted &&
+        identical(workspace, widget.workspaceSession) &&
+        auth.currentUser?.uid == workspace.uid &&
+        auth.currentUser?.emailVerified == true;
+
+    if (!current() || !workspace.isActive) return;
+
+    final service = NotificationService(session: workspace, isCurrent: current);
+
+    _notifications = service;
+    unawaited(service.load());
+    _watchNotifications();
+  }
+
+  void _watchNotifications() {
+    _stopNotifications();
+
+    final service = _notifications;
+    final repository = _inventoryRepository;
+
+    if (!_notificationsForeground ||
+        service == null ||
+        !service.canAccess ||
+        !identical(repository.session, service.session)) {
+      return;
+    }
+
+    final revision = _notificationRevision;
+
+    _notificationSubscription = repository.watchItems().listen(
+      (items) {
+        final authorityRevision = service.session.authorityRevision;
+
+        bool fresh() =>
+            mounted &&
+            _notificationsForeground &&
+            revision == _notificationRevision &&
+            identical(_notifications, service) &&
+            service.session.authorityRevision == authorityRevision &&
+            service.canAccess;
+
+        if (fresh()) {
+          unawaited(service.observe(items, isFresh: fresh));
+        }
+      },
+      onError: (Object _) {
+        // Inventory and Alerts keep their own existing error handling.
+      },
+    );
+  }
+
+  void _openNotificationHistory() {
+    final service = _notifications;
+    if (service == null || !service.canAccess) return;
+
+    _openFeature((_) => NotificationPage(service: service));
   }
 
   void _configureRepositories() {
@@ -465,7 +575,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         savedRecipesRepository:
             widget.savedRecipesRepository ?? _realSavedRecipes,
       ),
-      SettingsPage(workspaceSession: widget.workspaceSession),
+      SettingsPage(
+        workspaceSession: widget.workspaceSession,
+        onOpenNotifications: _notifications == null
+            ? null
+            : _openNotificationHistory,
+      ),
     ];
   }
 
@@ -495,7 +610,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final session = widget.workspaceSession;
     if (session.limitedOffline) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('You\'re offline. Reconnect to the internet to add an item.')),
+        const SnackBar(
+          content: Text(
+            'You\'re offline. Reconnect to the internet to add an item.',
+          ),
+        ),
       );
       return;
     }
@@ -528,6 +647,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         repository: repository,
         inventoryMutations: mutations,
         initialStockAttention: stockAttention,
+        notifications: _notifications,
       ),
     );
   }

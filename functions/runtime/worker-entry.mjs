@@ -129,6 +129,7 @@ export function createWorkerApplication(env, testDependencies) {
     return createApplication({projectId, realWorker, publicOrigin, allowedOrigins: [publicOrigin], admission, emailDispatch,
       onRemovalEmail: outcome => console.log({event: 'staff-removal-email', outcome}),
       ...(ai?.getSecret() ? {ai} : {}),
+      enableInvitationLinks: env.VELORA_INVITATION_LINKS === 'v1',
       enableSavedRecipes: env.VELORA_SAVED_RECIPES === 'v1',
       enableLocalFrontend: env.VELORA_ENABLE_LOCAL_FRONTEND === 'true',
       createRealAccessToken: createWorkloadAccessToken,
@@ -150,7 +151,7 @@ export default {async fetch(request, env, ctx) {
     const bindings = [env.VELORA_ENVIRONMENT, env.VELORA_FIREBASE_PROJECT, env.VELORA_PUBLIC_ORIGIN,
       env.VELORA_ENABLE_LOCAL_FRONTEND, env.ADMISSION, env.ADMISSION_RPC_TIMEOUT_MS,
       env.VELORA_GOOGLE_TOKEN_SOURCE, env.VELORA_DURABLE_OAUTH,
-      env.BREVO_API_KEY, env.BREVO_SENDER_EMAIL, env.BREVO_SENDER_NAME,
+      env.BREVO_API_KEY, env.BREVO_SENDER_EMAIL, env.BREVO_SENDER_NAME, env.VELORA_INVITATION_LINKS,
       env.VELORA_DISCOVER_AI === 'v1' ? env : null, env.VELORA_SAVED_RECIPES];
     if (!bindingSnapshot || bindings.some((value, index) => value !== bindingSnapshot[index])) {
       application = createWorkerApplication(env);

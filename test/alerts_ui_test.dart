@@ -125,6 +125,7 @@ void main() {
         _item('low', 'Coffee Beans', 5, 20),
         _item('above', 'Tea Leaves', 6, 20),
         _item('expiry', 'Fresh Milk', 12, 2),
+        _item('expired', 'Expired Cream', 12, -1),
         _item('healthy', 'Rice', 20, 20),
       ]),
     );
@@ -136,11 +137,19 @@ void main() {
     expect(find.text('Fresh Milk'), findsOneWidget);
     expect(find.text('Tea Leaves'), findsNothing);
     expect(find.text('Rice'), findsNothing);
+    expect(find.text('Expired Cream'), findsOneWidget);
 
     await tester.tap(find.text('Near Expiry'));
     await tester.pump();
     expect(find.text('Coffee Beans'), findsNothing);
     expect(find.text('Fresh Milk'), findsOneWidget);
+    expect(find.text('Expired Cream'), findsNothing);
+
+    await tester.ensureVisible(find.text('Expired'));
+    await tester.tap(find.text('Expired'));
+    await tester.pump();
+    expect(find.text('Expired Cream'), findsOneWidget);
+    expect(find.text('Fresh Milk'), findsNothing);
   });
 
   testWidgets('Empty cafe shows normal no-alerts guidance', (tester) async {

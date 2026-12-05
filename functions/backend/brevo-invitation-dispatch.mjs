@@ -21,7 +21,9 @@ export function createBrevoInvitationDispatch({apiKey, sender, senderName = 'VEL
         body: JSON.stringify({
           sender: {name: senderName.trim(), email: sender},
           to: [{email: message.to, contactPixelTrackingConsent: false}],
-          subject: message.subject, textContent: message.text, headers: {idempotencyKey: uuid},
+          subject: message.subject, textContent: message.text,
+          ...(typeof message.html === 'string' ? {htmlContent: message.html} : {}),
+          headers: {idempotencyKey: uuid},
         }),
       });
       if ([401, 403, 429].includes(response.status)) return 'rejected';

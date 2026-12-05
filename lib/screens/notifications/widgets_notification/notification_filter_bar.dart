@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_tokens.dart';
 
 class NotificationFilterBar extends StatelessWidget {
   final String selected;
@@ -23,19 +22,20 @@ class NotificationFilterBar extends StatelessWidget {
     child: Row(
       children: options.map((filter) {
         final active = selected == filter;
+        final colors = Theme.of(context).colorScheme;
         return Padding(
           padding: const EdgeInsets.only(right: 8),
           child: ChoiceChip(
             label: Text(filter),
             selected: active,
             onSelected: (_) => onSelected(filter),
-            selectedColor: AppColors.primary,
-            backgroundColor: AppColors.surface,
+            selectedColor: colors.primary,
+            backgroundColor: colors.surfaceContainer,
             side: BorderSide(
-              color: active ? AppColors.primary : AppColors.border,
+              color: active ? colors.primary : colors.outlineVariant,
             ),
             labelStyle: TextStyle(
-              color: active ? Colors.white : AppColors.textSecondary,
+              color: active ? colors.onPrimary : colors.onSurfaceVariant,
               fontWeight: FontWeight.w600,
             ),
             shape: RoundedRectangleBorder(

@@ -72,6 +72,11 @@ test('email preparation dispatches only a freshly committed invitation to its ca
     assert.equal(message.subject, 'Your VELORA Staff invitation');
     assert.ok(message.text.includes('Example Bakery'));
     assert.ok(message.text.includes('Accept Invitation:'));
+    assert.ok(message.html.includes('Accept Invitation'));
+    assert.ok(message.html.includes('Example Bakery'));
+    assert.ok(message.html.includes('(MYT)'));
+    assert.ok(message.html.includes('Role: Staff'));
+    assert.ok(message.html.includes(approvedLanding + '#invite='));
     assert.ok([...f.store.docs.keys()].some(path => path.startsWith('workspace_invitations/')));
     body = message.text;
     key = request.idempotencyKey;

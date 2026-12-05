@@ -529,3 +529,37 @@ test('verification timeout returns promptly and retains admission until protecte
   await deferred[0];
   assert.equal(releases, 1);
 });
+
+test('REAL public account pages require no identity or upstream request', async () => {
+  const service = await runtime.getWorker('real-bound');
+  const association = await service.fetch(realFixtureOrigin + '/.well-known/assetlinks.json');
+  assert.equal(association.status, 200);
+  assert.equal((await association.json())[0].target.package_name, 'com.example.velora');
+  const action = await service.fetch(realFixtureOrigin + '/account/action?mode=resetPassword&oobCode=fixture');
+  assert.equal(action.status, 200);
+  assert.equal(action.headers.get('cache-control'), 'no-store');
+  assert.ok((await action.text()).includes('VELORA Account'));
+  assert.equal((await service.fetch(realFixtureOrigin + '/account/action', {method: 'POST'})).status, 405);
+});
+
+test('REAL invitation landing is public but cannot redeem or mutate inventory', async () => {
+  const service = await runtime.getWorker('real-bound');
+  const address = realFixtureOrigin + '/staff/accept';
+  const page = await service.fetch(address);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.ok((await page.text()).includes('Join your workspace'));
+
+  const head = await service.fetch(address, {method: 'HEAD'});
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), '');
+
+  const post = await service.fetch(address, {method: 'POST'});
+  assert.equal(post.status, 405);
+
+  const query = await service.fetch(address + '?unexpected=1');
+  assert.equal(query.status, 404);
+
+  assert.deepEqual(unexpectedEgress, []);
+});

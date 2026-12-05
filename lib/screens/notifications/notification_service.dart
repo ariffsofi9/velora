@@ -1,143 +1,306 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:convert';
 
-import 'notification_alert_item.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-class NotificationService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+import '../../logic/inventory_expiry_policy.dart';
+import '../../logic/low_stock_policy.dart';
+import '../../models/inventory_item.dart';
+import '../../services/local_notification_service.dart';
+import '../../services/workspace_session.dart';
+import 'app_notification.dart';
 
-  CollectionReference get _notifications {
-    return _firestore.collection('notifications');
+/// Device-local history. Inventory remains the canonical source of alerts.
+/// No global Firestore collection or notification writes are required.
+class NotificationService extends ChangeNotifier {
+  final WorkspaceSession session;
+  final bool Function() isCurrent;
+  final Future<SharedPreferences> Function() preferences;
+  final DateTime Function() now;
+  final Future<void> Function()? deliver;
+
+  NotificationService({
+    required this.session,
+    required this.isCurrent,
+    this.preferences = SharedPreferences.getInstance,
+    this.now = DateTime.now,
+    this.deliver,
+  });
+
+  static const historyLimit = 50;
+
+  Future<void> _tail = Future<void>.value();
+  SharedPreferences? _prefs;
+  bool _closed = false;
+  bool _ready = false;
+  bool _error = false;
+  bool _stock = true;
+  bool _expiry = true;
+  Set<String> _active = {};
+  List<AppNotification> _history = [];
+
+  bool get canAccess => !_closed && session.isActive && isCurrent();
+  bool get ready => _ready;
+  bool get hasError => _error;
+  bool get stockEnabled => _stock;
+  bool get expiryEnabled => _expiry;
+
+  List<AppNotification> get history =>
+      canAccess ? List<AppNotification>.unmodifiable(_history) : const [];
+
+  int get unreadCount => history.where((item) => !item.isRead).length;
+
+  String get storageKey =>
+      'velora.notifications.v1.${base64Url.encode(utf8.encode(jsonEncode(['velora-73222', session.uid, session.cafeId, session.membershipGeneration])))}';
+
+  Future<void> _enqueue(Future<void> Function() action) {
+    final next = _tail.then((_) async {
+      if (!canAccess) return;
+      try {
+        await _load();
+        if (!canAccess) return;
+        await action();
+        _error = false;
+      } catch (_) {
+        _error = true;
+      } finally {
+        if (!_closed) notifyListeners();
+      }
+    });
+    _tail = next;
+    return next;
   }
 
-  Stream<QuerySnapshot> notificationStream() {
-    return _notifications
-        .orderBy('createdAt', descending: true)
-        .limit(50)
-        .snapshots();
+  Future<void> load() => _enqueue(() async {});
+
+  Future<void> _load() async {
+    if (_ready) return;
+    final prefs = await preferences();
+    if (!canAccess) return;
+
+    final raw = prefs.getString(storageKey);
+
+    if (raw != null) {
+      final data = jsonDecode(raw) as Map<String, dynamic>;
+      final active = (data['active'] as List).cast<String>().toSet();
+      final entries = (data['history'] as List)
+          .map((value) {
+            final item = value as Map<String, dynamic>;
+            return AppNotification(
+              id: item['id'] as String,
+              title: item['title'] as String,
+              message: item['message'] as String,
+              createdAt: DateTime.parse(item['createdAt'] as String),
+              priority: NotificationPriority.values.byName(
+                item['priority'] as String,
+              ),
+              isRead: item['isRead'] as bool,
+            );
+          })
+          .take(historyLimit)
+          .toList();
+
+      final stock = data['stock'] as bool;
+      final expiry = data['expiry'] as bool;
+
+      _active = active;
+      _history = entries;
+      _stock = stock;
+      _expiry = expiry;
+    }
+
+    _prefs = prefs;
+    _ready = true;
   }
 
-  int daysLeft(DateTime expiryDate) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final expiry = DateTime(expiryDate.year, expiryDate.month, expiryDate.day);
+  Future<bool> _commit({
+    Set<String>? active,
+    List<AppNotification>? history,
+    bool? stock,
+    bool? expiry,
+  }) async {
+    if (!canAccess || !_ready) return false;
 
-    return expiry.difference(today).inDays;
+    final nextActive = active ?? _active;
+    final nextHistory = history ?? _history;
+    final nextStock = stock ?? _stock;
+    final nextExpiry = expiry ?? _expiry;
+
+    final saved = await _prefs!.setString(
+      storageKey,
+      jsonEncode({
+        'active': nextActive.toList(),
+        'stock': nextStock,
+        'expiry': nextExpiry,
+        'history': nextHistory
+            .map(
+              (item) => {
+                'id': item.id,
+                'title': item.title,
+                'message': item.message,
+                'createdAt': item.createdAt.toIso8601String(),
+                'priority': item.priority.name,
+                'isRead': item.isRead,
+              },
+            )
+            .toList(),
+      }),
+    );
+
+    if (!saved) throw StateError('Local notification storage unavailable.');
+    if (!canAccess) return false;
+
+    _active = nextActive;
+    _history = nextHistory;
+    _stock = nextStock;
+    _expiry = nextExpiry;
+    return true;
   }
 
-  List<NotificationAlertItem> buildAlertsFromInventory(
-    List<QueryDocumentSnapshot> docs,
-  ) {
-    final alerts = <NotificationAlertItem>[];
+  Future<void> setStockEnabled(bool value) => _enqueue(() async {
+    await _commit(stock: value);
+  });
 
-    for (final doc in docs) {
-      final data = doc.data() as Map<String, dynamic>;
+  Future<void> setExpiryEnabled(bool value) => _enqueue(() async {
+    await _commit(expiry: value);
+  });
 
-      final name = (data['name'] ?? 'Item').toString();
-      final quantity = data['quantity'] ?? 0;
-      final expiryRaw = data['expiryDate'];
+  Future<void> markAllRead() => _enqueue(() async {
+    await _commit(
+      history: _history.map((item) => item.copyWith(isRead: true)).toList(),
+    );
+  });
 
-      if (expiryRaw is Timestamp) {
-        final days = daysLeft(expiryRaw.toDate());
+  Future<void> toggleRead(String id) => _enqueue(() async {
+    await _commit(
+      history: _history
+          .map(
+            (item) =>
+                item.id == id ? item.copyWith(isRead: !item.isRead) : item,
+          )
+          .toList(),
+    );
+  });
 
-        if (days >= 0 && days <= 4) {
-          alerts.add(
-            NotificationAlertItem(
-              id: 'expiry_${doc.id}',
-              title: days == 0
-                  ? 'Expires Today'
-                  : days == 1
-                  ? 'Expires Tomorrow'
-                  : 'Expires in $days Days',
-              message: '$name expires soon.',
-              type: AlertType.expiry,
-              priority: days <= 1 ? AlertPriority.high : AlertPriority.medium,
-              isRead: false,
-              isDismissed: false,
-              createdAt: DateTime.now(),
-            ),
+  Future<void> clearHistory() => _enqueue(() async {
+    // Keep active condition keys so clearing history cannot replay alerts.
+    await _commit(history: []);
+  });
+
+  Future<void> observe(List<InventoryItem> items, {bool Function()? isFresh}) {
+    final captured = List<InventoryItem>.of(items);
+    bool current() => canAccess && (isFresh?.call() ?? true);
+
+    return _enqueue(() async {
+      if (!current()) return;
+
+      final timestamp = now();
+      final active = <String>{};
+      final entries = <AppNotification>[];
+      var shouldNotify = false;
+
+      void addCondition(
+        String key,
+        String title,
+        String message,
+        NotificationPriority priority,
+        bool enabled,
+      ) {
+        if (!active.add(key) || _active.contains(key)) return;
+
+        entries.add(
+          AppNotification(
+            id: '${timestamp.microsecondsSinceEpoch}:${entries.length}:$key',
+            title: title,
+            message: message,
+            createdAt: timestamp,
+            priority: priority,
+            isRead: false,
+          ),
+        );
+
+        shouldNotify = shouldNotify || enabled;
+      }
+
+      for (final item in captured) {
+        if (item.isArchived) continue;
+
+        final stock = LowStockPolicy.attention(item);
+
+        if (stock != null) {
+          final out = stock == StockAttention.outOfStock;
+          addCondition(
+            jsonEncode([item.id, 'stock', stock.name]),
+            stock.label,
+            out
+                ? '${item.name} is out of stock.'
+                : '${item.name}: ${item.quantity} ${item.unit} left.',
+            out ? NotificationPriority.high : NotificationPriority.medium,
+            _stock,
+          );
+        }
+
+        final expired = InventoryExpiryPolicy.isExpired(
+          item.expiryDate,
+          now: timestamp,
+        );
+        final near = InventoryExpiryPolicy.isNearExpiry(
+          item.expiryDate,
+          now: timestamp,
+        );
+
+        if (expired || near) {
+          addCondition(
+            jsonEncode([
+              item.id,
+              expired ? 'expired' : 'near-expiry',
+              InventoryExpiryPolicy.calendarDate(
+                item.expiryDate,
+              ).toIso8601String(),
+            ]),
+            expired ? 'Expired Item' : 'Near Expiry',
+            '${item.name}: ${InventoryExpiryPolicy.label(item.expiryDate, now: timestamp)}.',
+            expired ? NotificationPriority.high : NotificationPriority.medium,
+            _expiry,
           );
         }
       }
 
-      if (quantity <= 0) {
-        alerts.add(
-          NotificationAlertItem(
-            id: 'stock_out_${doc.id}',
-            title: 'Out of Stock',
-            message: '$name is out of stock.',
-            type: AlertType.stock,
-            priority: AlertPriority.high,
-            isRead: false,
-            isDismissed: false,
-            createdAt: DateTime.now(),
-          ),
-        );
-      } else if (quantity <= 2) {
-        alerts.add(
-          NotificationAlertItem(
-            id: 'low_stock_${doc.id}',
-            title: 'Low Stock',
-            message: '$name is running low. Only $quantity left.',
-            type: AlertType.stock,
-            priority: AlertPriority.medium,
-            isRead: false,
-            isDismissed: false,
-            createdAt: DateTime.now(),
-          ),
-        );
+      if (!current()) return;
+
+      if (entries.isEmpty && setEquals(active, _active)) return;
+
+      final saved = await _commit(
+        active: active,
+        history: [...entries.reversed, ..._history].take(historyLimit).toList(),
+      );
+
+      if (!saved || !current() || !shouldNotify) return;
+
+      try {
+        if (deliver != null) {
+          await deliver!();
+        } else {
+          await LocalNotificationService.init();
+          if (!current()) return;
+
+          // Avoid exposing business names or stock details on a lock screen.
+          await LocalNotificationService.showNotification(
+            title: 'VELORA Inventory Alert',
+            body: 'Open VELORA to review your inventory alerts.',
+          );
+        }
+      } catch (_) {
+        // Optional OS delivery cannot invalidate the stored history.
       }
-    }
-
-    return alerts;
+    });
   }
 
-  Future<void> syncMissingNotifications(
-    List<NotificationAlertItem> alerts,
-  ) async {
-    for (final alert in alerts) {
-      final ref = _notifications.doc(alert.id);
-      final snap = await ref.get();
-
-      if (!snap.exists) {
-        await ref.set(alert.toFirestore());
-      } else {
-        await ref.set({
-          'title': alert.title,
-          'message': alert.message,
-          'type': alert.type.name,
-          'priority': alert.priority.name,
-          'priorityRank': _priorityRank(alert.priority),
-        }, SetOptions(merge: true));
-      }
-    }
-  }
-
-  Future<void> toggleRead(NotificationAlertItem alert) async {
-    await _notifications.doc(alert.id).update({'isRead': !alert.isRead});
-  }
-
-  Future<void> markAllAsRead(List<NotificationAlertItem> alerts) async {
-    final batch = _firestore.batch();
-
-    for (final alert in alerts) {
-      batch.update(_notifications.doc(alert.id), {'isRead': true});
-    }
-
-    await batch.commit();
-  }
-
-  Future<void> dismiss(NotificationAlertItem alert) async {
-    await _notifications.doc(alert.id).update({'isDismissed': true});
-  }
-
-  int _priorityRank(AlertPriority priority) {
-    switch (priority) {
-      case AlertPriority.high:
-        return 1;
-      case AlertPriority.medium:
-        return 2;
-      case AlertPriority.low:
-        return 3;
-    }
+  @override
+  void dispose() {
+    _closed = true;
+    _history = [];
+    _active = {};
+    super.dispose();
   }
 }

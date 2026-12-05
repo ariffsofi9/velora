@@ -1,9 +1,39 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_core/firebase_core.dart' show Firebase;
 import 'dart:async';
 
 import '../models/cafe_workspace.dart';
 import 'android_pilot_policy.dart';
+import 'real_workspace_origin.dart';
+
+/// Extract only the canonical VELORA invitation link format.
+/// Raw code handling remains compatible with the existing transport.
+String normalizeStaffInvitationInput(String input) {
+  final value = input.trim();
+  const prefix = '$realWorkspaceOrigin/staff/accept#invite=';
+
+  if (!value.startsWith(prefix)) return value;
+
+  final code = value.substring(prefix.length);
+  final match = RegExp(r'^[a-f0-9]{32}\.[a-f0-9]{64}$').firstMatch(code);
+
+  return match != null && match.end == code.length ? code : value;
+}
+
+/// Consume an optional native invitation without persisting or redeeming it.
+Future<String?> takePendingStaffInvitation({
+  MethodChannel channel = const MethodChannel('velora/account_links'),
+}) async {
+  try {
+    final code = await channel.invokeMethod<String>('takeInvitation');
+    if (code == null) return null;
+    final match = RegExp(r'^[a-f0-9]{32}\.[a-f0-9]{64}$').firstMatch(code);
+    return match != null && match.end == code.length ? code : null;
+  } catch (_) {
+    return null;
+  }
+}
 
 enum StaffRedeemStage {
   authSession,
@@ -560,7 +590,7 @@ class FirebaseStaffInvitations implements StaffInvitations {
       }
       await _call(
         'redeemStaffInvitation',
-        {'code': code.trim()},
+        {'code': normalizeStaffInvitationInput(code)},
         acknowledgement: 'joined',
         onStage: (value) => stage = value,
       );

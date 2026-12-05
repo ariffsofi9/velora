@@ -40,7 +40,7 @@ export function createInvitationAccountResolver({projectId, http, accessToken, g
 export function createInvitationHttp({projectId, storeProjectId, verifyIdentity, store, now,
   allowRejoin = false, resolveAccount, accountTimeoutMs = 5000,
   verificationTimeoutMs = 5000, bodyTimeoutMs = 5000, cleanupTimeoutMs = 100, scheduleTimeout,
-  emailDispatch, emailTimeoutMs}) {
+  emailDispatch, emailTimeoutMs, approvedLanding}) {
   if (typeof store?.runTransaction !== 'function' || typeof now !== 'function') {
     throw Error('Explicit invitation dependencies required');
   }
@@ -55,7 +55,7 @@ export function createInvitationHttp({projectId, storeProjectId, verifyIdentity,
     return time;
   }, allowRejoin, ...(resolve === undefined ? {} : {resolveAccount: resolve})});
   const issueWithEmail = emailDispatch === undefined ? undefined :
-    createStaffInvitationEmail({dispatch: emailDispatch, timeoutMs: emailTimeoutMs});
+    createStaffInvitationEmail({dispatch: emailDispatch, timeoutMs: emailTimeoutMs, approvedLanding});
   const create = compose(async options => {
     if (issueWithEmail) {
       const {invitation, delivery} = await issueWithEmail(options);

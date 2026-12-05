@@ -31,6 +31,7 @@ class SettingsPage extends StatefulWidget {
   final FirebaseAuth? auth;
   final FirebaseFirestore? avatarFirestore;
   final Future<SharedPreferences> Function()? preferences;
+  final VoidCallback? onOpenNotifications;
   const SettingsPage({
     super.key,
     this.pilot,
@@ -38,6 +39,7 @@ class SettingsPage extends StatefulWidget {
     this.auth,
     this.avatarFirestore,
     this.preferences,
+    this.onOpenNotifications,
   });
 
   @override
@@ -689,6 +691,23 @@ class _SettingsPageState extends State<SettingsPage> {
                       darkModePrep: darkModePrep,
                       onOpenAppearance: _openAppearance,
                     ),
+                  const SizedBox(height: 16),
+                ],
+
+                if (authorized &&
+                    !_contained &&
+                    widget.onOpenNotifications != null) ...[
+                  SettingsSectionCard(
+                    title: 'Notifications',
+                    children: [
+                      _AccountTile(
+                        icon: Icons.notifications_outlined,
+                        title: 'Notification Settings',
+                        subtitle: 'Alerts and notification history',
+                        onTap: widget.onOpenNotifications,
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 16),
                 ],
 

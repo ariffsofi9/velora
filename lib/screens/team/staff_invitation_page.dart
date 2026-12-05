@@ -416,6 +416,40 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
 
   bool get _available => _validContext;
 
+  bool get _canUseEmailInvitation =>
+      !widget.ownerMode &&
+      widget.invitations == null &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      _policy.state == AndroidPilotState.normal &&
+      _buildPolicy.state == AndroidPilotState.normal &&
+      _validContext &&
+      _auth.app.options.projectId == StaffHttpsService.realProject;
+
+  Future<void> _loadEmailInvitation() async {
+    if (!_canUseEmailInvitation || _busy) return;
+    final revision = _revision;
+    final originalEntry = _entry.text;
+    final code = await takePendingStaffInvitation();
+    if (!mounted ||
+        revision != _revision ||
+        !_canUseEmailInvitation ||
+        _busy ||
+        _entry.text != originalEntry) {
+      return;
+    }
+    setState(() {
+      if (code == null) {
+        _message =
+            'Reopen your invitation email, or paste the invitation code.';
+      } else {
+        _entry.text = code;
+        _message =
+            'Invitation loaded. Verify your email and select Redeem invitation.';
+      }
+    });
+  }
+
   Future<void> _send(_InvitationOperation operation) async {
     final email = _entry.text.trim();
     if (email.length > 254 ||
@@ -605,7 +639,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                       Text(identity),
                   if (!widget.ownerMode)
                     const Text(
-                      'Verify the invited email address, then enter your one-time code to join the business.',
+                      'Verify your invited email, then paste your invitation link or one-time code.',
                     ),
                   const SizedBox(height: 20),
                   if (_available)
@@ -623,6 +657,12 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                             ? 'Staff email'
                             : 'Invitation code',
                       ),
+                    ),
+                  if (_canUseEmailInvitation)
+                    TextButton.icon(
+                      onPressed: _busy ? null : _loadEmailInvitation,
+                      icon: const Icon(Icons.mail_outline, size: 20),
+                      label: const Text('Use invitation from email'),
                     ),
                   const SizedBox(height: 16),
                   FilledButton(
