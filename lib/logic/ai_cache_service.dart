@@ -47,14 +47,6 @@ class AiCacheService {
     return result;
   }
 
-  Future<String?> getCachedSignature({
-    required String type,
-    required List<InventoryItem> items,
-  }) async {
-    final data = await getCacheDoc(type: type, items: items);
-    return data?['signature'];
-  }
-
   /// 💾 SAVE
   Future<void> saveResult({
     required String type,

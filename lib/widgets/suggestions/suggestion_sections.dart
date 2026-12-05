@@ -2,7 +2,7 @@ import '../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/inventory_item.dart';
-import 'action_card.dart';
+
 import 'empty_card.dart';
 
 class SuggestionPageTitle extends StatelessWidget {
@@ -22,44 +22,6 @@ class SuggestionPageTitle extends StatelessWidget {
       ),
     ],
   );
-}
-
-class SuggestionActionButtons extends StatelessWidget {
-  final VoidCallback? onRecipeTap;
-  final VoidCallback? onRestockTap;
-
-  const SuggestionActionButtons({
-    super.key,
-    required this.onRecipeTap,
-    required this.onRestockTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: ActionCard(
-            title: 'Generate Recipes',
-            subtitle: 'AI recipe ideas',
-            icon: Icons.restaurant_rounded,
-            isPrimary: true,
-            onTap: onRecipeTap,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: ActionCard(
-            title: 'Restock Advice',
-            subtitle: 'What to buy',
-            icon: Icons.shopping_cart_rounded,
-            isPrimary: false,
-            onTap: onRestockTap,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class NearExpirySection extends StatelessWidget {

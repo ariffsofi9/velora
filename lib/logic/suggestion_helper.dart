@@ -1,14 +1,8 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-
 import '../models/inventory_item.dart';
 import 'inventory_expiry_policy.dart';
 import 'recipe_parser.dart';
 
 class SuggestionHelper {
-  List<InventoryItem> convertDocs(List<QueryDocumentSnapshot> docs) {
-    return docs.map(InventoryItem.fromFirestore).toList();
-  }
-
   List<InventoryItem> nearExpiryItems(List<InventoryItem> items) {
     final filtered = items
         .where((item) => InventoryExpiryPolicy.isNearExpiry(item.expiryDate))
@@ -64,23 +58,6 @@ class SuggestionHelper {
     return recipes;
   }
 
-  List<InventoryItem> matchedIngredients(
-    Map<String, String> recipe,
-    List<InventoryItem> items,
-  ) {
-    final recipeText = '${recipe['title'] ?? ''} ${recipe['content'] ?? ''}'
-        .toLowerCase();
-
-    return items.where((item) {
-      final name = item.name.toLowerCase().trim();
-
-      if (name.isEmpty) return false;
-      if (item.quantity <= 0) return false;
-
-      return recipeText.contains(name);
-    }).toList();
-  }
-
   String daysLeftText(DateTime expiryDate) {
     return InventoryExpiryPolicy.label(expiryDate);
   }
@@ -91,7 +68,6 @@ class SuggestionHelper {
         .replaceAll('*', '')
         .replaceAll('`', '')
         .replaceAll('####', '')
-        .replaceAll('### ', '### ')
         .trim();
   }
 }

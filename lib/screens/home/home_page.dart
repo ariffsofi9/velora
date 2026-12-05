@@ -310,7 +310,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final port = SavedRecipeHttps(
         client,
         currentSaved,
-        () => tokenProvider.call(session),
+        () => tokenProvider.call(session, forceRefresh: false),
       );
       _realSavedRecipes = WorkspaceSavedRecipeRepository(
         pilotPolicy: policy,
@@ -381,7 +381,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       now: () => DateTime.now().millisecondsSinceEpoch,
       idToken: (captured) async =>
           identical(captured, aiSession) && currentSession() != null
-          ? tokenProvider.call(session)
+          ? tokenProvider.call(session, forceRefresh: false)
           : null,
       enabled: const bool.fromEnvironment('VELORA_DISCOVER_AI'),
       timeout: const Duration(seconds: 30),
