@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppBrandColors {
-  static const espresso = Color(0xFF3B271B);
   static const cinnamon = Color(0xFF8B5E43);
   static const sand = Color(0xFFE8D9C9);
   static const cream = Color(0xFFFAF7F2);
@@ -12,7 +11,6 @@ abstract final class AppColors {
   static const nude = secondary;
   static const sand = nude;
   static const primary = Color(0xFF885B42);
-  static const primaryDark = primary;
   static const background = Color(0xFFFFFFFF);
   static const surface = Color(0xFFFFFFFF);
   static const textPrimary = Color(0xFF171717);
@@ -56,7 +54,6 @@ abstract final class AppSpacing {
   static const xl = 24.0;
   static const xxl = 32.0;
   static const xxxl = 40.0;
-  static const xxxxl = 48.0;
   static const minTouchTarget = 48.0;
 }
 
