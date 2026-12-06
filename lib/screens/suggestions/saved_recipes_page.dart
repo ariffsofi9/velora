@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import '../../widgets/loading_skeleton.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/saved_recipe.dart';
+import '../../models/recipe_history.dart';
 import '../../models/inventory_item.dart';
 import '../../logic/inventory_expiry_policy.dart';
 import '../../repositories/workspace_inventory_repository.dart';
@@ -676,4 +677,391 @@ class _Loading extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Read-only generated recipe history for the current workspace.
+class RecipeHistoryPage extends StatefulWidget {
+  final WorkspaceSavedRecipeRepository repository;
+  final WorkspaceInventoryRepository? inventoryRepository;
+
+  const RecipeHistoryPage({
+    super.key,
+    required this.repository,
+    this.inventoryRepository,
+  });
+
+  @override
+  State<RecipeHistoryPage> createState() => _RecipeHistoryPageState();
+}
+
+class _RecipeHistoryPageState extends _ReadState<RecipeHistoryPage> {
+  @override
+  WorkspaceSavedRecipeRepository get repository => widget.repository;
+
+  List<RecipeHistoryEntry> _entries = [];
+  bool _loading = false;
+  String? _error;
+  RecipeHistoryEntry? _selected;
+  Map<String, InventoryItem> _inventory = {};
+  final Set<String> _savedHistoryIds = {};
+  bool _saving = false;
+  bool _saveOutcomeUnknown = false;
+  String? _saveMessage;
+
+  @override
+  void clearData() {
+    _inventory = {};
+    _savedHistoryIds.clear();
+    _saving = false;
+    _saveOutcomeUnknown = false;
+    _saveMessage = null;
+    _entries = [];
+    _selected = null;
+    _loading = false;
+    _error = null;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    bind();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant RecipeHistoryPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.repository, repository)) {
+      invalidate(notify: false);
+      bind();
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    if (!ensureCurrent() || _loading || _saving) {
+      return;
+    }
+
+    final requestRevision = ++revision;
+    final source = repository;
+
+    _loading = true;
+    _error = null;
+    _entries = [];
+    _selected = null;
+    refresh();
+
+    try {
+      final history = await source.history();
+
+      if (!accepts(requestRevision) || !identical(source, repository)) {
+        return;
+      }
+
+      final inventory = widget.inventoryRepository;
+      Map<String, InventoryItem> names = {};
+
+      if (inventory != null &&
+          identical(inventory.session, session?.workspace) &&
+          inventory.session.isActive &&
+          !inventory.session.limitedOffline) {
+        try {
+          final items = await inventory.getItems().timeout(
+            const Duration(seconds: 8),
+          );
+
+          if (accepts(requestRevision) &&
+              inventory.session.isActive &&
+              !inventory.session.limitedOffline) {
+            names = {for (final item in items) item.id: item};
+          }
+        } catch (_) {
+          // History remains readable when inventory cannot be loaded.
+        }
+      }
+
+      if (!accepts(requestRevision) || !identical(source, repository)) {
+        return;
+      }
+
+      _inventory = names;
+      _entries = history.entries;
+      _loading = false;
+      refresh();
+    } catch (error) {
+      if (!mounted || requestRevision != revision) {
+        return;
+      }
+
+      if (rejectAccess(error)) {
+        return;
+      }
+
+      _loading = false;
+      _error = 'Recipe history could not be loaded. Please try again.';
+      refresh();
+    }
+  }
+
+  void _open(RecipeHistoryEntry entry) {
+    if (!ensureCurrent() || !_entries.contains(entry)) {
+      return;
+    }
+
+    setState(() {
+      _selected = entry;
+      if (!_saveOutcomeUnknown) {
+        _saveMessage = null;
+      }
+    });
+  }
+
+  void _backToHistory() {
+    if (!ensureCurrent() || _saving) {
+      return;
+    }
+
+    setState(() => _selected = null);
+  }
+
+  String _date(BuildContext context, DateTime date) {
+    return MaterialLocalizations.of(context).formatShortDate(date.toLocal());
+  }
+
+  Future<void> _saveHistoryRecipe(RecipeHistoryEntry entry) async {
+    if (_saving ||
+        _saveOutcomeUnknown ||
+        _savedHistoryIds.contains(entry.id) ||
+        !ensureCurrent() ||
+        !repository.canMutate ||
+        !_entries.contains(entry)) {
+      return;
+    }
+
+    final activeSession = session;
+    if (activeSession == null || !activeSession.valid) {
+      return;
+    }
+
+    final epoch = revision;
+    final source = repository;
+
+    setState(() {
+      _saving = true;
+      _saveMessage = null;
+    });
+
+    try {
+      await source.save(
+        SavedRecipeSaveIntent(
+          expectedCafeId: activeSession.workspace.cafeId,
+          expectedMembershipGeneration:
+              activeSession.workspace.membershipGeneration,
+          idempotencyKey: newSavedRecipeKey(),
+          recipe: entry.recipe,
+          attribution: SavedRecipeAttribution.parse({
+            'kind': 'claimed-ai',
+            'provider': entry.provider,
+            'ticketId': null,
+          }),
+        ),
+      );
+
+      if (!accepts(epoch) || !identical(source, repository)) {
+        return;
+      }
+
+      _savedHistoryIds.add(entry.id);
+      _saveMessage = 'Recipe saved to Shared Saved Recipes.';
+    } catch (error) {
+      if (!accepts(epoch) || rejectAccess(error)) {
+        return;
+      }
+
+      if (error is SavedRecipeException && error.outcomeUnknown) {
+        _saveOutcomeUnknown = true;
+        _saveMessage =
+            'Save confirmation pending. Open Saved Recipes to check.';
+      } else {
+        _saveMessage = 'Recipe could not be saved. Please try again.';
+      }
+    } finally {
+      if (mounted && epoch == revision && identical(source, repository)) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Widget _details(RecipeHistoryEntry entry) {
+    final recipe = entry.recipe;
+    final theme = Theme.of(context);
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: _saving ? null : _backToHistory,
+            icon: const Icon(Icons.arrow_back),
+            label: const Text('Back to History'),
+          ),
+        ),
+        Text(recipe.title, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text('Generated: ${_date(context, entry.generatedAt)}'),
+        const SizedBox(height: 8),
+        Text(
+          entry.canPrepare
+              ? 'Ingredients available at last check'
+              : 'Some ingredients are unavailable',
+        ),
+        const SizedBox(height: 8),
+        const Text('Availability is checked when history is loaded.'),
+        const SizedBox(height: 16),
+        if (repository.canMutate)
+          FilledButton.icon(
+            key: const ValueKey('history-save-recipe'),
+            onPressed:
+                _saving ||
+                    _saveOutcomeUnknown ||
+                    _savedHistoryIds.contains(entry.id)
+                ? null
+                : () => _saveHistoryRecipe(entry),
+            icon: Icon(
+              _savedHistoryIds.contains(entry.id)
+                  ? Icons.check
+                  : Icons.bookmark_add_outlined,
+            ),
+            label: Text(
+              _saving
+                  ? 'Saving...'
+                  : _savedHistoryIds.contains(entry.id)
+                  ? 'Saved'
+                  : 'Save Recipe',
+            ),
+          ),
+        if (_saveMessage != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(_saveMessage!),
+          ),
+        const SizedBox(height: 16),
+        Text(recipe.whyRecommended),
+        const SizedBox(height: 16),
+        Text('Ingredients', style: theme.textTheme.titleLarge),
+        for (final ingredient in recipe.ingredients)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              _inventory[ingredient.itemId]?.name ?? 'Ingredient unavailable',
+            ),
+            subtitle: Text('${ingredient.quantity} ${ingredient.unit}'),
+            trailing: Icon(
+              entry.missingIngredients.contains(ingredient.itemId)
+                  ? Icons.warning_amber_rounded
+                  : Icons.check_circle_outline,
+              semanticLabel:
+                  entry.missingIngredients.contains(ingredient.itemId)
+                  ? 'Unavailable'
+                  : 'Available at last check',
+            ),
+          ),
+        const SizedBox(height: 16),
+        Text('Preparation steps', style: theme.textTheme.titleLarge),
+        for (var i = 0; i < recipe.steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text('${i + 1}. ${recipe.steps[i]}'),
+          ),
+        const Divider(),
+        const Text(
+          'Viewing this recipe does not use AI quota or change stock.',
+        ),
+      ],
+    );
+  }
+
+  Widget _content() {
+    if (!current) {
+      return const Center(
+        child: Text('Workspace access changed. Reopen Recipe History.'),
+      );
+    }
+
+    if (_loading) {
+      return const Center(child: _Loading('Loading recipe history...'));
+    }
+
+    if (_error != null) {
+      return Center(
+        child: _Message(
+          _error!,
+          action: OutlinedButton(
+            key: const ValueKey('history-retry'),
+            onPressed: _load,
+            child: const Text('Retry'),
+          ),
+        ),
+      );
+    }
+
+    final selected = _selected;
+    if (selected != null) {
+      return _details(selected);
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        const Text('Shared workspace recipe history'),
+        const SizedBox(height: 8),
+        const Text('Up to 50 recipes from the last 30 days.'),
+        const SizedBox(height: 16),
+        if (_entries.isEmpty)
+          const _Message(
+            'No recipe history yet. Generate a recipe to get started.',
+          ),
+        for (final entry in _entries)
+          Card(
+            child: ListTile(
+              key: ValueKey('history-${entry.id}'),
+              title: Text(entry.recipe.title),
+              subtitle: Text(
+                '${_date(context, entry.generatedAt)} - '
+                '${entry.canPrepare ? 'Ingredients available' : 'Missing ingredients'}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _open(entry),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_selected == null ? 'Recipe History' : 'Recipe Details'),
+        actions: [
+          IconButton(
+            key: const ValueKey('history-refresh'),
+            tooltip: 'Refresh history',
+            onPressed: current && !_loading && !_saving ? _load : null,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: _content(),
+          ),
+        ),
+      ),
+    );
+  }
 }

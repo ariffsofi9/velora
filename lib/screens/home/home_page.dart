@@ -545,6 +545,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _configurePages() {
     _pages = [
       DashboardPage(
+        notifications: _notifications,
         aiService: _recipeService,
         workspaceSession: widget.workspaceSession,
         inventoryRepository: _inventoryRepository,

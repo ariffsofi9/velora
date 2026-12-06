@@ -18,7 +18,7 @@ import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/screens/settings/settings_page.dart';
 import 'package:velora/screens/settings/appearance_page.dart';
-import 'package:velora/screens/settings/widgets_settings/edit_profile_dialog.dart';
+import 'package:velora/screens/settings/edit_profile_page.dart';
 import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
 import 'package:velora/screens/settings/widgets_settings/preferences_settings_card.dart';
 import 'package:velora/screens/settings/widgets_settings/logout_card.dart';
@@ -450,7 +450,7 @@ void main() {
       await frames(tester);
       expect(find.byType(MenuPage), findsNothing);
       expect(find.byType(TeamManagementPage), findsNothing);
-      expect(find.byType(EditProfileDialog), findsNothing);
+      expect(find.byType(EditProfilePage), findsNothing);
       expect(find.byType(AppearancePage), findsNothing);
       expect(f.preferenceLookups, 0);
       f.expectNoWrites();
@@ -499,7 +499,7 @@ void main() {
       await frames(tester);
       expect(find.byType(MenuPage), findsNothing);
       expect(find.byType(TeamManagementPage), findsNothing);
-      expect(find.byType(EditProfileDialog), findsNothing);
+      expect(find.byType(EditProfilePage), findsNothing);
       expect(find.byType(AppearancePage), findsNothing);
       expect(f.preferenceLookups, previousLookups);
       f.expectNoWrites();
@@ -534,11 +534,26 @@ void main() {
     pilotTest('$state direct Edit Profile has no update action', (
       tester,
     ) async {
+      var saves = 0;
       await tester.pumpWidget(
-        scoped(f.dependencies(state), EditProfileDialog(user: f.user)),
+        scoped(
+          f.dependencies(state),
+          EditProfilePage(
+            displayName: f.user.displayName ?? '',
+            email: f.user.email,
+            emailVerified: f.user.emailVerified,
+            imageBytes: null,
+            isCurrent: () => false,
+            canSaveChanges: () => false,
+            onSave: (name, changed, bytes) async {
+              saves++;
+            },
+          ),
+        ),
       );
       expect(find.text('Profile editing unavailable'), findsOneWidget);
-      expect(find.widgetWithText(ElevatedButton, 'Save'), findsNothing);
+      expect(find.text('Save Changes'), findsNothing);
+      expect(saves, 0);
       f.expectNoWrites();
       await tester.pumpWidget(const SizedBox());
     });
@@ -647,28 +662,60 @@ void main() {
     );
   }
   pilotTest(
-    'a captured Edit Profile Save callback cannot dispatch under restricted policy',
+    'a captured Edit Profile Save callback cannot dispatch after authority loss',
     (tester) async {
-      var dependencies = f.dependencies(AndroidPilotState.normal);
-      late StateSetter update;
-      final dialog = EditProfileDialog(user: f.user);
+      var allowed = true;
+      var saves = 0;
+      final authority = ValueNotifier<bool>(true);
+
       await tester.pumpWidget(
-        StatefulBuilder(
-          builder: (context, setState) {
-            update = setState;
-            return scoped(dependencies, dialog);
-          },
+        scoped(
+          f.dependencies(AndroidPilotState.normal),
+          EditProfilePage(
+            displayName: f.user.displayName ?? '',
+            email: f.user.email,
+            emailVerified: f.user.emailVerified,
+            imageBytes: null,
+            isCurrent: () => allowed,
+            canSaveChanges: () => allowed,
+            authorityChanges: authority,
+            onSave: (name, changed, bytes) async {
+              saves++;
+            },
+          ),
         ),
       );
-      final save = tester
-          .widget<ElevatedButton>(find.widgetWithText(ElevatedButton, 'Save'))
-          .onPressed!;
-      update(() => dependencies = f.dependencies(AndroidPilotState.restricted));
+
+      await tester.enterText(
+        find.byType(TextField).first,
+        'Synthetic pending name',
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save Changes'));
+
+      final button = find
+          .ancestor(
+            of: find.text('Save Changes'),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is ButtonStyleButton,
+            ),
+          )
+          .first;
+
+      final save = tester.widget<ButtonStyleButton>(button).onPressed!;
+      allowed = false;
+      authority.value = false;
       await tester.pump();
+
       save();
       await frames(tester);
+
+      expect(saves, 0);
+      expect(find.text('Profile editing unavailable'), findsOneWidget);
       f.expectNoWrites();
+
       await tester.pumpWidget(const SizedBox());
+      authority.dispose();
     },
   );
   pilotTest(
@@ -902,18 +949,36 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
-  pilotTest('normal profile editing still updates Auth metadata', (
+  pilotTest('normal profile editor submits the changed name once', (
     tester,
   ) async {
+    var saves = 0;
+    String? savedName;
+    bool? savedPhotoChanged;
+
     await tester.pumpWidget(
       scoped(
         f.dependencies(AndroidPilotState.normal),
         Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => EditProfileDialog(user: f.user),
+              onPressed: () => Navigator.of(context).push<bool>(
+                MaterialPageRoute(
+                  builder: (_) => EditProfilePage(
+                    displayName: f.user.displayName ?? '',
+                    email: f.user.email,
+                    emailVerified: f.user.emailVerified,
+                    imageBytes: null,
+                    isCurrent: () => true,
+                    canSaveChanges: () => true,
+                    onSave: (name, changed, bytes) async {
+                      saves++;
+                      savedName = name;
+                      savedPhotoChanged = changed;
+                      expect(bytes, isNull);
+                    },
+                  ),
+                ),
               ),
               child: const Text('Edit'),
             ),
@@ -921,21 +986,25 @@ void main() {
         ),
       ),
     );
+
     await tester.tap(find.text('Edit'));
-    await frames(tester);
+    await tester.pumpAndSettle();
+
     await tester.enterText(
-      find.byType(TextField).at(0),
+      find.byType(TextField).first,
       'Synthetic changed name',
     );
-    const photo = 'https://photo.invalid/synthetic-photo';
-    await tester.enterText(find.byType(TextField).at(1), photo);
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Save'));
-    await frames(tester);
-    expect(f.user.names, 1);
-    expect(f.user.photos, 1);
-    expect(f.user.reloads, 1);
-    expect(f.user.displayName, 'Synthetic changed name');
-    expect(f.user.photoURL, photo);
+
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Save Changes'));
+    await tester.tap(find.text('Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(saves, 1);
+    expect(savedName, 'Synthetic changed name');
+    expect(savedPhotoChanged, isFalse);
+    expect(find.byType(EditProfilePage), findsNothing);
+
     await tester.pumpWidget(const SizedBox());
   });
   for (final action in ['logout', 'membership revocation']) {

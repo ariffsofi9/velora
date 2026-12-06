@@ -19,7 +19,7 @@ const invitationRoutes = ['/staff/create', '/staff/revoke', '/staff/redeem', '/s
 const workspaceRoutes = ['/workspace/create'];
 const staffRoutes = ['/staff/list', '/staff/remove', '/staff/remove/reconcile'];
 const menuRoutes = ['/menu/create', '/menu/get', '/menu/list', '/menu/update', '/menu/lifecycle'];
-const aiRoutes = ['/ai/issue', '/ai/generate'];
+const aiRoutes = ['/ai/issue', '/ai/generate', '/recipes/history'];
 const recipeRoutes = ['/recipes/save', '/recipes/list', '/recipes/get', '/recipes/lifecycle', '/recipes/reconcile'];
 
 // TEST uses injected offline dependencies. REAL requires a trusted Worker

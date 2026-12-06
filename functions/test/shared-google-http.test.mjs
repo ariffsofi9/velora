@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGoogleHttp, CERTIFICATE_URL, OAUTH_URL, firestoreCafeSegment} from '../backend/google-http.mjs';
-import {BackendError} from '../backend/backend-errors.mjs';
+import {BackendError, createRealWorkerAccess} from '../backend/backend-errors.mjs';
 
 globalThis.fetch = () => { throw Error('Unexpected network'); };
 const projectId = 'velora-spark-test';
@@ -167,4 +167,121 @@ test('RPC mismatch and Firestore oversize retain restrictions', async () => {
   const http = createGoogleHttp({projectId, maxBytes: 30, transport: async () => Response.json([{missing: 'x'.repeat(100)}])});
   await assert.rejects(http(`${firestoreBase}:batchGet`, {method: 'POST', firestoreRpc: 'runQuery'}), safe(false));
   await assert.rejects(http(`${firestoreBase}:batchGet`, {method: 'POST', firestoreRpc: 'batchGet'}), safe(false));
+});
+
+const historyProject = 'velora-73222';
+
+function historyWorkerAccess() {
+  const acquire = Object.assign(
+    async () => { throw Error('Unexpected token acquisition'); },
+    {projectId: historyProject},
+  );
+
+  const admission = {
+    projectId: historyProject,
+    acquire: async () => {
+      throw Error('Unexpected admission acquisition');
+    },
+  };
+
+  return createRealWorkerAccess({
+    projectId: historyProject,
+    acquire,
+    admission,
+  });
+}
+
+const historyBatchUrl =
+  `https://firestore.googleapis.com/v1/projects/${historyProject}/databases/(default)/documents:batchGet`;
+
+function historyRows(size) {
+  return [{
+    found: {
+      name: `projects/${historyProject}/databases/(default)/documents/cafes/cafe/recipe_history/current`,
+      fields: {
+        synthetic: {stringValue: 'x'.repeat(size)},
+      },
+    },
+  }];
+}
+
+test('REAL history batch accepts larger bounded response', async () => {
+  const rows = historyRows(650000);
+  const http = createGoogleHttp({
+    projectId: historyProject,
+    realWorker: historyWorkerAccess(),
+    transport: async () => Response.json(rows),
+  });
+
+  const result = await http(historyBatchUrl, {
+    method: 'POST',
+    firestoreRpc: 'batchGet',
+  });
+
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.data, rows);
+});
+
+test('REAL history batch rejects above one MiB', async () => {
+  const http = createGoogleHttp({
+    projectId: historyProject,
+    realWorker: historyWorkerAccess(),
+    transport: async () =>
+      Response.json(historyRows(1048576)),
+  });
+
+  await assert.rejects(http(historyBatchUrl, {
+    method: 'POST',
+    firestoreRpc: 'batchGet',
+  }), safe(false));
+});
+
+test('REAL OAuth retains existing response limit', async () => {
+  const http = createGoogleHttp({
+    projectId: historyProject,
+    realWorker: historyWorkerAccess(),
+    transport: async () =>
+      Response.json({value: 'x'.repeat(300000)}),
+  });
+
+  await assert.rejects(
+    http(OAUTH_URL, {method: 'POST'}),
+    safe(false),
+  );
+});
+
+test('REAL batch preserves smaller response limit', async () => {
+  const http = createGoogleHttp({
+    projectId: historyProject,
+    realWorker: historyWorkerAccess(),
+    maxBytes: 100,
+    transport: async () =>
+      Response.json(historyRows(300)),
+  });
+
+  await assert.rejects(http(historyBatchUrl, {
+    method: 'POST',
+    firestoreRpc: 'batchGet',
+  }), safe(false));
+});
+
+test('TEST batch retains original default response limit', async () => {
+  const http = createGoogleHttp({
+    projectId,
+    transport: async () =>
+      Response.json(historyRows(300000)),
+  });
+
+  await assert.rejects(http(`${firestoreBase}:batchGet`, {
+    method: 'POST',
+    firestoreRpc: 'batchGet',
+  }), safe(false));
+});
+
+test('REAL batch capacity rejects forged worker access', () => {
+  assert.throws(() => createGoogleHttp({
+    projectId: historyProject,
+    realWorker: true,
+    transport: async () => Response.json([]),
+  }), BackendError);
 });

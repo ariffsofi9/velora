@@ -326,9 +326,44 @@ for (const uid of ['owner', 'staff']) test(`REAL Discover external request budge
   const interrupted = await issue();
   f.provider(async () => { throw Error('offline provider unavailable'); });
   await measure('lost provider reply', () => f.generateAi(interrupted.body.ticketId, {}, {uid}), 503);
+  const beforeRecovery = f.fake.snapshot();
+
+  await measure('active quarantine blocks issue', issue, 429);
+  assert.equal(f.providerCalls.length, 2);
+
   f.advance(120001);
-  await measure('quarantined recovery', issue, 429);
-  assert.equal(f.fake.snapshot()[`ai_generation_tickets/${interrupted.body.ticketId}`].state, 'quarantined');
+
+  const recovered = await measure('expired quarantine recovery', issue, 200);
+
+  assert.match(recovered.ticketId, /^[a-f0-9]{64}$/);
+  assert.notEqual(recovered.ticketId, interrupted.body.ticketId);
+  assert.notEqual(recovered.ticketId, ticket.ticketId);
+
+  const afterRecovery = f.fake.snapshot();
+
+  assert.equal(
+    afterRecovery[`ai_generation_tickets/${interrupted.body.ticketId}`].state,
+    'quarantined',
+  );
+
+  assert.equal(
+    afterRecovery[`ai_usage_users/${uid}`].admitted,
+    beforeRecovery[`ai_usage_users/${uid}`].admitted,
+  );
+
+  assert.equal(
+    afterRecovery['ai_usage_workspaces/cafe'].admitted,
+    beforeRecovery['ai_usage_workspaces/cafe'].admitted,
+  );
+
+  assert.equal(f.providerCalls.length, 2);
+
+  await measure(
+    'quarantined ticket cannot replay',
+    () => f.generateAi(interrupted.body.ticketId, {}, {uid}),
+    409,
+  );
+
   assert.equal(f.providerCalls.length, 2);
 });
 
@@ -692,7 +727,20 @@ for (const generation of [0, 7]) test(`all invitation routes retain response sha
   const f = fixture({generation});
   const created = await invite(f);
   assert.equal(created.status, 200);
-  assert.deepEqual(Object.keys(created.body).sort(), ['code', 'expiresAt', 'invitationId']);
+  assert.deepEqual(
+    Object.keys(created.body).sort(),
+    ['code', 'expiresAt', 'invitationId', 'shortCode'],
+  );
+
+  assert.match(created.body.shortCode, /^\d{6}$/);
+  assert.notEqual(created.body.shortCode, created.body.code);
+
+  assert.equal(
+    JSON.stringify(f.fake.snapshot()).includes(
+      JSON.stringify(created.body.shortCode),
+    ),
+    false,
+  );
   assert.match(created.body.code, /^[a-f0-9]{32}\.[a-f0-9]{64}$/);
   assert.equal(created.body.expiresAt, '2026-11-12T00:00:00.000Z');
   assert.equal(JSON.stringify(f.fake.snapshot()).includes(created.body.code), false);
@@ -747,7 +795,25 @@ test('REAL composition isolates consecutive invitations and rejects an active re
   assert.deepEqual(sent.map(message => message.to), ['joiner@example.test', 'other@example.test']);
   assert.match(sent[0].text, /Example Bakery/);
   assert.match(sent[0].text, /Workspace category: Bakery/);
-  assert.ok(sent[0].text.includes(first.body.code));
+  assert.match(first.body.shortCode, /^\d{6}$/);
+  assert.match(second.body.shortCode, /^\d{6}$/);
+
+  assert.ok(sent[0].text.includes(first.body.shortCode));
+  assert.ok(sent[1].text.includes(second.body.shortCode));
+
+  assert.equal(
+    JSON.stringify(f.fake.snapshot()).includes(
+      JSON.stringify(first.body.shortCode),
+    ),
+    false,
+  );
+
+  assert.equal(
+    JSON.stringify(f.fake.snapshot()).includes(
+      JSON.stringify(second.body.shortCode),
+    ),
+    false,
+  );
   assert.ok(!JSON.stringify(f.fake.snapshot()).includes(first.body.code));
   const revoke = await f.call('/staff/revoke', {...f.context, invitationId: second.body.invitationId});
   assert.deepEqual(revoke, {status: 200, body: {revoked: true}});
@@ -1074,7 +1140,20 @@ test('offline trusted rejoin uses independent issuer/target bindings and replace
   const invitation = f.fake.snapshot()[`workspace_invitations/${created.body.invitationId}`];
   assert.equal(invitation.issuerMembershipGeneration, 7); assert.equal(invitation.targetGeneration, 4);
   assert.equal(invitation.targetUid, 'staff'); assert.equal(invitation.bindingVersion, 1);
-  assert.deepEqual(Object.keys(created.body).sort(), ['code', 'expiresAt', 'invitationId']);
+  assert.deepEqual(
+    Object.keys(created.body).sort(),
+    ['code', 'expiresAt', 'invitationId', 'shortCode'],
+  );
+
+  assert.match(created.body.shortCode, /^\d{6}$/);
+  assert.notEqual(created.body.shortCode, created.body.code);
+
+  assert.equal(
+    JSON.stringify(f.fake.snapshot()).includes(
+      JSON.stringify(created.body.shortCode),
+    ),
+    false,
+  );
   assert.deepEqual(await f.call('/staff/redeem', {code: created.body.code}, {uid: 'staff'}),
     {status: 200, body: {joined: true, cafeId: 'cafe', generation: 5}});
   const before = f.fake.snapshot();
@@ -1137,4 +1216,193 @@ test('private account lookup failures disclose no raw response or credentials', 
   assert.equal(commits(f).length, 0);
   assert.equal((await f.call('/staff/accounts', {})).status, 404);
   assert.equal((await f.call('/staff/create', {...f.context, ...invitationData, allowRejoin: true})).status, 400);
+});
+
+async function generateHistoryRecipe(f, uid = 'owner') {
+  const issued = await f.issueAi({}, {uid});
+  assert.equal(issued.status, 200);
+
+  const generated = await f.generateAi(
+    issued.body.ticketId, {}, {uid},
+  );
+
+  assert.equal(generated.status, 200);
+  assert.ok(generated.body.recipes.length > 0);
+
+  return generated.body;
+}
+
+function requestHistory(f, uid = 'owner', data = {}) {
+  return f.call('/recipes/history', {
+    ...f.context,
+    ...data,
+  }, {uid});
+}
+
+test('REAL History REST shares generated recipes', async t => {
+  const f = aiFixture({real: true});
+  const generated = await generateHistoryRecipe(f);
+  const before = f.fake.snapshot();
+
+  const start = f.wireCalls.length;
+  const owner = await requestHistory(f, 'owner');
+
+  assert.equal(owner.status, 200);
+  assert.equal(owner.body.schemaVersion, 1);
+  assert.equal(owner.body.cafeId, 'cafe');
+  assert.ok(owner.body.entries.length > 0);
+
+  const count = f.wireCalls.length - start;
+  t.diagnostic(`History read: ${count} external requests`);
+  assert.ok(count <= 40);
+
+  const staff = await requestHistory(f, 'staff');
+
+  assert.equal(staff.status, 200);
+
+  assert.deepEqual(
+    staff.body.entries.map(e => e.recipe),
+    owner.body.entries.map(e => e.recipe),
+  );
+
+  assert.deepEqual(
+    owner.body.entries[0].recipe,
+    generated.recipes[0],
+  );
+
+  assert.equal(f.providerCalls.length, 1);
+  assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('REAL History REST returns empty history without AI', async () => {
+  const f = aiFixture({real: true});
+  const before = f.fake.snapshot();
+
+  const result = await requestHistory(f, 'staff');
+
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.entries, []);
+  assert.equal(f.providerCalls.length, 0);
+  assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('REAL History REST denies mismatched workspace', async () => {
+  const f = aiFixture({real: true});
+
+  await generateHistoryRecipe(f);
+
+  const before = f.fake.snapshot();
+
+  const result = await requestHistory(f, 'staff', {
+    expectedCafeId: 'other',
+  });
+
+  assert.equal(result.status, 409);
+  assert.equal(result.body.entries, undefined);
+  assert.equal(f.providerCalls.length, 1);
+  assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('REAL History REST requires authenticated identity', async () => {
+  const f = aiFixture({real: true});
+
+  const result = await f.call(
+    '/recipes/history',
+    f.context,
+    {bearer: null},
+  );
+
+  assert.equal(result.status, 401);
+  assert.equal(f.providerCalls.length, 0);
+  assert.equal(commits(f).length, 0);
+});
+
+test('REAL History REST rejects disabled account', async () => {
+  const f = aiFixture({real: true});
+
+  await generateHistoryRecipe(f);
+
+  f.accounts.staff.disabled = true;
+
+  const before = f.fake.snapshot();
+  const result = await requestHistory(f, 'staff');
+
+  assert.equal(result.status, 401);
+  assert.equal(result.body.entries, undefined);
+  assert.equal(f.providerCalls.length, 1);
+  assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('REAL History REST checks current ingredient availability', async () => {
+  const f = aiFixture({real: true});
+
+  await generateHistoryRecipe(f);
+
+  const initialHistory = await requestHistory(f);
+
+  assert.equal(initialHistory.status, 200);
+  assert.equal(
+    initialHistory.body.entries[0].availability.canPrepare,
+    true,
+  );
+
+  const path = 'cafes/cafe/inventory/item';
+
+  f.fake.replace(path, {
+    ...f.fake.snapshot()[path],
+    quantity: 0,
+  });
+
+  const before = f.fake.snapshot();
+  const result = await requestHistory(f, 'staff');
+
+  assert.equal(result.status, 200);
+
+  assert.equal(
+    result.body.entries[0].availability.canPrepare,
+    false,
+  );
+
+  assert.ok(
+    result.body.entries[0].availability.missingIngredients.includes('item'),
+  );
+
+  assert.equal(f.providerCalls.length, 1);
+  assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('REAL History REST excludes expired recipes', async () => {
+  const f = aiFixture({real: true});
+
+  await generateHistoryRecipe(f);
+
+  const path = 'cafes/cafe/recipe_history/current';
+  const history = f.fake.snapshot()[path];
+  const retention = 30 * 24 * 60 * 60 * 1000;
+
+  assert.ok(history);
+  assert.ok(history.entries.length > 0);
+
+  const fresh = await requestHistory(f);
+
+  assert.equal(fresh.status, 200);
+  assert.ok(fresh.body.entries.length > 0);
+
+  // Age only the stored recipes.
+  // Keep authentication and the application clock unchanged.
+  f.fake.replace(path, {
+    ...history,
+    entries: history.entries.map(entry => ({
+      ...entry,
+      generatedAt: initial - retention,
+    })),
+  });
+
+  const before = f.fake.snapshot();
+  const result = await requestHistory(f);
+
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.entries, []);
+  assert.equal(f.providerCalls.length, 1);
+  assert.deepEqual(f.fake.snapshot(), before);
 });

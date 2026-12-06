@@ -3,13 +3,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../logic/ai_cache_service.dart';
-import '../../logic/ai_generate_service.dart';
-import '../../logic/ai_inventory_checker.dart';
-import '../../logic/ai_quota_service.dart';
-import '../../logic/ai_recipe_save_service.dart';
-import '../../logic/ai_reset_helper.dart';
-import '../../logic/groq_service.dart';
 import '../../logic/suggestion_helper.dart';
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
@@ -21,15 +14,9 @@ import 'widgets_suggestions/secure_ai_suggestions.dart';
 import '../../widgets/suggestions/empty_card.dart';
 import '../../widgets/suggestions/suggestion_sections.dart';
 
-import 'logic_suggestions/groq_recipe_formatter.dart';
-import 'logic_suggestions/local_restock_formatter.dart';
-import 'logic_suggestions/skipped_recipe_service.dart';
 import 'restock_suggestion_service.dart';
 import 'widgets_suggestions/recipe_suggestions_content.dart';
 import 'saved_recipes_page.dart' as saved_ui;
-
-part 'suggestions_foundation.dart';
-part 'suggestions_generation.dart';
 
 class SuggestionsPage extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
@@ -58,7 +45,9 @@ class SuggestionsPage extends StatefulWidget {
   State<SuggestionsPage> createState() => _SuggestionsPageState();
 }
 
-class _SuggestionsPageState extends _SuggestionsGeneration {
+class _SuggestionsPageState extends State<SuggestionsPage> {
+  final SuggestionHelper _helper = SuggestionHelper();
+  final RestockSuggestionService _restockService = RestockSuggestionService();
   WorkspaceInventoryRepository? _repository;
   Stream<List<InventoryItem>>? _itemsStream;
   StreamSubscription<void>? _savedRecipesSubscription;
@@ -69,9 +58,9 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
 
   @override
   void initState() {
+    super.initState();
     _configureInventory();
     _configureSavedRecipes();
-    super.initState();
   }
 
   bool get _verified =>
@@ -164,7 +153,7 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
     }
   }
 
-  Future<void> _openSavedRecipes() async {
+  Future<void> _openSavedRecipes({bool history = false}) async {
     if (_openingSavedRecipes) return;
     final repository = _savedRecipesRepository;
     final session = _savedRecipesSession;
@@ -174,13 +163,18 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
       if (repository != null) _invalidateSavedRecipes(repository);
       return;
     }
-    _openingSavedRecipes = true;
+    setState(() => _openingSavedRecipes = true);
     late final MaterialPageRoute<void> route;
     route = MaterialPageRoute<void>(
-      builder: (_) => saved_ui.SavedRecipesPage(
-        repository: repository,
-        inventoryRepository: _repository,
-      ),
+      builder: (_) => history
+          ? saved_ui.RecipeHistoryPage(
+              repository: repository,
+              inventoryRepository: _repository,
+            )
+          : saved_ui.SavedRecipesPage(
+              repository: repository,
+              inventoryRepository: _repository,
+            ),
     );
     _savedRecipesRoute = route;
     try {
@@ -223,94 +217,6 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
   }
 
   @override
-  Future<void> _loadQuota() async {}
-
-  @override
-  void _handleAiError(String result) {
-    final retrySeconds = _extractSeconds(result);
-
-    if (retrySeconds > 0) {
-      _startCooldown(retrySeconds);
-    }
-
-    setState(() {
-      _resultText = result;
-      _resultSignature = '';
-      _isCached = false;
-      _isLoading = false;
-      _aiStatus = _statusFromError(result);
-    });
-  }
-
-  @override
-  Future<void> _saveGeneratedRecipes(
-    String result,
-    List<InventoryItem> items,
-  ) async {}
-
-  void _startCooldown(int seconds) {
-    _cooldownTimer?.cancel();
-
-    setState(() => _cooldownSeconds = seconds);
-
-    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_cooldownSeconds <= 1) {
-        timer.cancel();
-
-        if (mounted) {
-          setState(() => _cooldownSeconds = 0);
-        }
-
-        return;
-      }
-
-      if (mounted) {
-        setState(() => _cooldownSeconds--);
-      }
-    });
-  }
-
-  int _extractSeconds(String text) {
-    final match = RegExp(r'(\d+)\sseconds').firstMatch(text);
-
-    return int.tryParse(match?.group(1) ?? '') ?? 0;
-  }
-
-  @override
-  bool _isErrorResult(String text) {
-    final lower = text.toLowerCase();
-
-    return lower.contains('failed') ||
-        lower.contains('rate limit') ||
-        lower.contains('quota') ||
-        lower.contains('api key') ||
-        lower.contains('try again') ||
-        lower.contains('something went wrong') ||
-        lower.contains('no ai suggestion');
-  }
-
-  String _statusFromError(String text) {
-    final lower = text.toLowerCase();
-
-    if (lower.contains('quota') || lower.contains('rate limit')) {
-      return 'Quota limited';
-    }
-    if (lower.contains('api key')) return 'API key error';
-    if (lower.contains('network')) return 'Network error';
-
-    return 'Temporary error';
-  }
-
-  @override
-  void _showSnack(String message) {
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     final itemsStream = _itemsStream;
     final compactLibraryAction =
@@ -319,7 +225,7 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
     final savedRecipesAction = TextButton(
       key: const ValueKey('discover-saved-recipes'),
       onPressed: _savedRecipesAvailable && !_openingSavedRecipes
-          ? _openSavedRecipes
+          ? () => _openSavedRecipes()
           : null,
       child: compactLibraryAction
           ? const Tooltip(
@@ -332,11 +238,19 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
             )
           : const Text('Saved Recipes'),
     );
+    final historyAction = IconButton(
+      key: const ValueKey('discover-recipe-history'),
+      tooltip: 'Recipe History',
+      icon: const Icon(Icons.history_rounded),
+      onPressed: _savedRecipesAvailable && !_openingSavedRecipes
+          ? () => _openSavedRecipes(history: true)
+          : null,
+    );
     if (!_verified || itemsStream == null) {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Discover'),
-          actions: [savedRecipesAction],
+          actions: [if (widget._discover) historyAction, savedRecipesAction],
         ),
         body: SafeArea(
           child: Center(
@@ -359,7 +273,7 @@ class _SuggestionsPageState extends _SuggestionsGeneration {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Discover'),
-        actions: [savedRecipesAction],
+        actions: [if (widget._discover) historyAction, savedRecipesAction],
       ),
       body: SafeArea(
         child: StreamBuilder<List<InventoryItem>>(

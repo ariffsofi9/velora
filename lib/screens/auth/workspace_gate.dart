@@ -320,13 +320,56 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
       }
       final inventoryRevision = inventory?.revision;
       final resolver = widget.resolver ?? WorkspaceResolver(auth: auth);
-      final workspace =
-          await (pilot != null
+      Future<CafeWorkspace> resolveWorkspace() =>
+          (pilot != null
                   ? pilot.resolveEligibleWorkspace(
                       resolve: offline ? resolver.resolve : null,
                     )
                   : resolver.resolve())
               .timeout(FirebaseOwnerEmailVerification.defaultTimeout);
+
+      late CafeWorkspace workspace;
+      var retryCount = 0;
+      while (true) {
+        try {
+          workspace = await resolveWorkspace();
+          break;
+        } on WorkspaceNetworkUnavailable {
+          if (offline ||
+              pilot?.policy.isRestricted == true ||
+              retryCount >= 2) {
+            rethrow;
+          }
+          if (!mounted ||
+              revision != _revision ||
+              !identical(pilot, _pilot) ||
+              ModalRoute.of(context)?.isCurrent == false) {
+            return false;
+          }
+          bound.requireCurrent();
+          if (auth.currentUser?.emailVerified != true) {
+            throw const WorkspaceResolutionException(
+              WorkspaceFailure.sessionChanged,
+            );
+          }
+          retryCount++;
+          await Future<void>.delayed(
+            Duration(seconds: retryCount == 1 ? 1 : 3),
+          );
+          if (!mounted ||
+              revision != _revision ||
+              !identical(pilot, _pilot) ||
+              ModalRoute.of(context)?.isCurrent == false) {
+            return false;
+          }
+          bound.requireCurrent();
+          if (auth.currentUser?.emailVerified != true) {
+            throw const WorkspaceResolutionException(
+              WorkspaceFailure.sessionChanged,
+            );
+          }
+        }
+      }
       bound.requireCurrent();
       if (workspace.uid != bound.uid ||
           auth.currentUser?.emailVerified != true) {

@@ -49,9 +49,6 @@ class InventorySortHelper {
     return sorted;
   }
 
-  static List<InventoryItem> sortByExpiry(List<InventoryItem> items) =>
-      sortItems(items, InventorySortOption.expiry);
-
   static List<InventoryItem> searchItems(
     List<InventoryItem> items,
     String query,

@@ -6,6 +6,7 @@ const {mutationEpisode} = require('./mutation-episode');
 const {assertResponseBytes} = require('./secure-ai-callable-contract');
 // Pure shape/quantity validation only; demo isolation and provider code stay intact.
 const {validateRecipes} = require('./recipe-validation');
+const {persistHistory, activeEntries} = require('./recipe-history');
 const GROQ_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const MODEL = 'openai/gpt-oss-20b';
 const MODEL_VERSION = 1;
@@ -57,12 +58,12 @@ function inventory(documents, cafeId) {
 // No live transport or secret source is provided by default. Nothing is initialized
 // or exported from index.js. Every dependency is trusted backend wiring, not data.
 function createSecureGroqHandler({store, getAccount, transport, getSecret, providerName = 'groq', fallback, now = Date.now,
-  quota = createAiQuota({store, now, requirePayloadDigest: true}), timeoutMs = 15000}) {
+  quota = createAiQuota({store, now, requirePayloadDigest: true}), timeoutMs = 15000, historyEnabled = false}) {
   if (typeof getAccount !== 'function' || typeof transport !== 'function' || typeof getSecret !== 'function' ||
-      !['groq', 'deepseek'].includes(providerName) ||
+      !['groq', 'deepseek', 'gemini'].includes(providerName) ||
       (fallback !== undefined && (
-        providerName !== 'groq' ||
-        fallback?.providerName !== 'deepseek' ||
+        !((providerName === 'groq' && fallback?.providerName === 'deepseek') ||
+          (providerName === 'gemini' && fallback?.providerName === 'groq')) ||
         typeof fallback.getSecret !== 'function' ||
         typeof fallback.transport !== 'function' ||
         typeof quota.inspectDispatched !== 'function'
@@ -102,11 +103,45 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret, provi
     return allowed.includes(canonical) ? canonical : 'Other';
   }
 
-  const snapshot = async (auth, request) => {
+  const snapshot = async (auth, request, history) => {
     const raw = await quota.inspectTicket({auth, ...request,
-      read: async (tx, current, cafe) => ({authority: current,
-        businessType: businessTypeOf(cafe?.businessType),
-        documents: await tx.inventory(current.cafeId, 101)})});
+      read: async (tx, current, cafe) => {
+        const raw = {
+          authority: current,
+          businessType: businessTypeOf(cafe?.businessType),
+          documents: await tx.inventory(current.cafeId, 101),
+        };
+
+        if (history) {
+          let value;
+          try {
+            value = {
+              authority: raw.authority,
+              businessType: raw.businessType,
+              items: inventory(raw.documents, raw.authority.cafeId),
+            };
+          } catch (error) {
+            if (!(error instanceof SecureGroqError)) throw error;
+            // Preserve the original domain validation outside
+            // the transaction callback. Do not write history.
+            return raw;
+          }
+
+          if (JSON.stringify(history.before) === JSON.stringify(value)) {
+            await persistHistory(tx, {
+              cafeId: current.cafeId,
+              recipes: history.recipes,
+              provider: history.provider,
+              ticketId: request.ticketId,
+              now: history.generatedAt,
+            });
+          }
+        }
+
+        return raw;
+      }});
+
+    // Preserve the original domain error boundary.
     return {authority: raw.authority, businessType: raw.businessType,
       items: inventory(raw.documents, raw.authority.cafeId)};
   };
@@ -251,6 +286,107 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret, provi
     try {
       const auth = request?.auth;
       await account(auth);
+      if (request.data?.operation === 'history') {
+        if (!historyEnabled) fail('permission-denied');
+
+        const data = request.data;
+        const allowed = [
+          'operation',
+          'expectedCafeId',
+          'expectedMembershipGeneration',
+        ];
+
+        if (Object.keys(data).some(key => !allowed.includes(key))) {
+          fail('invalid-argument');
+        }
+
+        const expected = {
+          expectedCafeId: data.expectedCafeId,
+          expectedMembershipGeneration: data.expectedMembershipGeneration,
+        };
+
+        mutationEpisode(expected, SecureGroqError);
+
+        const raw = await quota.inspectWorkspace({
+          auth,
+          expected,
+          read: async (tx, current) => ({
+            cafeId: current.cafeId,
+            history: await tx.get(
+              `cafes/${current.cafeId}/recipe_history/current`,
+            ),
+            documents: await tx.inventory(current.cafeId, 101),
+          }),
+        });
+
+        const history = raw.history;
+
+        if (history != null &&
+            (history.schemaVersion !== 1 ||
+             history.cafeId !== raw.cafeId ||
+             !Array.isArray(history.entries))) {
+          fail('failed-precondition');
+        }
+
+        const timestamp = now();
+        const today = new Date(timestamp).toISOString().slice(0, 10);
+        const items = inventory(raw.documents, raw.cafeId);
+
+        const available = new Map(items
+          .filter(item =>
+            item.lifecycleState === 'active' &&
+            item.quantity > 0 &&
+            item.expiryDate >= today)
+          .map(item => [item.id, item]));
+
+        const entries = activeEntries(
+          history?.entries ?? [],
+          timestamp,
+        ).map(entry => {
+          const required = new Map();
+
+          for (const ingredient of entry.recipe.ingredients) {
+            const previous = required.get(ingredient.itemId);
+
+            if (previous && previous.unit !== ingredient.unit) {
+              fail('failed-precondition');
+            }
+
+            required.set(ingredient.itemId, {
+              unit: ingredient.unit,
+              quantity: (previous?.quantity ?? 0) + ingredient.quantity,
+            });
+          }
+
+          const missingIngredients = [...required.entries()]
+            .filter(([id, need]) => {
+              const item = available.get(id);
+
+              return !item ||
+                item.unit !== need.unit ||
+                item.quantity < need.quantity;
+            })
+            .map(([id]) => id);
+
+          return {
+            ...entry,
+            availability: {
+              canPrepare: missingIngredients.length === 0,
+              missingIngredients,
+              checkedAt: timestamp,
+            },
+          };
+        });
+
+        await account(auth);
+
+        return {
+          schemaVersion: 1,
+          cafeId: raw.cafeId,
+          entries,
+        };
+      }
+
       const input = parse(request.data);
       const bound = {expected: input.expected, payloadDigest: input.payloadDigest, ticketId: input.ticketId};
       if (input.operation === 'issue') {
@@ -313,7 +449,13 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret, provi
       const completed = await quota.complete({...lease, outcome: 'success'});
       if (completed.state !== 'completed') fail('unavailable');
       await account(auth);
-      const after = await snapshot(auth, bound);
+      const after = await snapshot(auth, bound,
+        historyEnabled && recipes.length ? {
+          before,
+          recipes,
+          provider: resultProvider,
+          generatedAt: now(),
+        } : undefined);
       if (JSON.stringify(before) !== JSON.stringify(after)) fail('aborted');
       const result = {schemaVersion: 2, provider: resultProvider, ticketId: input.ticketId,
         status: recipes.length ? 'ok' : 'no_suggestions', recipes,

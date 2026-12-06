@@ -81,7 +81,88 @@ Matcher _failure(WorkspaceFailure failure) =>
       failure,
     );
 
+class _RetryStore extends _Store {
+  final String code;
+  final bool persistent;
+  final void Function()? onFailure;
+  int attempts = 0;
+
+  _RetryStore(
+    super.docs, {
+    this.code = 'unavailable',
+    this.persistent = false,
+    this.onFailure,
+  });
+
+  @override
+  Future<T> readTransaction<T>(Future<T> Function(WorkspaceReader) read) async {
+    attempts++;
+
+    if (attempts == 1 || persistent) {
+      onFailure?.call();
+      throw FirebaseException(plugin: 'cloud_firestore', code: code);
+    }
+
+    return super.readTransaction(read);
+  }
+}
+
 void main() {
+  test('Temporary unavailable recovers once', () async {
+    final store = _RetryStore(_fixture().docs);
+
+    final workspace = await WorkspaceResolver(
+      auth: _Auth('owner-a'),
+      store: store,
+    ).resolve();
+
+    expect(workspace.uid, 'owner-a');
+    expect(workspace.cafeId, 'cafe-a');
+    expect(workspace.role, CafeRole.owner);
+    expect(store.attempts, 2);
+  });
+
+  test('Persistent unavailable stops after one retry', () async {
+    final store = _RetryStore(_fixture().docs, persistent: true);
+
+    await expectLater(
+      WorkspaceResolver(auth: _Auth('owner-a'), store: store).resolve(),
+      throwsA(_failure(WorkspaceFailure.unavailable)),
+    );
+
+    expect(store.attempts, 2);
+  });
+
+  test('Permission denied is never retried', () async {
+    final store = _RetryStore(_fixture().docs, code: 'permission-denied');
+
+    await expectLater(
+      WorkspaceResolver(auth: _Auth('owner-a'), store: store).resolve(),
+      throwsA(isA<WorkspaceResolutionException>()),
+    );
+
+    expect(store.attempts, 1);
+  });
+
+  test('Account change during retry cooldown stops recovery', () async {
+    final auth = _Auth('owner-a');
+
+    final store = _RetryStore(
+      _fixture().docs,
+      onFailure: () {
+        Future<void>.delayed(const Duration(milliseconds: 100), () {
+          auth.user = _User('staff-a');
+        });
+      },
+    );
+
+    await expectLater(
+      WorkspaceResolver(auth: auth, store: store).resolve(),
+      throwsA(_failure(WorkspaceFailure.sessionChanged)),
+    );
+
+    expect(store.attempts, 1);
+  });
   test(
     'a canonical Staff tombstone reports removed access without reading the old workspace',
     () async {

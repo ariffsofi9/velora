@@ -18,6 +18,7 @@ import '../../services/android_pilot_policy.dart';
 import '../auth/workspace_gate.dart';
 import '../../widgets/dashboard/inventory_health_card.dart';
 import '../home/widgets_home/notification_bell.dart';
+import '../notifications/notification_service.dart';
 import '../home/widgets_home/recent_activity_card.dart';
 import '../suggestions/suggestions_page.dart';
 
@@ -28,6 +29,7 @@ class DashboardPage extends StatefulWidget {
   final WorkspaceInventoryRepository? inventoryRepository;
   final FirebaseFirestore? firestore;
   final WorkspaceActivityRepository? activityRepository;
+  final NotificationService? notifications;
   final VoidCallback? onCheckNotifications;
   final VoidCallback? onAddTap;
   final VoidCallback? onInventoryTap;
@@ -43,6 +45,7 @@ class DashboardPage extends StatefulWidget {
     this.inventoryRepository,
     this.firestore,
     this.activityRepository,
+    this.notifications,
     this.onCheckNotifications,
     this.onAddTap,
     this.onInventoryTap,
@@ -56,11 +59,6 @@ class DashboardPage extends StatefulWidget {
 }
 
 class _DashboardPageState extends State<DashboardPage> {
-  static const _avatarUploadEnabled = bool.fromEnvironment(
-    'VELORA_PROFILE_AVATAR_UPLOAD',
-    defaultValue: false,
-  );
-
   late WorkspaceInventoryRepository _inventoryRepository;
   late Stream<List<InventoryItem>> _inventoryStream;
 
@@ -167,6 +165,23 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
+  Widget _buildNotificationBell() {
+    final service = widget.notifications;
+
+    if (service == null ||
+        !identical(service.session, widget.workspaceSession)) {
+      return NotificationBell(onTap: widget.onAlertTap);
+    }
+
+    return ListenableBuilder(
+      listenable: service,
+      builder: (context, child) => NotificationBell(
+        onTap: widget.onAlertTap,
+        unreadCount: service.canAccess ? service.unreadCount : 0,
+      ),
+    );
+  }
+
   void _showMutationsUnavailable(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -214,12 +229,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 ? FirebaseAuth.instance.currentUser
                 : null;
 
-            final pilot = _avatarUploadEnabled
-                ? AndroidPilotAuthScope.read(context)
-                : null;
+            final pilot = AndroidPilotAuthScope.read(context);
 
             final showAvatar =
-                _avatarUploadEnabled &&
                 user != null &&
                 widget.firestore == null &&
                 (pilot == null ||
@@ -227,7 +239,7 @@ class _DashboardPageState extends State<DashboardPage> {
 
             return DashboardContent(
               firstName: user?.displayName,
-              photoUrl: _avatarUploadEnabled ? null : user?.photoURL,
+              photoUrl: null,
               avatar: showAvatar
                   ? WorkspaceProfileAvatar(
                       auth: FirebaseAuth.instance,
@@ -246,7 +258,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     (item) => InventoryExpiryPolicy.isExpired(item.expiryDate),
                   )
                   .length,
-              notificationBell: NotificationBell(onTap: widget.onAlertTap),
+              notificationBell: _buildNotificationBell(),
               recentActivity: RecentActivityCard(
                 workspaceSession: widget.workspaceSession,
                 activityRepository: _activityRepository,

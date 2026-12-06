@@ -150,7 +150,9 @@ class Fixture {
     addTearDown(() async {
       expect(ports.observations, 0);
       expect(
-        ports.calls.every((c) => ['list', 'get'].contains(c['operation'])),
+        ports.calls.every(
+          (c) => ['list', 'get', 'history'].contains(c['operation']),
+        ),
         true,
       );
       await repository.dispose();
@@ -187,6 +189,185 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  group('Dedicated History widget verification', () {
+    Widget historyApp(Fixture f) => MaterialApp(
+      theme: AppTheme.light,
+      home: RecipeHistoryPage(repository: f.repository),
+    );
+
+    Map<String, Object?> historyPage({
+      bool empty = false,
+      bool available = true,
+    }) {
+      final generated = DateTime.now()
+          .subtract(const Duration(minutes: 2))
+          .millisecondsSinceEpoch;
+
+      return {
+        'schemaVersion': 1,
+        'cafeId': 'cafe',
+        'entries': [
+          if (!empty)
+            {
+              'id': 'a' * 64,
+              'generatedAt': generated,
+              'provider': 'gemini',
+              'recipe': record(1)['recipe'],
+              'availability': {
+                'canPrepare': available,
+                'missingIngredients': [if (!available) 'ingredient-id'],
+                'checkedAt': generated + 1000,
+              },
+            },
+        ],
+      };
+    }
+
+    for (final uid in ['owner', 'staff']) {
+      testWidgets('$uid reads and reuses History without another request', (
+        tester,
+      ) async {
+        final f = Fixture(uid: uid);
+        f.ports.hook = (_, _) async => historyPage();
+
+        await tester.pumpWidget(historyApp(f));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Recipe History'), findsOneWidget);
+        expect(find.text('Full recipe 1'), findsOneWidget);
+        expect(f.ports.calls.length, 1);
+        expect(f.ports.calls.single['operation'], 'history');
+
+        await tester.tap(find.text('Full recipe 1'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Recipe Details'), findsOneWidget);
+        expect(find.text('Canonical recommendation.'), findsOneWidget);
+        expect(
+          find.text('Ingredients available at last check'),
+          findsOneWidget,
+        );
+        expect(f.ports.calls.length, 1);
+        expect(find.text('Cook Now'), findsNothing);
+
+        await tester.tap(find.text('Back to History'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Recipe History'), findsOneWidget);
+        expect(f.ports.calls.length, 1);
+      });
+    }
+
+    testWidgets('empty History is displayed without automatic retry', (
+      tester,
+    ) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => historyPage(empty: true);
+
+      await tester.pumpWidget(historyApp(f));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No recipe history yet. Generate a recipe to get started.'),
+        findsOneWidget,
+      );
+      expect(f.ports.calls.length, 1);
+    });
+
+    testWidgets('History error is sanitized and retry is explicit', (
+      tester,
+    ) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => throw StateError('PRIVATE_TOKEN');
+
+      await tester.pumpWidget(historyApp(f));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('PRIVATE_TOKEN'), findsNothing);
+      expect(f.ports.calls.length, 1);
+
+      f.ports.hook = (_, _) async => historyPage();
+
+      await tester.tap(find.byKey(const ValueKey('history-retry')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Full recipe 1'), findsOneWidget);
+      expect(f.ports.calls.length, 2);
+    });
+
+    testWidgets('History displays missing ingredients', (tester) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => historyPage(available: false);
+
+      await tester.pumpWidget(historyApp(f));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Missing ingredients'), findsOneWidget);
+
+      await tester.tap(find.text('Full recipe 1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Some ingredients are unavailable'), findsOneWidget);
+      expect(f.ports.calls.length, 1);
+    });
+
+    testWidgets('History refresh performs one explicit read', (tester) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => historyPage();
+
+      await tester.pumpWidget(historyApp(f));
+      await tester.pumpAndSettle();
+
+      f.ports.hook = (_, _) async => historyPage(empty: true);
+
+      await tester.tap(find.byKey(const ValueKey('history-refresh')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Full recipe 1'), findsNothing);
+      expect(f.ports.calls.length, 2);
+    });
+
+    testWidgets('workspace change clears History details', (tester) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => historyPage();
+
+      await tester.pumpWidget(historyApp(f));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Full recipe 1'));
+      await tester.pumpAndSettle();
+
+      f.current = session(cafe: 'other');
+      f.changes.add(f.current);
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Full recipe 1'), findsNothing);
+      expect(find.text('Canonical recommendation.'), findsNothing);
+      expect(
+        find.text('Workspace access changed. Reopen Recipe History.'),
+        findsOneWidget,
+      );
+      expect(f.ports.calls.length, 1);
+    });
+
+    testWidgets('read-only History does not expose Save mutation', (
+      tester,
+    ) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => historyPage();
+
+      await tester.pumpWidget(historyApp(f));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Full recipe 1'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('history-save-recipe')), findsNothing);
+      expect(f.ports.calls.length, 1);
+    });
+  });
+
   testWidgets(
     'replacement under an open detail route clears its rendered data',
     (tester) async {

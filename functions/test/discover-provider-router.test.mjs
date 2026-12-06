@@ -54,3 +54,48 @@ test('Invalid Groq credential selects available DeepSeek', () => {
   assert.equal(router.providerName, 'deepseek');
   assert.equal(router.getSecret(), deepseek);
 });
+
+
+const gemini = 'synthetic-gemini-placeholder';
+
+test('Gemini-only configuration selects Gemini', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_GEMINI_API_KEY: gemini,
+  }, deny);
+
+  assert.equal(router.providerName, 'gemini');
+  assert.equal(router.getSecret(), gemini);
+  assert.equal(router.fallback, undefined);
+});
+
+test('Gemini takes priority and Groq is its only fallback', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_GEMINI_API_KEY: gemini,
+    VELORA_GROQ_API_KEY: groq,
+    VELORA_DEEPSEEK_API_KEY: deepseek,
+  }, deny);
+
+  assert.equal(router.providerName, 'gemini');
+  assert.equal(router.fallback.providerName, 'groq');
+  assert.equal(router.fallback.getSecret(), groq);
+  assert.equal(router.fallback.fallback, undefined);
+});
+
+test('Gemini does not fall back to DeepSeek', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_GEMINI_API_KEY: gemini,
+    VELORA_DEEPSEEK_API_KEY: deepseek,
+  }, deny);
+
+  assert.equal(router.providerName, 'gemini');
+  assert.equal(router.fallback, undefined);
+});
+
+test('Invalid Gemini key preserves temporary legacy routing', () => {
+  const router = createDiscoverProviderRouter({
+    VELORA_GEMINI_API_KEY: 'invalid key',
+    VELORA_GROQ_API_KEY: groq,
+  }, deny);
+
+  assert.equal(router.providerName, 'groq');
+});

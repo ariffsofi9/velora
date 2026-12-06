@@ -578,59 +578,62 @@ void main() {
     await _unmountAndDispose(tester, [fixture]);
   });
 
-  testWidgets('early Saved Recipes navigation reopens after initialization', (
-    tester,
-  ) async {
-    final originalStore = SharedPreferencesStorePlatform.instance;
-    final preferences = _PendingPreferences();
-    SharedPreferencesStorePlatform.instance = preferences;
-    addTearDown(() {
-      if (!preferences.pending.isCompleted) preferences.pending.complete({});
-      SharedPreferencesStorePlatform.instance = originalStore;
-    });
-    final session = _context();
-    final fixture = _SavedRecipeFixture(session);
-    final source = _InventorySource(Stream.value([_item()]));
-    await tester.pumpWidget(_savedPage(session, source, fixture.repository));
-    expect(preferences.started, isTrue);
-    expect(preferences.pending.isCompleted, isFalse);
-    final discoverState = tester.state(find.byType(SuggestionsPage));
-    final entry = find.byKey(const ValueKey('discover-saved-recipes'));
-    await tester.tap(entry);
-    await tester.pumpAndSettle();
-    expect(fixture.reads, 1);
-    expect(find.text('Shared workspace library'), findsOneWidget);
+  testWidgets(
+    'early Saved Recipes navigation reopens without legacy initialization',
+    (tester) async {
+      final originalStore = SharedPreferencesStorePlatform.instance;
+      final preferences = _PendingPreferences();
+      SharedPreferencesStorePlatform.instance = preferences;
+      addTearDown(() {
+        if (!preferences.pending.isCompleted) preferences.pending.complete({});
+        SharedPreferencesStorePlatform.instance = originalStore;
+      });
+      final session = _context();
+      final fixture = _SavedRecipeFixture(session);
+      final source = _InventorySource(Stream.value([_item()]));
+      await tester.pumpWidget(_savedPage(session, source, fixture.repository));
+      expect(preferences.started, isFalse);
+      expect(preferences.pending.isCompleted, isFalse);
+      final discoverState = tester.state(find.byType(SuggestionsPage));
+      final entry = find.byKey(const ValueKey('discover-saved-recipes'));
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(fixture.reads, 1);
+      expect(find.text('Shared workspace library'), findsOneWidget);
 
-    // Complete initialization while the navigation busy flag is still true.
-    preferences.pending.complete({});
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextButton>(
-            find.byKey(
-              const ValueKey('discover-saved-recipes'),
-              skipOffstage: false,
-            ),
-          )
-          .onPressed,
-      isNull,
-    );
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(tester.state(find.byType(SuggestionsPage)), same(discoverState));
-    expect(tester.widget<TextButton>(entry).onPressed, isNotNull);
-    await tester.tap(entry);
-    await tester.pumpAndSettle();
-    expect(find.text('Shared workspace library'), findsOneWidget);
-    expect(fixture.reads, 2);
-    expect(fixture.reconciles, 0);
-    expect(source.watches, 1);
-    fixture.invalidate();
-    await tester.pumpAndSettle();
-    expect(find.text('Shared workspace library'), findsNothing);
-    expect(tester.widget<TextButton>(entry).onPressed, isNull);
-    await _unmountAndDispose(tester, [fixture]);
-  });
+      // Navigation must remain independent of legacy preferences loading.
+      expect(preferences.started, isFalse);
+      expect(preferences.pending.isCompleted, isFalse);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextButton>(
+              find.byKey(
+                const ValueKey('discover-saved-recipes'),
+                skipOffstage: false,
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.state(find.byType(SuggestionsPage)), same(discoverState));
+      expect(tester.widget<TextButton>(entry).onPressed, isNotNull);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.text('Shared workspace library'), findsOneWidget);
+      expect(fixture.reads, 2);
+      expect(preferences.started, isFalse);
+      expect(fixture.reconciles, 0);
+      expect(source.watches, 1);
+      fixture.invalidate();
+      await tester.pumpAndSettle();
+      expect(find.text('Shared workspace library'), findsNothing);
+      expect(tester.widget<TextButton>(entry).onPressed, isNull);
+      await _unmountAndDispose(tester, [fixture]);
+    },
+  );
 
   testWidgets('destination loading, empty, and read failure remain read-only', (
     tester,

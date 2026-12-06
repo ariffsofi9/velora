@@ -94,7 +94,7 @@ void main() {
     expect(service.generateSuggestions([same, same]), hasLength(1));
   });
 
-  for (final provider in ['groq', 'deepseek']) {
+  for (final provider in ['groq', 'deepseek', 'gemini']) {
     test('$provider attribution survives saved recipe parsing', () {
       final attribution = fixtures.attribution()..['provider'] = provider;
 

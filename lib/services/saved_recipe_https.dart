@@ -23,7 +23,7 @@ class SavedRecipeHttps
     String op,
     Map<String, Object?> data,
   ) {
-    if (!['get', 'list'].contains(op)) {
+    if (!['get', 'list', 'history'].contains(op)) {
       throw const SavedRecipeException(SavedRecipeFailure.invalid);
     }
     return _post(s, op, data);
@@ -43,6 +43,7 @@ class SavedRecipeHttps
   ) async {
     var sent = false, closed = false;
     final abort = Completer<void>();
+    final responseLimit = op == 'history' ? 1048576 : 65536;
     final mutation = op == 'save' || op == 'lifecycle';
     void check() {
       if (closed ||
@@ -81,7 +82,9 @@ class SavedRecipeHttps
       final bytes = <int>[];
       await for (final chunk in response.stream) {
         check();
-        if (bytes.length + chunk.length > 65536) throw const FormatException();
+        if (bytes.length + chunk.length > responseLimit) {
+          throw const FormatException();
+        }
         bytes.addAll(chunk);
       }
       check();
@@ -112,7 +115,7 @@ class SavedRecipeHttps
     }
 
     try {
-      return await send().timeout(const Duration(seconds: 30));
+      return await send().timeout(const Duration(seconds: 25));
     } on SavedRecipeException {
       rethrow;
     } catch (_) {

@@ -388,3 +388,28 @@ test('generic quota instance cannot bypass an existing ticket digest', async () 
   const f = fixture(); const ticket = await f.q.issue({auth: auth('a-staff-0'), expected, payloadDigest: 'a'.repeat(64)});
   await assert.rejects(f.admit(ticket.ticketId), code('failed-precondition'));
 });
+
+for (const outcome of ['timeout', 'unknown', 'unfinished']) {
+  test(`REAL issue recovery releases expired ${outcome} lock without replay or refund`, async () => {
+    const f = fixture();
+    const q = createAiQuota({store: f.store, now: () => Date.UTC(2026, 10, 6, 12) + elapsed, recoverOnIssue: true});
+    let elapsed = 0;
+    const input = {auth: auth('a-staff-0'), expected};
+    const old = await q.issue(input);
+    const lease = await q.admit({...input, ticketId: old.ticketId});
+    await q.dispatch({...input, ...lease});
+    if (outcome !== 'unfinished') await q.complete({...lease, outcome});
+    elapsed = 119999;
+    await assert.rejects(q.issue(input), code('resource-exhausted'));
+    elapsed = 120000;
+    const next = await q.issue(input);
+    assert.notEqual(next.ticketId, old.ticketId);
+    assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 1);
+    assert.equal(f.store.docs.get('ai_generation_tickets/' + old.ticketId).state, 'quarantined');
+    assert.equal((await q.admit({...input, ticketId: old.ticketId})).admitted, false);
+    const successor = await q.admit({...input, ticketId: next.ticketId});
+    await assert.rejects(q.complete({...lease, outcome: 'success'}), code('failed-precondition'));
+    assert.equal(f.store.docs.get('ai_usage_workspaces/a').lock.fence, successor.fence);
+    assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 2);
+  });
+}

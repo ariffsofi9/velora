@@ -71,6 +71,12 @@ export function createGoogleHttp({projectId, realWorker, transport, timeoutMs = 
     } catch {
       throw new BackendError('http', 'endpoint-denied');
     }
+    const responseLimit = realWorker &&
+      firestoreRpc === 'batchGet' &&
+      maxBytes === 262144
+      ? 1048576
+      : maxBytes;
+
     const controller = new AbortController();
     let reader, active = true, dispatched = false, cleanupDone;
     const open = () => active && (!settlement || settlement.status() === 'open');
@@ -95,7 +101,7 @@ export function createGoogleHttp({projectId, realWorker, transport, timeoutMs = 
         const contentType = response.headers.get('content-type') ?? '';
         if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(contentType)) throw Error();
         const length = response.headers.get('content-length');
-        if (length !== null && (!/^\d+$/.test(length) || Number(length) > maxBytes)) throw Error();
+        if (length !== null && (!/^\d+$/.test(length) || Number(length) > responseLimit)) throw Error();
         reader = response.body?.getReader();
         if (!reader) throw Error();
         if (settlement) {
@@ -111,7 +117,7 @@ export function createGoogleHttp({projectId, realWorker, transport, timeoutMs = 
           if (done) break;
           if (!(value instanceof Uint8Array)) throw Error();
           size += value.byteLength;
-          if (size > maxBytes) throw Error();
+          if (size > responseLimit) throw Error();
           chunks.push(value);
         }
         const data = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks, size)));

@@ -16,7 +16,6 @@ import '../auth/login_page.dart';
 import '../team/team_management_page.dart';
 import 'appearance_page.dart';
 import 'widgets_settings/app_info_card.dart';
-import 'widgets_settings/edit_profile_dialog.dart';
 import 'edit_profile_page.dart';
 import '../../repositories/profile_avatar_repository.dart';
 import 'widgets_settings/logout_card.dart';
@@ -62,11 +61,6 @@ class _SettingsPageState extends State<SettingsPage> {
   StreamSubscription<User?>? _authChanges;
   int _generation = 0;
   Route<dynamic>? _destination;
-
-  static const _avatarUploadEnabled = bool.fromEnvironment(
-    'VELORA_PROFILE_AVATAR_UPLOAD',
-    defaultValue: false,
-  );
 
   bool _avatarEditorOpening = false;
   bool _loggingOut = false, _saving = false, _preferencesReady = false;
@@ -400,29 +394,8 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _openEditProfile(User user, int generation) async {
-    if (_avatarUploadEnabled) {
-      await _openAvatarEditor(user, generation);
-      return;
-    }
-    if (!_current(generation) ||
-        !_allows(AndroidPilotCapability.profileWrites)) {
-      return;
-    }
-    final pilot = _pilot;
-    await _openDestination(
-      DialogRoute<bool>(
-        context: context,
-        builder: (_) => EditProfileDialog(
-          user: user,
-          pilot: pilot,
-          isSessionCurrent: () =>
-              _current(generation) && _auth.currentUser?.uid == user.uid,
-        ),
-      ),
-    );
-    if (_current(generation)) setState(() {});
-  }
+  Future<void> _openEditProfile(User user, int generation) =>
+      _openAvatarEditor(user, generation);
 
   Future<void> _handleLogout() async {
     if (!mounted || _loggingOut) return;
@@ -566,7 +539,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   SettingsSectionCard(
                     title: 'Read-only profile',
                     children: [
-                      if (_profileLoading) const Text('Verifying profile…'),
+                      if (_profileLoading)
+                        const Text('Verifying profileÃ¢â‚¬Â¦'),
                       if (_authorized) ...[
                         Text(_pilotProfile!.username),
                         Text(user?.email ?? 'No email connected'),
@@ -591,12 +565,8 @@ class _SettingsPageState extends State<SettingsPage> {
                   )
                 else
                   ProfileHeaderCard(
-                    allowLegacyPhoto: !_avatarUploadEnabled,
-                    avatar:
-                        _avatarUploadEnabled &&
-                            user != null &&
-                            workspace != null &&
-                            !_contained
+                    allowLegacyPhoto: false,
+                    avatar: user != null && workspace != null && !_contained
                         ? WorkspaceProfileAvatar(
                             auth: _auth,
                             firestore: widget.avatarFirestore,
@@ -609,13 +579,10 @@ class _SettingsPageState extends State<SettingsPage> {
                     user: user,
                     onEdit:
                         user == null ||
-                            (_avatarUploadEnabled &&
-                                (_contained ||
-                                    workspace == null ||
-                                    !workspace.isActive ||
-                                    !_allows(
-                                      AndroidPilotCapability.profileWrites,
-                                    )))
+                            (_contained ||
+                                workspace == null ||
+                                !workspace.isActive ||
+                                !_allows(AndroidPilotCapability.profileWrites))
                         ? null
                         : () => _openEditProfile(user, generation),
                   ),

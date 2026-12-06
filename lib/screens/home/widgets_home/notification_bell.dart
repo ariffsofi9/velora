@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 class NotificationBell extends StatelessWidget {
   final VoidCallback? onTap;
 
-  const NotificationBell({super.key, this.onTap});
+  final int unreadCount;
+
+  const NotificationBell({super.key, this.onTap, this.unreadCount = 0});
 
   void _handleTap(BuildContext context) {
     final callback = onTap;
@@ -40,9 +42,16 @@ class NotificationBell extends StatelessWidget {
               color: Theme.of(context).colorScheme.outlineVariant,
             ),
           ),
-          child: Icon(
-            Icons.notifications_rounded,
-            color: Theme.of(context).colorScheme.primary,
+          child: Center(
+            child: Badge(
+              key: const ValueKey('notification-unread-badge'),
+              isLabelVisible: unreadCount > 0,
+              label: Text(unreadCount > 99 ? '99+' : '$unreadCount'),
+              child: Icon(
+                Icons.notifications_rounded,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
           ),
         ),
       ),

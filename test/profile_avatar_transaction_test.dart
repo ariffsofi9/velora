@@ -725,7 +725,7 @@ void main() {
     expect(user.nameWrites, 0);
   });
 
-  if (const bool.fromEnvironment('VELORA_PROFILE_AVATAR_UPLOAD')) {
+  {
     for (final role in CafeRole.values) {
       testWidgets(
         'enabled avatar route: ${role.name} removes photo and updates name',

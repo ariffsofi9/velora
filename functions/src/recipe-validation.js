@@ -18,7 +18,7 @@ function validateRecipes(value, items, max, providerName = 'fake') {
   }
   const ids = new Set(items.map((item) => item.id));
   return value.map((recipe) => {
-    const live = ['groq', 'deepseek'].includes(providerName);
+    const live = ['groq', 'deepseek', 'gemini'].includes(providerName);
     const ingredientIds = live && Array.isArray(recipe?.ingredients) ?
       recipe.ingredients.map((i) => i?.itemId) : recipe?.ingredientItemIds;
     if (!exact(recipe, ['title', live ? 'ingredients' : 'ingredientItemIds', 'steps', 'whyRecommended']) ||

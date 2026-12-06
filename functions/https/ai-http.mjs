@@ -17,14 +17,14 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     throw Error('Explicit AI dependencies required');
   }
   const quota = quotaDomain.createAiQuota({store, now, requirePayloadDigest: true, recoverOnIssue: !!realWorker});
-  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, providerName, fallback, timeoutMs,
+  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, providerName, fallback, timeoutMs, historyEnabled: !!realWorker,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
   return createAuthenticatedJsonHttp({projectId, storeProjectId, verifyIdentity,
     verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs,
     domainReason: error => realWorker ? error.reason : undefined,
     ...(scheduleTimeout === undefined ? {} : {scheduleTimeout}),
     domainErrorTypes: [groq.SecureGroqError], domainStatuses: {...DOMAIN_HTTP_STATUSES, aborted: 409},
-    routes: new Map(['issue', 'generate'].map(operation => [`/ai/${operation}`, ({auth, data}) => {
+    routes: new Map((realWorker ? ['issue', 'generate', 'history'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, ({auth, data}) => {
       // Operation comes exclusively from the route; even an identical client
       // selector is rejected instead of silently overriding a privileged field.
       if (Object.hasOwn(data, 'operation')) throw new groq.SecureGroqError('invalid-argument');

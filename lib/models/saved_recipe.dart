@@ -166,7 +166,7 @@ class SavedRecipeAttribution {
       'ticketId',
     ]);
     if (!['unspecified', 'claimed-ai', 'sample', 'mock'].contains(d['kind']) ||
-        ![null, 'groq', 'deepseek'].contains(d['provider']) ||
+        ![null, 'groq', 'deepseek', 'gemini'].contains(d['provider']) ||
         (d['ticketId'] != null &&
             !SavedRecipeValidation.digest(d['ticketId'])) ||
         (d['kind'] != 'claimed-ai' &&

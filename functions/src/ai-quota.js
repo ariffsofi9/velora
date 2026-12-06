@@ -217,7 +217,8 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       const time = clock(); const workspace = usage(old, Math.floor(time / DAY), ticket.cafeId);
       const lock = workspace.lock;
       if (!old || receipt.fence !== fence || lock?.fence !== fence || lock?.ticketId !== ticketId ||
-          lock.until !== receipt.leaseUntil || !['admitted', 'dispatched'].includes(ticket.state) ||
+          lock.until !== receipt.leaseUntil || !(['admitted', 'dispatched'].includes(ticket.state) ||
+            (action === 'recover' && recoverOnIssue && auth && ticket.state === 'quarantined')) ||
           time < receipt.admittedAt) fail('failed-precondition');
       let state;
       if (action === 'dispatch') {
@@ -233,7 +234,8 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       tx.update(ticketPath(ticketId), {state});
       tx.update(receiptPath(ticketId), {state, updatedAt: time,
         ...(action === 'complete' ? {outcome} : {})});
-      tx.update(wp, {...workspace, lock: ['completed', 'abandoned'].includes(state) ? null : lock});
+      tx.update(wp, {...workspace, lock: (['completed', 'abandoned'].includes(state) ||
+        (action === 'recover' && recoverOnIssue && auth)) ? null : lock});
       return {ticketId, state, dispatch: action === 'dispatch'};
     });
   }
@@ -317,7 +319,16 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       return read(tx, current, cafe);
     });
   }
-  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched,
+  async function inspectWorkspace({auth, expected, read}) {
+    if (typeof read !== 'function') fail('invalid-argument');
+
+    return transaction(async tx => {
+      const {current, cafe} = await authority(tx, auth, expected);
+      return read(tx, current, cafe);
+    });
+  }
+
+  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};

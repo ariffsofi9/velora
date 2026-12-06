@@ -1331,6 +1331,119 @@ void main() {
     });
   }
 
+  testWidgets('transient workspace failure automatically recovers', (
+    tester,
+  ) async {
+    var attempts = 0;
+    final resolver = _Resolver(() async {
+      attempts++;
+      if (attempts == 1) {
+        throw const WorkspaceNetworkUnavailable();
+      }
+      return owner;
+    });
+
+    await tester.pumpWidget(_app(resolver));
+    await tester.pump();
+
+    expect(resolver.calls, 1);
+    expect(find.text('Verifying your workspace…'), findsOneWidget);
+    expect(find.textContaining('Verified Home'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(resolver.calls, 2);
+    expect(find.text('Verified Home cafe-a owner'), findsOneWidget);
+  });
+
+  testWidgets('transient workspace retry is bounded to three attempts', (
+    tester,
+  ) async {
+    final resolver = _Resolver(
+      () async => throw const WorkspaceNetworkUnavailable(),
+    );
+
+    await tester.pumpWidget(_app(resolver));
+    await tester.pump();
+
+    expect(resolver.calls, 1);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(resolver.calls, 2);
+
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    expect(resolver.calls, 3);
+    expect(find.text('Workspace unavailable'), findsOneWidget);
+    expect(find.byKey(const ValueKey('workspace-retry')), findsOneWidget);
+    expect(find.textContaining('Verified Home'), findsNothing);
+    expect(find.text('Setup Preview'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 10));
+    expect(resolver.calls, 3);
+  });
+
+  testWidgets('session replacement cancels automatic workspace retry', (
+    tester,
+  ) async {
+    final auth = _Auth();
+    final resolver = _Resolver(
+      () async => throw const WorkspaceNetworkUnavailable(),
+    );
+
+    await tester.pumpWidget(_app(resolver, auth: auth));
+    await tester.pump();
+    expect(resolver.calls, 1);
+
+    auth.firebaseAuth.replace(null);
+    auth.firebaseAuth.replace(_User());
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(resolver.calls, 1);
+    expect(find.textContaining('Verified Home'), findsNothing);
+    expect(find.text('Session could not be verified'), findsOneWidget);
+  });
+
+  testWidgets('disposing Workspace Gate prevents delayed retry', (
+    tester,
+  ) async {
+    final resolver = _Resolver(
+      () async => throw const WorkspaceNetworkUnavailable(),
+    );
+
+    await tester.pumpWidget(_app(resolver));
+    await tester.pump();
+    expect(resolver.calls, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    expect(resolver.calls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('non-network workspace failures are not retried', (tester) async {
+    final resolver = _Resolver(
+      () async => throw const WorkspaceResolutionException(
+        WorkspaceFailure.unavailable,
+      ),
+    );
+
+    await tester.pumpWidget(_app(resolver));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+
+    expect(resolver.calls, 1);
+    expect(find.text('Workspace unavailable'), findsOneWidget);
+    expect(find.textContaining('Verified Home'), findsNothing);
+  });
+
   testWidgets('unknown resolver errors fail closed and retry can recover', (
     tester,
   ) async {

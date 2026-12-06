@@ -236,7 +236,7 @@ class SecureAiResult {
       'usedCount',
     });
     if (data['schemaVersion'] != 2 ||
-        !['groq', 'deepseek'].contains(data['provider']) ||
+        !['groq', 'deepseek', 'gemini'].contains(data['provider']) ||
         data['ticketId'] != ticketId ||
         !['ok', 'no_suggestions'].contains(data['status']) ||
         data['recipes'] is! List ||

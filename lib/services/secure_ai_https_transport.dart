@@ -71,6 +71,7 @@ class _Ticket {
 class _Scope {
   final tickets = <String, _Ticket>{};
   bool busy = false, uncertain = false;
+  final recoveryClock = Stopwatch();
 }
 
 final _scopes = Expando<_Scope>('secure AI transport evidence');
@@ -114,7 +115,7 @@ class SecureAiHttpsTransport implements SecureAiTransport {
     required this.sessionScope,
     required this.now,
     this.enabled = false,
-    this.timeout = const Duration(seconds: 15),
+    this.timeout = const Duration(seconds: 25),
     this.cleanupTimeout = const Duration(milliseconds: 100),
   }) {
     final real = projectId == HttpsWorkspaceInventory.realProject;
@@ -181,7 +182,23 @@ class SecureAiHttpsTransport implements SecureAiTransport {
     final state = _scopes[sessionScope] ??= _Scope();
     var owned = false, dispatched = false, validating = false;
     try {
-      if (state.uncertain) throw _error('unavailable', unknown: true);
+      if (state.uncertain) {
+        final canRecover =
+            projectId == HttpsWorkspaceInventory.realProject &&
+            input['operation'] == 'issue' &&
+            !state.busy &&
+            state.recoveryClock.elapsed >= const Duration(seconds: 180);
+
+        if (!canRecover) {
+          throw _error('unavailable', unknown: true);
+        }
+
+        // A fresh manual issue only. Never replay an old generation.
+        state.tickets.clear();
+        state.uncertain = false;
+        state.recoveryClock.stop();
+        state.recoveryClock.reset();
+      }
       if (state.busy) {
         throw _error('resource-exhausted', reason: 'workspace-busy');
       }
@@ -281,7 +298,12 @@ class SecureAiHttpsTransport implements SecureAiTransport {
           state.uncertain ||
           validating ||
           (e is SecureAiHttpsException ? e.outcomeUnknown : dispatched);
-      if (owned && unknown) state.uncertain = true;
+      if (owned && unknown) {
+        state.uncertain = true;
+        state.recoveryClock
+          ..reset()
+          ..start();
+      }
       if (e is SecureAiHttpsException) {
         throw _error(e.code, unknown: unknown, reason: e.reason);
       }

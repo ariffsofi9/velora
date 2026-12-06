@@ -42,19 +42,6 @@ class NotificationAlertItem {
     );
   }
 
-  Map<String, dynamic> toFirestore() {
-    return {
-      'title': title,
-      'message': message,
-      'type': type.name,
-      'priority': priority.name,
-      'priorityRank': _priorityRank(priority),
-      'isRead': isRead,
-      'isDismissed': isDismissed,
-      'createdAt': Timestamp.fromDate(createdAt),
-    };
-  }
-
   static AlertType _typeFromString(String value) {
     switch (value) {
       case 'expiry':
@@ -76,17 +63,6 @@ class NotificationAlertItem {
         return AlertPriority.low;
       default:
         return AlertPriority.medium;
-    }
-  }
-
-  static int _priorityRank(AlertPriority priority) {
-    switch (priority) {
-      case AlertPriority.high:
-        return 1;
-      case AlertPriority.medium:
-        return 2;
-      case AlertPriority.low:
-        return 3;
     }
   }
 }

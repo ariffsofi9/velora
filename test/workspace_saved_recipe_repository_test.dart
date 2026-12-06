@@ -229,6 +229,119 @@ AndroidPilotPolicy _pilotPolicy(bool invalid) => AndroidPilotPolicy.parse(
 );
 
 void main() {
+  group('History dedicated repository verification', () {
+    Map<String, Object?> emptyHistory({String cafe = 'cafe'}) => {
+      'schemaVersion': 1,
+      'cafeId': cafe,
+      'entries': [],
+    };
+
+    test('empty history uses one read-only history operation', () async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => emptyHistory();
+
+      final result = await f.repository.history();
+
+      expect(result.entries, isEmpty);
+      expect(f.ports.calls, hasLength(1));
+      expect(f.ports.calls.single['operation'], 'history');
+      expect(f.ports.calls.single['request'], {
+        'expectedCafeId': 'cafe',
+        'expectedMembershipGeneration': 7,
+      });
+    });
+
+    test('history rejects a foreign workspace response', () async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => emptyHistory(cafe: 'foreign');
+
+      await expectLater(
+        f.repository.history(),
+        throwsA(failure(SavedRecipeFailure.invalidData)),
+      );
+
+      expect(f.ports.calls, hasLength(1));
+    });
+
+    test('history rejects unsupported schema version', () async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => {...emptyHistory(), 'schemaVersion': 2};
+
+      await expectLater(
+        f.repository.history(),
+        throwsA(failure(SavedRecipeFailure.invalidData)),
+      );
+    });
+
+    test('history rejects malformed entries', () async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => {...emptyHistory(), 'entries': 'invalid'};
+
+      await expectLater(
+        f.repository.history(),
+        throwsA(failure(SavedRecipeFailure.invalidData)),
+      );
+    });
+
+    test('history does not return data after session replacement', () async {
+      final f = Fixture();
+      final pending = Completer<Object?>();
+
+      f.ports.hook = (_, _) => pending.future;
+
+      final future = f.repository.history();
+      f.current = session();
+      pending.complete(emptyHistory());
+
+      await expectLater(future, throwsA(failure(SavedRecipeFailure.session)));
+    });
+
+    test('history dependency failure does not replay the request', () async {
+      final f = Fixture();
+
+      f.ports.hook = (_, _) async =>
+          throw StateError('PRIVATE_DEPENDENCY_ERROR');
+
+      await expectLater(
+        f.repository.history(),
+        throwsA(failure(SavedRecipeFailure.unavailable)),
+      );
+
+      expect(f.ports.calls, hasLength(1));
+      expect(f.ports.calls.single['operation'], 'history');
+    });
+
+    test('authorized staff can read shared history', () async {
+      final ports = FakePorts();
+      final changes = StreamController<SavedRecipeSession?>.broadcast();
+
+      final active = session(uid: 'staff', role: CafeRole.staff);
+
+      ports.hook = (_, _) async => emptyHistory();
+
+      final repository = WorkspaceSavedRecipeRepository(
+        pilotPolicy: _normalPolicy,
+        readPort: ports,
+        observationPort: ports,
+        currentSession: () => active,
+        sessionChanges: changes.stream,
+      );
+
+      addTearDown(() async {
+        await repository.dispose();
+        await changes.close();
+      });
+
+      final result = await repository.history();
+
+      expect(result.entries, isEmpty);
+      expect(ports.calls, hasLength(1));
+      expect(ports.calls.single['uid'], 'staff');
+      expect(ports.calls.single['operation'], 'history');
+      expect((ports.calls.single['request'] as Map).containsKey('role'), false);
+    });
+  });
+
   test(
     'REAL Staff lost save survives repository replacement and reconciles without redispatch',
     () async {

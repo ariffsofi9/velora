@@ -30,59 +30,82 @@ class WorkspaceResolver {
     try {
       if (!_validId(uid)) _invalid();
       operation = 'begin-read-transaction';
-      final documents = await (_store ?? FirestoreWorkspaceStore())
-          .readTransaction((reader) async {
-            operation = 'read-self-mapping';
-            final mapping = await reader.readDocument(
-              'user_cafe_memberships/$uid',
-            );
-            if (mapping == null) return const _WorkspaceDocuments();
-            final cafeId = mapping['cafeId'];
-            if (cafeId is! String || !_validId(cafeId)) {
-              return _WorkspaceDocuments(mapping: mapping);
-            }
-            if (!_validLink(mapping, uid, cafeId)) {
-              return _WorkspaceDocuments(mapping: mapping);
-            }
-            operation = 'read-workspace';
-            final cafe = await reader.readDocument('cafes/$cafeId');
-            operation = 'read-self-membership';
-            final member = await reader.readDocument(
-              'cafes/$cafeId/members/$uid',
-            );
-            final ownerUid = cafe?['ownerUid'];
-            final memberRole = member?['role'];
-            if (cafe == null ||
-                member == null ||
-                !_validLink(member, uid, cafeId) ||
-                cafe['schemaVersion'] != 1 ||
-                cafe['status'] != 'active' ||
-                ownerUid is! String ||
-                !_validId(ownerUid) ||
-                (memberRole != 'owner' && memberRole != 'staff') ||
-                ((memberRole == 'owner') != (uid == ownerUid))) {
-              return _WorkspaceDocuments(
-                mapping: mapping,
-                cafe: cafe,
-                member: member,
-              );
-            }
-            operation = 'read-owner-membership';
-            final ownerMember = ownerUid == uid
-                ? member
-                : await reader.readDocument('cafes/$cafeId/members/$ownerUid');
-            operation = 'read-owner-mapping';
-            final ownerMapping = ownerUid == uid
-                ? mapping
-                : await reader.readDocument('user_cafe_memberships/$ownerUid');
-            return _WorkspaceDocuments(
-              mapping: mapping,
-              cafe: cafe,
-              member: member,
-              ownerMember: ownerMember,
-              ownerMapping: ownerMapping,
-            );
-          });
+      final store = _store ?? FirestoreWorkspaceStore();
+
+      Future<_WorkspaceDocuments> readWorkspace() => store.readTransaction((
+        reader,
+      ) async {
+        operation = 'read-self-mapping';
+        final mapping = await reader.readDocument('user_cafe_memberships/$uid');
+        if (mapping == null) return const _WorkspaceDocuments();
+        final cafeId = mapping['cafeId'];
+        if (cafeId is! String || !_validId(cafeId)) {
+          return _WorkspaceDocuments(mapping: mapping);
+        }
+        if (!_validLink(mapping, uid, cafeId)) {
+          return _WorkspaceDocuments(mapping: mapping);
+        }
+        operation = 'read-workspace-and-self-membership';
+        final workspaceLinks = await Future.wait([
+          reader.readDocument('cafes/$cafeId'),
+          reader.readDocument('cafes/$cafeId/members/$uid'),
+        ]);
+        final cafe = workspaceLinks[0];
+        final member = workspaceLinks[1];
+        final ownerUid = cafe?['ownerUid'];
+        final memberRole = member?['role'];
+        if (cafe == null ||
+            member == null ||
+            !_validLink(member, uid, cafeId) ||
+            cafe['schemaVersion'] != 1 ||
+            cafe['status'] != 'active' ||
+            ownerUid is! String ||
+            !_validId(ownerUid) ||
+            (memberRole != 'owner' && memberRole != 'staff') ||
+            ((memberRole == 'owner') != (uid == ownerUid))) {
+          return _WorkspaceDocuments(
+            mapping: mapping,
+            cafe: cafe,
+            member: member,
+          );
+        }
+        operation = 'read-owner-links';
+        final ownerLinks = ownerUid == uid
+            ? [member, mapping]
+            : await Future.wait([
+                reader.readDocument('cafes/$cafeId/members/$ownerUid'),
+                reader.readDocument('user_cafe_memberships/$ownerUid'),
+              ]);
+        final ownerMember = ownerLinks[0];
+        final ownerMapping = ownerLinks[1];
+        return _WorkspaceDocuments(
+          mapping: mapping,
+          cafe: cafe,
+          member: member,
+          ownerMember: ownerMember,
+          ownerMapping: ownerMapping,
+        );
+      });
+
+      _WorkspaceDocuments documents;
+      try {
+        documents = await readWorkspace();
+      } on FirebaseException catch (error) {
+        if (error.code != 'unavailable' || _uid != uid) {
+          rethrow;
+        }
+
+        await Future<void>.delayed(const Duration(milliseconds: 750));
+
+        if (_uid != uid) {
+          throw const WorkspaceResolutionException(
+            WorkspaceFailure.sessionChanged,
+          );
+        }
+
+        // Retry only the read-only transaction, once.
+        documents = await readWorkspace();
+      }
 
       // Keep domain exceptions outside the Firestore Web transaction callback.
       // The JS transaction bridge can surface callback-thrown Dart exceptions as

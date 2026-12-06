@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import '../models/recipe_history.dart';
 import '../models/saved_recipe.dart';
 import '../services/android_pilot_policy.dart';
 import '../services/platform_journal_store.dart';
@@ -126,7 +127,7 @@ class WorkspaceSavedRecipeRepository {
     this.journal,
     required this.currentSession,
     required Stream<SavedRecipeSession?> sessionChanges,
-    this.timeout = const Duration(seconds: 15),
+    this.timeout = const Duration(seconds: 30),
   }) {
     if (pilotPolicy.state != AndroidPilotState.normal &&
         !pilotPolicy.permits(AndroidPilotCapability.savedRecipesReads)) {
@@ -203,6 +204,7 @@ class WorkspaceSavedRecipeRepository {
     Future<Object?> Function() dispatch,
     T Function(Object?) parse, {
     bool observation = false,
+    int responseLimit = 65536,
   }) async {
     try {
       _check();
@@ -211,7 +213,7 @@ class WorkspaceSavedRecipeRepository {
         return dispatch();
       }).timeout(timeout);
       _check();
-      SavedRecipeValidation.bound(raw, 65536);
+      SavedRecipeValidation.bound(raw, responseLimit);
       final result = parse(raw);
       _check();
       return result;
@@ -253,6 +255,18 @@ class WorkspaceSavedRecipeRepository {
       _session.validForCachedRead &&
       _session.workspace.limitedOffline &&
       _session.matches(currentSession());
+
+  /// Reads shared workspace history without generating or saving recipes.
+  Future<RecipeHistory> history() async {
+    _check();
+
+    return _perform(
+      () => readPort.read(_session, 'history', _expectations),
+      (raw) =>
+          RecipeHistory.parse(raw, expectedCafeId: _session.workspace.cafeId),
+      responseLimit: 1048576,
+    );
+  }
 
   Future<SavedRecipesPage> list({
     required String mode,

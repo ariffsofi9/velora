@@ -195,6 +195,54 @@ class _InputProbe extends MapBase<String, Object> {
 }
 
 void main() {
+  test(
+    'REAL manual recovery after cooldown',
+    () async {
+      final f = _Fixture(real: true);
+
+      await f.issue();
+      expect(f.client.calls.length, 1);
+
+      f.client.handle = (_) async => response({});
+
+      await expectLater(f.generate(), throwsA(failure(unknown: true)));
+
+      expect(f.client.calls.length, 2);
+
+      await expectLater(f.issue(), throwsA(failure(unknown: true)));
+
+      expect(f.client.calls.length, 2);
+
+      await Future<void>.delayed(const Duration(seconds: 181));
+
+      // Waiting alone must not dispatch another request.
+      expect(f.client.calls.length, 2);
+
+      // An old generation cannot be replayed.
+      await expectLater(f.generate(), throwsA(failure(unknown: true)));
+
+      expect(f.client.calls.length, 2);
+
+      final freshTicket = List.filled(64, 'b').join();
+
+      f.client.handle = (_) async =>
+          response({...f.issued(), 'ticketId': freshTicket});
+
+      final recovered = await f.issue();
+
+      expect(recovered, isA<Map>());
+      expect((recovered as Map)['ticketId'], freshTicket);
+      expect(f.client.calls.length, 3);
+
+      await expectLater(
+        f.generate(),
+        throwsA(failure(code: 'failed-precondition')),
+      );
+
+      expect(f.client.calls.length, 3);
+    },
+    timeout: Timeout(const Duration(minutes: 5)),
+  );
   for (final reason in [
     null,
     'workspace-busy',

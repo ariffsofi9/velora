@@ -33,6 +33,7 @@ function fixture(options = {}) {
   const handler = createSecureGroqHandler({store, now: () => time, quota: options.quota?.(q) ?? q,
     getAccount: options.getAccount ?? (async uid => structuredClone(accounts.get(uid))),
     getSecret: () => secret, timeoutMs: options.timeoutMs ?? 15000,
+    historyEnabled: options.historyEnabled ?? false,
     providerName: options.providerName,
     fallback: options.fallback,
     transport: async (...args) => { calls++; return provider(...args); }});
@@ -556,4 +557,352 @@ test('Business type changes during generation withhold stale result', async () =
   const ticket = await f.issue();
   await assert.rejects(f.generate(ticket.ticketId), SecureGroqError);
   assert.equal(f.calls(), 1);
+});
+
+
+test('History-enabled generation persists validated recipes', async () => {
+  const f = fixture({historyEnabled: true});
+  const ticket = await f.issue();
+  const result = await f.generate(ticket.ticketId);
+
+  const history = f.store.docs.get(
+    'cafes/a/recipe_history/current',
+  );
+
+  assert.equal(result.status, 'ok');
+  assert.equal(history.schemaVersion, 1);
+  assert.equal(history.cafeId, 'a');
+  assert.equal(history.entries.length, 1);
+  assert.equal(history.entries[0].provider, 'groq');
+  assert.deepEqual(history.entries[0].recipe, result.recipes[0]);
+  assert.equal(f.calls(), 1);
+});
+
+test('History-enabled generation remains workspace isolated', async () => {
+  const f = fixture({historyEnabled: true});
+
+  const a = await f.issue();
+  await f.generate(a.ticketId);
+
+  const b = await f.issue(
+    {expectedCafeId: 'b'},
+    'b-staff-0',
+  );
+
+  await f.generate(
+    b.ticketId,
+    {expectedCafeId: 'b'},
+    'b-staff-0',
+  );
+
+  const historyA = f.store.docs.get(
+    'cafes/a/recipe_history/current',
+  );
+
+  const historyB = f.store.docs.get(
+    'cafes/b/recipe_history/current',
+  );
+
+  assert.equal(historyA.cafeId, 'a');
+  assert.equal(historyB.cafeId, 'b');
+  assert.equal(historyA.entries.length, 1);
+  assert.equal(historyB.entries.length, 1);
+  assert.notEqual(
+    historyA.entries[0].id,
+    historyB.entries[0].id,
+  );
+});
+
+test('History-enabled owner and staff share one workspace document', async () => {
+  const f = fixture({historyEnabled: true});
+
+  const owner = await f.issue({}, 'owner-a');
+  await f.generate(owner.ticketId, {}, 'owner-a');
+
+  f.advance(1000);
+
+  const staff = await f.issue({}, 'a-staff-0');
+  await f.generate(staff.ticketId, {}, 'a-staff-0');
+
+  const history = f.store.docs.get(
+    'cafes/a/recipe_history/current',
+  );
+
+  assert.equal(history.entries.length, 2);
+  assert.equal(f.calls(), 2);
+});
+
+test('History-enabled replay cannot duplicate recipe or provider call', async () => {
+  const f = fixture({historyEnabled: true});
+  const ticket = await f.issue();
+
+  await f.generate(ticket.ticketId);
+
+  await assert.rejects(
+    f.generate(ticket.ticketId),
+    code('already-exists'),
+  );
+
+  const history = f.store.docs.get(
+    'cafes/a/recipe_history/current',
+  );
+
+  assert.equal(history.entries.length, 1);
+  assert.equal(f.calls(), 1);
+});
+
+test('History-enabled generation never deducts inventory', async () => {
+  const f = fixture({historyEnabled: true});
+  const path = 'cafes/a/inventory/item-1';
+
+  const before = structuredClone(f.store.docs.get(path));
+
+  const ticket = await f.issue();
+  await f.generate(ticket.ticketId);
+
+  assert.deepEqual(f.store.docs.get(path), before);
+  assert.equal(f.calls(), 1);
+});
+
+test('History-enabled empty provider result creates no history', async () => {
+  const f = fixture({historyEnabled: true});
+
+  f.provider(async () => response([]));
+
+  const ticket = await f.issue();
+  const result = await f.generate(ticket.ticketId);
+
+  assert.equal(result.status, 'no_suggestions');
+
+  assert.equal(
+    f.store.docs.has('cafes/a/recipe_history/current'),
+    false,
+  );
+});
+
+test('History-enabled failed provider creates no history', async () => {
+  const f = fixture({historyEnabled: true});
+
+  f.provider(async () =>
+    new Response('Provider unavailable', {status: 500}),
+  );
+
+  const ticket = await f.issue();
+
+  await assert.rejects(
+    f.generate(ticket.ticketId),
+    code('unavailable'),
+  );
+
+  assert.equal(
+    f.store.docs.has('cafes/a/recipe_history/current'),
+    false,
+  );
+
+  assert.equal(f.calls(), 1);
+});
+
+test('History-enabled changed inventory withholds stale history', async () => {
+  const f = fixture({historyEnabled: true});
+
+  f.provider(async () => {
+    const path = 'cafes/a/inventory/item-1';
+
+    f.store.put(path, {
+      ...f.store.docs.get(path),
+      quantity: 9,
+    });
+
+    return response();
+  });
+
+  const ticket = await f.issue();
+
+  await assert.rejects(
+    f.generate(ticket.ticketId),
+    code('aborted'),
+  );
+
+  assert.equal(
+    f.store.docs.has('cafes/a/recipe_history/current'),
+    false,
+  );
+
+  assert.equal(f.calls(), 1);
+});
+
+test('History-enabled revoked account cannot persist recipes', async () => {
+  const f = fixture({historyEnabled: true});
+
+  f.provider(async () => {
+    f.accounts.set('a-staff-0', {
+      ...f.accounts.get('a-staff-0'),
+      disabled: true,
+    });
+
+    return response();
+  });
+
+  const ticket = await f.issue();
+
+  await assert.rejects(
+    f.generate(ticket.ticketId),
+    code('unauthenticated'),
+  );
+
+  assert.equal(
+    f.store.docs.has('cafes/a/recipe_history/current'),
+    false,
+  );
+});
+
+test('History-enabled persistence does not store provider secret', async () => {
+  const f = fixture({historyEnabled: true});
+  const ticket = await f.issue();
+
+  await f.generate(ticket.ticketId);
+
+  const history = f.store.docs.get(
+    'cafes/a/recipe_history/current',
+  );
+
+  assert.equal(
+    JSON.stringify(history).includes(
+      'unit-test-secret-placeholder',
+    ),
+    false,
+  );
+});
+
+
+function readHistory(f, uid = 'a-staff-0', data = {}) {
+  return f.handler({
+    auth: f.auth(uid),
+    data: {
+      operation: 'history',
+      ...expected,
+      ...data,
+    },
+  });
+}
+
+test('History retrieval shares recipes between owner and staff without AI', async () => {
+  const f = fixture({historyEnabled: true});
+  const ticket = await f.issue();
+  await f.generate(ticket.ticketId);
+
+  const before = structuredClone([...f.store.docs.entries()]);
+  const owner = await readHistory(f, 'owner-a');
+  const staff = await readHistory(f, 'a-staff-1');
+
+  assert.deepEqual(owner, staff);
+  assert.equal(owner.entries.length, 1);
+  assert.equal(owner.entries[0].availability.canPrepare, true);
+  assert.equal(f.calls(), 1);
+  assert.deepEqual([...f.store.docs.entries()], before);
+});
+
+test('History retrieval rejects another workspace', async () => {
+  const f = fixture({historyEnabled: true});
+
+  const ticket = await f.issue();
+  await f.generate(ticket.ticketId);
+
+  const before = structuredClone([...f.store.docs.entries()]);
+
+  await assert.rejects(
+    readHistory(f, 'b-staff-0'),
+    error => {
+      assert.equal(error.code, 'aborted');
+      assert.ok(error instanceof SecureGroqError);
+      return true;
+    },
+  );
+
+  assert.equal(f.calls(), 1);
+  assert.deepEqual([...f.store.docs.entries()], before);
+});
+
+test('History retrieval returns empty history without AI', async () => {
+  const f = fixture({historyEnabled: true});
+  const result = await readHistory(f);
+
+  assert.deepEqual(result.entries, []);
+  assert.equal(f.calls(), 0);
+});
+
+test('History retrieval excludes expired recipes', async () => {
+  const f = fixture({historyEnabled: true});
+  const ticket = await f.issue();
+  await f.generate(ticket.ticketId);
+
+  f.advance(30 * 24 * 60 * 60 * 1000);
+
+  const result = await readHistory(f);
+
+  assert.deepEqual(result.entries, []);
+  assert.equal(f.calls(), 1);
+});
+
+test('History retrieval detects insufficient current inventory', async () => {
+  const f = fixture({historyEnabled: true});
+  const ticket = await f.issue();
+  await f.generate(ticket.ticketId);
+
+  const path = 'cafes/a/inventory/item-1';
+
+  f.store.put(path, {
+    ...f.store.docs.get(path),
+    quantity: 0,
+  });
+
+  const result = await readHistory(f);
+
+  assert.equal(result.entries.length, 1);
+  assert.equal(result.entries[0].availability.canPrepare, false);
+  assert.deepEqual(
+    result.entries[0].availability.missingIngredients,
+    ['item-1'],
+  );
+
+  assert.equal(f.calls(), 1);
+  assert.equal(f.store.docs.get(path).quantity, 0);
+});
+
+test('History retrieval rejects disabled accounts', async () => {
+  const f = fixture({historyEnabled: true});
+
+  f.accounts.set('a-staff-0', {
+    ...f.accounts.get('a-staff-0'),
+    disabled: true,
+  });
+
+  await assert.rejects(
+    readHistory(f),
+    code('unauthenticated'),
+  );
+
+  assert.equal(f.calls(), 0);
+});
+
+test('History retrieval rejects client inventory overrides', async () => {
+  const f = fixture({historyEnabled: true});
+
+  await assert.rejects(
+    readHistory(f, 'a-staff-0', {inventory: []}),
+    code('invalid-argument'),
+  );
+
+  assert.equal(f.calls(), 0);
+});
+
+test('History retrieval is disabled in legacy mode', async () => {
+  const f = fixture();
+
+  await assert.rejects(
+    readHistory(f),
+    code('permission-denied'),
+  );
+
+  assert.equal(f.calls(), 0);
 });
