@@ -1,6 +1,11 @@
-import 'package:flutter/material.dart';
+import '../../../repositories/workspace_activity_repository.dart';
+import '../../../logic/item_history_controller.dart';
+import '../../../logic/item_history_merge.dart';
+import '../../../models/workspace_activity.dart';
 
-import '../../../core/theme/app_tokens.dart';
+import 'package:flutter/material.dart';
+import '../widgets_inventory/item_detail_hero.dart';
+
 import '../../../models/inventory_item.dart';
 import '../../../models/inventory_movement.dart';
 import '../../../repositories/workspace_inventory_movement_repository.dart';
@@ -10,132 +15,453 @@ class StockHistoryPage extends StatefulWidget {
   final InventoryItem item;
   final WorkspaceSession workspaceSession;
   final WorkspaceInventoryMovementReader? movementReader;
+  final WorkspaceActivityReader? activityReader;
 
   const StockHistoryPage({
     super.key,
     required this.item,
     required this.workspaceSession,
     this.movementReader,
+    this.activityReader,
   });
 
   @override
-  State<StockHistoryPage> createState() => _StockHistoryPageState();
+  State<StockHistoryPage> createState() => _UnifiedStockHistoryState();
 }
 
-class _StockHistoryPageState extends State<StockHistoryPage> {
-  late WorkspaceInventoryMovementReader _reader;
-  final List<InventoryMovement> _movements = [];
-  WorkspaceMovementCursor? _cursor;
-  WorkspaceMovementFailure? _failure;
-  WorkspaceMovementFailure? _loadMoreFailure;
-  bool _loading = false;
-  bool _loadingMore = false;
-  int _generation = 0;
+class UnifiedItemHistoryContent extends StatefulWidget {
+  final ItemHistoryController controller;
+  final InventoryItem item;
+
+  const UnifiedItemHistoryContent({
+    super.key,
+    required this.controller,
+    required this.item,
+  });
+
+  @override
+  State<UnifiedItemHistoryContent> createState() =>
+      _UnifiedItemHistoryContentState();
+}
+
+enum _HistoryFilter { all, stockIn, stockOut, other }
+
+class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
+  _HistoryFilter _filter = _HistoryFilter.all;
+
+  bool _matches(ItemHistoryRecord<Object> record) {
+    return switch (_filter) {
+      _HistoryFilter.all => true,
+      _HistoryFilter.stockIn => record.kind == ItemHistoryKind.stockIn,
+      _HistoryFilter.stockOut => record.kind == ItemHistoryKind.stockOut,
+      _HistoryFilter.other =>
+        record.kind == ItemHistoryKind.other ||
+            record.kind == ItemHistoryKind.initialStock,
+    };
+  }
+
+  Widget _chip(_HistoryFilter value, String label) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = value == _filter;
+
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      selectedColor: colors.primary,
+      backgroundColor: colors.surface,
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        color: selected ? colors.onPrimary : colors.onSurface,
+      ),
+      onSelected: (_) {
+        setState(() => _filter = value);
+      },
+    );
+  }
+
+  String _date(DateTime date) =>
+      MaterialLocalizations.of(context).formatFullDate(date.toLocal());
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final colors = Theme.of(context).colorScheme;
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final ms = Localizations.localeOf(context).languageCode == 'ms';
+        if (!controller.allowed) {
+          return Center(
+            child: Text(ms ? 'Sejarah tidak tersedia' : 'History unavailable'),
+          );
+        }
+
+        final records = controller.records.where(_matches).toList();
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      InventoryDetailThumbnail(
+                        item: widget.item,
+                        dimension: 48,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.item.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(
+                              widget.item.category,
+                              style: TextStyle(
+                                color: colors.onSurfaceVariant,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              '${ms ? 'Stok semasa' : 'Current stock'}: ${widget.item.quantity} ${widget.item.unit}',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      _chip(_HistoryFilter.all, ms ? 'Semua' : 'All'),
+                      _chip(
+                        _HistoryFilter.stockIn,
+                        ms ? 'Stok Masuk' : 'Stock In',
+                      ),
+                      _chip(
+                        _HistoryFilter.stockOut,
+                        ms ? 'Stok Keluar' : 'Stock Out',
+                      ),
+                      _chip(_HistoryFilter.other, ms ? 'Lain-lain' : 'Other'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (controller.loading && records.isEmpty)
+              const Center(child: CircularProgressIndicator())
+            else ...[
+              if (controller.error != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    ms
+                        ? 'Sejarah tidak dapat dimuatkan sepenuhnya. Cuba lagi.'
+                        : controller.error!,
+                    style: TextStyle(color: colors.error),
+                  ),
+                ),
+              if (records.isEmpty)
+                Padding(
+                  key: controller.complete && controller.records.isEmpty
+                      ? const ValueKey('stock-history-empty')
+                      : null,
+                  padding: const EdgeInsets.all(20),
+                  child: Text(
+                    controller.complete
+                        ? (ms
+                              ? 'Tiada sejarah yang sepadan'
+                              : 'No matching history')
+                        : (ms
+                              ? 'Tiada rekod sepadan dimuatkan lagi.'
+                              : 'No matching records loaded yet.'),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              for (var i = 0; i < records.length; i++) ...[
+                if (i == 0 ||
+                    !DateUtils.isSameDay(
+                      records[i].createdAt.toLocal(),
+                      records[i - 1].createdAt.toLocal(),
+                    ))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16, bottom: 6),
+                    child: Text(
+                      _date(records[i].createdAt),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                UnifiedItemHistoryRow(
+                  key: ValueKey(
+                    records[i].movement != null
+                        ? 'movement-${records[i].movement!.id}'
+                        : 'activity-${records[i].activity!.id}',
+                  ),
+                  record: records[i],
+                  currentUid: controller.session.uid,
+                ),
+              ],
+              if (!controller.complete)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    ms
+                        ? 'Sejarah lanjut mungkin tersedia.'
+                        : 'More history may be available.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              if (controller.hasMore)
+                OutlinedButton(
+                  onPressed: controller.loading ? null : controller.loadMore,
+                  child: Text(
+                    controller.loading
+                        ? (ms ? 'Memuatkan…' : 'Loading...')
+                        : controller.error != null
+                        ? (ms ? 'Cuba lagi' : 'Retry')
+                        : (ms ? 'Muat lagi' : 'Load More'),
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class UnifiedItemHistoryRow extends StatelessWidget {
+  final ItemHistoryRecord<Object> record;
+  final String currentUid;
+  final VoidCallback? onOpenHistory;
+
+  const UnifiedItemHistoryRow({
+    super.key,
+    required this.record,
+    required this.currentUid,
+    this.onOpenHistory,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final movement = record.movement?.payload as InventoryMovement?;
+    final activity = record.activity?.payload as WorkspaceActivity?;
+
+    final colors = Theme.of(context).colorScheme;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+
+    final title = switch (record.kind) {
+      ItemHistoryKind.initialStock =>
+        movement == null
+            ? (ms ? 'Item Dicipta' : 'Item Created')
+            : (ms ? 'Stok Awal' : 'Initial Stock'),
+      ItemHistoryKind.stockIn => ms ? 'Stok Masuk' : 'Stock In',
+      ItemHistoryKind.stockOut => ms ? 'Stok Keluar' : 'Stock Out',
+      ItemHistoryKind.other => switch (activity?.type) {
+        WorkspaceActivityType.inventoryUpdated =>
+          ms ? 'Item Dikemas Kini' : 'Item Updated',
+        WorkspaceActivityType.inventoryUpdateNoop =>
+          ms ? 'Kemas Kini Disemak' : 'Update Checked',
+        WorkspaceActivityType.inventoryArchived =>
+          ms ? 'Item Diarkibkan' : 'Item Archived',
+        WorkspaceActivityType.inventoryRestored =>
+          ms ? 'Item Dipulihkan' : 'Item Restored',
+        _ => ms ? 'Aktiviti Item' : 'Item Activity',
+      },
+    };
+
+    final quantity = movement?.quantity ?? activity?.quantity;
+    final unit = movement?.unit ?? activity?.unit;
+
+    final actor = movement?.actorUid ?? activity?.actorUid;
+
+    final previous = movement?.previousQuantity ?? activity?.previousQuantity;
+
+    final resulting =
+        movement?.resultingQuantity ?? activity?.resultingQuantity;
+
+    final sign = switch (record.kind) {
+      ItemHistoryKind.stockIn => '+',
+      ItemHistoryKind.stockOut => '\u2212',
+      _ => '',
+    };
+
+    final showQuantity =
+        record.kind != ItemHistoryKind.other &&
+        quantity != null &&
+        unit != null;
+
+    final localizations = MaterialLocalizations.of(context);
+    final date = record.createdAt.toLocal();
+    final time = localizations.formatTimeOfDay(
+      TimeOfDay.fromDateTime(date),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    final fullTime = '${localizations.formatFullDate(date)}, $time';
+    final reason = movement?.reason ?? activity?.reason;
+    final semanticColor = switch (record.kind) {
+      ItemHistoryKind.stockIn =>
+        colors.brightness == Brightness.dark
+            ? Colors.greenAccent.shade100
+            : Colors.green.shade800,
+      ItemHistoryKind.stockOut => colors.primary,
+      _ => colors.onSurfaceVariant,
+    };
+
+    final icon = switch (record.kind) {
+      ItemHistoryKind.stockIn => Icons.south_west,
+      ItemHistoryKind.stockOut => Icons.north_east,
+      ItemHistoryKind.initialStock => Icons.add,
+      ItemHistoryKind.other => Icons.history_outlined,
+    };
+
+    final titleRow = Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          ),
+        ),
+        if (showQuantity)
+          Flexible(
+            child: Text(
+              '$sign$quantity $unit',
+              textAlign: TextAlign.end,
+              style: TextStyle(color: semanticColor, fontSize: 13),
+            ),
+          ),
+      ],
+    );
+    final leading = Icon(icon, size: 16, color: semanticColor);
+    if (onOpenHistory != null) {
+      return ListTile(
+        dense: true,
+        minLeadingWidth: 16,
+        contentPadding: EdgeInsets.zero,
+        leading: leading,
+        title: titleRow,
+        subtitle: Text(fullTime),
+        onTap: onOpenHistory,
+      );
+    }
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      shape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      collapsedShape: Border(bottom: BorderSide(color: colors.outlineVariant)),
+      childrenPadding: const EdgeInsets.only(bottom: 8),
+      leading: leading,
+      title: titleRow,
+      subtitle: Text(time, style: const TextStyle(fontSize: 12)),
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: DefaultTextStyle.merge(
+            style: Theme.of(context).textTheme.bodySmall,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (previous != null)
+                  Text(
+                    '${ms ? 'Stok sebelumnya' : 'Previous stock'}: $previous ${unit ?? ''}'
+                        .trimRight(),
+                  ),
+                if (resulting != null)
+                  Text(
+                    '${ms ? 'Baki baharu' : 'New balance'}: $resulting ${unit ?? ''}'
+                        .trimRight(),
+                  ),
+                if (reason != null && reason.trim().isNotEmpty)
+                  Text('${ms ? 'Sebab' : 'Reason'}: $reason'),
+                if (actor != null && actor.isNotEmpty)
+                  Text(
+                    '${ms ? 'Dilakukan oleh' : 'Performed by'}: ${actor == currentUid ? (ms ? 'Anda' : 'You') : actor}',
+                  ),
+                if (activity != null && activity.changedFields.isNotEmpty)
+                  Text(
+                    '${ms ? 'Medan diubah' : 'Changed fields'}: ${activity.changedFields.join(', ')}',
+                  ),
+                Text(fullTime),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _UnifiedStockHistoryState extends State<StockHistoryPage> {
+  late ItemHistoryController _controller;
+
+  void _configure() {
+    _controller = ItemHistoryController(
+      session: widget.workspaceSession,
+      itemId: widget.item.id,
+      movementReader:
+          widget.movementReader ??
+          WorkspaceInventoryMovementRepository(
+            session: widget.workspaceSession,
+          ),
+      activityReader:
+          widget.activityReader ??
+          WorkspaceActivityRepository(session: widget.workspaceSession),
+    );
+    _controller.loadMore();
+  }
 
   @override
   void initState() {
     super.initState();
-    _configureReader();
-    _loadFirstPage();
+    _configure();
   }
 
   @override
   void didUpdateWidget(covariant StockHistoryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.item.id != widget.item.id ||
-        !identical(oldWidget.workspaceSession, widget.workspaceSession) ||
-        oldWidget.movementReader != widget.movementReader) {
-      _generation += 1;
-      _configureReader();
-      _movements.clear();
-      _cursor = null;
-      _failure = null;
-      _loadMoreFailure = null;
-      _loading = false;
-      _loadingMore = false;
-      _loadFirstPage();
+
+    if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
+        oldWidget.item.id != widget.item.id ||
+        !identical(oldWidget.movementReader, widget.movementReader) ||
+        !identical(oldWidget.activityReader, widget.activityReader)) {
+      _controller.dispose();
+      _configure();
     }
   }
 
-  void _configureReader() {
-    _reader =
-        widget.movementReader ??
-        WorkspaceInventoryMovementRepository(session: widget.workspaceSession);
-  }
-
-  Future<WorkspaceMovementPage> _readPage({
-    WorkspaceMovementCursor? cursor,
-  }) async {
-    final workspace = widget.workspaceSession;
-    const denied = WorkspaceMovementException(
-      WorkspaceMovementFailure.permissionDenied,
-    );
-    if (!workspace.canReadCached) throw denied;
-    final page = await _reader.getItemMovements(widget.item.id, cursor: cursor);
-    if (!workspace.canReadCached) throw denied;
-    return page;
-  }
-
-  Future<void> _loadFirstPage() async {
-    if (_loading) return;
-    final generation = _generation;
-    setState(() {
-      _loading = true;
-      _failure = null;
-    });
-    try {
-      final page = await _readPage();
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _movements
-          ..clear()
-          ..addAll(page.movements);
-        _cursor = page.nextCursor;
-        _loading = false;
-      });
-    } on WorkspaceMovementException catch (error) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _loading = false;
-        _failure = error.failure;
-      });
-    }
-  }
-
-  Future<void> _loadMore() async {
-    final cursor = _cursor;
-    if (cursor == null || _loadingMore) return;
-    final generation = _generation;
-    setState(() {
-      _loadingMore = true;
-      _loadMoreFailure = null;
-    });
-    try {
-      final page = await _readPage(cursor: cursor);
-      if (!mounted || generation != _generation) return;
-      final existing = _movements.map((movement) => movement.id).toSet();
-      setState(() {
-        _movements.addAll(
-          page.movements.where((movement) => existing.add(movement.id)),
-        );
-        _cursor = page.nextCursor;
-        _loadingMore = false;
-      });
-    } on WorkspaceMovementException catch (error) {
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _loadingMore = false;
-        _loadMoreFailure = error.failure;
-      });
-    }
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text(
-        'Stock History',
-        style: TextStyle(fontWeight: FontWeight.w700),
+      title: Text(
+        Localizations.localeOf(context).languageCode == 'ms'
+            ? 'Sejarah Item'
+            : 'Item History',
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
       ),
     ),
     body: SafeArea(
@@ -143,244 +469,12 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: _body(),
-        ),
-      ),
-    ),
-  );
-
-  Widget _body() {
-    if (!widget.workspaceSession.isActive) {
-      return const Center(
-        child: Text('Workspace access could not be verified.'),
-      );
-    }
-    if (_loading && _movements.isEmpty) {
-      return const Center(
-        key: ValueKey('stock-history-loading'),
-        child: CircularProgressIndicator(
-          semanticsLabel: 'Loading stock history',
-        ),
-      );
-    }
-    if (_failure != null && _movements.isEmpty) {
-      return _HistoryState(
-        key: const ValueKey('stock-history-error'),
-        icon: Icons.error_outline_rounded,
-        title: _failureTitle(_failure!),
-        message: _failureMessage(_failure!),
-        actionLabel: 'Retry',
-        onAction: _loadFirstPage,
-      );
-    }
-    if (_movements.isEmpty) {
-      return const _HistoryState(
-        key: ValueKey('stock-history-empty'),
-        icon: Icons.history_rounded,
-        title: 'No stock history yet',
-        message: 'Stock movements for this item will appear here.',
-      );
-    }
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-      children: [
-        Text(
-          widget.item.name,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Newest movements first',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          child: UnifiedItemHistoryContent(
+            key: ObjectKey(_controller),
+            controller: _controller,
+            item: widget.item,
           ),
         ),
-        const SizedBox(height: 16),
-        for (final movement in _movements) ...[
-          _MovementCard(
-            key: ValueKey('movement-${movement.id}'),
-            movement: movement,
-          ),
-          const SizedBox(height: 10),
-        ],
-        if (_loadMoreFailure != null) ...[
-          Text(
-            _failureMessage(_loadMoreFailure!),
-            key: const ValueKey('stock-history-load-more-error'),
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-          const SizedBox(height: 8),
-        ],
-        if (_cursor != null)
-          OutlinedButton(
-            key: const ValueKey('stock-history-load-more'),
-            onPressed: _loadingMore ? null : _loadMore,
-            child: _loadingMore
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(_loadMoreFailure == null ? 'Load More' : 'Retry'),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'End of stock history',
-              key: const ValueKey('stock-history-end'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  String _failureTitle(WorkspaceMovementFailure failure) => switch (failure) {
-    WorkspaceMovementFailure.permissionDenied => 'History unavailable',
-    WorkspaceMovementFailure.unavailable => 'Unable to load history',
-    WorkspaceMovementFailure.invalidData => 'History data is invalid',
-  };
-
-  String _failureMessage(WorkspaceMovementFailure failure) => switch (failure) {
-    WorkspaceMovementFailure.permissionDenied =>
-      'You no longer have permission to view this item history.',
-    WorkspaceMovementFailure.unavailable =>
-      'Check your connection and try again.',
-    WorkspaceMovementFailure.invalidData =>
-      'A movement record could not be read safely.',
-  };
-}
-
-class _MovementCard extends StatelessWidget {
-  final InventoryMovement movement;
-  const _MovementCard({super.key, required this.movement});
-
-  @override
-  Widget build(BuildContext context) {
-    final stockIn = movement.type == InventoryMovementType.stockIn;
-    final stockOut = movement.type == InventoryMovementType.stockOut;
-    final colors = Theme.of(context).colorScheme;
-    final dark = colors.brightness == Brightness.dark;
-    final color = stockOut
-        ? (dark ? AppDarkColors.warning : AppColors.warning)
-        : (dark ? AppDarkColors.success : AppColors.success);
-    final title = switch (movement.type) {
-      InventoryMovementType.initialStock => 'Initial Stock',
-      InventoryMovementType.stockIn => 'Stock In',
-      InventoryMovementType.stockOut => 'Stock Out',
-    };
-    final quantity = movement.type == InventoryMovementType.initialStock
-        ? '${movement.quantity} ${movement.unit}'
-        : '${stockIn ? '+' : '−'}${movement.quantity} ${movement.unit}';
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: dark ? colors.surfaceContainer : colors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                stockOut
-                    ? Icons.remove_circle_outline
-                    : Icons.add_circle_outline,
-                color: color,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ),
-              Text(
-                quantity,
-                style: TextStyle(color: color, fontWeight: FontWeight.w700),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            _formatDate(movement.createdAt),
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (movement.previousQuantity != null &&
-              movement.resultingQuantity != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Balance: ${movement.previousQuantity} → '
-              '${movement.resultingQuantity} ${movement.unit}',
-            ),
-          ],
-          if (movement.reason != null) ...[
-            const SizedBox(height: 8),
-            Text('Reason: ${movement.reason}'),
-          ],
-        ],
-      ),
-    );
-  }
-
-  String _formatDate(DateTime value) {
-    final local = value.toLocal();
-    String two(int number) => number.toString().padLeft(2, '0');
-    return '${two(local.day)}/${two(local.month)}/${local.year} '
-        '• ${two(local.hour)}:${two(local.minute)}';
-  }
-}
-
-class _HistoryState extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String message;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-  const _HistoryState({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.message,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 16),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (onAction != null && actionLabel != null) ...[
-            const SizedBox(height: 16),
-            ElevatedButton(onPressed: onAction, child: Text(actionLabel!)),
-          ],
-        ],
       ),
     ),
   );

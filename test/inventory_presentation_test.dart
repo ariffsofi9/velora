@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'item_history_test_reader.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -113,8 +114,12 @@ void main() {
     ),
     'Add Item': () => AddItemPage(workspaceSession: _session),
     'Edit Item': () => EditItemPage(item: item, workspaceSession: _session),
-    'Item Details': () =>
-        ItemDetailsPage(item: item, workspaceSession: _session),
+    'Item Details': () => ItemDetailsPage(
+      item: item,
+      workspaceSession: _session,
+      movementReader: EmptyHistoryMovementReader(),
+      activityReader: EmptyHistoryActivityReader(),
+    ),
   };
 
   testWidgets('Inventory row opens its existing details action', (
@@ -172,14 +177,13 @@ void main() {
     expect(find.text('Category *'), findsOneWidget);
     expect(find.text('Quantity *'), findsOneWidget);
     expect(find.text('Expiry date *'), findsOneWidget);
-    expect(find.text('Add photo'), findsNothing);
+    expect(find.text('Optional'), findsNothing);
+    expect(find.text('No photo'), findsOneWidget);
     final placeholder = find.byIcon(Icons.set_meal_outlined);
     expect(placeholder, findsOneWidget);
-    await tester.tap(placeholder);
-    await tester.pumpAndSettle();
     expect(find.byType(BottomSheet), findsNothing);
     expect(find.text('Stored on'), findsOneWidget);
-    expect(find.text('5 kg'), findsOneWidget);
+    expect(find.text('Low stock threshold'), findsNothing);
     expect(find.text('Purchase Price (RM)'), findsNothing);
   });
 
@@ -194,6 +198,11 @@ void main() {
     );
 
     expect(find.text('Edit Item'), findsOneWidget);
+    for (final heading in ['Storage & Expiry', 'Item History']) {
+      final style = tester.widget<Text>(find.text(heading)).style!;
+      expect(style.fontSize, 13);
+      expect(style.fontWeight, FontWeight.w600);
+    }
     expect(find.text('Stock In'), findsOneWidget);
     expect(find.text('Stock Out'), findsOneWidget);
     expect(find.text('Mark as Used'), findsNothing);

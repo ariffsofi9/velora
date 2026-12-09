@@ -1,3 +1,4 @@
+import 'item_history_test_reader.dart';
 import 'package:velora/services/android_pilot_policy.dart';
 import 'package:velora/screens/auth/workspace_gate.dart';
 import 'dart:async';
@@ -23,11 +24,11 @@ import 'inventory_movement_history_test.dart' show movement;
 import 'platform_journal_store_test.dart' as journal;
 import 'workspace_inventory_https_transport_test.dart' as transport;
 
-Map<String, dynamic> data({String? lifecycle}) {
+Map<String, dynamic> data({String? lifecycle, int quantity = 4}) {
   final result = <String, dynamic>{
     'name': 'Milk',
     'category': 'Dairy',
-    'quantity': 4,
+    'quantity': quantity,
     'unit': 'L',
     'expiryDate': DateTime.utc(2030, 1, 1),
     'imageUrl': '',
@@ -147,7 +148,10 @@ Future<void> pumpLifecycle(
       body: InventoryLifecycleActionButton(
         item: InventoryItem.fromMap(
           'item-a',
-          data(lifecycle: archived ? 'archived' : null),
+          data(
+            lifecycle: archived ? 'archived' : null,
+            quantity: archived ? 4 : 0,
+          ),
         ),
         workspaceSession: workspace,
         manager: manager,
@@ -190,13 +194,13 @@ HttpsWorkspaceInventory httpsManager({
 void main() {
   for (final lost in [false, true]) {
     testWidgets(
-      'REAL guarded Archive and Restore preserve history, lost=$lost',
+      'REAL guarded Remove preserves history without archive navigation, lost=$lost',
       (tester) async {
         const project = HttpsWorkspaceInventory.realProject;
         const itemId = 'item-a';
         final history = _LifecycleHistory();
         final source = Source([
-          WorkspaceInventoryDocument(id: itemId, data: data()),
+          WorkspaceInventoryDocument(id: itemId, data: data(quantity: 0)),
         ]);
         final fixture = transport.Fixture();
         addTearDown(fixture.close);
@@ -208,7 +212,10 @@ void main() {
           source.documents[0] = WorkspaceInventoryDocument(
             id: itemId,
             data: {
-              ...data(lifecycle: result['lifecycleState'] as String),
+              ...data(
+                lifecycle: result['lifecycleState'] as String,
+                quantity: 0,
+              ),
               'version': result['version'],
             },
           );
@@ -278,6 +285,7 @@ void main() {
                 ),
                 lifecycleManager: fixture.realAdapter(journal.store(engine)),
                 movementReader: history,
+                activityReader: EmptyHistoryActivityReader(),
               ),
             ),
           );
@@ -313,10 +321,16 @@ void main() {
                 : find.byKey(const ValueKey('archived-item-a')),
           );
           await tester.pumpAndSettle();
+          if (archive) {
+            await tester.tap(
+              find.byKey(const ValueKey('item-details-overflow')),
+            );
+            await tester.pumpAndSettle();
+          }
           final action = find.byKey(
             ValueKey(archive ? 'archive-item' : 'restore-item'),
           );
-          await tester.scrollUntilVisible(action, 160);
+          if (!archive) await tester.scrollUntilVisible(action, 160);
           await Scrollable.ensureVisible(tester.element(action), alignment: .5);
           await tester.pumpAndSettle();
           await tester.tap(action.hitTestable());
@@ -325,17 +339,11 @@ void main() {
           await _settleMutation(tester);
         }
 
-        Future<void> openArchived() async {
-          await tester.tap(find.byTooltip('Archived Items'));
-          await tester.pumpAndSettle();
-        }
-
         Future<void> recover(bool archive) async {
           expect(find.textContaining('Confirmation pending'), findsOneWidget);
           fixture.current!.workspace.invalidate();
           await tester.pumpWidget(const SizedBox.shrink());
           await openInventory();
-          if (!archive) await openArchived();
           final before = fixture.client.requests.length;
           await act(archive);
           expect(find.textContaining('Confirmation pending'), findsOneWidget);
@@ -364,38 +372,23 @@ void main() {
         if (lost) {
           await recover(true);
         } else {
-          expect(find.text('Item archived.'), findsOneWidget);
+          expect(find.text('Item removed.'), findsOneWidget);
           tester
               .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
               .clearSnackBars();
           await tester.pumpAndSettle();
         }
         expect(find.byTooltip('Stock history for Milk'), findsNothing);
-        await openArchived();
-        expect(find.byKey(const ValueKey('archived-item-a')), findsOneWidget);
-        await checkHistory();
-        await act(false);
-        if (lost) {
-          await recover(false);
-        } else {
-          expect(find.byKey(const ValueKey('archived-empty')), findsOneWidget);
-          await tester.pageBack();
-          await tester.pumpAndSettle();
-        }
-        await checkHistory();
-        await openArchived();
-        expect(find.byKey(const ValueKey('archived-empty')), findsOneWidget);
-        expect(history.calls, [itemId, itemId, itemId]);
+        expect(find.byTooltip('Archived Items'), findsNothing);
+        expect(find.byKey(const ValueKey('open-archived-items')), findsNothing);
+        expect(history.calls, isNotEmpty);
+        expect(history.calls, everyElement(itemId));
         expect(source.documents.single.id, itemId);
-        expect(source.documents.single.data['quantity'], 4);
-        expect(writes, hasLength(2));
-        expect(
-          writes.first['idempotencyKey'],
-          isNot(writes.last['idempotencyKey']),
-        );
+        expect(source.documents.single.data['quantity'], 0);
+        expect(writes, hasLength(1));
+        expect(writes.single['action'], 'archive');
+        expect(writes.single['idempotencyKey'], isNotEmpty);
         expect(fixture.client.requests.map((request) => request.url.path), [
-          '/inventory/lifecycle',
-          if (lost) '/inventory/reconcile',
           '/inventory/lifecycle',
           if (lost) '/inventory/reconcile',
         ]);
@@ -738,7 +731,8 @@ void main() {
   testWidgets(
     'lifecycle policy replacement during confirmation stops dispatch',
     (tester) async {
-      final manager = Manager(), item = InventoryItem.fromMap('item-a', data());
+      final manager = Manager(),
+          item = InventoryItem.fromMap('item-a', data(quantity: 0));
       var policy = _normalPolicy;
       late StateSetter update;
       await tester.pumpWidget(
@@ -838,7 +832,7 @@ void main() {
       final completer = Completer<WorkspaceInventoryLifecycleResult>();
       final manager = Manager(completer: completer);
       var changed = 0;
-      final item = InventoryItem.fromMap('item-a', data());
+      final item = InventoryItem.fromMap('item-a', data(quantity: 0));
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -878,6 +872,77 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(changed, 1);
+    },
+  );
+
+  testWidgets(
+    'Remove Item guides positive stock and submits zero stock only after confirmation',
+    (tester) async {
+      final manager = Manager();
+      final workspace = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          uid: 'owner-a',
+          cafeId: 'cafe-a',
+          ownerUid: 'owner-a',
+          role: CafeRole.owner,
+        ),
+      );
+      final overflow = find.byKey(const ValueKey('item-details-overflow'));
+      Future<void> openMenu() async {
+        await tester.tap(overflow);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Remove Item'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> show(int quantity) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              appBar: AppBar(
+                actions: [
+                  InventoryLifecycleActionButton(
+                    key: ValueKey(quantity),
+                    item: InventoryItem.fromMap(
+                      'item-a',
+                      data(quantity: quantity),
+                    ),
+                    manager: manager,
+                    inOverflow: true,
+                    workspaceSession: workspace,
+                    onChanged: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await openMenu();
+      }
+
+      await show(4);
+      expect(
+        find.text('Complete Stock Out before removing this item.'),
+        findsOneWidget,
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(manager.requests, isEmpty);
+
+      await show(0);
+      expect(find.text('Remove item?'), findsOneWidget);
+      expect(
+        find.textContaining('Milk will be removed from active inventory'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('lifecycle-cancel')));
+      await tester.pumpAndSettle();
+      expect(manager.requests, isEmpty);
+      await openMenu();
+      await tester.tap(find.byKey(const ValueKey('lifecycle-confirm')));
+      await tester.pumpAndSettle();
+      expect(manager.requests.single.action, InventoryLifecycleAction.archive);
+      expect(manager.requests.single.expectedVersion, 2);
     },
   );
 }

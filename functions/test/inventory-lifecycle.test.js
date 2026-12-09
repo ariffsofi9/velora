@@ -9,9 +9,9 @@ const {
 
 const deleted = Symbol('deleted');
 
-function seed({status = 'active', lifecycleState, version = 1} = {}) {
+function seed({status = 'active', lifecycleState, version = 1, quantity = lifecycleState === 'archived' ? 4 : 0} = {}) {
   const item = {
-    cafeId: 'cafe-a', name: 'Milk', quantity: 4, unit: 'L', version,
+    cafeId: 'cafe-a', name: 'Milk', quantity, unit: 'L', version,
     schemaVersion: 1,
   };
   if (lifecycleState != null) item.lifecycleState = lifecycleState;
@@ -96,10 +96,17 @@ test('archives legacy-active item atomically while preserving quantity', async (
     version: 2, changed: true,
   });
   const item = store.docs.get('cafes/cafe-a/inventory/item-a');
-  assert.equal(item.quantity, 4);
+  assert.equal(item.quantity, 0);
   assert.equal(item.lifecycleState, 'archived');
   assert.equal(item.archivedBy, 'staff-a');
   assert.equal([...store.docs.keys()].filter((p) => p.includes('/activities/')).length, 1);
+});
+
+test('refuses to archive positive stock without item or audit writes', async () => {
+  const store = new MemoryStore(seed({quantity: 4}));
+  const before = structuredClone(store.docs);
+  await assert.rejects(invoke({store}), code('failed-precondition'));
+  assert.deepEqual(store.docs, before);
 });
 
 test('restores archived item and removes archive metadata', async () => {
@@ -144,7 +151,7 @@ test('archive and restore preserve the original item and movement across replays
   assert.equal(restored.itemId, archived.itemId);
   assert.equal(restored.version, archived.version + 1);
   assert.equal((await invoke({store, data: restore})).changed, false);
-  assert.equal(store.docs.get(originalItemPath).quantity, 4);
+  assert.equal(store.docs.get(originalItemPath).quantity, 0);
   assert.equal(store.docs.get(originalItemPath).lifecycleState, 'active');
   assert.deepEqual([...store.docs].filter(([path]) => path.includes('/inventory_movements/')),
     [[movementPath, movement]]);
@@ -185,7 +192,7 @@ test('safe-integer version exhaustion rejects without item or audit writes', asy
 for (const action of ['archive', 'restore']) {
   test(`last safe lifecycle ${action} increment is idempotent and rejects the next transition`, async () => {
     const store = new MemoryStore(seed({version: Number.MAX_SAFE_INTEGER - 1,
-      lifecycleState: action === 'archive' ? 'active' : 'archived'}));
+      lifecycleState: action === 'archive' ? 'active' : 'archived', quantity: 0}));
     const data = {...archive, action, expectedVersion: Number.MAX_SAFE_INTEGER - 1};
     const first = await invoke({store, data});
     assert.equal(first.version, Number.MAX_SAFE_INTEGER);

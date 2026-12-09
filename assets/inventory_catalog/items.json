@@ -100,6 +100,7 @@
       "Restaurant",
       "Cloud Kitchen"
     ],
+    "photo": true,
     "nameMs": "Itik"
   },
   {
@@ -116,6 +117,7 @@
     "workspaceTypes": [
       "Restaurant"
     ],
+    "photo": true,
     "nameMs": "Ayam Belanda"
   },
   {
@@ -175,7 +177,8 @@
       "Food Stall / Kiosk",
       "Food Truck"
     ],
-    "nameMs": "Sosej Ayam"
+    "nameMs": "Sosej Ayam",
+    "photo": true
   },
   {
     "id": "prawns",
@@ -235,7 +238,8 @@
       "Restaurant",
       "Cloud Kitchen"
     ],
-    "nameMs": "Ikan Tuna"
+    "nameMs": "Ikan Tuna",
+    "photo": true
   },
   {
     "id": "mackerel",
@@ -272,7 +276,8 @@
     "workspaceTypes": [
       "Restaurant"
     ],
-    "nameMs": "Ikan Siakap"
+    "nameMs": "Ikan Siakap",
+    "photo": true
   },
   {
     "id": "squid",
@@ -293,7 +298,8 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "nameMs": "Sotong"
+    "nameMs": "Sotong",
+    "photo": true
   },
   {
     "id": "crab",
@@ -310,7 +316,8 @@
     "workspaceTypes": [
       "Restaurant"
     ],
-    "nameMs": "Ketam"
+    "nameMs": "Ketam",
+    "photo": true
   },
   {
     "id": "mussels",
@@ -484,6 +491,7 @@
       "Bakery",
       "Beverage Shop"
     ],
+    "photo": true,
     "nameMs": "Krim Putar"
   },
   {
@@ -504,7 +512,8 @@
       "Bakery",
       "Beverage Shop"
     ],
-    "nameMs": "Susu Pekat"
+    "nameMs": "Susu Pekat",
+    "photo": true
   },
   {
     "id": "evaporated-milk",
@@ -524,7 +533,8 @@
       "Bakery",
       "Beverage Shop"
     ],
-    "nameMs": "Susu Sejat"
+    "nameMs": "Susu Sejat",
+    "photo": true
   },
   {
     "id": "eggs",
@@ -721,7 +731,8 @@
       "Catering",
       "Food Truck"
     ],
-    "nameMs": "Daun Salad"
+    "nameMs": "Daun Salad",
+    "photo": true
   },
   {
     "id": "spinach",
@@ -1175,7 +1186,8 @@
     "workspaceTypes": [
       "Bakery"
     ],
-    "nameMs": "Tepung Jagung"
+    "nameMs": "Tepung Jagung",
+    "photo": true
   },
   {
     "id": "rice-flour",
@@ -1212,7 +1224,8 @@
       "Beverage Shop",
       "Catering"
     ],
-    "nameMs": "Gula Putih"
+    "nameMs": "Gula Putih",
+    "photo": true
   },
   {
     "id": "brown-sugar",
@@ -1451,7 +1464,8 @@
     "aliases": [
       "daun kari"
     ],
-    "nameMs": "Daun Kari"
+    "nameMs": "Daun Kari",
+    "photo": true
   },
   {
     "id": "pandan-leaves",
@@ -1465,7 +1479,8 @@
       "pandan",
       "daun pandan"
     ],
-    "nameMs": "Daun Pandan"
+    "nameMs": "Daun Pandan",
+    "photo": true
   },
   {
     "id": "cooking-oil",
@@ -1488,7 +1503,8 @@
       "Food Truck",
       "Cloud Kitchen"
     ],
-    "nameMs": "Minyak Masak"
+    "nameMs": "Minyak Masak",
+    "photo": true
   },
   {
     "id": "olive-oil",
@@ -1529,7 +1545,8 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "nameMs": "Kicap"
+    "nameMs": "Kicap",
+    "photo": true
   },
   {
     "id": "oyster-sauce",
@@ -1650,7 +1667,8 @@
     "aliases": [
       "cuka"
     ],
-    "nameMs": "Cuka"
+    "nameMs": "Cuka",
+    "photo": true
   },
   {
     "id": "coffee-beans",
@@ -1739,7 +1757,8 @@
       "Beverage Shop",
       "Catering"
     ],
-    "nameMs": "Air Mineral"
+    "nameMs": "Air Mineral",
+    "photo": true
   },
   {
     "id": "cocoa-powder",
@@ -1798,7 +1817,8 @@
     "workspaceTypes": [
       "Bakery"
     ],
-    "nameMs": "Serbuk Penaik"
+    "nameMs": "Serbuk Penaik",
+    "photo": true
   },
   {
     "id": "baking-soda",
@@ -1859,7 +1879,8 @@
       "Bakery",
       "Beverage Shop"
     ],
-    "nameMs": "Ekstrak Vanila"
+    "nameMs": "Ekstrak Vanila",
+    "photo": true
   },
   {
     "id": "frozen-fries",
@@ -1880,7 +1901,8 @@
       "Food Truck",
       "Cloud Kitchen"
     ],
-    "nameMs": "Kentang Goreng Sejuk Beku"
+    "nameMs": "Kentang Goreng Sejuk Beku",
+    "photo": true
   },
   {
     "id": "frozen-peas",
@@ -1898,7 +1920,8 @@
     "workspaceTypes": [
       "Cloud Kitchen"
     ],
-    "nameMs": "Kacang Pis Sejuk Beku"
+    "nameMs": "Kacang Pis Sejuk Beku",
+    "photo": true
   },
   {
     "id": "paper-cups",
@@ -1936,7 +1959,8 @@
       "Beverage Shop",
       "Food Truck"
     ],
-    "nameMs": "Penutup Cawan"
+    "nameMs": "Penutup Cawan",
+    "photo": true
   },
   {
     "id": "takeaway-containers",
@@ -1955,7 +1979,8 @@
       "Food Truck",
       "Cloud Kitchen"
     ],
-    "nameMs": "Bekas Makanan"
+    "nameMs": "Bekas Makanan",
+    "photo": true
   },
   {
     "id": "paper-bags",
@@ -1973,7 +1998,8 @@
       "Food Truck",
       "Cloud Kitchen"
     ],
-    "nameMs": "Beg Kertas"
+    "nameMs": "Beg Kertas",
+    "photo": true
   },
   {
     "id": "drinking-straws",
@@ -2011,7 +2037,8 @@
       "Food Truck",
       "Cloud Kitchen"
     ],
-    "nameMs": "Tisu"
+    "nameMs": "Tisu",
+    "photo": true
   },
   {
     "id": "ice",
@@ -2053,7 +2080,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Ikan Selar"
   },
   {
@@ -2074,7 +2101,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Ikan Bilis Kering"
   },
   {
@@ -2095,7 +2122,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Ikan Tenggiri"
   },
   {
@@ -2116,7 +2143,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Ikan Tongkol"
   },
   {
@@ -2137,7 +2164,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Ikan Keli"
   },
   {
@@ -2157,7 +2184,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Ikan Tilapia"
   },
   {
@@ -2177,7 +2204,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kerang"
   },
   {
@@ -2197,7 +2224,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kangkung"
   },
   {
@@ -2218,7 +2245,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Sawi"
   },
   {
@@ -2238,7 +2265,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kacang Panjang"
   },
   {
@@ -2258,7 +2285,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Bendi"
   },
   {
@@ -2278,7 +2305,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Peria"
   },
   {
@@ -2298,7 +2325,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Bayam Merah"
   },
   {
@@ -2318,7 +2345,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Petai"
   },
   {
@@ -2338,7 +2365,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kacang Botol"
   },
   {
@@ -2359,7 +2386,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Tauhu"
   },
   {
@@ -2379,7 +2406,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Tempe"
   },
   {
@@ -2398,7 +2425,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Betik"
   },
   {
@@ -2417,7 +2444,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Durian"
   },
   {
@@ -2436,7 +2463,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Rambutan"
   },
   {
@@ -2455,7 +2482,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Manggis"
   },
   {
@@ -2474,7 +2501,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Nangka"
   },
   {
@@ -2493,7 +2520,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Cempedak"
   },
   {
@@ -2512,7 +2539,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Jambu Batu"
   },
   {
@@ -2532,7 +2559,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Limau Kasturi"
   },
   {
@@ -2552,7 +2579,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Limau Purut"
   },
   {
@@ -2572,7 +2599,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Serai"
   },
   {
@@ -2592,7 +2619,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Lengkuas"
   },
   {
@@ -2613,7 +2640,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Cili Padi"
   },
   {
@@ -2633,7 +2660,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Cili Kering"
   },
   {
@@ -2654,7 +2681,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Cili Kisar"
   },
   {
@@ -2674,7 +2701,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Daun Limau Purut"
   },
   {
@@ -2694,7 +2721,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Daun Kunyit"
   },
   {
@@ -2714,7 +2741,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Bunga Kantan"
   },
   {
@@ -2734,7 +2761,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Daun Kesum"
   },
   {
@@ -2754,7 +2781,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Asam Jawa"
   },
   {
@@ -2775,7 +2802,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Asam Keping"
   },
   {
@@ -2795,7 +2822,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Belacan"
   },
   {
@@ -2835,7 +2862,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Tempoyak"
   },
   {
@@ -2855,7 +2882,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kerisik"
   },
   {
@@ -2875,7 +2902,7 @@
       "Beverage Shop",
       "Bakery"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Gula Palma"
   },
   {
@@ -2894,7 +2921,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Gula Batu"
   },
   {
@@ -2912,7 +2939,7 @@
       "Bakery",
       "Café"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Tepung Pulut"
   },
   {
@@ -2930,7 +2957,7 @@
       "Bakery",
       "Café"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Tepung Ubi Kayu"
   },
   {
@@ -2951,7 +2978,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Beras Pulut"
   },
   {
@@ -2972,7 +2999,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Mi Kuning"
   },
   {
@@ -2993,7 +3020,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kuetiau"
   },
   {
@@ -3014,7 +3041,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Suhun"
   },
   {
@@ -3034,7 +3061,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kicap Manis"
   },
   {
@@ -3055,7 +3082,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Serbuk Kari"
   },
   {
@@ -3075,7 +3102,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Serbuk Ketumbar"
   },
   {
@@ -3095,7 +3122,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Jintan Manis"
   },
   {
@@ -3115,7 +3142,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Bunga Lawang"
   },
   {
@@ -3135,7 +3162,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Buah Pelaga"
   },
   {
@@ -3155,7 +3182,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Bunga Cengkih"
   },
   {
@@ -3175,7 +3202,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Sirap Ros"
   },
   {
@@ -3195,7 +3222,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Serbuk Malt Coklat"
   },
   {
@@ -3214,7 +3241,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Cincau"
   },
   {
@@ -3233,7 +3260,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Biji Selasih"
   },
   {
@@ -3253,7 +3280,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Biji Sagu"
   },
   {
@@ -3272,7 +3299,7 @@
       "Café",
       "Food Stall / Kiosk"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Air Kelapa"
   },
   {
@@ -3289,7 +3316,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Nuget Ayam"
   },
   {
@@ -3306,7 +3333,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Bebola Ikan"
   },
   {
@@ -3323,7 +3350,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kek Ikan"
   },
   {
@@ -3343,7 +3370,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Keropok Ikan"
   },
   {
@@ -3360,7 +3387,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Karipap"
   },
   {
@@ -3377,7 +3404,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Pau"
   },
   {
@@ -3394,7 +3421,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kulit Popia"
   },
   {
@@ -3412,7 +3439,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Daun Pisang"
   },
   {
@@ -3430,7 +3457,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Kertas Bungkus Makanan"
   },
   {
@@ -3447,7 +3474,7 @@
       "Food Stall / Kiosk",
       "Restaurant"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Beg Plastik Makanan"
   }
 ]

@@ -1,3 +1,4 @@
+import 'item_history_test_reader.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -55,9 +56,17 @@ class _Creator implements WorkspaceInventoryCreator {
 Widget _app({
   WorkspaceInventoryCreator? creator,
   WorkspaceSession? session,
+  ThemeData? theme,
+  TextScaler? textScaler,
   required String Function() keyFactory,
 }) => MaterialApp(
-  theme: AppTheme.light,
+  theme: theme ?? AppTheme.light,
+  builder: textScaler == null
+      ? null
+      : (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: child!,
+        ),
   home: Builder(
     builder: (context) => Scaffold(
       body: TextButton(
@@ -336,7 +345,7 @@ void main() {
       expect(catalog.search('unlisted spice blend'), isEmpty);
       expect(catalog.search('c'), isEmpty);
       final photographed = catalog.items.where((item) => item.hasPhoto);
-      expect(photographed, hasLength(77));
+      expect(photographed, hasLength(175));
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final photoAssets = manifest.listAssets().where(
         (path) => path.startsWith('assets/inventory_catalog/photos/'),
@@ -360,7 +369,9 @@ void main() {
       }
       expect(catalog.search('susu').first.alternatives, ['ml', 'kg', 'g']);
       expect(catalog.photoForName('beras'), isNotNull);
-      expect(catalog.search('napkin').first.photoReference, isEmpty);
+      expect(catalog.photoForName('krim putar'), isNotNull);
+      expect(catalog.photoForName('yellowtail scad'), isNotNull);
+      expect(catalog.photoForName('budu'), isNull);
       expect(
         InventoryCatalog.photoAsset(
           'https://velora.invalid/inventory-catalog/v1/../fresh-milk',
@@ -441,6 +452,97 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'a custom name can choose a catalog photo without adopting the catalog item',
+    (tester) async {
+      final creator = _Creator([
+        const WorkspaceInventoryCreateResult(itemId: 'custom', created: true),
+      ]);
+      await tester.pumpWidget(
+        DefaultAssetBundle(
+          bundle: _CatalogTestAssetBundle(),
+          child: _app(
+            creator: creator,
+            keyFactory: () => 'custom-catalog-photo',
+          ),
+        ),
+      );
+      await _openAndFill(tester);
+      await tester.enterText(find.byType(TextField).first, 'House blend');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Add photo'));
+      await tester.tap(find.text('Add photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose from catalog'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search catalog photos'),
+        'pisang',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Banana'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byType(TextField).first,
+        'House blend Reserve',
+      );
+      await tester.pumpAndSettle();
+      final save = find.text('Save Item');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      final request = creator.requests.single;
+      expect(request.name, 'House blend Reserve');
+      expect(request.category, 'Meat');
+      expect(request.unit, 'kg');
+      expect(request.quantity, 4);
+      expect(
+        request.imageUrl,
+        'https://velora.invalid/inventory-catalog/v1/banana',
+      );
+    },
+  );
+
+  for (final (width, theme) in [
+    (320.0, AppTheme.dark),
+    (430.0, AppTheme.light),
+  ]) {
+    testWidgets(
+      'photo catalog stays usable with the keyboard at width $width',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 640);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpWidget(
+          DefaultAssetBundle(
+            bundle: _CatalogTestAssetBundle(),
+            child: _app(
+              theme: theme,
+              textScaler: TextScaler.linear(width == 320 ? 2 : 1),
+              keyFactory: () => 'photo-layout-check',
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open Add Item'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Add photo'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Choose from catalog'));
+        await tester.pumpAndSettle();
+        final search = find.widgetWithText(TextField, 'Search catalog photos');
+        await tester.enterText(search, 'pisang');
+        tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+        await tester.pumpAndSettle();
+        final banana = find.widgetWithText(ListTile, 'Banana');
+        expect(search.hitTestable(), findsOneWidget);
+        expect(banana.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final restorePhoto in [false, true]) {
     testWidgets(
@@ -531,7 +633,9 @@ void main() {
         expect(request.unit, 'pcs');
         expect(
           request.imageUrl,
-          'https://velora.invalid/inventory-catalog/v1/fresh-milk',
+          restorePhoto
+              ? 'https://velora.invalid/inventory-catalog/v1/fresh-milk'
+              : isEmpty,
         );
       },
     );
@@ -681,6 +785,7 @@ void main() {
               ),
               inventoryCreator: adapter,
               movementReader: _InitialStockReader(source),
+              activityReader: EmptyHistoryActivityReader(),
             ),
           ),
         );
@@ -752,10 +857,52 @@ void main() {
       await tester.tap(find.text('Fresh Milk'));
       await tester.pumpAndSettle();
       final history = find.byKey(const ValueKey('open-stock-history'));
-      await tester.scrollUntilVisible(history, 240);
+
+      tester
+          .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+          .clearSnackBars();
+
+      await tester.pumpAndSettle();
+
+      if (history.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(history, 180);
+      }
+
+      expect(history, findsOneWidget);
+
+      await tester.ensureVisible(history);
+      await tester.pumpAndSettle();
+
+      expect(
+        history.hitTestable(),
+        findsOneWidget,
+        reason: 'Stock History action must be tappable',
+      );
+
       await tester.tap(history);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('movement-initial')), findsOneWidget);
+
+      expect(
+        find.text('Item History'),
+        findsOneWidget,
+        reason: 'Item History route must actually open',
+      );
+
+      final initialMovement = find.byKey(const ValueKey('movement-initial'));
+
+      if (initialMovement.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(initialMovement, 180);
+      }
+
+      expect(initialMovement, findsOneWidget);
+
+      expect(
+        find.descendant(
+          of: initialMovement,
+          matching: find.text('Initial Stock'),
+        ),
+        findsOneWidget,
+      );
     });
   }
 

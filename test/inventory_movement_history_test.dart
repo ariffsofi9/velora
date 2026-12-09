@@ -1,3 +1,4 @@
+import 'item_history_test_reader.dart';
 import 'package:velora/screens/inventory/stock/stock_adjustment_page.dart';
 import 'package:velora/services/workspace_inventory_stock_service.dart';
 import 'package:velora/services/android_pilot_policy.dart';
@@ -7,9 +8,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/logic/item_history_controller.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/inventory_item.dart';
 import 'package:velora/models/inventory_movement.dart';
+import 'package:velora/repositories/workspace_activity_repository.dart';
 import 'package:velora/repositories/workspace_inventory_movement_repository.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
@@ -41,13 +44,15 @@ InventoryMovement movement(
   String id,
   InventoryMovementType type, {
   String? reason,
+  int minute = 30,
+  String itemId = 'item-a',
 }) {
   final initial = type == InventoryMovementType.initialStock;
   final stockIn = type == InventoryMovementType.stockIn;
   return InventoryMovement(
     id: id,
     cafeId: 'cafe-a',
-    itemId: 'item-a',
+    itemId: itemId,
     actorUid: 'staff-a',
     type: type,
     direction: initial ? null : (stockIn ? 'in' : 'out'),
@@ -57,7 +62,7 @@ InventoryMovement movement(
     resultingQuantity: initial ? null : (stockIn ? 5 : 3),
     unit: 'kg',
     reason: reason,
-    createdAt: DateTime.utc(2030, 1, 2, 10, 30),
+    createdAt: DateTime.utc(2030, 1, 2, 10, minute),
     fromVersion: initial ? null : 1,
     resultVersion: initial ? null : 2,
     requestHash: 'hash-$id',
@@ -79,6 +84,19 @@ class _Reader implements WorkspaceInventoryMovementReader {
     if (outcome is Future<WorkspaceMovementPage>) return outcome;
     if (outcome is WorkspaceMovementPage) return outcome;
     throw outcome;
+  }
+}
+
+class _DelayedActivityReader implements WorkspaceActivityReader {
+  final firstPage = Completer<WorkspaceActivityPage>();
+  int calls = 0;
+
+  @override
+  Future<WorkspaceActivityPage> getActivities({
+    WorkspaceActivityCursor? cursor,
+  }) async {
+    if (calls++ == 0) return firstPage.future;
+    return const WorkspaceActivityPage(activities: []);
   }
 }
 
@@ -270,7 +288,28 @@ void main() {
               },
             ),
           );
+          expect(
+            tester
+                .widget<ElevatedButton>(
+                  find.byKey(const ValueKey('stock-confirm-button')),
+                )
+                .onPressed,
+            isNull,
+            reason: 'Empty quantity must disable confirmation',
+          );
+
           await tester.enterText(find.byType(TextField).first, '1');
+          await tester.pump();
+
+          expect(
+            tester
+                .widget<ElevatedButton>(
+                  find.byKey(const ValueKey('stock-confirm-button')),
+                )
+                .onPressed,
+            isNotNull,
+            reason: 'Valid quantity must enable confirmation',
+          );
           final submit = tester
               .widget<ElevatedButton>(
                 find.byKey(const ValueKey('stock-confirm-button')),
@@ -315,6 +354,17 @@ void main() {
       ),
     );
     await tester.enterText(find.byType(TextField).first, '1');
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const ValueKey('stock-confirm-button')),
+          )
+          .onPressed,
+      isNotNull,
+      reason: 'Valid quantity must enable confirmation',
+    );
     tester
         .widget<ElevatedButton>(
           find.byKey(const ValueKey('stock-confirm-button')),
@@ -343,13 +393,17 @@ void main() {
   testWidgets('Stock History navigation uses selected verified item', (
     tester,
   ) async {
-    final reader = _Reader([const WorkspaceMovementPage(movements: [])]);
+    final reader = _Reader([
+      const WorkspaceMovementPage(movements: []),
+      const WorkspaceMovementPage(movements: []),
+    ]);
     await tester.pumpWidget(
       app(
         ItemDetailsPage(
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: reader,
+          activityReader: EmptyHistoryActivityReader(),
         ),
       ),
     );
@@ -367,8 +421,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-stock-history')));
     await tester.pumpAndSettle();
     expect(find.byType(StockHistoryPage), findsOneWidget);
-    expect(reader.calls.single.$1, 'item-a');
-    expect(find.text('Stock In'), findsNothing);
+    expect(reader.calls.map((call) => call.$1), ['item-a', 'item-a']);
+    expect(find.byType(UnifiedItemHistoryContent), findsOneWidget);
+    expect(find.byType(UnifiedItemHistoryRow), findsNothing);
+    expect(find.text('Stock In'), findsOneWidget);
+    expect(find.byKey(const ValueKey('stock-history-empty')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows initial loading then empty history', (tester) async {
@@ -376,16 +434,198 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: _Reader([pending.future]),
         ),
       ),
     );
-    expect(find.byKey(const ValueKey('stock-history-loading')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     pending.complete(const WorkspaceMovementPage(movements: []));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('stock-history-empty')), findsOneWidget);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets(
+      'latest two open filterable and expandable history, dark=$dark',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final page = WorkspaceMovementPage(
+          movements: [
+            movement('recent-in', InventoryMovementType.stockIn, minute: 40),
+            movement(
+              'recent-out',
+              InventoryMovementType.stockOut,
+              minute: 35,
+              reason: 'Food preparation',
+            ),
+            movement('earliest', InventoryMovementType.initialStock),
+          ],
+        );
+        final reader = _Reader([page, page]);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: dark ? AppTheme.dark : AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: ItemDetailsPage(
+              item: item('item-a'),
+              workspaceSession: session('cafe-a'),
+              movementReader: reader,
+              activityReader: EmptyHistoryActivityReader(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final latest = find.byKey(const ValueKey('preview-movement:recent-in'));
+        await tester.scrollUntilVisible(latest, 180);
+        expect(latest, findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('preview-movement:recent-out')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('preview-movement:earliest')),
+          findsNothing,
+        );
+        await Scrollable.ensureVisible(tester.element(latest), alignment: .5);
+        await tester.pumpAndSettle();
+        expect(latest.hitTestable(), findsOneWidget);
+        await tester.tap(latest);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Stock Out'));
+        await tester.pumpAndSettle();
+        final out = find.byKey(const ValueKey('movement-recent-out'));
+        expect(find.byKey(const ValueKey('movement-recent-in')), findsNothing);
+        final heading = find.descendant(
+          of: out,
+          matching: find.text('Stock Out'),
+        );
+        await tester.scrollUntilVisible(
+          heading,
+          150,
+          scrollable: find.descendant(
+            of: find.byType(UnifiedItemHistoryContent),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(heading.hitTestable(), findsOneWidget);
+        await tester.tap(heading);
+        await tester.pumpAndSettle();
+        final reason = find.text('Reason: Food preparation');
+        expect(reason, findsOneWidget);
+        expect(find.text('Previous stock: 5 kg'), findsOneWidget);
+        expect(find.text('New balance: 3 kg'), findsOneWidget);
+        expect(find.text('Performed by: You'), findsOneWidget);
+        await tester.ensureVisible(heading);
+        await tester.pumpAndSettle();
+        await tester.tap(heading);
+        await tester.pumpAndSettle();
+        expect(reason, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  test('invalid scoped or out-of-order pages are never published', () async {
+    for (final failure in [
+      const WorkspaceMovementException(
+        WorkspaceMovementFailure.permissionDenied,
+      ),
+      WorkspaceMovementPage(
+        movements: [
+          movement('older', InventoryMovementType.stockOut, minute: 29),
+          movement('newer', InventoryMovementType.stockIn, minute: 30),
+        ],
+      ),
+    ]) {
+      final controller = ItemHistoryController(
+        session: session('cafe-a'),
+        itemId: 'item-a',
+        movementReader: _Reader([failure]),
+        activityReader: EmptyHistoryActivityReader(),
+      );
+      addTearDown(controller.dispose);
+      await controller.loadMore();
+      expect(controller.allowed, isFalse);
+      expect(controller.records, isEmpty);
+      expect(controller.preview, isEmpty);
+    }
+  });
+
+  test(
+    'pending unified history stays hidden across authority suspension and retry',
+    () async {
+      final workspace = session('cafe-a');
+      final pending = Completer<WorkspaceMovementPage>();
+      final controller = ItemHistoryController(
+        session: workspace,
+        itemId: 'item-a',
+        movementReader: _Reader([
+          pending.future,
+          const WorkspaceMovementPage(movements: []),
+        ]),
+        activityReader: EmptyHistoryActivityReader(),
+      );
+      addTearDown(controller.dispose);
+      final loading = controller.loadMore();
+      workspace.suspendAuthority();
+      workspace.resumeAuthority();
+      pending.complete(
+        WorkspaceMovementPage(
+          movements: [movement('stale', InventoryMovementType.stockOut)],
+        ),
+      );
+      await loading;
+      expect(controller.records, isEmpty);
+      expect(controller.complete, isFalse);
+      await controller.loadMore();
+      expect(controller.complete, isTrue);
+      expect(controller.preview, isEmpty);
+    },
+  );
+
+  test('partial history retries only the unconfirmed source', () async {
+    final activity = _DelayedActivityReader();
+    final reader = _Reader([
+      WorkspaceMovementPage(
+        movements: [movement('recent', InventoryMovementType.stockIn)],
+      ),
+    ]);
+    final controller = ItemHistoryController(
+      session: session('cafe-a'),
+      itemId: 'item-a',
+      movementReader: reader,
+      activityReader: activity,
+    );
+    addTearDown(controller.dispose);
+    final loading = controller.loadMore();
+    await Future<void>.value();
+    expect(controller.records, isEmpty);
+    activity.firstPage.completeError(
+      const WorkspaceActivityException(WorkspaceActivityFailure.unavailable),
+    );
+    await loading;
+    expect(controller.records.single.primary.id, 'recent');
+    expect(controller.preview, isEmpty);
+    expect(controller.complete, isFalse);
+    expect(controller.error, isNotNull);
+    await controller.loadMore();
+    expect(reader.calls, [('item-a', null)]);
+    expect(activity.calls, 2);
+    expect(controller.preview.single.primary.id, 'recent');
+    expect(controller.complete, isTrue);
+    expect(controller.error, isNull);
   });
 
   testWidgets('renders movement types, reason, signed values and balances', (
@@ -403,6 +643,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: reader,
@@ -410,13 +651,19 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Initial Stock'), findsOneWidget);
-    expect(find.text('Stock In'), findsOneWidget);
-    expect(find.text('Stock Out'), findsOneWidget);
+    expect(find.byKey(const ValueKey('movement-initial')), findsOneWidget);
+    expect(find.byKey(const ValueKey('movement-out')), findsOneWidget);
     expect(find.text('+2 kg'), findsOneWidget);
-    expect(find.text('−2 kg'), findsOneWidget);
+    expect(find.text('\u22122 kg'), findsOneWidget);
+    final stockIn = find.byKey(const ValueKey('movement-in'));
+    await tester.ensureVisible(stockIn);
+    await tester.tap(
+      find.descendant(of: stockIn, matching: find.text('Stock In')),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Reason: Delivery'), findsOneWidget);
-    expect(find.text('Balance: 3 → 5 kg'), findsOneWidget);
+    expect(find.text('Previous stock: 3 kg'), findsOneWidget);
+    expect(find.text('New balance: 5 kg'), findsOneWidget);
   });
 
   testWidgets('maps permission, unavailable and invalid-data states', (
@@ -424,13 +671,15 @@ void main() {
   ) async {
     final cases = {
       WorkspaceMovementFailure.permissionDenied: 'History unavailable',
-      WorkspaceMovementFailure.unavailable: 'Unable to load history',
-      WorkspaceMovementFailure.invalidData: 'History data is invalid',
+      WorkspaceMovementFailure.unavailable:
+          'Unable to load all history. Please retry.',
+      WorkspaceMovementFailure.invalidData: 'History unavailable',
     };
     for (final entry in cases.entries) {
       await tester.pumpWidget(
         app(
           StockHistoryPage(
+            activityReader: EmptyHistoryActivityReader(),
             item: item('item-a'),
             workspaceSession: session('cafe-a'),
             movementReader: _Reader([WorkspaceMovementException(entry.key)]),
@@ -439,7 +688,13 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text(entry.value), findsOneWidget);
-      expect(find.text('Retry'), findsOneWidget);
+      expect(
+        find.text('Retry'),
+        entry.key == WorkspaceMovementFailure.unavailable
+            ? findsOneWidget
+            : findsNothing,
+      );
+      expect(find.byType(UnifiedItemHistoryRow), findsNothing);
     }
   });
 
@@ -453,6 +708,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: reader,
@@ -485,6 +741,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: reader,
@@ -492,11 +749,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('stock-history-load-more')));
+    await tester.tap(find.text('Load More'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('movement-in')), findsOneWidget);
     expect(find.byKey(const ValueKey('movement-initial')), findsOneWidget);
-    expect(find.byKey(const ValueKey('stock-history-end')), findsOneWidget);
+    expect(find.text('Load More'), findsNothing);
+    expect(find.text('More history may be available.'), findsNothing);
   });
 
   testWidgets('load-more failure preserves records and retries same cursor', (
@@ -516,6 +774,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: reader,
@@ -523,11 +782,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('stock-history-load-more')));
+    await tester.tap(find.text('Load More'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('movement-initial')), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('stock-history-load-more-error')),
+      find.text('Unable to load all history. Please retry.'),
       findsOneWidget,
     );
     await tester.tap(find.text('Retry'));
@@ -551,6 +810,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: reader,
@@ -558,10 +818,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final loadMore = find.byKey(const ValueKey('stock-history-load-more'));
+    final loadMore = find.text('Load More');
     await tester.tap(loadMore);
     await tester.pump();
-    await tester.tap(loadMore, warnIfMissed: false);
+    expect(find.widgetWithText(OutlinedButton, 'Loading...'), findsOneWidget);
+    await tester.tap(find.text('Loading...'));
     await tester.pump();
     expect(reader.calls, hasLength(2));
     pending.complete(const WorkspaceMovementPage(movements: []));
@@ -573,6 +834,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
           movementReader: _Reader([pending.future]),
@@ -596,13 +858,16 @@ void main() {
     final reader = _Reader([
       stale.future,
       WorkspaceMovementPage(
-        movements: [movement('new', InventoryMovementType.stockIn)],
+        movements: [
+          movement('new', InventoryMovementType.stockIn, itemId: 'item-b'),
+        ],
       ),
     ]);
     const pageKey = ValueKey('history-page');
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           key: pageKey,
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
@@ -613,6 +878,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           key: pageKey,
           item: item('item-b', name: 'Sugar'),
           workspaceSession: session('cafe-a'),
@@ -647,6 +913,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           key: pageKey,
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
@@ -657,6 +924,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           key: pageKey,
           item: item('item-a'),
           workspaceSession: session('cafe-a'),
@@ -676,12 +944,15 @@ void main() {
     expect(reader.calls.map((call) => call.$1), everyElement('item-a'));
   });
 
-  testWidgets('active and archived rows open history for their own item', (
+  testWidgets('active item history works and archive navigation is absent', (
     tester,
   ) async {
     final workspace = session('cafe-a');
     final source = _InventorySource();
     final reader = _Reader([
+      WorkspaceMovementPage(
+        movements: [movement('listed', InventoryMovementType.stockIn)],
+      ),
       WorkspaceMovementPage(
         movements: [movement('listed', InventoryMovementType.stockIn)],
       ),
@@ -696,6 +967,7 @@ void main() {
             dataSource: source,
           ),
           movementReader: reader,
+          activityReader: EmptyHistoryActivityReader(),
         ),
       ),
     );
@@ -709,12 +981,10 @@ void main() {
       same(workspace),
     );
     await _closeItemHistory(tester);
-    await tester.tap(find.byTooltip('Archived Items'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Stock history for Archived Sugar'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('stock-history-empty')), findsOneWidget);
-    expect(reader.calls, [('item-a', null), ('archived-b', null)]);
+    expect(find.byTooltip('Archived Items'), findsNothing);
+    expect(find.byKey(const ValueKey('open-archived-items')), findsNothing);
+    expect(find.text('Archived Sugar'), findsNothing);
+    expect(reader.calls, [('item-a', null), ('item-a', null)]);
     expect(source.paths, everyElement('cafes/cafe-a/inventory'));
   });
 
@@ -725,6 +995,11 @@ void main() {
       final adjuster = _PolicyAdjuster();
       final reader = _Reader([
         const WorkspaceMovementPage(movements: []),
+        const WorkspaceMovementPage(movements: []),
+        const WorkspaceMovementPage(movements: []),
+        WorkspaceMovementPage(
+          movements: [movement('confirmed', InventoryMovementType.stockOut)],
+        ),
         WorkspaceMovementPage(
           movements: [movement('confirmed', InventoryMovementType.stockOut)],
         ),
@@ -739,6 +1014,7 @@ void main() {
             ),
             stockAdjuster: adjuster,
             movementReader: reader,
+            activityReader: EmptyHistoryActivityReader(),
           ),
         ),
       );
@@ -756,14 +1032,22 @@ void main() {
         find.byKey(const ValueKey('stock-quantity-field')),
         '2',
       );
+      await tester.pump();
       final confirm = find.byKey(const ValueKey('stock-confirm-button'));
       await tester.ensureVisible(confirm);
+      await tester.pump();
+
+      expect(
+        tester.widget<ElevatedButton>(confirm).onPressed,
+        isNotNull,
+        reason: 'Valid Stock Out must enable confirmation',
+      );
       await tester.tap(confirm);
       await tester.pumpAndSettle();
       expect(adjuster.requests.single.itemId, 'item-a');
       expect(adjuster.requests.single.direction, StockDirection.stockOut);
       await _openItemHistory(tester, 'Flour');
-      expect(reader.calls, [('item-a', null), ('item-a', null)]);
+      expect(reader.calls, List.filled(5, ('item-a', null)));
       expect(find.byKey(const ValueKey('movement-confirmed')), findsOneWidget);
     },
   );
@@ -776,6 +1060,7 @@ void main() {
     await tester.pumpWidget(
       app(
         StockHistoryPage(
+          activityReader: EmptyHistoryActivityReader(),
           item: item('item-a'),
           workspaceSession: workspace,
           movementReader: _Reader([pending.future]),
@@ -791,7 +1076,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('movement-hidden')), findsNothing);
     expect(
-      find.text('Workspace access could not be verified.'),
+      find.text('Unable to load all history. Please retry.'),
       findsOneWidget,
     );
   });

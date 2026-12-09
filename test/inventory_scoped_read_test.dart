@@ -1,3 +1,4 @@
+import 'item_history_test_reader.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -101,6 +102,8 @@ Widget _app(WorkspaceInventoryDataSource source, {double textScale = 1}) =>
       ),
       home: InventoryPage(
         workspaceSession: _session,
+        movementReader: EmptyHistoryMovementReader(),
+        activityReader: EmptyHistoryActivityReader(),
         repository: WorkspaceInventoryRepository(
           session: _session,
           dataSource: source,
@@ -299,7 +302,7 @@ void main() {
       final source = _InventorySource(Stream.value([_milk()]));
       await tester.pumpWidget(_app(source));
       await tester.pumpAndSettle();
-      expect(find.text('4 L in stock'), findsOneWidget);
+      expect(find.text('4 L'), findsOneWidget);
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
       expect(find.byType(AddItemPage), findsNothing);
@@ -312,32 +315,54 @@ void main() {
       expect(details.workspaceSession, same(_session));
       expect(details.repository!.session, same(_session));
       expect(find.text('4 L'), findsOneWidget);
-      for (final label in [
-        'Stock In',
-        'Stock Out',
-        'Edit Item',
-        'Archive Item',
-      ]) {
-        if (label == 'Archive Item') {
-          tester
-              .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
-              .clearSnackBars();
-          await tester.pumpAndSettle();
-          await tester.scrollUntilVisible(
-            find.text(label),
-            250,
-            scrollable: find.byType(Scrollable).last,
-          );
-        } else {
-          await tester.ensureVisible(find.text(label));
+      expect(find.byKey(const ValueKey('item-details-overflow')), findsNothing);
+      for (final label in ['Stock In', 'Stock Out', 'Edit Item']) {
+        tester
+            .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+            .clearSnackBars();
+
+        await tester.pumpAndSettle();
+
+        final scrollable = find.descendant(
+          of: find.byType(ItemDetailsPage),
+          matching: find.byType(Scrollable),
+        );
+
+        expect(scrollable, findsOneWidget);
+
+        final position = tester.state<ScrollableState>(scrollable).position;
+
+        position.jumpTo(position.minScrollExtent);
+        await tester.pumpAndSettle();
+
+        final action = find.text(label);
+
+        if (action.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(action, 180, scrollable: scrollable);
         }
-        await tester.tap(find.text(label));
+
+        expect(
+          action,
+          findsOneWidget,
+          reason: 'Missing inventory action: $label',
+        );
+
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+
+        expect(
+          action.hitTestable(),
+          findsOneWidget,
+          reason: 'Inventory action is not tappable: $label',
+        );
+
+        await tester.tap(action);
         await tester.pumpAndSettle();
         expect(find.byType(ItemDetailsPage), findsOneWidget);
         expect(find.byType(StockInPage), findsNothing);
         expect(find.byType(StockOutPage), findsNothing);
         expect(find.byType(EditItemPage), findsNothing);
-        expect(find.text('Archive item?'), findsNothing);
+        expect(find.text('Remove item?'), findsNothing);
         expect(find.text(_unavailable), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
@@ -714,6 +739,7 @@ void main() {
           workspaceSession: _session,
           repository: repository,
           movementReader: reader,
+          activityReader: EmptyHistoryActivityReader(),
         ),
       ),
     );
@@ -721,18 +747,18 @@ void main() {
     await tester.tap(find.text('Fresh Milk'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Stock History'),
+      find.text('Item History'),
       250,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.tap(find.text('Stock History'));
+    await tester.tap(find.text('Item History'));
     await tester.pumpAndSettle();
     final history = tester.widget<StockHistoryPage>(
       find.byType(StockHistoryPage),
     );
     expect(history.workspaceSession, same(_session));
     expect(history.item.id, 'milk-a');
-    expect(reader.items, ['milk-a']);
+    expect(reader.items, ['milk-a', 'milk-a']);
     expect(tester.takeException(), isNull);
   });
 
@@ -749,6 +775,8 @@ void main() {
         home: ItemDetailsPage(
           item: item,
           workspaceSession: contextSession,
+          movementReader: EmptyHistoryMovementReader(),
+          activityReader: EmptyHistoryActivityReader(),
           repository: repository,
         ),
       );
@@ -779,6 +807,8 @@ void main() {
         MaterialApp(
           home: InventoryPage(
             workspaceSession: _session,
+            movementReader: EmptyHistoryMovementReader(),
+            activityReader: EmptyHistoryActivityReader(),
             repository: repository,
             inventoryCreator: adapters,
             inventoryUpdater: adapters,

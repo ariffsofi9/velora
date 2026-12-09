@@ -871,39 +871,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   const SizedBox(height: 16),
                 ],
 
-                SettingsSectionCard(
-                  title: Localizations.localeOf(context).languageCode == 'ms'
-                      ? 'Akaun'
-                      : 'Account',
-                  children: [
-                    _AccountTile(
-                      icon: Icons.info_outline,
-                      title:
-                          Localizations.localeOf(context).languageCode == 'ms'
-                          ? 'Maklumat Aplikasi'
-                          : 'App Information',
-                      subtitle: '',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (context) => Scaffold(
-                            appBar: AppBar(
-                              title: Text(
-                                Localizations.localeOf(context).languageCode ==
-                                        'ms'
-                                    ? 'Maklumat Aplikasi'
-                                    : 'App Information',
-                              ),
-                            ),
-                            body: const SingleChildScrollView(
-                              padding: EdgeInsets.all(16),
-                              child: AppInfoCard(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                const AppInfoCard(),
 
                 const SizedBox(height: 16),
 

@@ -9,8 +9,10 @@ import 'package:velora/models/workspace_activity.dart';
 import 'package:velora/repositories/workspace_activity_repository.dart';
 import 'package:velora/screens/activity/activity_page.dart';
 import 'package:velora/screens/inventory/item_details_page.dart';
+import 'package:velora/screens/inventory/stock/stock_history_page.dart';
 import 'package:velora/screens/home/widgets_home/recent_activity_card.dart';
 import 'package:velora/services/workspace_session.dart';
+import 'item_history_test_reader.dart';
 
 WorkspaceSession _session(String cafeId) => WorkspaceSession.fromVerified(
   CafeWorkspace(
@@ -139,19 +141,18 @@ void main() {
       expect(source.positions, [null]);
     },
   );
-  testWidgets('Item Details opens the existing feed for the exact item ID', (
+  testWidgets('Item Details opens unified history for the exact item ID', (
     tester,
   ) async {
     final workspace = _session('cafe-a');
-    final reader = _Reader([
-      WorkspaceActivityPage(
-        activities: [
-          _activity('other-milk', itemId: 'item-b'),
-          _activity('selected-milk'),
-          _activity('selected-milk'),
-        ],
-      ),
-    ]);
+    final page = WorkspaceActivityPage(
+      activities: [
+        _activity('other-milk', itemId: 'item-b'),
+        _activity('selected-milk'),
+        _activity('selected-milk'),
+      ],
+    );
+    final reader = _Reader([page, page]);
     final item = InventoryItem(
       id: 'item-a',
       name: 'Renamed Milk',
@@ -168,23 +169,34 @@ void main() {
           item: item,
           workspaceSession: workspace,
           activityReader: reader,
+          movementReader: EmptyHistoryMovementReader(),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    final action = find.byKey(const ValueKey('open-item-activity'));
+    expect(find.byKey(const ValueKey('open-item-activity')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('preview-activity:selected-milk')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('preview-activity:other-milk')),
+      findsNothing,
+    );
+    final action = find.byKey(const ValueKey('open-stock-history'));
     await tester.scrollUntilVisible(action, 150);
     await tester.tap(action);
     await tester.pumpAndSettle();
-    final feed = tester.widget<ActivityPage>(find.byType(ActivityPage));
+    final feed = tester.widget<StockHistoryPage>(find.byType(StockHistoryPage));
     expect(feed.workspaceSession, same(workspace));
-    expect(find.text('Activity for Renamed Milk'), findsOneWidget);
+    expect(feed.item.id, 'item-a');
+    expect(find.text('Renamed Milk'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('activity-selected-milk')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('activity-other-milk')), findsNothing);
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byType(ChoiceChip), findsNWidgets(4));
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(ItemDetailsPage), findsOneWidget);
@@ -295,58 +307,112 @@ void main() {
     expect(find.text('Activity unavailable'), findsOneWidget);
   });
 
-  testWidgets(
-    'All Activities and Inventory use the same ordered canonical page',
-    (tester) async {
-      final reader = _Reader([
-        WorkspaceActivityPage(
-          activities: [
-            for (final type in WorkspaceActivityType.values)
-              _activity(type.name, type: type),
-            _activity(
-              'stock-in',
-              type: WorkspaceActivityType.inventoryStockAdjusted,
-              direction: 'in',
-            ),
-          ],
-        ),
-      ]);
-      await tester.pumpWidget(
-        _app(
-          ActivityPage(
-            workspaceSession: _session('cafe-a'),
-            activityReader: reader,
+  testWidgets('All four filters use the same canonical activity page', (
+    tester,
+  ) async {
+    final reader = _Reader([
+      WorkspaceActivityPage(
+        activities: [
+          for (final type in WorkspaceActivityType.values)
+            _activity(type.name, type: type),
+          _activity(
+            'stock-in',
+            type: WorkspaceActivityType.inventoryStockAdjusted,
+            direction: 'in',
           ),
+        ],
+      ),
+    ]);
+    await tester.pumpWidget(
+      _app(
+        ActivityPage(
+          workspaceSession: _session('cafe-a'),
+          activityReader: reader,
         ),
-      );
-      await tester.pumpAndSettle();
-      final all = find.widgetWithText(ChoiceChip, 'All Activities');
-      final inventory = find.widgetWithText(ChoiceChip, 'Inventory');
-      expect(tester.widget<ChoiceChip>(all).selected, isTrue);
-      await tester.tap(inventory);
-      await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(inventory).selected, isTrue);
-      const titles = [
-        'Item Created',
-        'Item Updated',
-        'Update Checked',
-        'Stock Out',
-        'Item Archived',
-        'Item Restored',
-        'Stock In',
-      ];
-      for (final title in titles) {
-        await tester.scrollUntilVisible(find.text(title), 140);
-        expect(find.text(title), findsOneWidget);
-      }
-      await tester.tap(all);
-      await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(all).selected, isTrue);
-      expect(reader.calls, 1);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
 
-  testWidgets('Inventory can continue past a page with no visible events', (
+    final all = find.widgetWithText(ChoiceChip, 'All');
+
+    final stockIn = find.widgetWithText(ChoiceChip, 'Stock In');
+
+    final stockOut = find.widgetWithText(ChoiceChip, 'Stock Out');
+
+    final other = find.widgetWithText(ChoiceChip, 'Other');
+
+    final incoming = find.byKey(const ValueKey('activity-stock-in'));
+
+    final outgoing = find.byKey(
+      ValueKey('activity-${WorkspaceActivityType.inventoryStockAdjusted.name}'),
+    );
+
+    final otherRecords = [
+      for (final type in WorkspaceActivityType.values)
+        if (type != WorkspaceActivityType.inventoryStockAdjusted)
+          find.byKey(ValueKey('activity-${type.name}')),
+    ];
+
+    expect(tester.widget<ChoiceChip>(all).selected, isTrue);
+
+    expect(incoming, findsOneWidget);
+    expect(outgoing, findsOneWidget);
+
+    for (final record in otherRecords) {
+      expect(record, findsOneWidget);
+    }
+
+    await tester.tap(stockIn);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<ChoiceChip>(stockIn).selected, isTrue);
+    expect(incoming, findsOneWidget);
+    expect(outgoing, findsNothing);
+
+    for (final record in otherRecords) {
+      expect(record, findsNothing);
+    }
+
+    await tester.tap(stockOut);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<ChoiceChip>(stockOut).selected, isTrue);
+    expect(incoming, findsNothing);
+    expect(outgoing, findsOneWidget);
+
+    for (final record in otherRecords) {
+      expect(record, findsNothing);
+    }
+
+    await tester.tap(other);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<ChoiceChip>(other).selected, isTrue);
+    expect(incoming, findsNothing);
+    expect(outgoing, findsNothing);
+
+    for (final record in otherRecords) {
+      expect(record, findsOneWidget);
+    }
+
+    await tester.tap(all);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<ChoiceChip>(all).selected, isTrue);
+    expect(incoming, findsOneWidget);
+    expect(outgoing, findsOneWidget);
+
+    for (final record in otherRecords) {
+      expect(record, findsOneWidget);
+    }
+
+    expect(reader.calls, 1);
+  });
+
+  testWidgets('Other can continue past a page with no visible events', (
     tester,
   ) async {
     final fullPage = await WorkspaceActivityRepository(
@@ -368,7 +434,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Inventory'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Other'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('activity-empty')), findsNothing);
     expect(
@@ -433,7 +499,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Inventory'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Other'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('activity-load-more')));
       await tester.pumpAndSettle();
@@ -469,13 +535,76 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Item Created'), findsOneWidget);
-    expect(find.text('Milk • 2 L'), findsOneWidget);
-    expect(find.text('Item Updated'), findsOneWidget);
-    expect(find.textContaining('Inventory item updated'), findsOneWidget);
-    expect(find.text('Stock Out'), findsOneWidget);
-    expect(find.textContaining('−2 L'), findsOneWidget);
-    expect(find.textContaining('You •'), findsNWidgets(3));
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpAndSettle();
+
+    final created = find.byKey(const ValueKey('activity-created'));
+    final updated = find.byKey(const ValueKey('activity-updated'));
+    final stock = find.byKey(const ValueKey('activity-stock'));
+
+    expect(created, findsOneWidget);
+    expect(updated, findsOneWidget);
+    expect(stock, findsOneWidget);
+
+    expect(
+      find.descendant(of: created, matching: find.textContaining('Milk')),
+      findsWidgets,
+    );
+
+    expect(
+      find.descendant(of: stock, matching: find.textContaining('−2 L')),
+      findsOneWidget,
+    );
+
+    Future<void> expand(Finder row) async {
+      final control = find.descendant(of: row, matching: find.byType(InkWell));
+      expect(control, findsWidgets);
+      await tester.ensureVisible(control.first);
+      await tester.tap(control.first);
+      await tester.pumpAndSettle();
+    }
+
+    await expand(created);
+
+    expect(
+      find.descendant(
+        of: created,
+        matching: find.text('Initial quantity: 2 L'),
+      ),
+      findsOneWidget,
+    );
+
+    expect(
+      find.descendant(of: created, matching: find.text('By: You')),
+      findsOneWidget,
+    );
+
+    await expand(updated);
+
+    expect(
+      find.descendant(
+        of: updated,
+        matching: find.textContaining(
+          RegExp(r'Metadata updated|Changed fields:'),
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    expect(
+      find.descendant(of: updated, matching: find.text('By: You')),
+      findsOneWidget,
+    );
+
+    await expand(stock);
+
+    expect(
+      find.descendant(of: stock, matching: find.text('By: You')),
+      findsOneWidget,
+    );
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows empty, sanitized error and safe retry states', (
@@ -589,10 +718,29 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.byKey(const ValueKey('activity-load-more')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('activity-older')), findsOneWidget);
+
+      final scrollable = find.byType(Scrollable);
+
+      expect(scrollable, findsOneWidget);
+
+      final position = tester.state<ScrollableState>(scrollable).position;
+
+      position.jumpTo(position.minScrollExtent);
+      await tester.pumpAndSettle();
+
+      final older = find.byKey(const ValueKey('activity-older'));
+
+      await tester.scrollUntilVisible(older, 300, scrollable: scrollable);
+
+      expect(older, findsOneWidget);
       expect(reader.calls, 3);
+
+      expect(
+        find.byKey(const ValueKey('activity-load-more-error')),
+        findsNothing,
+      );
     },
   );
 
@@ -604,7 +752,7 @@ void main() {
       _app(Scaffold(body: RecentActivityCard(onViewAll: () => opened = true))),
     );
 
-    await tester.tap(find.text('View All'));
+    await tester.tap(find.text('View all'));
     expect(opened, isTrue);
     expect(
       find.text('Open Activity to view your workspace inventory history.'),

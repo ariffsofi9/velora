@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Safe bell shell. Notification history stays disabled until it is scoped.
+/// In-app alerts navigation.
 class NotificationBell extends StatelessWidget {
   final VoidCallback? onTap;
 
@@ -15,11 +15,7 @@ class NotificationBell extends StatelessWidget {
       return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Notification history is unavailable until secure workspace notifications are enabled.',
-        ),
-      ),
+      const SnackBar(content: Text('Alerts are unavailable right now.')),
     );
   }
 

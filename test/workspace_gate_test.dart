@@ -326,11 +326,9 @@ Future<void> _openAdd(WidgetTester tester) async {
 }
 
 Future<void> _openItem(WidgetTester tester, {bool archived = false}) async {
-  if (archived) {
-    await tester.tap(find.byKey(const ValueKey('open-archived-items')));
-    await tester.pumpAndSettle();
-  }
-  await tester.tap(find.text(archived ? 'Archived flour' : 'Milk'));
+  expect(archived, isFalse);
+  expect(find.byKey(const ValueKey('open-archived-items')), findsNothing);
+  await tester.tap(find.text('Milk'));
   await tester.pumpAndSettle();
 }
 
@@ -346,6 +344,7 @@ Future<void> _openStock(WidgetTester tester, String label) async {
 
 Future<void> _submitInventory(WidgetTester tester, Finder button) async {
   await tester.ensureVisible(button);
+  await tester.pump();
   await tester.runAsync(() async {
     await tester.tap(button);
     await Future<void>.delayed(Duration.zero);
@@ -381,12 +380,16 @@ void _inventoryUiCases() {
     'Stock In',
     'Stock Out',
     'Archive',
-    'Restore',
   ]) {
     testWidgets(
       'offline inventory UI submits $action through its pinned REST port',
       (tester) async {
-        final handoff = await _openInventory(tester);
+        final handoff = await _openInventory(
+          tester,
+          inventorySource: action == 'Archive'
+              ? _ObservedInventorySource(2, 0)
+              : null,
+        );
         final endpoint = switch (action) {
           'Add' => 'create',
           'Edit Item' => 'update',
@@ -428,7 +431,15 @@ void _inventoryUiCases() {
             button = find.byKey(const ValueKey('stock-confirm-button'));
           default:
             await _openItem(tester, archived: action == 'Restore');
-            final trigger = find.text('$action Item');
+            if (action == 'Archive') {
+              await tester.tap(
+                find.byKey(const ValueKey('item-details-overflow')),
+              );
+              await tester.pumpAndSettle();
+            }
+            final trigger = find.text(
+              action == 'Archive' ? 'Remove Item' : 'Restore Item',
+            );
             await tester.ensureVisible(trigger);
             await tester.tap(trigger);
             await tester.pumpAndSettle();

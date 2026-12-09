@@ -3,9 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/app_tokens.dart';
-import '../../../../logic/low_stock_policy.dart';
 import '../../../../models/cafe_workspace.dart';
-import 'add_item_header.dart';
 
 class InventoryFormField extends StatelessWidget {
   const InventoryFormField({
@@ -108,45 +106,6 @@ class AddItemTextField extends StatelessWidget {
   );
 }
 
-class InventoryFormThreshold extends StatelessWidget {
-  const InventoryFormThreshold({
-    super.key,
-    required this.unit,
-    this.showExplanation = true,
-  });
-
-  final String unit;
-  final bool showExplanation;
-
-  @override
-  Widget build(BuildContext context) {
-    return InventoryFormField(
-      label: showExplanation
-          ? 'Low stock threshold'
-          : 'Low stock threshold ($unit)',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InputDecorator(
-            decoration: InventoryFormField.decoration(context),
-            child: Text(
-              showExplanation
-                  ? '${LowStockPolicy.fallbackThreshold} $unit'
-                  : '${LowStockPolicy.fallbackThreshold}',
-            ),
-          ),
-          if (showExplanation) ...[
-            const SizedBox(height: 4),
-            const InventoryFormNote(
-              'Low stock alerts use this shared threshold.',
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 IconData inventoryCategoryIcon(String category) => switch (category) {
   'Meat' => Icons.set_meal_outlined,
   'Dairy' => Icons.water_drop_outlined,
@@ -195,89 +154,213 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
     future: _catalog,
     builder: (context, catalog) => ValueListenableBuilder<TextEditingValue>(
       valueListenable: widget.nameController,
-      builder: (context, name, _) =>
-          _buildPhoto(context, catalog.data?.photoForName(name.text)),
+      builder: (context, name, _) => _buildPhoto(
+        context,
+        catalog.data,
+        catalog.data?.photoForName(name.text),
+      ),
     ),
   );
 
-  Widget _buildPhoto(BuildContext context, String? catalogPhoto) {
+  Widget _buildPhoto(
+    BuildContext context,
+    InventoryCatalog? catalog,
+    String? catalogPhoto,
+  ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final hasPhoto = widget.reference.isNotEmpty;
-    final hasAction = hasPhoto || catalogPhoto != null;
-    final action = hasPhoto ? 'Change photo' : 'Add photo';
+
+    var photoLabel = hasPhoto
+        ? (ms ? 'Foto item' : 'Item photo')
+        : (ms ? 'Tiada gambar' : 'No photo');
+
+    if (hasPhoto && catalog != null) {
+      for (final item in catalog.items) {
+        if (item.hasPhoto && item.photoReference == widget.reference) {
+          photoLabel = item.displayName(ms ? 'ms' : 'en');
+          break;
+        }
+      }
+    }
+    final canBrowse = catalog?.items.any((item) => item.hasPhoto) ?? false;
+    final hasAction = hasPhoto || canBrowse;
+    final action = hasPhoto
+        ? (ms ? 'Tukar foto' : 'Change photo')
+        : (ms ? 'Tambah foto' : 'Add photo');
     Future<void> change() async {
       final name = widget.nameController.text;
       final category = widget.category;
+      var browsing = false;
+      var query = '';
       final value = await showModalBottomSheet<String>(
         context: context,
         useSafeArea: true,
         isScrollControlled: true,
         showDragHandle: true,
-        builder: (sheetContext) => FutureBuilder<InventoryCatalog>(
-          future: _catalog,
-          builder: (context, catalog) {
-            final photo = catalog.data?.photoForName(name) ?? catalogPhoto;
-            return SafeArea(
-              top: false,
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            action,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        const CloseButton(),
-                      ],
-                    ),
-                    if (photo != null)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: SizedBox.square(
-                          dimension: 38,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: InventoryItemPhoto(
-                              reference: photo,
-                              fallback: Icon(
-                                inventoryCategoryIcon(category),
-                                color: colors.primary,
-                              ),
+        builder: (sheetContext) => StatefulBuilder(
+          builder: (sheetContext, setSheetState) =>
+              FutureBuilder<InventoryCatalog>(
+                future: _catalog,
+                builder: (context, catalog) {
+                  final photo =
+                      catalog.data?.photoForName(name) ?? catalogPhoto;
+                  final available = catalog.data;
+                  if (browsing && available != null) {
+                    final keyboard = MediaQuery.viewInsetsOf(
+                      sheetContext,
+                    ).bottom;
+                    final results = query.trim().isEmpty
+                        ? available.items
+                              .where((item) => item.hasPhoto)
+                              .toList()
+                        : available.search(
+                            query,
+                            photosOnly: true,
+                            limit: available.items.length,
+                          );
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, keyboard + 12),
+                      child: SizedBox(
+                        height:
+                            MediaQuery.sizeOf(sheetContext).height *
+                            (keyboard > 0 ? 1 : .68),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                BackButton(
+                                  onPressed: () =>
+                                      setSheetState(() => browsing = false),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    ms ? 'Foto katalog' : 'Catalog photos',
+                                    style: theme.textTheme.titleMedium,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                const CloseButton(),
+                              ],
                             ),
-                          ),
+                            TextField(
+                              decoration: InputDecoration(
+                                labelText: ms
+                                    ? 'Cari foto katalog'
+                                    : 'Search catalog photos',
+                              ),
+                              onChanged: (value) =>
+                                  setSheetState(() => query = value),
+                            ),
+                            Expanded(
+                              child: results.isEmpty
+                                  ? Center(
+                                      child: Text(
+                                        ms
+                                            ? 'Tiada foto sepadan'
+                                            : 'No matching photos',
+                                      ),
+                                    )
+                                  : ListView.builder(
+                                      keyboardDismissBehavior:
+                                          ScrollViewKeyboardDismissBehavior
+                                              .onDrag,
+                                      itemCount: results.length,
+                                      itemBuilder: (context, index) {
+                                        final item = results[index];
+                                        return ListTile(
+                                          leading: _CatalogPhotoThumbnail(
+                                            reference: item.photoReference,
+                                            category: item.category,
+                                          ),
+                                          title: Text(
+                                            item.displayName(ms ? 'ms' : 'en'),
+                                          ),
+                                          onTap: () => Navigator.pop(
+                                            sheetContext,
+                                            item.photoReference,
+                                          ),
+                                        );
+                                      },
+                                    ),
+                            ),
+                          ],
                         ),
-                        title: const Text('Use catalog photo'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () => Navigator.pop(sheetContext, photo),
                       ),
-                    if (hasPhoto) ...[
-                      if (photo != null) const Divider(),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.delete_outline),
-                        iconColor: colors.error,
-                        textColor: colors.error,
-                        title: const Text('Remove photo'),
-                        onTap: () => Navigator.pop(sheetContext, ''),
+                    );
+                  }
+                  return SafeArea(
+                    top: false,
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  action,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
+                              const CloseButton(),
+                            ],
+                          ),
+                          if (photo != null)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: _CatalogPhotoThumbnail(
+                                reference: photo,
+                                category: category,
+                              ),
+                              title: Text(
+                                ms ? 'Guna foto katalog' : 'Use catalog photo',
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () => Navigator.pop(sheetContext, photo),
+                            ),
+                          if (available?.items.any((item) => item.hasPhoto) ??
+                              false)
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.photo_library_outlined),
+                              title: Text(
+                                ms
+                                    ? 'Pilih daripada katalog'
+                                    : 'Choose from catalog',
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () => setSheetState(() {
+                                query = '';
+                                browsing = true;
+                              }),
+                            ),
+                          if (hasPhoto) ...[
+                            if (photo != null) const Divider(),
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.delete_outline),
+                              iconColor: colors.error,
+                              textColor: colors.error,
+                              title: Text(ms ? 'Buang foto' : 'Remove photo'),
+                              onTap: () => Navigator.pop(sheetContext, ''),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: () => Navigator.pop(sheetContext),
+                            child: Text(ms ? 'Batal' : 'Cancel'),
+                          ),
+                        ],
                       ),
-                    ],
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: () => Navigator.pop(sheetContext),
-                      child: const Text('Cancel'),
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
-            );
-          },
         ),
       );
       if (mounted && value != null) widget.onChanged(value);
@@ -329,7 +412,7 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Item photo', style: theme.textTheme.bodyMedium),
+              Text(photoLabel, style: theme.textTheme.bodyMedium),
               if (hasAction)
                 TextButton(
                   onPressed: widget.enabled ? change : null,
@@ -341,6 +424,31 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
       ],
     );
   }
+}
+
+class _CatalogPhotoThumbnail extends StatelessWidget {
+  const _CatalogPhotoThumbnail({
+    required this.reference,
+    required this.category,
+  });
+
+  final String reference;
+  final String category;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: 38,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: InventoryItemPhoto(
+        reference: reference,
+        fallback: Icon(
+          inventoryCategoryIcon(category),
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    ),
+  );
 }
 
 class InventoryItemPhoto extends StatelessWidget {
@@ -496,7 +604,12 @@ class InventoryCatalog {
         : null;
   }
 
-  List<InventoryCatalogItem> search(String input, {String? workspaceType}) {
+  List<InventoryCatalogItem> search(
+    String input, {
+    String? workspaceType,
+    bool photosOnly = false,
+    int limit = 4,
+  }) {
     final query = _normalize(input);
     if (query.length < 2) return const [];
     final type = workspaceType == null
@@ -507,6 +620,7 @@ class InventoryCatalog {
         : null;
     final matches = <({InventoryCatalogItem item, int rank})>[];
     for (final item in items) {
+      if (photosOnly && !item.hasPhoto) continue;
       final name = _normalize(item.name);
       final aliases = [...item.aliases, item.nameMs].map(_normalize);
       final rank = switch (name) {
@@ -537,7 +651,7 @@ class InventoryCatalog {
 
       return a.item.id.compareTo(b.item.id);
     });
-    return matches.take(4).map((match) => match.item).toList();
+    return matches.take(limit).map((match) => match.item).toList();
   }
 
   static bool isBundledReference(String value) =>

@@ -44,9 +44,9 @@ abstract interface class WorkspaceActivityDataSource {
 
 class FirestoreWorkspaceActivityDataSource
     implements WorkspaceActivityDataSource {
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _firestore;
   FirestoreWorkspaceActivityDataSource({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+    : _firestore = firestore;
 
   @override
   Future<List<WorkspaceActivityDocument>> fetchPage({
@@ -55,10 +55,11 @@ class FirestoreWorkspaceActivityDataSource
     required bool descending,
     Object? startAfter,
   }) async {
-    Query<Map<String, dynamic>> query = _firestore
-        .collection(path)
-        .orderBy('createdAt', descending: descending)
-        .limit(limit);
+    Query<Map<String, dynamic>> query =
+        (_firestore ?? FirebaseFirestore.instance)
+            .collection(path)
+            .orderBy('createdAt', descending: descending)
+            .limit(limit);
     if (startAfter != null) {
       if (startAfter is! DocumentSnapshot<Map<String, dynamic>>) {
         throw const WorkspaceActivityException(

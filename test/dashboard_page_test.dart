@@ -155,7 +155,20 @@ void main() {
             ),
           ),
         );
-        expect(find.text(entry.value), findsOneWidget);
+        if (entry.value == 'Welcome back') {
+          expect(find.text(entry.value), findsOneWidget);
+        } else {
+          expect(
+            find.textContaining(
+              RegExp(
+                r'^Good (morning|afternoon|evening), ' +
+                    RegExp.escape(entry.value) +
+                    r'\.$',
+              ),
+            ),
+            findsOneWidget,
+          );
+        }
         if (entry.value == 'ariff sofi') {
           expect(find.text('ariff'), findsNothing);
         }
@@ -188,7 +201,7 @@ void main() {
       expect(find.byKey(const ValueKey('dashboard-loading')), findsOneWidget);
       stream.addError(StateError('offline'));
       await tester.pump();
-      expect(find.text('Inventory health unavailable'), findsOneWidget);
+      expect(find.text('Inventory unavailable'), findsOneWidget);
       expect(find.byKey(const ValueKey('total-count')), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -228,10 +241,7 @@ void main() {
           .data,
       '1',
     );
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('expired-count'))).data,
-      '1',
-    );
+    expect(find.textContaining(RegExp(r'\b1 expired\b')), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Recent Activity'), 250);
     await tester.pumpAndSettle();
     expect(find.text('Recent activity cannot load right now.'), findsOneWidget);
@@ -310,7 +320,7 @@ void main() {
         FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
       );
       await tester.pump();
-      expect(find.text('Inventory health unavailable'), findsOneWidget);
+      expect(find.text('Inventory unavailable'), findsOneWidget);
       expect(find.byKey(const ValueKey('out-of-stock-count')), findsNothing);
       expect(find.byKey(const ValueKey('total-count')), findsNothing);
     },
@@ -363,7 +373,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(source.watchedPath, 'cafes/dashboard-cafe/inventory');
-      expect(find.text('Bakery Faris · Bakery'), findsOneWidget);
+      expect(find.text('Bakery Faris'), findsOneWidget);
       expect(
         tester.widget<Text>(find.byKey(const ValueKey('total-count'))).data,
         '1',
@@ -450,7 +460,7 @@ void main() {
         final initialRoute = observer.latest;
         if (!invalidated) {
           expect(source.watchedPath, isNull);
-          expect(find.text('Inventory health unavailable'), findsOneWidget);
+          expect(find.text('Inventory unavailable'), findsOneWidget);
           expect(find.byKey(const ValueKey('total-count')), findsNothing);
           expect(find.byType(SuggestionsPage), findsNothing);
           return;
@@ -599,7 +609,7 @@ void main() {
       await tester.pump();
       source.pending.removeAt(0).complete([]);
       await tester.pumpAndSettle();
-      expect(find.text('No stock activity yet.'), findsOneWidget);
+      expect(find.text('No activity yet'), findsOneWidget);
       expect(source.paths.length, 2);
     },
   );
@@ -625,8 +635,17 @@ void main() {
     await tester.scrollUntilVisible(find.text('Recent Activity'), 250);
     source.pending.removeAt(0).complete([_activityDocument('created', 1)]);
     await tester.pumpAndSettle();
-    expect(find.text('Item Created'), findsOneWidget);
-    expect(find.text('Milk created added to inventory'), findsOneWidget);
+    final createdRow = find.byKey(const ValueKey('recent-created'));
+
+    await tester.ensureVisible(createdRow);
+    await tester.pumpAndSettle();
+
+    expect(createdRow, findsOneWidget);
+
+    expect(
+      find.descendant(of: createdRow, matching: find.text('Milk created')),
+      findsOneWidget,
+    );
     expect(source.paths, ['cafes/dashboard-cafe/activities']);
     expect(source.limits, [20]);
     expect(source.descending, [true]);
@@ -685,7 +704,7 @@ void main() {
     expect(rows.first.key, const ValueKey('recent-24'));
     expect(rows.last.key, const ValueKey('recent-20'));
     for (final title in [
-      'Item Created',
+      'Item Added',
       'Update Checked',
       'Stock Out',
       'Item Archived',

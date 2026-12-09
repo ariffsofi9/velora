@@ -373,7 +373,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                 final docs = [...snapshot.data!.activities]
                   ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-                final visible = docs.take(4).toList();
+                final visible = docs.take(5).toList();
 
                 if (visible.isEmpty) {
                   return _emptyState(context);

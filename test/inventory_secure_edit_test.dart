@@ -1,6 +1,7 @@
 import 'package:velora/services/android_pilot_policy.dart';
 import 'package:velora/screens/auth/workspace_gate.dart';
 import 'dart:async';
+import 'item_history_test_reader.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -304,6 +305,8 @@ void main() {
                 dataSource: source,
               ),
               inventoryUpdater: fixture.realAdapter(journal.store(engine)),
+              movementReader: EmptyHistoryMovementReader(),
+              activityReader: EmptyHistoryActivityReader(),
             ),
           ),
         );
@@ -677,6 +680,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'a catalog photo replaces a custom item photo without changing its metadata',
+    (tester) async {
+      final updater = _Updater([
+        const WorkspaceInventoryUpdateResult(
+          itemId: 'item-a',
+          updated: true,
+          version: 2,
+        ),
+      ]);
+      await tester.pumpWidget(
+        DefaultAssetBundle(
+          bundle: _CatalogTestAssetBundle(),
+          child: _app(
+            item: _item(name: 'House blend'),
+            updater: updater,
+          ),
+        ),
+      );
+      await _open(tester);
+      await tester.tap(find.text('Change photo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose from catalog'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Search catalog photos'),
+        'pisang',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Banana'));
+      await tester.pumpAndSettle();
+      await _save(tester);
+      await tester.pumpAndSettle();
+      final request = updater.requests.single;
+      expect(request.name, 'House blend');
+      expect(request.category, 'Dairy');
+      expect(request.unit, 'L');
+      expect(
+        request.imageUrl,
+        'https://velora.invalid/inventory-catalog/v1/banana',
+      );
+    },
+  );
+
   testWidgets('removing an item photo only clears its metadata reference', (
     tester,
   ) async {
@@ -702,7 +749,7 @@ void main() {
     expect(find.text('Use catalog photo'), findsNothing);
     await tester.tap(find.text('Remove photo'));
     await tester.pumpAndSettle();
-    expect(find.text('Add photo'), findsNothing);
+    expect(find.text('Add photo'), findsOneWidget);
     expect(find.text('Change photo'), findsNothing);
     expect(find.byIcon(Icons.water_drop_outlined), findsOneWidget);
     await _save(tester);

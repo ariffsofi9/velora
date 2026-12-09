@@ -46,9 +46,9 @@ abstract interface class WorkspaceMovementDataSource {
 
 class FirestoreWorkspaceMovementDataSource
     implements WorkspaceMovementDataSource {
-  final FirebaseFirestore _firestore;
+  final FirebaseFirestore? _firestore;
   FirestoreWorkspaceMovementDataSource({FirebaseFirestore? firestore})
-    : _firestore = firestore ?? FirebaseFirestore.instance;
+    : _firestore = firestore;
 
   @override
   Future<List<WorkspaceMovementDocument>> fetchPage({
@@ -58,11 +58,12 @@ class FirestoreWorkspaceMovementDataSource
     required bool descending,
     Object? startAfter,
   }) async {
-    Query<Map<String, dynamic>> query = _firestore
-        .collection(path)
-        .where('itemId', isEqualTo: itemId)
-        .orderBy('createdAt', descending: descending)
-        .limit(limit);
+    Query<Map<String, dynamic>> query =
+        (_firestore ?? FirebaseFirestore.instance)
+            .collection(path)
+            .where('itemId', isEqualTo: itemId)
+            .orderBy('createdAt', descending: descending)
+            .limit(limit);
     if (startAfter != null) {
       if (startAfter is! DocumentSnapshot<Map<String, dynamic>>) {
         throw const WorkspaceMovementException(

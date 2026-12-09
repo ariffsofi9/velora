@@ -90,9 +90,31 @@ const success = WorkspaceInventoryStockResult(
   adjusted: true,
 );
 Future<void> submit(WidgetTester tester, String value) async {
+  final quantityField = find.byKey(const ValueKey('stock-quantity-field'));
+  await tester.scrollUntilVisible(
+    quantityField,
+    -100,
+    scrollable: find
+        .descendant(
+          of: find.byType(ListView).first,
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await tester.ensureVisible(quantityField);
   await tester.enterText(
     find.byKey(const ValueKey('stock-quantity-field')),
     value,
+  );
+  await tester.scrollUntilVisible(
+    find.byKey(const ValueKey('stock-confirm-button')),
+    100,
+    scrollable: find
+        .descendant(
+          of: find.byType(ListView).first,
+          matching: find.byType(Scrollable),
+        )
+        .first,
   );
   await tester.ensureVisible(
     find.byKey(const ValueKey('stock-confirm-button')),
@@ -173,13 +195,36 @@ void main() {
       '1.5',
     );
     await tester.pump();
-    expect(find.text('Enter a whole number above 0.'), findsOneWidget);
+    expect(
+      find.text('This quantity requires fractional stock support.'),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ElevatedButton>(
+            find.byKey(const ValueKey('stock-confirm-button')),
+          )
+          .onPressed,
+      isNull,
+    );
     await tester.enterText(
       find.byKey(const ValueKey('stock-quantity-field')),
       '4',
     );
     await tester.pump();
-    expect(find.text('Resulting stock: 0 L'), findsOneWidget);
+    final preview = find.byKey(const ValueKey('stock-result-preview'));
+    await tester.scrollUntilVisible(
+      preview,
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(tester.widget<Text>(preview).data, '0 L');
+    expect(find.text('Remaining stock'), findsOneWidget);
   });
 
   testWidgets('missing verified session fails closed', (tester) async {
@@ -245,10 +290,22 @@ void main() {
         ),
       ),
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('stock-reason-field')),
-      '  Used in service  ',
+    final reason = find.byKey(const ValueKey('stock-reason-field'));
+    await tester.scrollUntilVisible(
+      reason,
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
+    await tester.ensureVisible(reason);
+    await tester.tap(reason);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Damaged').last);
+    await tester.pumpAndSettle();
     await submit(tester, '4');
     await tester.pumpAndSettle();
     expect(adjuster.requests.single.toCallableData(), {
@@ -257,7 +314,7 @@ void main() {
       'direction': 'out',
       'quantity': 4,
       'expectedVersion': 7,
-      'reason': 'Used in service',
+      'reason': 'Damaged',
     });
   });
 
@@ -476,7 +533,16 @@ void main() {
       const WorkspaceInventoryStockException(
         WorkspaceInventoryStockFailure.stale,
       ),
+      const WorkspaceInventoryStockResult(
+        itemId: 'milk',
+        direction: StockDirection.stockIn,
+        quantity: 2,
+        resultingQuantity: 10,
+        version: 3,
+        adjusted: true,
+      ),
     ]);
+    var keyCount = 0;
     await tester.pumpWidget(
       app(
         StockInPage(
@@ -484,7 +550,7 @@ void main() {
           workspaceSession: session,
           adjuster: adjuster,
           repository: repository,
-          idempotencyKeyFactory: () => 'reload-stock-key',
+          idempotencyKeyFactory: () => 'reload-stock-key-${++keyCount}',
         ),
       ),
     );
@@ -497,7 +563,210 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('reload-latest-stock-item')));
     await tester.pumpAndSettle();
     expect(find.text('Current stock: 8 L'), findsOneWidget);
-    expect(find.text('Version 2'), findsOneWidget);
+    expect(find.text('Version 2'), findsNothing);
     expect(adjuster.requests, hasLength(1));
+    expect(adjuster.requests.single.expectedVersion, 1);
+
+    // Reload must not automatically redispatch the original request.
+    expect(
+      find.byKey(const ValueKey('reload-latest-stock-item')),
+      findsNothing,
+    );
+
+    await dismissFeedback(tester);
+    await submit(tester, '2');
+    await tester.pumpAndSettle();
+
+    expect(adjuster.requests, hasLength(2));
+    expect(adjuster.requests.last.expectedVersion, 2);
+    expect(adjuster.requests.last.itemId, 'milk');
+    expect(adjuster.requests.last.quantity, 2);
+    expect(adjuster.requests.last.direction, StockDirection.stockIn);
+    expect(
+      adjuster.requests.last.idempotencyKey,
+      isNot(adjuster.requests.first.idempotencyKey),
+    );
+  });
+
+  testWidgets('compatible ml input sends exact whole litres', (tester) async {
+    final adjuster = _Adjuster([
+      const WorkspaceInventoryStockResult(
+        itemId: 'milk',
+        direction: StockDirection.stockOut,
+        quantity: 1,
+        resultingQuantity: 3,
+        version: 2,
+        adjusted: true,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      app(
+        StockOutPage(
+          item: item(),
+          workspaceSession: session,
+          adjuster: adjuster,
+          idempotencyKeyFactory: () => 'converted-stock-key-001',
+        ),
+      ),
+    );
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'ml'));
+    await tester.pump();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('stock-quantity-field')),
+      '1000',
+    );
+    await tester.pump();
+
+    expect(find.text('1000 ml = 1 L'), findsOneWidget);
+
+    final preview = find.byKey(const ValueKey('stock-result-preview'));
+    await tester.scrollUntilVisible(
+      preview,
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(tester.widget<Text>(preview).data, '3 L');
+
+    await submit(tester, '1000');
+    await tester.pumpAndSettle();
+
+    expect(adjuster.requests, hasLength(1));
+    expect(adjuster.requests.single.quantity, 1);
+    expect(adjuster.requests.single.itemId, 'milk');
+    expect(adjuster.requests.single.expectedVersion, 1);
+    expect(adjuster.requests.single.direction, StockDirection.stockOut);
+    expect(
+      adjuster.requests.single.toCallableData()['reason'],
+      'Food preparation',
+    );
+  });
+
+  testWidgets('fractional litre conversion cannot dispatch or round', (
+    tester,
+  ) async {
+    final adjuster = _Adjuster([]);
+
+    await tester.pumpWidget(
+      app(
+        StockOutPage(
+          item: item(),
+          workspaceSession: session,
+          adjuster: adjuster,
+        ),
+      ),
+    );
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'ml'));
+    await tester.pump();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('stock-quantity-field')),
+      '250',
+    );
+    await tester.pump();
+
+    expect(
+      find.text('This quantity requires fractional stock support.'),
+      findsOneWidget,
+    );
+
+    final confirm = find.byKey(const ValueKey('stock-confirm-button'));
+    await tester.scrollUntilVisible(
+      confirm,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.ensureVisible(confirm);
+    await tester.pump();
+
+    expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
+    await tester.tap(confirm);
+    await tester.pump();
+
+    expect(adjuster.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('zero stock disables Stock Out without dispatch', (tester) async {
+    final adjuster = _Adjuster([]);
+
+    await tester.pumpWidget(
+      app(
+        StockOutPage(
+          item: item(quantity: 0),
+          workspaceSession: session,
+          adjuster: adjuster,
+        ),
+      ),
+    );
+
+    final confirm = find.byKey(const ValueKey('stock-confirm-button'));
+
+    await tester.scrollUntilVisible(
+      confirm,
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    await tester.pump();
+
+    expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
+    expect(adjuster.requests, isEmpty);
+  });
+
+  testWidgets('Stock In replenishes zero stock without reason input', (
+    tester,
+  ) async {
+    final adjuster = _Adjuster([
+      const WorkspaceInventoryStockResult(
+        itemId: 'milk',
+        direction: StockDirection.stockIn,
+        quantity: 2,
+        resultingQuantity: 2,
+        version: 2,
+        adjusted: true,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      app(
+        StockInPage(
+          item: item(quantity: 0),
+          workspaceSession: session,
+          adjuster: adjuster,
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('stock-reason-field')), findsNothing);
+
+    await submit(tester, '2');
+    await tester.pumpAndSettle();
+
+    expect(adjuster.requests, hasLength(1));
+    expect(adjuster.requests.single.quantity, 2);
+    expect(adjuster.requests.single.direction, StockDirection.stockIn);
+    expect(adjuster.requests.single.reason, '');
+    expect(
+      adjuster.requests.single.toCallableData().containsKey('reason'),
+      isFalse,
+    );
   });
 }

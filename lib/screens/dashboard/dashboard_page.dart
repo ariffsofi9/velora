@@ -169,23 +169,26 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  Widget _buildNotificationBell() {
-    final service = widget.notifications;
+  Widget _buildNotificationBell(List<InventoryItem> items) {
+    final now = DateTime.now();
+    var count = 0;
 
-    if (service == null ||
-        !identical(service.session, widget.workspaceSession)) {
-      return NotificationBell(onTap: widget.onAlertTap);
+    if (_hasVerifiedInventory) {
+      for (final item in items) {
+        if (item.isArchived) continue;
+
+        if (LowStockPolicy.attention(item) != null) {
+          count++;
+        }
+
+        if (InventoryExpiryPolicy.isExpired(item.expiryDate, now: now) ||
+            InventoryExpiryPolicy.isNearExpiry(item.expiryDate, now: now)) {
+          count++;
+        }
+      }
     }
 
-    return ListenableBuilder(
-      listenable: service,
-      builder: (context, child) => NotificationBell(
-        onTap: service.canAccess
-            ? (widget.onCheckNotifications ?? widget.onAlertTap)
-            : widget.onAlertTap,
-        unreadCount: service.canAccess ? service.unreadCount : 0,
-      ),
-    );
+    return NotificationBell(onTap: widget.onAlertTap, unreadCount: count);
   }
 
   void _showMutationsUnavailable(BuildContext context) {
@@ -264,7 +267,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     (item) => InventoryExpiryPolicy.isExpired(item.expiryDate),
                   )
                   .length,
-              notificationBell: _buildNotificationBell(),
+              notificationBell: _buildNotificationBell(items),
               recentActivity: RecentActivityCard(
                 workspaceSession: widget.workspaceSession,
                 activityRepository: _activityRepository,

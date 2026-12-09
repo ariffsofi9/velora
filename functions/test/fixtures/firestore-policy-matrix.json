@@ -7,7 +7,7 @@
     "publishedRulesSha256": "61bf5bff9a2f8551ba12b334c7437e46845ebe9ef6e6b6450e2705e5f58e9b87",
     "rulesPath": "docs/firebase/workspace.firestore.rules",
     "hashEncoding": "UTF-8 with LF line endings",
-    "rulesSha256": "d6b3e0ee56ae314b39e6ea2e6abf7487afdd980663262ca3ab437551676e6702"
+    "rulesSha256": "d64778851d41304c70b17976c9a5693f455b2ee39b61f474de3db966b6a61362"
   },
   "fixtureSemantics": "Each case starts independently from its referenced fixture. replace supplies entire documents, omit removes paths, and absent requires those paths to be absent before the operation. Unlisted documents are absent. update writeData is a field patch; create writeData is the complete proposed document. batch_create writes execute atomically. REQUEST_TIME denotes the same request-time timestamp in each bootstrap timestamp field. All data is synthetic.",
   "fixtures": {

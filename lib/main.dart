@@ -14,7 +14,6 @@ import 'core/localization/app_language.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 // SERVICES
-import 'services/local_notification_service.dart';
 
 // AUTH
 import 'screens/auth/splash_page.dart';
@@ -68,9 +67,6 @@ Future<void> main() async {
       ),
     );
     return;
-  }
-  if (!policy.isRestricted) {
-    unawaited(LocalNotificationService.init());
   }
   try {
     final preferences = await SharedPreferences.getInstance();

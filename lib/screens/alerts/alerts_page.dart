@@ -9,7 +9,6 @@ import '../../services/workspace_session.dart';
 import '../../services/workspace_inventory_https_transport.dart';
 import '../inventory/item_details_page.dart';
 import '../notifications/widgets_notification/notification_filter_bar.dart';
-import '../notifications/notification_page.dart';
 import '../notifications/notification_service.dart';
 
 class AlertsPage extends StatefulWidget {
@@ -147,20 +146,6 @@ class _AlertsPageState extends State<AlertsPage> {
           'Alerts',
           style: TextStyle(fontWeight: FontWeight.w700),
         ),
-        actions: [
-          if (widget.notifications case final service?)
-            IconButton(
-              tooltip: 'Notification history',
-              icon: const Icon(Icons.history_rounded),
-              onPressed: service.canAccess
-                  ? () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => NotificationPage(service: service),
-                      ),
-                    )
-                  : null,
-            ),
-        ],
       ),
       body: StreamBuilder<List<InventoryItem>>(
         key: ObjectKey(itemsStream),

@@ -149,6 +149,10 @@ async function setInventoryLifecycle({
     }
     const currentState = lifecycleOf(item);
     const resultState = input.action === 'archive' ? 'archived' : 'active';
+    if (input.action === 'archive' && item.quantity !== 0) {
+      throw new InventoryLifecycleError('failed-precondition',
+        'Complete Stock Out before removing this item.');
+    }
     if (currentState === resultState) {
       throw new InventoryLifecycleError('failed-precondition',
         `Inventory item is already ${resultState}.`);

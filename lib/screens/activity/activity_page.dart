@@ -420,6 +420,9 @@ class _ActivityPageState extends State<ActivityPage> {
               key: ValueKey('activity-${activity.id}'),
               activity: activity,
               currentUid: widget.workspaceSession.uid,
+              verifiedItemName: widget.item?.id == activity.itemId
+                  ? widget.item?.name
+                  : null,
             ),
         ],
         if (_loadMoreFailure != null) ...[
@@ -480,11 +483,13 @@ class _ActivityPageState extends State<ActivityPage> {
 class _ActivityCard extends StatefulWidget {
   final WorkspaceActivity activity;
   final String currentUid;
+  final String? verifiedItemName;
 
   const _ActivityCard({
     super.key,
     required this.activity,
     required this.currentUid,
+    this.verifiedItemName,
   });
 
   @override
@@ -595,7 +600,14 @@ class _ActivityCardState extends State<_ActivityCard> {
       alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat,
     );
 
-    final name = activity.itemName ?? 'Inventory item';
+    final historicalName = activity.itemName?.trim();
+    final fallbackName = widget.verifiedItemName?.trim();
+
+    final name = historicalName != null && historicalName.isNotEmpty
+        ? historicalName
+        : fallbackName != null && fallbackName.isNotEmpty
+        ? fallbackName
+        : 'Inventory item';
 
     final nameStyle = theme.textTheme.bodyMedium?.copyWith(
       fontWeight: FontWeight.w500,

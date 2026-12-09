@@ -31,10 +31,10 @@ const certificate = der(0x30, tbs, algorithm, der(3, [0], sign('sha256', tbs, pa
 const pem = `-----BEGIN CERTIFICATE-----\n${certificate.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
 assert.equal(new X509Certificate(pem).verify(pair.publicKey), true);
 
-function records(generation) {
+function records(generation, inventoryQuantity = 5) {
   const seed = {'cafes/cafe': {ownerUid: 'owner', status: 'active', schemaVersion: 1,
     name: 'Example Bakery', businessType: 'Bakery'},
-    'cafes/cafe/inventory/item': {cafeId: 'cafe', name: 'Rice', category: 'Dry', quantity: 5, unit: 'kg',
+    'cafes/cafe/inventory/item': {cafeId: 'cafe', name: 'Rice', category: 'Dry', quantity: inventoryQuantity, unit: 'kg',
       version: 1, schemaVersion: 1, expiryDate: new Date('2030-01-02T00:00:00Z')}};
   for (const uid of ['owner', 'staff']) {
     const link = {uid, cafeId: 'cafe', status: 'active', schemaVersion: 1, membershipGeneration: generation,
@@ -48,10 +48,10 @@ function records(generation) {
   };
   return seed;
 }
-function fixture({generation = 0, real = false, ...overrides} = {}) {
+function fixture({generation = 0, real = false, operation, ...overrides} = {}) {
   const projectId = real ? REAL_PROJECT_ID : 'velora-spark-test';
   let time = initial;
-  const fake = createRestFake(records(generation), projectId), wireCalls = [], accounts = Object.fromEntries(
+  const fake = createRestFake(records(generation, operation === 'lifecycle' ? 0 : 5), projectId), wireCalls = [], accounts = Object.fromEntries(
     ['owner', 'staff', 'joiner', 'outsider'].map(uid => [uid, {localId: uid, email: `${uid}@example.test`,
       emailVerified: true, disabled: false, validSince: String(initial / 1000 - 1)}]));
   const hooks = {};
@@ -624,7 +624,7 @@ test('workload credentials preserve definite contention retry with the same invi
 
 for (const generation of [0, 7]) for (const uid of ['owner', 'staff']) for (const [operation, payload] of operations) {
   test(`${uid} generation=${generation} ${operation}: signed identity to REST to canonical domain`, async () => {
-    const f = fixture({generation});
+    const f = fixture({generation, operation});
     const response = await f.call('/inventory/' + operation, {...f.context, ...payload}, {uid});
     assert.equal(response.status, 200); assert.equal(response.body.cafeId, 'cafe');
     assert.equal(commits(f).length, 1);
@@ -650,7 +650,7 @@ for (const [operation, payload] of operations) {
     }
   });
   test(`${operation} unchanged retry preserves canonical result without duplicate audits`, async () => {
-    const f = fixture(), data = {...f.context, ...payload};
+    const f = fixture({operation}), data = {...f.context, ...payload};
     assert.equal((await f.call('/inventory/' + operation, data)).status, 200);
     const replay = await f.call('/inventory/' + operation, data);
     assert.equal(replay.status, 200);
@@ -672,7 +672,7 @@ test('concurrent identity contexts do not mix actor IDs, roles or operation rece
 });
 
 test('archive/restore wire deletion removes both fields and preserves stock/expiry', async () => {
-  const f = fixture(), before = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  const f = fixture({operation: 'lifecycle'}), before = f.fake.snapshot()['cafes/cafe/inventory/item'];
   assert.equal((await f.call('/inventory/lifecycle', {...f.context, ...lifecycleData})).status, 200);
   assert.equal((await f.call('/inventory/lifecycle', {...f.context, ...lifecycleData,
     action: 'restore', expectedVersion: 2, idempotencyKey: 'restore-request-0001'})).status, 200);
@@ -1005,7 +1005,7 @@ test('verification deadline cannot resume dispatch after late account completion
 
 for (const uid of ['owner', 'staff']) for (const generation of [0, 7]) for (const [operation, payload] of operations) {
   test(`shared-store observation ${uid} generation=${generation} ${operation} is historically bound and write-free`, async () => {
-    const f = fixture({generation}), request = {...f.context, ...payload};
+    const f = fixture({generation, operation}), request = {...f.context, ...payload};
     const original = await f.call('/inventory/' + operation, request);
     assert.equal(original.status, 200);
     const before = f.fake.snapshot(), count = commits(f).length;

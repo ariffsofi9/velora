@@ -1,3 +1,4 @@
+import '../../repositories/workspace_activity_repository.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -17,7 +18,6 @@ import '../../services/workspace_inventory_stock_service.dart';
 import '../../services/workspace_inventory_lifecycle_service.dart';
 import '../../widgets/loading_skeleton.dart';
 import 'add_item/add_item_page.dart';
-import 'archived_items_page.dart';
 import 'item_details_page.dart';
 import 'stock/stock_history_page.dart';
 import 'stock/stock_adjustment_page.dart';
@@ -38,6 +38,7 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceInventoryStockAdjuster? stockAdjuster;
   final StockAdjustmentType? stockAction;
   final WorkspaceInventoryMovementReader? movementReader;
+  final WorkspaceActivityReader? activityReader;
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
   final bool showStandaloneAdd;
 
@@ -51,6 +52,7 @@ class InventoryPage extends StatefulWidget {
     this.stockAdjuster,
     this.stockAction,
     this.movementReader,
+    this.activityReader,
     this.lifecycleManager,
     this.showStandaloneAdd = true,
   });
@@ -535,6 +537,7 @@ class _InventoryPageState extends State<InventoryPage> {
                 updater: widget.inventoryUpdater,
                 stockAdjuster: adjuster,
                 movementReader: widget.movementReader,
+                activityReader: widget.activityReader,
                 lifecycleManager: widget.lifecycleManager,
               ),
       ),
@@ -548,31 +551,6 @@ class _InventoryPageState extends State<InventoryPage> {
     }
   }
 
-  void _goToArchivedItems() {
-    if (!_requireVerifiedContext()) return;
-    final workspace = widget.workspaceSession;
-    final repository = _repository;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ArchivedItemsPage(
-          workspaceSession: workspace,
-          repository: repository,
-          lifecycleManager: widget.lifecycleManager,
-          movementReader: widget.movementReader,
-          onRefresh: () {
-            if (mounted &&
-                _hasVerifiedContext &&
-                identical(widget.workspaceSession, workspace) &&
-                identical(_repository, repository)) {
-              _retry();
-            }
-          },
-        ),
-      ),
-    );
-  }
-
   void _goToStockHistory(InventoryItem item) {
     if (!_requireVerifiedContext()) return;
     final workspace = widget.workspaceSession;
@@ -584,6 +562,7 @@ class _InventoryPageState extends State<InventoryPage> {
           item: item,
           workspaceSession: workspace,
           movementReader: reader,
+          activityReader: widget.activityReader,
         ),
       ),
     );
@@ -635,13 +614,6 @@ class _InventoryPageState extends State<InventoryPage> {
               onPressed: recovery == null ? _openRecovery : null,
               tooltip: 'Inventory recovery',
               icon: const Icon(Icons.history_rounded),
-            ),
-          if (!isStockSelection)
-            IconButton(
-              key: const ValueKey('open-archived-items'),
-              onPressed: _goToArchivedItems,
-              tooltip: 'Archived Items',
-              icon: const Icon(Icons.archive_outlined),
             ),
         ],
       ),

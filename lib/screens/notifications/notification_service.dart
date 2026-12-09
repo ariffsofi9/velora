@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../logic/inventory_expiry_policy.dart';
 import '../../logic/low_stock_policy.dart';
 import '../../models/inventory_item.dart';
-import '../../services/local_notification_service.dart';
 import '../../services/workspace_session.dart';
 import 'app_notification.dart';
 
@@ -278,17 +277,10 @@ class NotificationService extends ChangeNotifier {
       if (!saved || !current() || !shouldNotify) return;
 
       try {
+        // Optional injected observer for regression tests.
+        // The application no longer delivers OS notifications.
         if (deliver != null) {
           await deliver!();
-        } else {
-          await LocalNotificationService.init();
-          if (!current()) return;
-
-          // Avoid exposing business names or stock details on a lock screen.
-          await LocalNotificationService.showNotification(
-            title: 'VELORA Inventory Alert',
-            body: 'Open VELORA to review your inventory alerts.',
-          );
         }
       } catch (_) {
         // Optional OS delivery cannot invalidate the stored history.

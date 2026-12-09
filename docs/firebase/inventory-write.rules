@@ -161,7 +161,7 @@ function invLifecycle(a,id,b,i) {
     i.lastLifecycleRequestHash == a.requestHash &&
     i.diff(b).affectedKeys().hasOnly(['version','updatedAt','updatedBy','directActivityId','lastLifecycleRequestHash',
       'lifecycleState','archivedBy','archivedAt']) &&
-    (archive ? i.archivedBy == a.actorUid && i.archivedAt == request.time :
+    (archive ? b.quantity == 0 && i.archivedBy == a.actorUid && i.archivedAt == request.time :
       !i.keys().hasAny(['archivedBy','archivedAt']));
 }
 function invExisting(a,id,i) {

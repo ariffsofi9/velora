@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:velora/core/localization/app_language.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/owner_email_verification_page.dart';
@@ -522,8 +523,13 @@ void main() {
       isTrue,
     );
     final preferences = await SharedPreferences.getInstance();
+    final languageKey = AppLanguage.accountPreferenceKey(auth.currentUser!.uid);
+    expect(preferences.getString(languageKey), 'en');
     expect(
-      preferences.getKeys().map(preferences.get),
+      preferences
+          .getKeys()
+          .where((key) => key != languageKey)
+          .map(preferences.get),
       everyElement(isNot(isA<String>())),
     );
   });

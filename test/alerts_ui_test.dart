@@ -307,10 +307,7 @@ void main() {
 
     await tester.tap(find.byTooltip('Alerts'));
     await tester.pump();
-    expect(
-      find.textContaining('secure workspace notifications'),
-      findsOneWidget,
-    );
+    expect(find.text('Alerts are unavailable right now.'), findsOneWidget);
   });
 
   testWidgets('Alert card preserves read and dismiss interactions', (

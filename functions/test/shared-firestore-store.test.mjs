@@ -19,14 +19,14 @@ const projectId = 'velora-spark-test';
 const bind = fn => Object.assign(fn, {projectId});
 const root = `projects/${projectId}/databases/(default)/documents`;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-function seed({generation = 0, cafeId = 'cafe'} = {}) {
+function seed({generation = 0, cafeId = 'cafe', quantity = 5} = {}) {
   const records = {[`cafes/${cafeId}`]: {ownerUid: 'owner', status: 'active', schemaVersion: 1}};
   for (const uid of ['owner', 'staff']) {
     const link = {uid, cafeId, status: 'active', schemaVersion: 1, membershipGeneration: generation};
     records[`user_cafe_memberships/${uid}`] = link;
     records[`cafes/${cafeId}/members/${uid}`] = {...link, role: uid};
   }
-  records[`cafes/${cafeId}/inventory/item`] = {cafeId, name: 'Rice', category: 'Dry', quantity: 5,
+  records[`cafes/${cafeId}/inventory/item`] = {cafeId, name: 'Rice', category: 'Dry', quantity,
     unit: 'kg', version: 1, schemaVersion: 1, expiryDate: new Date('2030-01-02T00:00:00Z')};
   return records;
 }
@@ -203,7 +203,7 @@ test('explicit unchanged retry after applied-but-lost commit observes historical
 });
 
 test('archive/restore atomically deletes both fields, never null, preserving stock and expiry', async () => {
-  const f = fixture(), before = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  const f = fixture(seed({quantity: 0})), before = f.fake.snapshot()['cafes/cafe/inventory/item'];
   await invokeLifecycle(f, 'archive', 1);
   assert.ok(f.fake.snapshot()['cafes/cafe/inventory/item'].archivedAt instanceof Date);
   await invokeLifecycle(f, 'restore', 2);

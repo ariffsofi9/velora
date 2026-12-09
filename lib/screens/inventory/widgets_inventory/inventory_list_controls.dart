@@ -25,6 +25,7 @@ class InventoryListControls extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final colors = Theme.of(context).colorScheme;
         final category = _field(
           context,
           label: 'Category',
@@ -63,6 +64,39 @@ class InventoryListControls extends StatelessWidget {
                   key: const ValueKey('inventory-category-filter'),
                   initialValue: selectedCategory,
                   isExpanded: true,
+                  borderRadius: BorderRadius.circular(14),
+                  dropdownColor: colors.surface,
+                  elevation: 2,
+                  menuMaxHeight: 320,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurface,
+                    fontWeight: FontWeight.w400,
+                  ),
+                  icon: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: colors.onSurfaceVariant,
+                    size: 18,
+                  ),
+                  decoration: InputDecoration(
+                    filled: false,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 14,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: colors.outlineVariant),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: colors.outlineVariant),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: colors.primary),
+                    ),
+                  ),
                   items: categories
                       .map(
                         (value) =>
@@ -81,6 +115,39 @@ class InventoryListControls extends StatelessWidget {
             key: const ValueKey('inventory-sort-order'),
             initialValue: selectedSort,
             isExpanded: true,
+            borderRadius: BorderRadius.circular(14),
+            dropdownColor: colors.surface,
+            elevation: 2,
+            menuMaxHeight: 320,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w400,
+            ),
+            icon: Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: colors.onSurfaceVariant,
+              size: 18,
+            ),
+            decoration: InputDecoration(
+              filled: false,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colors.outlineVariant),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colors.primary),
+              ),
+            ),
             items: InventorySortOption.values
                 .map(
                   (value) =>

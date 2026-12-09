@@ -67,3 +67,9 @@ test('no-op edit binds receipt metadata and skips the changed-item validator', (
   assert.match(edit, /a\.changedFields == \[\]/);
   assert.match(edit, /i == b && a\.resultVersion is int && a\.resultVersion == a\.fromVersion : invEditChanges\(a,id,b,i\)/);
 });
+
+test('direct archive requires zero prior stock and restore can keep legacy stock', () => {
+  const lifecycle = rules.slice(rules.indexOf('function invLifecycle('), rules.indexOf('function invExisting('));
+  assert.match(lifecycle, /a\.preservedQuantity is int && a\.preservedQuantity == b\.quantity/);
+  assert.match(lifecycle, /\(archive \? b\.quantity == 0 && i\.archivedBy == a\.actorUid && i\.archivedAt == request\.time :\s+!i\.keys\(\)\.hasAny\(\['archivedBy','archivedAt'\]\)\)/);
+});

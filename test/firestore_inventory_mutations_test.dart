@@ -205,9 +205,16 @@ void main() {
             direction: StockDirection.stockIn,
           ),
         );
-        await adapter.adjustStock(
-          fixtures.stock(itemId: id, version: 3, key: 'second-stock-op-0001'),
+        final stockOut = fixtures.stock(
+          itemId: id,
+          version: 3,
+          key: 'second-stock-op-0001',
         );
+        final quantityBefore = f.docs['cafes/cafe/inventory/$id']!['quantity'];
+        await f.run('adjust-stock', {
+          ...stockOut.toCallableData(),
+          'quantity': quantityBefore,
+        });
         for (final action in InventoryLifecycleAction.values) {
           await adapter.setLifecycle(
             WorkspaceInventoryLifecycleRequest(
@@ -221,7 +228,7 @@ void main() {
           );
         }
         final item = f.docs['cafes/cafe/inventory/$id']!;
-        expect(item['quantity'], 5);
+        expect(item['quantity'], 0);
         expect(item['version'], 6);
         expect(item['lifecycleState'], 'active');
         expect(item.containsKey('archivedAt'), false);
@@ -521,23 +528,44 @@ void main() {
         );
       }
       expect(f.docs['cafes/cafe/inventory/$id']!['quantity'], 5);
-      await f.run('lifecycle', {
+      final lifecycle = {
         ...fixtures.lifecycle().toCallableData(),
         'itemId': id,
-      });
+      };
       await expectLater(
-        f.run('adjust-stock', {...original, 'expectedVersion': 2}),
+        f.run('lifecycle', lifecycle),
+        throwsA(
+          isA<DirectInventoryFailure>().having(
+            (e) => e.code,
+            'code',
+            'failed-precondition',
+          ),
+        ),
+      );
+      expect(f.commits, 1);
+      await f.run('adjust-stock', {
+        ...original,
+        'direction': 'out',
+        'quantity': 5,
+      });
+      await f.run('lifecycle', {...lifecycle, 'expectedVersion': 2});
+      await expectLater(
+        f.run('adjust-stock', {
+          ...original,
+          'idempotencyKey': 'archived-stock-adjustment',
+          'expectedVersion': 3,
+        }),
         throwsA(isA<DirectInventoryFailure>()),
       );
       await expectLater(
         f.run('update', {
           ...fixtures.update().toCallableData(),
           'itemId': id,
-          'expectedVersion': 2,
+          'expectedVersion': 3,
         }),
         throwsA(isA<DirectInventoryFailure>()),
       );
-      expect(f.commits, 2);
+      expect(f.commits, 3);
     },
   );
 }

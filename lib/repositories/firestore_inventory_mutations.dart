@@ -405,7 +405,7 @@ class FirestoreInventoryMutations {
           };
         }
         final archive = request['action'] == 'archive';
-        if (archive == parsed.isArchived) {
+        if (archive == parsed.isArchived || (archive && parsed.quantity != 0)) {
           throw const DirectInventoryFailure('failed-precondition');
         }
         final state = archive ? 'archived' : 'active';

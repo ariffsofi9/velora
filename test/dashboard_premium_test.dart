@@ -34,7 +34,7 @@ void main() {
         'https://example.invalid/profile.png',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Alex Taylor'), findsOneWidget);
+      expect(find.textContaining(', Alex Taylor.'), findsOneWidget);
       final initial = find.byKey(const ValueKey('profile-initial'));
       expect(initial, findsOneWidget);
       expect(tester.widget<Text>(initial).data, 'A');
@@ -91,27 +91,39 @@ void main() {
   });
 
   final cases = [
-    (const InventoryHealthCard(), 'Your inventory is empty'),
-    (const InventoryHealthCard(total: 4), 'Your inventory looks healthy'),
+    (
+      const InventoryHealthCard(),
+      'Your inventory is empty',
+      'Add items to get started',
+    ),
+    (
+      const InventoryHealthCard(total: 4),
+      'Your inventory is healthy',
+      'Your stock levels are looking good',
+    ),
     (
       const InventoryHealthCard(total: 4, nearExpiry: 1),
-      'Your inventory needs attention',
+      'Inventory needs attention',
+      '1 expiring soon',
     ),
     (
       const InventoryHealthCard(total: 4, lowStock: 1),
-      'Your inventory needs attention',
+      'Inventory needs attention',
+      '1 low stock',
     ),
     (
       const InventoryHealthCard(unavailable: true),
-      'Inventory health unavailable',
+      'Inventory unavailable',
+      'Check your connection and try again.',
     ),
   ];
-  for (final (card, message) in cases) {
+  for (final (card, message, guidance) in cases) {
     testWidgets(
       'Health message: $message (${card.nearExpiry}/${card.lowStock})',
       (tester) async {
         await tester.pumpWidget(_app(card));
         expect(find.text(message), findsOneWidget);
+        expect(find.text(guidance), findsOneWidget);
       },
     );
   }
@@ -136,10 +148,7 @@ void main() {
       '0',
     );
     await tester.scrollUntilVisible(find.text('Your inventory is empty'), 150);
-    expect(
-      find.text('Add your first item to start tracking stock.'),
-      findsOneWidget,
-    );
+    expect(find.text('Add items to get started'), findsOneWidget);
   });
 
   testWidgets(
@@ -159,7 +168,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Inventory health unavailable'), findsOneWidget);
+      expect(find.text('Inventory unavailable'), findsOneWidget);
+      expect(find.text('Check your connection and try again.'), findsOneWidget);
       expect(find.byKey(const ValueKey('total-count')), findsNothing);
     },
   );
@@ -208,12 +218,12 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Alex Taylor'), findsOneWidget);
-      expect(find.text('Alex'), findsNothing);
+      expect(find.textContaining(', Alex Taylor.'), findsOneWidget);
+      expect(find.textContaining(', Alex.'), findsNothing);
       final context = tester.element(find.byType(DashboardHeader));
       expect(
         find.text(
-          MaterialLocalizations.of(context).formatMediumDate(DateTime.now()),
+          MaterialLocalizations.of(context).formatFullDate(DateTime.now()),
         ),
         findsOneWidget,
       );

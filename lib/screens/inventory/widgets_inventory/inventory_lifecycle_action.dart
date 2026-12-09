@@ -18,6 +18,7 @@ class InventoryLifecycleActionButton extends StatefulWidget {
   final WorkspaceInventoryLifecycleManager? manager;
   final VoidCallback onChanged;
   final VoidCallback? onReload;
+  final bool inOverflow;
 
   const InventoryLifecycleActionButton({
     super.key,
@@ -26,6 +27,7 @@ class InventoryLifecycleActionButton extends StatefulWidget {
     this.onReload,
     this.manager,
     this.workspaceSession,
+    this.inOverflow = false,
   });
 
   @override
@@ -103,6 +105,16 @@ class _InventoryLifecycleActionButtonState
         _completed) {
       return;
     }
+    final remove = widget.inOverflow && !widget.item.isArchived;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    if (!widget.item.isArchived && widget.item.quantity != 0) {
+      _showMessage(
+        ms
+            ? 'Lengkapkan Stok Keluar sebelum mengalih keluar item ini.'
+            : 'Complete Stock Out before removing this item.',
+      );
+      return;
+    }
     _confirming = true;
     final archived = widget.item.isArchived;
     final action = archived
@@ -115,6 +127,8 @@ class _InventoryLifecycleActionButtonState
         title: Text(
           archived
               ? 'Restore item?'
+              : remove
+              ? (ms ? 'Alih keluar item?' : 'Remove item?')
               : _ownerDelete
               ? 'Delete item?'
               : 'Archive item?',
@@ -122,22 +136,34 @@ class _InventoryLifecycleActionButtonState
         content: Text(
           archived
               ? 'This item will return to active inventory with its stock unchanged.'
+              : remove
+              ? (ms
+                    ? '${widget.item.name} akan dialih keluar daripada inventori aktif. Sejarahnya disimpan. Tindakan ini tidak boleh dibatalkan.'
+                    : '${widget.item.name} will be removed from active inventory. Its history will be preserved. This action cannot be undone.')
               : _ownerDelete
-              ? 'This item will be removed from active inventory. You can restore it from Archived Items. Stock history will be preserved.'
+              ? 'This item will be removed from active inventory. This action cannot be undone. Stock history will be preserved.'
               : 'This item will leave active inventory. Stock and history will be preserved.',
         ),
         actions: [
           TextButton(
             key: const ValueKey('lifecycle-cancel'),
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(ms ? 'Batal' : 'Cancel'),
           ),
           FilledButton(
             key: const ValueKey('lifecycle-confirm'),
             onPressed: () => Navigator.pop(context, true),
+            style: remove
+                ? FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  )
+                : null,
             child: Text(
               archived
                   ? 'Restore'
+                  : remove
+                  ? (ms ? 'Alih Keluar Item' : 'Remove Item')
                   : _ownerDelete
                   ? 'Delete'
                   : 'Archive',
@@ -165,7 +191,13 @@ class _InventoryLifecycleActionButtonState
       );
       if (!mounted || !_current) return;
       setState(() => _completed = true);
-      _showMessage(archived ? 'Item restored.' : 'Item archived.');
+      _showMessage(
+        archived
+            ? 'Item restored.'
+            : remove
+            ? (ms ? 'Item dialih keluar.' : 'Item removed.')
+            : 'Item archived.',
+      );
       widget.onChanged();
     } on WorkspaceInventoryLifecycleException catch (error) {
       if (!mounted || !_current) return;
@@ -184,7 +216,33 @@ class _InventoryLifecycleActionButtonState
             !operationPending &&
             error.failure == WorkspaceInventoryLifecycleFailure.stale;
       });
-      if (_pending || _stale) return;
+      if (_pending || _stale) {
+        if (remove) {
+          if (_pending) {
+            _showMessage(
+              'Confirmation pending. Return to Inventory and open Inventory recovery.',
+            );
+          } else {
+            final reload = widget.onReload;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text(
+                  'This item changed. Reload the list before trying again.',
+                ),
+                action: reload == null
+                    ? null
+                    : SnackBarAction(
+                        label: 'Reload',
+                        onPressed: () {
+                          if (_current) reload();
+                        },
+                      ),
+              ),
+            );
+          }
+        }
+        return;
+      }
       final message = unknown
           ? 'The inventory change could not be confirmed. Check inventory before another submission.'
           : error is InventoryHttpsLifecycleException &&
@@ -217,7 +275,33 @@ class _InventoryLifecycleActionButtonState
   Widget build(BuildContext context) => ListenableBuilder(
     listenable:
         widget.workspaceSession ?? const AlwaysStoppedAnimation<bool>(true),
-    builder: (context, _) => _buildContent(context),
+    builder: (context, _) {
+      if (!widget.inOverflow) return _buildContent(context);
+      if (!_allowed || widget.manager == null) return const SizedBox.shrink();
+      final ms = Localizations.localeOf(context).languageCode == 'ms';
+      return PopupMenuButton<String>(
+        key: const ValueKey('item-details-overflow'),
+        tooltip: ms ? 'Tindakan item' : 'Item actions',
+        enabled:
+            !_loading &&
+            !_confirming &&
+            !_pending &&
+            !_stale &&
+            !_completed &&
+            widget.workspaceSession?.isActive == true,
+        onSelected: (_) => _submit(),
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            key: const ValueKey('archive-item'),
+            value: 'remove',
+            child: Text(
+              ms ? 'Alih Keluar Item' : 'Remove Item',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        ],
+      );
+    },
   );
 
   Widget _buildContent(BuildContext context) => !_allowed

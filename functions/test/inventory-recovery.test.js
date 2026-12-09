@@ -19,10 +19,10 @@ const templates = {
 };
 const domains = {create: creation.createInventoryItem, update: update.updateInventoryItem,
   'adjust-stock': stock.adjustInventoryStock, lifecycle: lifecycle.setInventoryLifecycle};
-async function fixture({uid = 'owner', generation = 0, ...storeOptions} = {}) {
+async function fixture({uid = 'owner', generation = 0, operation, ...storeOptions} = {}) {
   const [{createGoogleHttp}, {createFirestoreStore}] = await modules;
   const seed = {'cafes/cafe': {ownerUid: 'owner', status: 'active', schemaVersion: 1},
-    'cafes/cafe/inventory/item': {cafeId: 'cafe', name: 'Rice', category: 'Dry', quantity: 5, unit: 'kg',
+    'cafes/cafe/inventory/item': {cafeId: 'cafe', name: 'Rice', category: 'Dry', quantity: operation === 'lifecycle' ? 0 : 5, unit: 'kg',
       schemaVersion: 1, version: 1, expiryDate: new Date('2030-01-02T00:00:00Z')}};
   for (const actor of ['owner', 'staff']) {
     const link = {uid: actor, cafeId: 'cafe', status: 'active', schemaVersion: 1, membershipGeneration: generation};
@@ -56,7 +56,7 @@ async function readOnly(f, action) {
 
 for (const uid of ['owner', 'staff']) for (const generation of [0, 7]) for (const operation of Object.keys(templates)) {
   test(`${uid} generation ${generation} ${operation}: canonical REST records yield only historical result`, async () => {
-    const f = await fixture({uid, generation}), original = await f.mutate(operation);
+    const f = await fixture({uid, generation, operation}), original = await f.mutate(operation);
     assert.deepEqual(await readOnly(f, () => f.recover(operation)), {state: 'committed', result: original});
   });
 }
@@ -78,7 +78,7 @@ test('normalizers preserve creation/key whitespace and sorted metadata changes/d
 test('zero-stock creation, metadata no-op, stock-out and restore retain canonical historical flags', async () => {
   for (const [operation, changes] of [['create', {quantity: 0}], ['update', {name: 'Rice'}],
     ['adjust-stock', {direction: 'out', quantity: 5}], ['lifecycle', {action: 'restore', expectedVersion: 2, idempotencyKey: 'restore-request-0001'}]]) {
-    const f = await fixture();
+    const f = await fixture({operation});
     if (operation === 'lifecycle') await f.mutate('lifecycle');
     const request = {...f.context, ...templates[operation], ...changes}, result = await f.mutate(operation, request);
     assert.deepEqual(await readOnly(f, () => f.recover(operation, request)), {state: 'committed', result});
@@ -88,16 +88,16 @@ test('zero-stock creation, metadata no-op, stock-out and restore retain canonica
 for (const operation of Object.keys(templates)) test(`${operation}: missing and every partial receipt remain unknown`, async () => {
   const empty = await fixture();
   assert.deepEqual(await readOnly(empty, () => empty.recover(operation)), {state: 'unknown'});
-  const complete = await fixture(); await complete.mutate(operation);
+  const complete = await fixture({operation}); await complete.mutate(operation);
   for (const path of receiptPaths(complete, operation)) {
-    const f = await fixture(); await f.mutate(operation); f.fake.replace(path, undefined);
+    const f = await fixture({operation}); await f.mutate(operation); f.fake.replace(path, undefined);
     assert.deepEqual(await readOnly(f, () => f.recover(operation)), {state: 'unknown'});
   }
 });
 
 for (const operation of Object.keys(templates)) for (const field of ['actorUid', 'cafeId', 'itemId', 'requestHash', 'schemaVersion', 'createdAt']) {
   test(`${operation}: corrupted audit ${field} cannot acknowledge a commit`, async () => {
-    const f = await fixture(); await f.mutate(operation);
+    const f = await fixture({operation}); await f.mutate(operation);
     const path = receiptPaths(f, operation).find(path => path.includes('/activities/'));
     f.fake.replace(path, {...f.fake.snapshot()[path], [field]: field === 'schemaVersion' ? 2 : 'forged'});
     assert.deepEqual(await readOnly(f, () => f.recover(operation)), {state: 'unknown'});
@@ -105,14 +105,14 @@ for (const operation of Object.keys(templates)) for (const field of ['actorUid',
 }
 
 for (const operation of ['update', 'adjust-stock', 'lifecycle']) test(`${operation}: payload digest conflicts remain unknown`, async () => {
-  const f = await fixture(); await f.mutate(operation);
+  const f = await fixture({operation}); await f.mutate(operation);
   const path = receiptPaths(f, operation).find(path => path.includes('/activities/'));
   f.fake.replace(path, {...f.fake.snapshot()[path], payloadHash: '0'.repeat(64)});
   assert.deepEqual(await readOnly(f, () => f.recover(operation)), {state: 'unknown'});
 });
 
 for (const operation of Object.keys(templates)) test(`${operation}: changed original payload with the same key cannot adopt a receipt`, async () => {
-  const f = await fixture(); await f.mutate(operation);
+  const f = await fixture({operation}); await f.mutate(operation);
   const changed = operation === 'create' || operation === 'update' ? {name: 'Different'} :
     operation === 'adjust-stock' ? {quantity: 3} : {action: 'restore'};
   assert.deepEqual(await readOnly(f, () => f.recover(operation, {...f.context, ...templates[operation], ...changed})), {state: 'unknown'});
@@ -132,7 +132,7 @@ test('creation immutable binding and linked initial records survive later mutabl
 });
 
 for (const operation of ['update', 'adjust-stock', 'lifecycle']) test(`${operation}: later current stock/state/version cannot replace historical acknowledgement`, async () => {
-  const f = await fixture(), original = await f.mutate(operation);
+  const f = await fixture({operation}), original = await f.mutate(operation);
   f.fake.replace('cafes/cafe/inventory/item', {quantity: 0, version: 999, lifecycleState: 'active'});
   assert.deepEqual(await readOnly(f, () => f.recover(operation)), {state: 'committed', result: original});
 });
@@ -156,7 +156,7 @@ for (const fields of [[], ['name', 'name'], ['unknown'], ['unit', 'name']]) test
 
 for (const [field, value] of [['resultState', 'active'], ['fromState', 'archived'], ['resultVersion', 3],
   ['preservedQuantity', -1], ['type', 'inventory_restored']]) test(`lifecycle inconsistent ${field} stays unknown`, async () => {
-  const f = await fixture(); await f.mutate('lifecycle');
+  const f = await fixture({operation: 'lifecycle'}); await f.mutate('lifecycle');
   const path = receiptPaths(f, 'lifecycle')[0]; f.fake.replace(path, {...f.fake.snapshot()[path], [field]: value});
   assert.deepEqual(await f.recover('lifecycle'), {state: 'unknown'});
 });

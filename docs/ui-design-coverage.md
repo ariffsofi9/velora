@@ -46,14 +46,16 @@ The 8 December 2026 Final Design Decision Registry supplies the stable IDs and s
 
 | Feature ID | Current implementation evidence | Open for acceptance |
 | --- | --- | --- |
-| `HOME-DASHBOARD` | Option D. The overview uses the workspace name, current date, greeting, avatar, notification bell and scoped counts. Stock In and Stock Out reuse the Inventory list for item selection and open the existing stock adjustment form with the same workspace repository and adapter. The attention row opens Alerts. | VISUAL ACCEPTANCE PENDING. Compare signed-in Light/Dark views, confirm an actual badge and avatar, and check both shortcuts reach the expected form. |
+| `HOME-DASHBOARD` | Option D. The overview uses the workspace name, current date, greeting, avatar, notification bell and scoped counts. Stock In and Stock Out reuse the Inventory list for item selection and open the existing stock adjustment form with the same workspace repository and adapter. The attention row opens Alerts. | APPROVED AND LOCKED. Signed-in acceptance remains separate. |
 | `HOME-RECENT` | Option D. Shows up to five scoped records. Each row uses the item name, operation and relative time, with signed stock quantities at the trailing edge where width permits. View All keeps the existing route. | VISUAL ACCEPTANCE PENDING. Compare a populated signed-in feed. Narrow layouts move a signed quantity beneath the operation to keep labels readable. |
-| `INV-LIST` | Option A. Compact title and count, search, a single filter sheet, five status filters, a divider and compact rows. The existing Stock History shortcut is retained as an accessible row action. Archived Items, recovery and Limited Offline Mode remain available. | VISUAL ACCEPTANCE PENDING. Compare the populated list and filter sheet against the supplied Option A reference and verify both stock and expiry statuses on one item. |
-| `INV-ADD` | The supplied Native Structured Form covers empty, filled and validation states. The current Add Item and submission flow remain available. | Batch 06. Reconcile the form and local catalog after 05C acceptance. Verify assets, category/unit mappings and persistence compatibility. |
-| `HOME-ACTIVITY` | The existing Activity History route remains available from View All. | HOLD for redesign. |
+| `INV-LIST` | Option A. Compact title and count, search, a single filter sheet, five status filters, a divider and compact rows. The existing Stock History shortcut is retained as an accessible row action. Archived Items, recovery and Limited Offline Mode remain available. | APPROVED AND LOCKED. |
+| `INV-ADD`, `INV-EDIT` | Add Item and Edit Item share optional photo selection and catalog search. | Threshold removal is locked. Photo controls await visual approval. |
+| `HOME-ACTIVITY` | The existing Activity History route remains available from View All. | APPROVED AND LOCKED. |
 | `AUTH-SPLASH`, `AUTH-WELCOME`, `AUTH-GET-STARTED`, `AUTH-SELECTION`, `AUTH-LOGIN`, `AUTH-OWNER-REGISTER`, `AUTH-STAFF-REGISTER`, `AUTH-FORGOT`, `AUTH-VERIFY`, `AUTH-WORKSPACE`, `AUTH-BUSINESS-1`, `AUTH-BUSINESS-2`, `AUTH-BUSINESS-3` | REC-02 preserves the existing entry and authority flow. The working tree includes account selection, revised forms and optional Business Setup address. | Verify individual references and online/offline authority states at their own checkpoints. |
-| `HOME-NAV`, `NAV-BOTTOM` | Existing five destinations retained, including Profile avatar support. | Signed-in navigation and avatar acceptance pending. |
-| `INV-DETAIL`, `INV-EDIT`, `INV-IN`, `INV-OUT`, `INV-HISTORY`, `INV-ARCHIVED`, `INV-RECOVERY`, `INV-LIFECYCLE`, `INV-BATCH-FEFO`, `AI-RESTOCK` | Preserve current inventory paths. REC-03 governs lifecycle wording. REC-04 and REC-05 govern batch, FEFO and restock policy. | Later inventory batches. Batch/FEFO activation depends on separate schema, migration, Rules and transaction qualification. |
+| `HOME-NAV`, `NAV-BOTTOM` | Existing five destinations retained, including Profile avatar support. | Bottom Navigation is approved and locked. Signed-in navigation acceptance remains separate. |
+| `INV-IN`, `INV-OUT`, `INV-HISTORY` | Stock In, Stock Out and unified Item History use the existing workspace paths. | APPROVED AND LOCKED. |
+| `INV-DETAIL`, `INV-LIFECYCLE` | Approved Item Details layout and existing reversible Remove Item workflow. | Updated headings, confirmation and restoration await visual acceptance. Positive-stock guidance was visually confirmed. |
+| `INV-ARCHIVED`, `INV-RECOVERY`, `INV-BATCH-FEFO`, `AI-RESTOCK` | Archive and recovery paths remain available. REC-04 and REC-05 govern batch, FEFO and restock policy. | Batch and FEFO activation depend on separate schema, migration, Rules and transaction qualification. |
 | `ALERT-ACTIVE`, `ALERT-INBOX`, `ALERT-PREF` | Compact unified inbox with distinct active conditions and notification history, plus scoped delivery preferences. | Batch 10. Verify badge, filtering, read-state and delivery behavior. |
 | `AI-DISCOVER`, `AI-RESULTS`, `AI-DETAIL`, `AI-SAVED`, `AI-SAVED-DETAIL`, `AI-HISTORY`, `AI-COOK` | Preserve the approved recipe-first direction, shared recipe views, explicit saving and atomic Cook Now design. | Integration depends on separately qualified authority, data, provider routing and stock contracts. |
 | `TEAM-DIRECTORY`, `TEAM-INVITE`, `TEAM-JOIN`, `TEAM-RECOVERY` | Native directory, inline Owner invitations, step-by-step authorized joining and context-aware recovery. | Later batches. Verify invitation delivery, scope, revocation and recovery. |
@@ -75,9 +77,120 @@ The filter sheet uses a bounded width on large screens and scrolls on short scre
 - Offline widget captures cover Light and Dark at widths from 360 to 1920 logical pixels. The active filter sheet was inspected at 360 pixels in both themes. The narrow-screen regression also opens the filter sheet at 320 pixels and 200% text scale.
 - Signed-in Chrome acceptance remains open. At `http://localhost:58561`, review Dashboard with a real business name, avatar, unread badge and activity. Open both stock shortcuts through item selection and close the forms without submitting. In Inventory, review all five filters, open the filter sheet, and check Archived Items and Stock History access.
 
+## Item Details and Item History on 9 December 2026
+
+Splash and its animation, Welcome, Login, Sign Up, Email Verification, Forgot Password, Business Setup, Join Workspace and Invitation Flow, Dashboard, Global Activity, Bottom Navigation and Inventory are approved and locked. Stock In and Stock Out were approved and locked on 9 December 2026. On the same date the user approved the threshold-presentation removal in Add Item and Edit Item.
+
+- **Item History is approved and locked**, including its expanded records. All inventory history entry points use the same presentation.
+- **Item Details** has an approved layout. The requested Storage & Expiry and Item History typography refinement is awaiting visual confirmation.
+- **Remove Item** with stock remaining was visually confirmed to show Stock Out guidance. Confirmation and restoration are awaiting visual acceptance.
+- **Add Item and Edit Item** threshold removal remains locked. The updated optional photo selection is awaiting visual approval.
+
 ## Engineering skills
 
 - Hallmark 2.0.0 guided hierarchy, density and use of existing theme tokens. Flutter widget captures and layout assertions cover the Dart UI. [Hallmark upstream](https://github.com/nutlope/hallmark)
 - The upstream Ponytail instructions were reviewed. This batch follows the brief's reuse-first principles by reusing the inventory list, scoped repository, stock adjustment form and recovery entry point. Installing the Codex plugin and trusting its hooks are separate environment changes. [Ponytail upstream](https://github.com/DietrichGebert/ponytail)
 - The installed Simplify Codebase guidance was used for a focused caller and reuse review. The pass retains existing routes, Rules and recovery paths and introduces no parallel inventory implementation or dependencies.
 - Flutter Trim was unavailable in the installed skills. Cleanup remains deferred until the replacement UI is qualified.
+
+## Feature Freeze and Scope Reduction - 2026-12-09
+
+Approved scope removals:
+- Archived Items Page.
+- Recently Deleted Page.
+- 30-day recovery.
+- User-facing Restore Item.
+- Notification History Page.
+- Separate Alert Details Page.
+- Separate Restock Suggestions Page.
+- Separate Batch Management Page.
+- OS/push notifications.
+- Advanced analytics and reports.
+
+All existing approved UI/UX remains locked, including
+Item Details and the dynamic Add/Edit photo label.
+
+Keep the approved Remove Item menu and confirmation layout.
+Removal retains historical records and existing zero-stock,
+workspace authority, idempotency and reconciliation controls.
+
+In-app alerts use the existing Alerts Page and Item Details.
+Dashboard bell count represents active alert conditions,
+not unread notification history.
+
+Internal lifecycle compatibility and mutation recovery
+remain protected. No hard deletion or live data migration.
+
+Dedicated pages are removed only after reference checks.
+No new page, redesign or deployment is authorized.
+
+## Authoritative accepted checkpoint - 2026-12-09
+
+This section supersedes conflicting historical coverage entries.
+
+### Accepted implementation
+
+- Batch 04F-R6: LOCAL PASS.
+- Flutter analyzer: zero issues.
+- Full Flutter regression: 3106 passed, 6 skipped, zero failures.
+- Focused regression: 166 passed.
+- Protected source files: 801 unchanged during Batch 04F-R6.
+- User visual and functional acceptance: 18/18 passed.
+- User feedback: None.
+- Item Details, Add Item, Edit Item, catalog photo selection,
+  category fallback and dynamic photo label are approved and locked.
+- Archived Items Page, Notification History Page and the legacy
+  Notification Page have been physically removed.
+- No production route references to those three pages remain.
+- Remove Item preserves history and requires zero stock.
+- Dashboard bell displays active inventory alert conditions.
+- Bell navigation opens the existing Alerts Page.
+- Alerts open the existing Item Details Page.
+- Production OS notification delivery is disabled.
+- Existing Profile Photo, Ingredient Suggestions and Stock Selection
+  are explicitly retained without redesign.
+
+### Additional approved scope reductions - not yet implemented
+
+- Merge generated and saved Recipe Details into one canonical page.
+- Integrate AI loading into Discover AI.
+- Integrate Staff Details into Team Management using a bottom sheet.
+- Integrate Invite Staff into Team Management using a bottom sheet.
+- Remove remaining obsolete Notification Settings implementation.
+
+All existing core functionality and workspace security remain protected.
+
+Separate AI Recipe History removal has not been approved.
+Retain existing AI caching and saved recipe functionality.
+
+### Deferred cleanup
+
+- Audit remaining user-facing Restore Item paths.
+- Remove unused notification settings code after dependency clearance.
+- Remove obsolete OS notification service and plugin dependencies
+  after qualification.
+- Internal transaction reconciliation is not the canceled 30-day
+  recovery feature and must remain protected.
+- Shared Camera and Gallery upload remains deferred pending
+  authorized workspace storage integration.
+
+### Execution order
+
+1. Save the accepted source checkpoint to GitHub origin/main.
+2. Implement Lightweight Batch Management.
+3. Implement FEFO and exact fractional quantity support.
+4. Complete Discover AI and inline loading.
+5. Complete shared Recipe Details, Saved Recipes and Cook Now.
+6. Complete single-page Alerts and remaining cleanup.
+7. Complete Team Management with approved bottom sheets.
+8. Qualify responsive layouts, Light/Dark themes and transitions.
+9. Perform final codebase cleanup and optimization.
+10. Complete security, backend and functional qualification.
+11. Build and verify the final Android release APK.
+12. Complete UAT, survey and FYP presentation.
+
+Feature Freeze and Design Freeze remain active.
+No additional feature or redesign is authorized.
+
+The checkpoint is a source-code save, not a live deployment.
+Physical-device and live backend qualification remain separate.

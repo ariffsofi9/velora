@@ -66,7 +66,10 @@ void main() {
   test('optional notifications do not block runApp', () {
     final source = File('lib/main.dart').readAsStringSync();
 
-    expect(source, contains('unawaited(LocalNotificationService.init());'));
+    expect(
+      source,
+      isNot(contains('unawaited(LocalNotificationService.init());')),
+    );
 
     expect(source, isNot(contains('await LocalNotificationService.init();')));
 

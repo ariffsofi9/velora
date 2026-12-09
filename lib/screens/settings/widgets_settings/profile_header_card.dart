@@ -45,20 +45,20 @@ class ProfileHeaderCard extends StatelessWidget {
     return Material(
       color: dark ? colors.surfaceContainer : colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: colors.outlineVariant),
       ),
       child: InkWell(
         onTap: onEdit,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(12),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               avatar ??
                   CircleAvatar(
-                    radius: 28,
+                    radius: 26,
                     backgroundColor: colors.primaryContainer,
                     foregroundImage: photo,
                     onForegroundImageError: photo == null ? null : (_, _) {},
@@ -70,7 +70,7 @@ class ProfileHeaderCard extends StatelessWidget {
                       ),
                     ),
                   ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,17 +98,6 @@ class ProfileHeaderCard extends StatelessWidget {
                         )
                       else
                         const Text('Email unverified'),
-                    ],
-                    if (onEdit != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        Localizations.localeOf(context).languageCode == 'ms'
-                            ? 'Edit profil'
-                            : 'Edit profile',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodySmall?.copyWith(color: colors.primary),
-                      ),
                     ],
                   ],
                 ),

@@ -33,7 +33,6 @@ import '../inventory/stock/stock_adjustment_page.dart';
 import '../suggestions/suggestions_page.dart';
 import '../settings/settings_page.dart';
 import '../alerts/alerts_page.dart';
-import '../notifications/notification_page.dart';
 import '../notifications/notification_service.dart';
 import '../../models/inventory_item.dart';
 import '../activity/activity_page.dart';
@@ -527,25 +526,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _openNotificationHistory() {
-    final service = _notifications;
-    if (service == null || !service.canAccess) return;
-
-    _openFeature(
-      (_) => NotificationPage(
-        service: service,
-        onViewAlerts: () {
-          if (!mounted ||
-              !identical(_notifications, service) ||
-              !service.canAccess) {
-            return;
-          }
-          _openAlerts();
-        },
-      ),
-    );
-  }
-
   void _configureRepositories() {
     _inventoryRepository = WorkspaceInventoryRepository(
       session: widget.workspaceSession,
@@ -560,7 +540,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _pages = [
       DashboardPage(
         notifications: _notifications,
-        onCheckNotifications: _openNotificationHistory,
         aiService: _recipeService,
         workspaceSession: widget.workspaceSession,
         inventoryRepository: _inventoryRepository,
@@ -597,12 +576,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         savedRecipesRepository:
             widget.savedRecipesRepository ?? _realSavedRecipes,
       ),
-      SettingsPage(
-        workspaceSession: widget.workspaceSession,
-        onOpenNotifications: _notifications == null
-            ? null
-            : _openNotificationHistory,
-      ),
+      SettingsPage(workspaceSession: widget.workspaceSession),
     ];
   }
 

@@ -13,6 +13,7 @@ class ItemDetailHero extends StatelessWidget {
   final Color expiryColor;
   final Color expiryBg;
   final bool isSmall;
+  final bool showExpiryBadge;
 
   const ItemDetailHero({
     super.key,
@@ -25,6 +26,7 @@ class ItemDetailHero extends StatelessWidget {
     required this.expiryColor,
     required this.expiryBg,
     required this.isSmall,
+    this.showExpiryBadge = true,
   });
 
   @override
@@ -43,22 +45,12 @@ class ItemDetailHero extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox.square(
-            dimension: isSmall ? 64 : 76,
-            child: ColoredBox(
-              color: dark ? colors.primaryContainer : iconBg,
-              child: InventoryItemPhoto(
-                reference: item.imageUrl.trim(),
-                fallback: Icon(
-                  icon,
-                  size: 32,
-                  color: dark ? colors.onPrimaryContainer : iconColor,
-                ),
-              ),
-            ),
-          ),
+        InventoryDetailThumbnail(
+          item: item,
+          dimension: isSmall ? 64 : 76,
+          icon: icon,
+          iconBg: iconBg,
+          iconColor: iconColor,
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -71,18 +63,22 @@ class ItemDetailHero extends StatelessWidget {
                 item.category,
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(8),
+              if (showExpiryBadge) const SizedBox(height: 6),
+              if (showExpiryBadge)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: badgeBg,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    expiryText,
+                    style: TextStyle(fontSize: 11, color: badgeText),
+                  ),
                 ),
-                child: Text(
-                  expiryText,
-                  style: TextStyle(fontSize: 11, color: badgeText),
-                ),
-              ),
             ],
           ),
         ),
@@ -139,6 +135,63 @@ class ItemDetailTipsCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+IconData inventoryDetailCategoryIcon(String category) {
+  final value = category.toLowerCase();
+
+  if (value.contains('dairy')) return Icons.local_drink_rounded;
+  if (value.contains('meat')) return Icons.restaurant_rounded;
+  if (value.contains('vegetable')) return Icons.eco_rounded;
+  if (value.contains('fruit')) return Icons.apple_rounded;
+  if (value.contains('grain')) return Icons.rice_bowl_rounded;
+
+  return Icons.inventory_2_rounded;
+}
+
+/// Shared inventory detail thumbnail.
+/// Retains the existing image loader and category fallback.
+class InventoryDetailThumbnail extends StatelessWidget {
+  final InventoryItem item;
+  final double dimension;
+  final IconData? icon;
+  final Color? iconBg;
+  final Color? iconColor;
+
+  const InventoryDetailThumbnail({
+    super.key,
+    required this.item,
+    required this.dimension,
+    this.icon,
+    this.iconBg,
+    this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox.square(
+        dimension: dimension,
+        child: ColoredBox(
+          color: dark ? colors.primaryContainer : iconBg ?? AppColors.nude,
+          child: InventoryItemPhoto(
+            reference: item.imageUrl.trim(),
+            fallback: Icon(
+              icon ?? inventoryDetailCategoryIcon(item.category),
+              size: dimension * 0.42,
+              color: dark
+                  ? colors.onPrimaryContainer
+                  : iconColor ?? AppColors.primary,
+            ),
+          ),
+        ),
       ),
     );
   }

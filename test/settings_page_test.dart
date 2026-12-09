@@ -613,7 +613,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final appearance = find.byType(DropdownButton<String>).first;
+      final appearance = find.byKey(
+        const ValueKey('appearance-preference-row'),
+      );
       await tester.scrollUntilVisible(
         find.text('Preferences'),
         180,
@@ -628,13 +630,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Dark').last);
+      await tester.tap(find.byKey(const ValueKey('preference-option-dark')));
       await tester.pumpAndSettle();
       expect(
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(tester.widget<DropdownButton<String>>(appearance).value, 'system');
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('appearance-preference-value')),
+            )
+            .data,
+        'System',
+      );
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },
@@ -663,7 +672,9 @@ void main() {
         tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).onEdit,
         isNotNull,
       );
-      final appearance = find.byType(DropdownButton<String>).first;
+      final appearance = find.byKey(
+        const ValueKey('appearance-preference-row'),
+      );
       await tester.scrollUntilVisible(
         find.text('Preferences'),
         180,
@@ -678,13 +689,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Dark').last);
+      await tester.tap(find.byKey(const ValueKey('preference-option-dark')));
       await tester.pumpAndSettle();
       expect(
         (await SharedPreferences.getInstance()).getBool('darkModePrep'),
         true,
       );
-      expect(tester.widget<DropdownButton<String>>(appearance).value, 'dark');
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('appearance-preference-value')),
+            )
+            .data,
+        'Dark',
+      );
       expect(
         Theme.of(tester.element(find.text('Appearance'))).brightness,
         Brightness.dark,
@@ -692,7 +710,7 @@ void main() {
       await tester.ensureVisible(appearance);
       await tester.tap(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('System').last);
+      await tester.tap(find.byKey(const ValueKey('preference-option-system')));
       await tester.pumpAndSettle();
       expect(AppTheme.mode.value, ThemeMode.system);
       expect(
@@ -723,7 +741,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final appearance = find.byType(DropdownButton<String>).first;
+      final appearance = find.byKey(
+        const ValueKey('appearance-preference-row'),
+      );
       await tester.scrollUntilVisible(
         find.text('Preferences'),
         180,
@@ -738,7 +758,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Dark').last);
+      await tester.tap(find.byKey(const ValueKey('preference-option-dark')));
       await tester.pump();
       await tester.pumpAndSettle();
       await _tap(tester, 'Sign Out');
@@ -813,7 +833,9 @@ void main() {
         _app(auth, _session(), preferences: () async => _RejectedPreferences()),
       );
       await tester.pumpAndSettle();
-      final appearance = find.byType(DropdownButton<String>).first;
+      final appearance = find.byKey(
+        const ValueKey('appearance-preference-row'),
+      );
       await tester.scrollUntilVisible(
         find.text('Preferences'),
         180,
@@ -828,13 +850,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Dark').last);
+      await tester.tap(find.byKey(const ValueKey('preference-option-dark')));
       await tester.pumpAndSettle();
       expect(
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(tester.widget<DropdownButton<String>>(appearance).value, 'system');
+      expect(
+        tester
+            .widget<Text>(
+              find.byKey(const ValueKey('appearance-preference-value')),
+            )
+            .data,
+        'System',
+      );
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },

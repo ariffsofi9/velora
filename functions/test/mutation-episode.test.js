@@ -58,6 +58,7 @@ const operations = [
   ...['archive', 'restore'].map(action => ({name: `menu ${action}`, uid: 'owner', operation: 'lifecycle', data: {itemId: 'menu', expectedVersion: 1, action}})),
 ];
 function prepare(f, op) {
+  if (op.name === 'inventory archive') f.store.put('cafes/a/inventory/item', {...f.store.docs.get('cafes/a/inventory/item'), quantity: 0});
   if (op.name === 'inventory restore') f.store.put('cafes/a/inventory/item', {...f.store.docs.get('cafes/a/inventory/item'), lifecycleState: 'archived', archivedAt: now(), archivedBy: 'owner'});
   if (op.name === 'menu restore') f.store.put('cafes/a/menu_items/menu', {...f.store.docs.get('cafes/a/menu_items/menu'), isArchived: true});
 }

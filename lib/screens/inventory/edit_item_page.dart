@@ -484,7 +484,6 @@ class _EditItemPageState extends State<EditItemPage> {
                 ],
               ),
             ),
-            InventoryFormThreshold(unit: _item.unit, showExplanation: false),
           ],
         ),
         InventoryFormSection(

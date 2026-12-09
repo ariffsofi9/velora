@@ -68,7 +68,7 @@ class PreferencesSettingsCard extends StatelessWidget {
   }
 }
 
-class _PreferenceDropdown extends StatelessWidget {
+class _PreferenceDropdown extends StatefulWidget {
   final IconData icon;
   final String label;
   final String value;
@@ -84,84 +84,154 @@ class _PreferenceDropdown extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+  State<_PreferenceDropdown> createState() => _PreferenceDropdownState();
+}
 
-    final heading = Row(
-      children: [
-        Icon(icon, size: 22, color: colors.primary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w400,
+class _PreferenceDropdownState extends State<_PreferenceDropdown> {
+  bool _opening = false;
+  int _generation = 0;
+
+  @override
+  void didUpdateWidget(covariant _PreferenceDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.value != widget.value ||
+        oldWidget.onChanged != widget.onChanged) {
+      _generation++;
+    }
+  }
+
+  Future<void> _open() async {
+    if (_opening) return;
+
+    _opening = true;
+
+    final generation = _generation;
+    final current = widget.value;
+
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final colors = Theme.of(sheetContext).colorScheme;
+
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * .75,
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.label,
+                    style: Theme.of(sheetContext).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  for (final entry in widget.options.entries)
+                    ListTile(
+                      key: ValueKey('preference-option-${entry.key}'),
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        entry.value,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      trailing: Icon(
+                        entry.key == current
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        size: 20,
+                        color: entry.key == current
+                            ? colors.primary
+                            : colors.onSurfaceVariant,
+                      ),
+                      onTap: () => Navigator.pop(sheetContext, entry.key),
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
-    );
-
-    final dropdown = Semantics(
-      label: label,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.transparent),
-        ),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: value,
-            isExpanded: true,
-            borderRadius: BorderRadius.circular(12),
-            dropdownColor: colors.surface,
-            icon: const Icon(Icons.keyboard_arrow_down_rounded),
-            style: theme.textTheme.bodyMedium,
-            items: [
-              for (final entry in options.entries)
-                DropdownMenuItem<String>(
-                  value: entry.key,
-                  child: Text(entry.value, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: (next) {
-              if (next != null && next != value) {
-                onChanged(next);
-              }
-            },
-          ),
-        ),
-      ),
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-
-        if (constraints.maxWidth < 300 || scale > 1.3) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [heading, const SizedBox(height: 10), dropdown],
-          );
-        }
-
-        return Row(
-          children: [
-            Expanded(child: heading),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: (constraints.maxWidth * .48)
-                  .clamp(140.0, 200.0)
-                  .toDouble(),
-              child: dropdown,
-            ),
-          ],
         );
       },
+    );
+
+    _opening = false;
+
+    if (!mounted ||
+        generation != _generation ||
+        selected == null ||
+        selected == widget.value ||
+        !widget.options.containsKey(selected)) {
+      return;
+    }
+
+    widget.onChanged(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return InkWell(
+      key: ValueKey(
+        widget.icon == Icons.brightness_6_outlined
+            ? 'appearance-preference-row'
+            : 'language-preference-row',
+      ),
+      borderRadius: BorderRadius.circular(8),
+      onTap: _open,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        child: Row(
+          children: [
+            Icon(widget.icon, size: 20, color: colors.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                widget.label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  widget.options[widget.value] ?? widget.value,
+                  key: ValueKey(
+                    widget.icon == Icons.brightness_6_outlined
+                        ? 'appearance-preference-value'
+                        : 'language-preference-value',
+                  ),
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: colors.onSurfaceVariant,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -62,8 +62,9 @@ const stockData = {...context, idempotencyKey: 'stock-request-0001', itemId: 'it
   direction: 'in', quantity: 2, reason: 'Delivery'};
 const lifecycleData = {...context, idempotencyKey: 'lifecycle-request-0001', itemId: 'item', expectedVersion: 1, action: 'archive'};
 const operations = [['create', createData], ['update', updateData], ['adjust-stock', stockData], ['lifecycle', lifecycleData]];
-function fixture(overrides = {}) {
+function fixture({operation, ...overrides} = {}) {
   const f = fakes.fixture(), store = new MemoryStore(f.store.snapshot());
+  if (operation === 'lifecycle') store.records.get('cafes/cafe/inventory/item').quantity = 0;
   const transforms = {timestamps: 0, dates: 0, deletes: 0};
   const dependencies = {projectId: 'velora-spark-test', storeProjectId: 'velora-spark-test',
     verifyIdentity: createIdentity(f.identity), store,
@@ -90,7 +91,7 @@ test('requires compatible transform-capable store and explicit dependencies', ()
 });
 
 for (const uid of ['owner', 'staff']) for (const [name, data] of operations) test(`${uid} ${name} uses canonical domain`, async () => {
-  const f = fixture(); const response = await f.call('/inventory/' + name, data, {uid});
+  const f = fixture({operation: name}); const response = await f.call('/inventory/' + name, data, {uid});
   assert.equal(response.status, 200); assert.equal(response.body.cafeId, 'cafe'); assert.equal(f.store.transactions, 1);
   const activities = rows(f, 'activities'); assert.equal(activities.length, 1);
   assert.equal(activities[0][1].actorUid, uid); assert.deepEqual(activities[0][1].createdAt, commitTime);
@@ -116,7 +117,7 @@ test('newly created item retains canonical initial-version stock compatibility',
 });
 
 test('archive then restore deletes both archive fields and preserves stock and expiry', async () => {
-  const f = fixture(); const expiry = f.store.snapshot()['cafes/cafe/inventory/item'].expiryDate;
+  const f = fixture({operation: 'lifecycle'}); const expiry = f.store.snapshot()['cafes/cafe/inventory/item'].expiryDate;
   assert.equal((await f.call('/inventory/lifecycle', lifecycleData)).status, 200);
   const archived = f.store.snapshot()['cafes/cafe/inventory/item'];
   assert.deepEqual(archived.archivedAt, commitTime); assert.equal(archived.archivedBy, 'owner');
@@ -124,7 +125,7 @@ test('archive then restore deletes both archive fields and preserves stock and e
   assert.equal(restored.status, 200);
   const row = f.store.snapshot()['cafes/cafe/inventory/item'];
   assert.equal(Object.hasOwn(row, 'archivedAt'), false); assert.equal(Object.hasOwn(row, 'archivedBy'), false);
-  assert.equal(row.lifecycleState, 'active'); assert.equal(row.version, 3); assert.equal(row.quantity, 5);
+  assert.equal(row.lifecycleState, 'active'); assert.equal(row.version, 3); assert.equal(row.quantity, 0);
   assert.deepEqual(row.expiryDate, expiry); assert.equal(f.transforms.deletes, 2);
   assert.equal(rows(f, 'activities').length, 2);
 });
@@ -172,7 +173,7 @@ for (const [name, data] of operations) {
     assert.deepEqual(f.store.snapshot(), before);
   });
   test(`${name} idempotent replay and conflicting key never duplicate audits`, async () => {
-    const f = fixture(); assert.equal((await f.call('/inventory/' + name, data)).status, 200);
+    const f = fixture({operation: name}); assert.equal((await f.call('/inventory/' + name, data)).status, 200);
     const before = f.store.snapshot(); assert.equal((await f.call('/inventory/' + name, data)).status, 200);
     assert.deepEqual(f.store.snapshot(), before);
     const conflict = name === 'create' || name === 'update' ? {name: 'Different name'} :
@@ -188,13 +189,13 @@ for (const [name, data] of operations) {
     assert.deepEqual(f.store.snapshot(), before);
   });
   for (const failAtWrite of (name === 'create' || name === 'adjust-stock' ? [1, 2, 3] : [1, 2])) test(`${name} rollback at write ${failAtWrite}`, async () => {
-    const f = fixture(); f.store.failAtWrite = failAtWrite; const before = f.store.snapshot();
+    const f = fixture({operation: name}); f.store.failAtWrite = failAtWrite; const before = f.store.snapshot();
     const response = await f.call('/inventory/' + name, data);
     assert.deepEqual(response, {status: 503, body: {error: 'unavailable', outcomeUnknown: true}});
     assert.deepEqual(f.store.snapshot(), before); assert.equal(f.store.transactions, 1);
   });
   for (const applied of [false, true]) test(`${name} unknown commit applied=${applied} never replays`, async () => {
-    const f = fixture(); f.store.failCommit = !applied; f.store.appliedLost = applied;
+    const f = fixture({operation: name}); f.store.failCommit = !applied; f.store.appliedLost = applied;
     const before = f.store.snapshot(); const response = await f.call('/inventory/' + name, data);
     assert.deepEqual(response, {status: 503, body: {error: 'unavailable', outcomeUnknown: true}});
     assert.equal(f.store.transactions, 1); assert.equal(JSON.stringify(response).includes('SENSITIVE'), false);
@@ -267,7 +268,7 @@ for (const lateReject of [false, true]) test(`inventory verifier deadline blocks
 });
 
 for (const [operation, request] of operations) test(`reconcile ${operation} is authenticated, minimal and read-only`, async () => {
-  const f = fixture();
+  const f = fixture({operation});
   const original = await f.call('/inventory/' + operation, request);
   assert.equal(original.status, 200);
   const before = f.store.snapshot();

@@ -4,6 +4,7 @@ import '../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/inventory_item.dart';
+import '../../logic/item_history_controller.dart';
 import '../../logic/low_stock_policy.dart';
 import '../../repositories/workspace_activity_repository.dart';
 import '../../repositories/workspace_inventory_repository.dart';
@@ -12,12 +13,10 @@ import '../../services/workspace_inventory_update_service.dart';
 import '../../services/workspace_inventory_stock_service.dart';
 import '../../services/workspace_inventory_lifecycle_service.dart';
 import '../../services/workspace_session.dart';
-import '../activity/activity_page.dart';
 import 'edit_item_page.dart';
 import 'stock/stock_adjustment_page.dart';
 import 'stock/stock_history_page.dart';
 import 'utils_inventory/expiry_helper.dart';
-import 'widgets_inventory/item_detail_info_card.dart';
 import 'widgets_inventory/inventory_lifecycle_action.dart';
 
 class ItemDetailsPage extends StatelessWidget {
@@ -59,17 +58,7 @@ class ItemDetailsPage extends StatelessWidget {
 
   bool get hasImage => item.imageUrl.trim().isNotEmpty;
 
-  IconData _icon(String category) {
-    final value = category.toLowerCase();
-
-    if (value.contains('dairy')) return Icons.local_drink_rounded;
-    if (value.contains('meat')) return Icons.restaurant_rounded;
-    if (value.contains('vegetable')) return Icons.eco_rounded;
-    if (value.contains('fruit')) return Icons.apple_rounded;
-    if (value.contains('grain')) return Icons.rice_bowl_rounded;
-
-    return Icons.inventory_2_rounded;
-  }
+  IconData _icon(String category) => inventoryDetailCategoryIcon(category);
 
   Color _iconBg(String category) {
     final value = category.toLowerCase();
@@ -183,25 +172,25 @@ class ItemDetailsPage extends StatelessWidget {
           item: item,
           workspaceSession: workspaceSession!,
           movementReader: movementReader,
+          activityReader: activityReader,
         ),
       ),
     );
   }
 
-  void _goToActivity(BuildContext context) {
-    if (!_hasVerifiedContext || item.id.trim().isEmpty) return;
-    final workspace = workspaceSession!;
-    Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ActivityPage(
-          workspaceSession: workspace,
-          activityReader: activityReader,
-          item: (id: item.id, name: item.name),
-        ),
-      ),
-    );
-  }
+  InventoryLifecycleActionButton _lifecycleAction(BuildContext context) =>
+      InventoryLifecycleActionButton(
+        item: item,
+        workspaceSession: workspaceSession,
+        manager: lifecycleManager,
+        inOverflow: !item.isArchived,
+        onChanged: () {
+          if (ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.pop(context, true);
+          }
+        },
+        onReload: () => Navigator.pop(context, true),
+      );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -225,13 +214,57 @@ class ItemDetailsPage extends StatelessWidget {
     final expiryColor = ExpiryHelper.statusColor(item.expiryDate);
     final expiryBg = ExpiryHelper.statusBgColor(item.expiryDate);
     final stockAttention = LowStockPolicy.attention(item);
+    final colors = Theme.of(context).colorScheme;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+
+    Widget infoRow(String label, String value, {Color? valueColor}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  value,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: valueColor ?? colors.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
         elevation: 0,
+        actions: [
+          if (!item.isArchived &&
+              _hasVerifiedContext &&
+              lifecycleManager != null)
+            _lifecycleAction(context),
+        ],
         title: const Text(
           'Item Details',
-          style: TextStyle(fontWeight: FontWeight.w700),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
       ),
       body: Center(
@@ -255,6 +288,7 @@ class ItemDetailsPage extends StatelessWidget {
                 expiryColor: expiryColor,
                 expiryBg: expiryBg,
                 isSmall: isSmall,
+                showExpiryBadge: false,
               ),
               if (!item.isArchived && workspaceSession?.limitedOffline != true)
                 Align(
@@ -269,43 +303,44 @@ class ItemDetailsPage extends StatelessWidget {
                     ),
                   ),
                 ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
+                  color: colors.brightness == Brightness.light
+                      ? const Color(0xFFF5F5F5)
+                      : colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      Localizations.localeOf(context).languageCode == 'ms'
-                          ? 'Stok Semasa'
-                          : 'Current Stock',
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
+                    infoRow(
+                      ms ? 'Stok semasa' : 'Current Stock',
                       '${item.quantity} ${item.unit}',
-                      style: Theme.of(context).textTheme.headlineMedium,
                     ),
-                    if (stockAttention != null) Text(stockAttention.label),
+                    infoRow(
+                      ms ? 'Status stok' : 'Stock status',
+                      stockAttention?.label ?? (ms ? 'Dalam stok' : 'In stock'),
+                      valueColor: stockAttention == null
+                          ? (colors.brightness == Brightness.dark
+                                ? AppDarkColors.success
+                                : AppColors.success)
+                          : colors.onSurface,
+                    ),
                   ],
                 ),
               ),
               if (!item.isArchived &&
                   workspaceSession?.limitedOffline != true) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.icon(
+                      child: FilledButton(
                         onPressed: () =>
                             _goToStock(context, StockAdjustmentType.stockIn),
-                        icon: const Icon(Icons.south_west, size: 18),
-                        label: Text(
+
+                        child: Text(
                           Localizations.localeOf(context).languageCode == 'ms'
                               ? 'Stok Masuk'
                               : 'Stock In',
@@ -314,15 +349,44 @@ class ItemDetailsPage extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: OutlinedButton(
+                        style:
+                            OutlinedButton.styleFrom(
+                              foregroundColor: Theme.of(
+                                context,
+                              ).colorScheme.primary,
+                              backgroundColor: Colors.transparent,
+                              side: BorderSide(
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                              minimumSize: const Size(0, 44),
+                              textStyle: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ).copyWith(
+                              side: WidgetStateProperty.resolveWith((states) {
+                                final colors = Theme.of(context).colorScheme;
+
+                                return BorderSide(
+                                  color: states.contains(WidgetState.disabled)
+                                      ? colors.outlineVariant
+                                      : colors.primary,
+                                );
+                              }),
+                            ),
+
                         onPressed: item.quantity == 0
                             ? null
                             : () => _goToStock(
                                 context,
                                 StockAdjustmentType.stockOut,
                               ),
-                        icon: const Icon(Icons.north_east, size: 18),
-                        label: Text(
+
+                        child: Text(
                           Localizations.localeOf(context).languageCode == 'ms'
                               ? 'Stok Keluar'
                               : 'Stock Out',
@@ -332,79 +396,190 @@ class ItemDetailsPage extends StatelessWidget {
                   ],
                 ),
               ],
-              const SizedBox(height: 18),
+              const SizedBox(height: 10),
               Text(
                 Localizations.localeOf(context).languageCode == 'ms'
                     ? 'Penyimpanan & Luput'
                     : 'Storage & Expiry',
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 8),
-              ItemDetailInfoCard(
-                rows: [
-                  ItemDetailInfoRow(
-                    label: (Localizations.localeOf(context).languageCode == 'ms'
-                        ? 'Tarikh Luput'
-                        : 'Expiry Date'),
-                    value: _dateText(item.expiryDate),
-                  ),
-                  ItemDetailInfoRow(
-                    label: (Localizations.localeOf(context).languageCode == 'ms'
-                        ? 'Tarikh Simpan'
-                        : 'Stored On'),
-                    value: _dateText(item.createdAt),
-                  ),
-                ],
+              infoRow(
+                ms ? 'Tarikh Simpan' : 'Stored On',
+                _dateText(item.createdAt),
               ),
-              const SizedBox(height: 18),
-              ItemDetailTipsCard(
-                expiryText: expiryText,
-                expiryColor: expiryColor,
+              const Divider(height: 8),
+              infoRow(
+                ms ? 'Tarikh Luput' : 'Expiry Date',
+                _dateText(item.expiryDate),
               ),
-              const SizedBox(height: 18),
-              OutlinedButton.icon(
+              infoRow(
+                ms ? 'Status luput' : 'Expiry status',
+                expiryText,
+                valueColor: expiryColor,
+              ),
+              const SizedBox(height: 10),
+              TextButton(
                 key: const ValueKey('open-stock-history'),
                 onPressed: () => _goToHistory(context),
-                icon: const Icon(Icons.history_rounded),
-                label: const Text('Stock History'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 0,
+                    vertical: 8,
+                  ),
+                  minimumSize: const Size(48, 48),
+                  alignment: Alignment.centerLeft,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        ms ? 'Sejarah Item' : 'Item History',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      ms ? 'Lihat semua' : 'View all',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: colors.primary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              if (_hasVerifiedContext && item.id.trim().isNotEmpty) ...[
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  key: const ValueKey('open-item-activity'),
-                  onPressed: () => _goToActivity(context),
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  label: const Text('View Activity'),
+              if (_hasVerifiedContext && item.id.trim().isNotEmpty)
+                _ItemHistoryPreview(
+                  session: workspaceSession!,
+                  itemId: item.id,
+                  movementReader: movementReader,
+                  activityReader: activityReader,
+                  onOpen: () => _goToHistory(context),
                 ),
-              ],
-              const SizedBox(height: 12),
-              if (_hasVerifiedContext && lifecycleManager != null)
-                InventoryLifecycleActionButton(
-                  workspaceSession: workspaceSession,
-                  item: item,
-                  manager: lifecycleManager,
-                  onChanged: () {
-                    if (ModalRoute.of(context)?.isCurrent == true) {
-                      Navigator.pop(context, true);
-                    }
-                  },
-                  onReload: () => Navigator.pop(context, true),
-                )
-              else
-                OutlinedButton.icon(
-                  key: ValueKey(
-                    item.isArchived ? 'restore-item' : 'archive-item',
-                  ),
-                  onPressed: () => _showMutationsUnavailable(context),
-                  icon: const Icon(Icons.archive_outlined),
-                  label: Text(
-                    item.isArchived ? 'Restore Item' : 'Archive Item',
-                  ),
-                ),
+              if (item.isArchived &&
+                  _hasVerifiedContext &&
+                  lifecycleManager != null)
+                _lifecycleAction(context),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ItemHistoryPreview extends StatefulWidget {
+  final WorkspaceSession session;
+  final String itemId;
+  final WorkspaceInventoryMovementReader? movementReader;
+  final WorkspaceActivityReader? activityReader;
+  final VoidCallback onOpen;
+
+  const _ItemHistoryPreview({
+    required this.session,
+    required this.itemId,
+    required this.movementReader,
+    required this.activityReader,
+    required this.onOpen,
+  });
+
+  @override
+  State<_ItemHistoryPreview> createState() => _ItemHistoryPreviewState();
+}
+
+class _ItemHistoryPreviewState extends State<_ItemHistoryPreview> {
+  late ItemHistoryController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _configure();
+  }
+
+  void _configure() {
+    final session = widget.session;
+    _controller = ItemHistoryController(
+      session: session,
+      itemId: widget.itemId,
+      movementReader:
+          widget.movementReader ??
+          WorkspaceInventoryMovementRepository(session: session),
+      activityReader:
+          widget.activityReader ??
+          WorkspaceActivityRepository(session: session),
+    )..loadMore();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ItemHistoryPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.session, widget.session) ||
+        oldWidget.itemId != widget.itemId ||
+        !identical(oldWidget.movementReader, widget.movementReader) ||
+        !identical(oldWidget.activityReader, widget.activityReader)) {
+      _controller.dispose();
+      _configure();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) {
+        final records = _controller.preview;
+        final message = !_controller.allowed
+            ? (ms ? 'Sejarah tidak tersedia.' : 'History unavailable.')
+            : _controller.loading
+            ? (ms ? 'Memuatkan sejarah…' : 'Loading history…')
+            : _controller.error != null
+            ? (ms
+                  ? 'Sebahagian sejarah tidak dapat dimuatkan.'
+                  : 'Some history could not be loaded.')
+            : _controller.complete && records.isEmpty
+            ? (ms ? 'Tiada sejarah item lagi.' : 'No item history yet.')
+            : !_controller.complete && records.length < 2
+            ? (ms
+                  ? 'Sejarah lanjut mungkin tersedia.'
+                  : 'More history may be available.')
+            : null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final record in records)
+              UnifiedItemHistoryRow(
+                key: ValueKey('preview-${record.key}'),
+                record: record,
+                currentUid: widget.session.uid,
+                onOpenHistory: widget.onOpen,
+              ),
+            if (message != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  message,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }

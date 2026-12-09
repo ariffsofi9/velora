@@ -97,6 +97,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   bool _suggestionsDismissed = false;
   bool _validateFields = false;
   String _photoReference = '';
+  bool _automaticPhoto = false;
 
   String selectedCategory = 'Meat';
   String selectedUnit = 'kg';
@@ -380,9 +381,9 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   }
 
   void _clearCatalogDefaults(String name) {
-    if (InventoryCatalog.isBundledReference(_photoReference) &&
-        _catalog?.photoForName(name) != _photoReference) {
+    if (_automaticPhoto && _catalog?.photoForName(name) != _photoReference) {
       _photoReference = '';
+      _automaticPhoto = false;
     }
 
     final recommendation = _recommendation;
@@ -415,6 +416,10 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
     setState(() {
       _suggestionsDismissed = true;
       _clearCatalogDefaults(itemNameController.text);
+      if (_automaticPhoto) {
+        _photoReference = '';
+        _automaticPhoto = false;
+      }
 
       if (_automaticCategory) {
         selectedCategory = _categoryBeforeRecommendation ?? 'Meat';
@@ -450,9 +455,9 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       selectedUnit = item.unit;
       _automaticCategory = true;
       _automaticUnit = true;
-      if (_photoReference.isEmpty ||
-          InventoryCatalog.isBundledReference(_photoReference)) {
+      if (_photoReference.isEmpty || _automaticPhoto) {
         _photoReference = item.photoReference;
+        _automaticPhoto = _photoReference.isNotEmpty;
       }
     });
     _nameFocus.unfocus();
@@ -527,7 +532,10 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
               enabled: _editable,
               onChanged: (value) {
                 if (_current && _editable) {
-                  setState(() => _photoReference = value);
+                  setState(() {
+                    _photoReference = value;
+                    _automaticPhoto = false;
+                  });
                 }
               },
             ),
@@ -558,6 +566,10 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
                   ? (value) {
                       if (_current && _editable) {
                         setState(() {
+                          if (_automaticPhoto && value != selectedCategory) {
+                            _photoReference = '';
+                            _automaticPhoto = false;
+                          }
                           selectedCategory = value;
                           _automaticCategory = false;
                         });
@@ -594,7 +606,6 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
               InventoryFormNote(
                 'Suggested units: ${[recommendations.unit, ...recommendations.alternatives].join(', ')}',
               ),
-            InventoryFormThreshold(unit: selectedUnit),
           ],
         ),
         InventoryFormSection(
