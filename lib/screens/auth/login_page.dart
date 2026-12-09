@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -11,6 +9,7 @@ import '../../services/workspace_resolver.dart';
 import '../../services/android_pilot_policy.dart';
 import '../../services/firebase_startup_config.dart';
 
+import 'account_selection_page.dart';
 import 'signup_page.dart';
 import 'forgot_password_page.dart';
 import 'welcome_page.dart';
@@ -24,8 +23,10 @@ class LoginPage extends StatefulWidget {
   final AuthService? authService;
   final WorkspaceResolver? workspaceResolver;
   final bool joiningWithInvitation;
+  final bool ownerOnboarding;
   final String? invitedEmail;
   final String? invitationCode;
+
   const LoginPage({
     super.key,
     this.pilot,
@@ -33,6 +34,7 @@ class LoginPage extends StatefulWidget {
     this.authService,
     this.workspaceResolver,
     this.joiningWithInvitation = false,
+    this.ownerOnboarding = false,
     this.invitedEmail,
     this.invitationCode,
   });
@@ -44,8 +46,10 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   AndroidPilotAuthDependencies? get _pilot =>
       widget.pilot ?? AndroidPilotAuthScope.read(context);
+
   bool _allows(AndroidPilotCapability capability) =>
       _pilot?.allows(capability) ?? true;
+
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
@@ -55,7 +59,9 @@ class _LoginPageState extends State<LoginPage> {
   @override
   void initState() {
     super.initState();
+
     emailController.text = widget.invitedEmail ?? '';
+
     if (widget.message != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showMessage(widget.message!, false);
@@ -72,6 +78,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> loginUser() async {
     if (isLoading) return;
+
     final email = emailController.text.trim();
     final password = passwordController.text.trim();
 
@@ -79,18 +86,25 @@ class _LoginPageState extends State<LoginPage> {
       showMessage('Please enter email and password.', true);
       return;
     }
-    if (widget.joiningWithInvitation && !_canJoinWithInvitation) return;
+
+    if (widget.joiningWithInvitation && !_canJoinWithInvitation) {
+      return;
+    }
 
     setState(() => isLoading = true);
 
     try {
       final pilot = _pilot;
+
       final authService =
           pilot?.authService ?? widget.authService ?? AuthService();
+
       await authService.signIn(email: email, password: password);
 
       if (!mounted || !identical(pilot, _pilot)) return;
+
       final joining = widget.joiningWithInvitation;
+
       final code =
           widget.invitationCode != null &&
               authService.firebaseAuth.currentUser?.email?.toLowerCase() ==
@@ -107,6 +121,12 @@ class _LoginPageState extends State<LoginPage> {
             resolver: widget.workspaceResolver,
             joiningWithInvitation: joining,
             invitationCode: code,
+            ownerOnboarding:
+                widget.ownerOnboarding &&
+                !joining &&
+                widget.invitedEmail != null &&
+                authService.firebaseAuth.currentUser?.email?.toLowerCase() ==
+                    widget.invitedEmail?.toLowerCase(),
           ),
         ),
       );
@@ -142,6 +162,7 @@ class _LoginPageState extends State<LoginPage> {
 
   void showMessage(String message, bool isError) {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         backgroundColor: isError ? AppColors.danger : AppColors.success,
@@ -154,208 +175,378 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   @override
-  Widget build(BuildContext context) => _pilot?.policy.isValid == false
-      ? const PilotAccessBlockedPage()
-      : _LoginLayout(
-          onBack: isLoading
-              ? null
-              : () {
-                  final navigator = Navigator.of(context);
-                  if (navigator.canPop()) {
-                    navigator.maybePop();
-                  } else {
+  Widget build(BuildContext context) => Theme(
+    data: authLightTheme,
+    child: Builder(builder: _buildLight),
+  );
+
+  Widget _buildLight(BuildContext context) {
+    if (_pilot?.policy.isValid == false) {
+      return const PilotAccessBlockedPage();
+    }
+
+    bool canRegister() => _allows(AndroidPilotCapability.registration);
+
+    void openSignUp({required bool joining}) {
+      if (!mounted ||
+          !context.mounted ||
+          isLoading ||
+          widget.joiningWithInvitation ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !canRegister() ||
+          (joining && !_canJoinWithInvitation)) {
+        return;
+      }
+
+      final pilot = _pilot;
+      final email = emailController.text.trim();
+
+      Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => SignUpPage(
+            pilot: pilot,
+            authService: widget.authService,
+            workspaceResolver: widget.workspaceResolver,
+            joiningWithInvitation: joining,
+            invitedEmail: joining ? email : null,
+          ),
+        ),
+      );
+    }
+
+    void openAccountSelection() {
+      if (isLoading ||
+          widget.joiningWithInvitation ||
+          !canRegister() ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+
+      FocusScope.of(context).unfocus();
+
+      showAccountSelectionPage(
+        context,
+        onOwner: () => openSignUp(joining: false),
+        onStaff: _canJoinWithInvitation
+            ? () => openSignUp(joining: true)
+            : null,
+      );
+    }
+
+    return _LoginLayout(
+      onBack: isLoading
+          ? null
+          : () {
+              final navigator = Navigator.of(context);
+
+              if (navigator.canPop()) {
+                navigator.maybePop();
+              } else {
+                final pilot = _pilot;
+
+                navigator.pushReplacement(
+                  MaterialPageRoute(builder: (_) => WelcomePage(pilot: pilot)),
+                );
+              }
+            },
+
+      footer: AuthAccountLink(
+        prompt: _authLabel(
+          context,
+          "Don't have an account?",
+          "Belum mempunyai akaun?",
+        ),
+        label: _authLabel(context, 'Sign Up', 'Daftar'),
+        onPressed: isLoading || widget.joiningWithInvitation || !canRegister()
+            ? null
+            : openAccountSelection,
+      ),
+
+      children: [
+        _LoginField(
+          label: _authLabel(context, 'Email address', 'Alamat e-mel'),
+          hint: 'Enter your email',
+          controller: emailController,
+          icon: Icons.mail_outline,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          enabled: !isLoading && widget.invitationCode == null,
+        ),
+
+        const SizedBox(height: 20),
+
+        _LoginField(
+          label: _authLabel(context, 'Password', 'Kata laluan'),
+          hint: 'Enter your password',
+          controller: passwordController,
+          icon: Icons.lock_outline,
+          autofillHints: const [AutofillHints.password],
+          obscure: hidePassword,
+          suffix: IconButton(
+            tooltip: hidePassword ? 'Show password' : 'Hide password',
+            icon: Icon(
+              hidePassword
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 20,
+            ),
+            onPressed: () {
+              setState(() {
+                hidePassword = !hidePassword;
+              });
+            },
+          ),
+        ),
+
+        const SizedBox(height: 4),
+
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            onPressed:
+                isLoading || !_allows(AndroidPilotCapability.passwordResetEmail)
+                ? null
+                : () {
+                    if (ModalRoute.of(context)?.isCurrent != true ||
+                        !_allows(AndroidPilotCapability.passwordResetEmail)) {
+                      return;
+                    }
+
                     final pilot = _pilot;
-                    navigator.pushReplacement(
+
+                    Navigator.push(
+                      context,
                       MaterialPageRoute(
-                        builder: (_) => WelcomePage(pilot: pilot),
+                        builder: (_) => ForgotPasswordPage(
+                          initialEmail: emailController.text.trim(),
+                          authService: pilot?.authService ?? widget.authService,
+                        ),
                       ),
                     );
-                  }
-                },
-          children: [
-            AuthField(
-              label: 'Email address',
-              controller: emailController,
-              keyboardType: TextInputType.emailAddress,
-              autofillHints: const [AutofillHints.email],
-              enabled: !isLoading && widget.invitationCode == null,
+                  },
+            child: Text(
+              _authLabel(context, 'Forgot Password?', 'Lupa kata laluan?'),
             ),
-            AuthField(
-              label: 'Password',
-              controller: passwordController,
-              autofillHints: const [AutofillHints.password],
-              obscure: hidePassword,
-              suffix: IconButton(
-                tooltip: hidePassword ? 'Show password' : 'Hide password',
-                icon: Icon(
-                  hidePassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
-                ),
-                onPressed: () {
-                  setState(() {
-                    hidePassword = !hidePassword;
-                  });
-                },
-              ),
-            ),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: TextButton(
-                onPressed:
-                    isLoading ||
-                        !_allows(AndroidPilotCapability.passwordResetEmail)
-                    ? null
-                    : () {
-                        if (ModalRoute.of(context)?.isCurrent != true ||
-                            !_allows(
-                              AndroidPilotCapability.passwordResetEmail,
-                            )) {
-                          return;
-                        }
-                        final pilot = _pilot;
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ForgotPasswordPage(
-                              initialEmail: emailController.text.trim(),
-                              authService:
-                                  pilot?.authService ?? widget.authService,
-                            ),
-                          ),
-                        );
-                      },
-                child: const Text('Forgot Password?'),
-              ),
-            ),
-            const SizedBox(height: 8),
-            AuthSubmit(
-              label: widget.joiningWithInvitation ? 'Log in to join' : 'Log In',
-              busy: isLoading,
-              onPressed: loginUser,
-            ),
-            if (_canJoinWithInvitation && !widget.joiningWithInvitation)
-              TextButton(
-                onPressed: isLoading
-                    ? null
-                    : () {
-                        final pilot = _pilot;
-                        final email = emailController.text.trim();
-                        final authService = widget.authService;
-                        final resolver = widget.workspaceResolver;
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => SignUpPage(
-                              pilot: pilot,
-                              authService: authService,
-                              workspaceResolver: resolver,
-                              joiningWithInvitation: true,
-                              invitedEmail: email,
-                            ),
-                          ),
-                        );
-                      },
-                child: const Text('Join with an Invitation'),
-              ),
-            const SizedBox(height: 16),
-            if (!widget.joiningWithInvitation)
-              AuthAccountLink(
-                prompt: 'Setting up your business?',
-                label: 'Owner sign-up',
-                onPressed:
-                    isLoading || !_allows(AndroidPilotCapability.registration)
-                    ? null
-                    : () {
-                        if (ModalRoute.of(context)?.isCurrent != true ||
-                            !_allows(AndroidPilotCapability.registration)) {
-                          return;
-                        }
-                        final pilot = _pilot;
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => SignUpPage(
-                              pilot: pilot,
-                              authService: widget.authService,
-                            ),
-                          ),
-                        );
-                      },
-              ),
-          ],
-        );
+          ),
+        ),
+
+        const SizedBox(height: 12),
+
+        SizedBox(
+          height: 56,
+          child: AuthSubmit(
+            label: _authLabel(context, 'Log In', 'Log Masuk'),
+            busy: isLoading,
+            onPressed: loginUser,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _LoginLayout extends StatelessWidget {
-  const _LoginLayout({required this.onBack, required this.children});
+  const _LoginLayout({
+    required this.onBack,
+    required this.children,
+    required this.footer,
+  });
 
   final VoidCallback? onBack;
   final List<Widget> children;
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+
     return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      resizeToAvoidBottomInset: true,
+
       appBar: onBack == null
           ? null
-          : AppBar(leading: BackButton(onPressed: onBack)),
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: EdgeInsets.symmetric(
-              horizontal: AppLayout.pageMargin(constraints.maxWidth),
-              vertical: AppSpacing.lg,
+          : AppBar(
+              leading: BackButton(onPressed: onBack),
+              backgroundColor: theme.scaffoldBackgroundColor,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              surfaceTintColor: Colors.transparent,
             ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: math.max(
-                  0.0,
-                  constraints.maxHeight - AppSpacing.xxl,
-                ),
-              ),
-              child: Align(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppLayout.formMaxWidth,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          const VeloraBrandSymbol(size: AppSpacing.xxl),
-                          const SizedBox(width: AppSpacing.sm),
-                          const Flexible(child: VeloraWordmark(height: 20)),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        'Welcome Back',
-                        style: text.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxHeight < 650;
+
+                return CustomScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          24,
+                          compact ? 8 : 12,
+                          24,
+                          24,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Center(
+                              child: VeloraBrandSymbol(
+                                size: compact ? 76 : 120,
+                              ),
+                            ),
+
+                            const SizedBox(height: 4),
+
+                            Center(
+                              child: VeloraWordmark(height: compact ? 24 : 30),
+                            ),
+
+                            SizedBox(height: compact ? 16 : 24),
+
+                            Text(
+                              'Log In',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                fontSize: compact ? 26 : 28,
+                                fontWeight: FontWeight.w700,
+                                height: 1.2,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+
+                            const SizedBox(height: 8),
+
+                            Text(
+                              'Welcome back to VELORA',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+
+                            SizedBox(height: compact ? 16 : 24),
+
+                            ...children,
+
+                            if (footer != null) ...[
+                              const SizedBox(height: 20),
+                              const SizedBox(height: 8),
+                              footer!,
+                            ],
+                          ],
                         ),
                       ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        'Log in to continue to Velora',
-                        style: text.bodyMedium?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xl),
-                      ...children,
-                    ],
-                  ),
-                ),
-              ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _LoginField extends StatelessWidget {
+  const _LoginField({
+    required this.label,
+    required this.hint,
+    required this.controller,
+    required this.icon,
+    this.obscure = false,
+    this.enabled = true,
+    this.suffix,
+    this.keyboardType,
+    this.autofillHints,
+  });
+
+  final String label;
+  final String hint;
+  final TextEditingController controller;
+  final IconData icon;
+  final bool obscure;
+  final bool enabled;
+  final Widget? suffix;
+  final TextInputType? keyboardType;
+  final Iterable<String>? autofillHints;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 8),
+
+        TextField(
+          controller: controller,
+          obscureText: obscure,
+          enabled: enabled,
+          keyboardType: keyboardType,
+          autofillHints: autofillHints,
+
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
+
+          decoration: InputDecoration(
+            labelText: label,
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            floatingLabelStyle: const TextStyle(fontSize: 0, height: 0),
+            hintText: hint,
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+              color: const Color(0xFF79685A),
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+            ),
+            constraints: const BoxConstraints(minHeight: 56),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 18,
+            ),
+            prefixIcon: Icon(
+              icon,
+              size: 20,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            suffixIcon: suffix,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _authLabel(BuildContext context, String en, String ms) {
+  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 }

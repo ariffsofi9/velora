@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/localization/app_language.dart';
 import 'user_profile_service.dart';
 import 'android_pilot_policy.dart';
 import 'owner_email_verification.dart';
@@ -106,6 +107,16 @@ class AuthService {
       profileSaved = true;
       session.requireCurrent();
       try {
+        await AppLanguage.restoreOrInitializeAccount(
+          prefs,
+          user.uid,
+          isCurrent: () => session?.isCurrent == true,
+        );
+      } catch (_) {
+        // Language preferences must not interrupt registration.
+      }
+      session.requireCurrent();
+      try {
         await FirebaseOwnerEmailVerification(
           pilotPolicy: _pilotPolicy,
           session: session,
@@ -176,6 +187,15 @@ class AuthService {
             'Unable to finish login. Please try again.',
           );
         }
+      }
+      try {
+        await AppLanguage.restoreOrInitializeAccount(
+          prefs,
+          user.uid,
+          isCurrent: () => _auth.currentUser?.uid == user.uid,
+        );
+      } catch (_) {
+        // Language preferences do not authorize or block login.
       }
       // Login establishes the session. WorkspaceGate checks verification before
       // resolving any café membership.
@@ -337,6 +357,18 @@ class AuthService {
         .authStateChanges()
         .timeout(const Duration(seconds: 15))
         .first;
-    return restored != null && restored.uid == _auth.currentUser?.uid;
+    if (restored == null || restored.uid != _auth.currentUser?.uid) {
+      return false;
+    }
+    try {
+      await AppLanguage.restoreOrInitializeAccount(
+        prefs,
+        restored.uid,
+        isCurrent: () => _auth.currentUser?.uid == restored.uid,
+      );
+    } catch (_) {
+      // Keep existing session restoration independent of language.
+    }
+    return restored.uid == _auth.currentUser?.uid;
   }
 }

@@ -87,15 +87,17 @@ class DashboardContent extends StatelessWidget {
               onStockTap: onStockAlertTap,
             ),
             if (showInventoryHealth) ...[
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: 10),
               InventoryHealthCard(
                 total: totalItems,
+                expired: expired,
+                onTap: onAlertTap,
                 nearExpiry: nearExpiry,
                 lowStock: lowStock,
                 outOfStock: outOfStock,
               ),
             ],
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: 18),
             Text(
               'Quick Actions',
               style: text.titleMedium?.copyWith(
@@ -103,11 +105,11 @@ class DashboardContent extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: 10),
             LayoutBuilder(
               builder: (context, size) {
                 final four =
-                    size.maxWidth >= 320 &&
+                    size.maxWidth >= 300 &&
                     MediaQuery.textScalerOf(context).scale(12) <= 16;
                 final actions = [
                   _action(context, 'Add Item', Icons.add_rounded, onAddTap),
@@ -128,7 +130,7 @@ class DashboardContent extends StatelessWidget {
                     ),
                   _action(
                     context,
-                    'Discover',
+                    'Discover AI',
                     Icons.explore_outlined,
                     onSuggestionTap,
                   ),
@@ -155,7 +157,7 @@ class DashboardContent extends StatelessWidget {
                 return Column(
                   children: [
                     for (var index = 0; index < actions.length; index += 2) ...[
-                      if (index > 0) const SizedBox(height: AppSpacing.md),
+                      if (index > 0) const SizedBox(height: 10),
                       row(actions.skip(index).take(2).toList()),
                     ],
                   ],
@@ -182,7 +184,7 @@ class DashboardContent extends StatelessWidget {
                   avatar: avatar,
                   businessIdentity: businessIdentity,
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: 18),
                 if (split)
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -194,7 +196,7 @@ class DashboardContent extends StatelessWidget {
                   )
                 else ...[
                   summary,
-                  const SizedBox(height: AppSpacing.lg),
+                  const SizedBox(height: 18),
                   recentActivity,
                 ],
               ],

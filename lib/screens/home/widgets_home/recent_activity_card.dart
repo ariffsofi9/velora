@@ -1,7 +1,7 @@
-import '../../../widgets/loading_skeleton.dart';
-import '../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/loading_skeleton.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../models/workspace_activity.dart';
 import '../../../repositories/workspace_activity_repository.dart';
 import '../../../services/workspace_session.dart';
@@ -11,6 +11,7 @@ class RecentActivityCard extends StatefulWidget {
   final WorkspaceActivityRepository? activityRepository;
   final Map<String, Map<String, dynamic>> inventoryItems;
   final VoidCallback? onViewAll;
+
   const RecentActivityCard({
     super.key,
     this.workspaceSession,
@@ -40,6 +41,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
   @override
   void didUpdateWidget(covariant RecentActivityCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(oldWidget.activityRepository, widget.activityRepository)) {
       _load();
@@ -51,7 +53,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
   }
 
   String _formatType(WorkspaceActivity activity) => switch (activity.type) {
-    WorkspaceActivityType.inventoryCreated => 'Item Created',
+    WorkspaceActivityType.inventoryCreated => 'Item Added',
     WorkspaceActivityType.inventoryUpdated => 'Item Updated',
     WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
     WorkspaceActivityType.inventoryStockAdjusted =>
@@ -61,93 +63,279 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
   };
 
   IconData _icon(WorkspaceActivity activity) => switch (activity.type) {
-    WorkspaceActivityType.inventoryCreated => Icons.add_circle_outline,
+    WorkspaceActivityType.inventoryCreated => Icons.add,
+    WorkspaceActivityType.inventoryUpdated => Icons.edit_outlined,
+    WorkspaceActivityType.inventoryUpdateNoop => Icons.check_circle_outline,
     WorkspaceActivityType.inventoryStockAdjusted =>
-      activity.direction == 'in'
-          ? Icons.add_circle_outline
-          : Icons.remove_circle_outline,
-    _ => Icons.history_rounded,
+      activity.direction == 'in' ? Icons.south_west : Icons.north_east,
+    WorkspaceActivityType.inventoryArchived => Icons.archive_outlined,
+    WorkspaceActivityType.inventoryRestored => Icons.history_rounded,
   };
 
   Color _color(BuildContext context, WorkspaceActivity activity) {
     final colors = Theme.of(context).colorScheme;
-    final dark = colors.brightness == Brightness.dark;
+
     if (activity.type == WorkspaceActivityType.inventoryStockAdjusted) {
-      if (activity.direction == 'out') {
-        return dark ? AppDarkColors.warning : AppColors.warning;
-      }
       if (activity.direction == 'in') {
-        return dark ? AppDarkColors.success : AppColors.success;
+        return colors.brightness == Brightness.dark
+            ? AppDarkColors.success
+            : AppColors.success;
       }
+
+      return colors.primary;
     }
+
+    if (activity.type == WorkspaceActivityType.inventoryUpdated) {
+      return colors.onSurfaceVariant;
+    }
+
     return colors.primary;
   }
 
   String _timeAgo(DateTime time) {
     final diff = DateTime.now().difference(time);
+
     if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
-    if (diff.inHours < 24) {
-      return '${diff.inHours} ${diff.inHours == 1 ? 'hour' : 'hours'} ago';
+    if (diff.inMinutes < 60) {
+      return '${diff.inMinutes} min ago';
     }
+
+    if (diff.inHours < 24) {
+      return '${diff.inHours} ${diff.inHours == 1 ? 'hr' : 'hrs'} ago';
+    }
+
     return '${diff.inDays} ${diff.inDays == 1 ? 'day' : 'days'} ago';
   }
 
-  String _message(WorkspaceActivity activity) {
-    final item =
-        activity.itemName ??
+  String _itemName(WorkspaceActivity activity) {
+    return activity.itemName ??
         widget.inventoryItems[activity.itemId]?['name'] as String? ??
         'Inventory item';
-    return switch (activity.type) {
-      WorkspaceActivityType.inventoryCreated => '$item added to inventory',
-      WorkspaceActivityType.inventoryUpdated => '$item metadata updated',
-      WorkspaceActivityType.inventoryUpdateNoop => '$item was already current',
-      WorkspaceActivityType.inventoryStockAdjusted =>
-        '$item \u2022 ${activity.direction == 'in' ? '+' : '-'}${activity.quantity} ${activity.unit}',
-      WorkspaceActivityType.inventoryArchived => '$item archived',
-      WorkspaceActivityType.inventoryRestored => '$item restored',
-    };
+  }
+
+  String _quantity(WorkspaceActivity activity) {
+    if (activity.type != WorkspaceActivityType.inventoryStockAdjusted) {
+      return '';
+    }
+
+    final sign = activity.direction == 'in' ? '+' : '\u2212';
+
+    return '$sign${activity.quantity} ${activity.unit}';
+  }
+
+  Widget _emptyState(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.history_rounded,
+              size: 23,
+              color: colors.onSurfaceVariant.withValues(alpha: .65),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'No activity yet',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+                color: colors.onSurface,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Your inventory changes will appear here.',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w400,
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _activityRow(BuildContext context, WorkspaceActivity activity) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final color = _color(context, activity);
+
+    final itemName = _itemName(activity);
+    final operation = _formatType(activity);
+    final quantity = _quantity(activity);
+    final time = _timeAgo(activity.createdAt);
+
+    final nameStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: FontWeight.w500,
+      color: colors.onSurface,
+    );
+
+    final detailStyle = theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w400,
+      color: colors.onSurfaceVariant,
+    );
+
+    final quantityStyle = theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w400,
+      color: color,
+    );
+
+    final isStockMovement =
+        activity.type == WorkspaceActivityType.inventoryStockAdjusted;
+
+    final iconTile = Container(
+      width: 32,
+      height: 32,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: isStockMovement
+            ? color.withValues(alpha: .09)
+            : colors.onSurfaceVariant.withValues(alpha: .045),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Icon(_icon(activity), color: color, size: 15),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+
+        final compact = constraints.maxWidth / scale < 250;
+
+        final details = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(itemName, style: nameStyle),
+            const SizedBox(height: 4),
+            Text(operation, style: detailStyle),
+          ],
+        );
+
+        if (compact) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              iconTile,
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    details,
+                    const SizedBox(height: 5),
+                    if (quantity.isNotEmpty)
+                      Text(quantity, style: quantityStyle),
+                    Text(time, style: detailStyle),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            iconTile,
+            const SizedBox(width: 11),
+            Expanded(flex: 3, child: details),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (quantity.isNotEmpty) ...[
+                    Text(
+                      quantity,
+                      textAlign: TextAlign.end,
+                      style: quantityStyle,
+                    ),
+                    const SizedBox(height: 4),
+                  ],
+                  Text(time, textAlign: TextAlign.end, style: detailStyle),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Container(
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme;
+
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(12),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+          const SizedBox(height: 8),
           Row(
             children: [
               Expanded(
                 child: Text(
                   'Recent Activity',
                   style: text.titleMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
+                    color: colors.onSurface,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
               if (widget.onViewAll != null)
-                TextButton(
-                  key: const ValueKey('open-activity'),
-                  onPressed: widget.onViewAll,
-                  child: const Text('View All'),
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      key: const ValueKey('open-activity'),
+                      onPressed: widget.onViewAll,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colors.primary,
+                        padding: EdgeInsets.zero,
+                        textStyle: text.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w400,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'View all',
+                              textAlign: TextAlign.end,
+                              style: text.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.chevron_right, size: 14),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
             ],
           ),
-          const SizedBox(height: 12),
           if (widget.workspaceSession == null)
             Text(
               'Open Activity to view your workspace inventory history.',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             )
           else
             FutureBuilder<WorkspaceActivityPage>(
@@ -159,9 +347,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                     children: [
                       Text(
                         'Recent activity cannot load right now.',
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
+                        style: text.bodySmall?.copyWith(color: colors.error),
                       ),
                       if (_valid)
                         TextButton(
@@ -171,6 +357,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                     ],
                   );
                 }
+
                 if (!snapshot.hasData) {
                   return const LoadingSkeleton(
                     key: ValueKey('recent-activity-loading'),
@@ -182,104 +369,34 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                     ),
                   );
                 }
+
                 final docs = [...snapshot.data!.activities]
                   ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-                final visible = docs.take(5).toList();
-                if (docs.isEmpty) {
-                  return Text(
-                    'No stock activity yet.',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  );
+
+                final visible = docs.take(4).toList();
+
+                if (visible.isEmpty) {
+                  return _emptyState(context);
                 }
+
                 return Column(
-                  children: visible.map((doc) {
-                    final type = doc;
-                    final color = _color(context, type);
-                    return Container(
-                      key: ValueKey('recent-${doc.id}'),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      decoration: BoxDecoration(
-                        border: doc == visible.last
-                            ? null
-                            : Border(
-                                bottom: BorderSide(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.outlineVariant,
-                                ),
-                              ),
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          CircleAvatar(
-                            radius: 14,
-                            backgroundColor: color.withAlpha(20),
-                            child: Icon(
-                              _icon(type),
-                              color: color,
-                              size: AppIconSize.compact,
+                  children: [
+                    for (final doc in visible)
+                      Container(
+                        key: ValueKey('recent-${doc.id}'),
+                        constraints: const BoxConstraints(minHeight: 72),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: colors.outlineVariant,
+                              width: .7,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _formatType(type),
-                                  style: text.titleSmall?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurface,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _message(doc),
-                                  style: text.bodySmall?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                                ),
-                                if (MediaQuery.textScalerOf(context).scale(12) >
-                                        16 ||
-                                    MediaQuery.sizeOf(context).width < 375) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _timeAgo(doc.createdAt),
-                                    style: text.bodySmall?.copyWith(
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                          if (MediaQuery.textScalerOf(context).scale(12) <=
-                                  16 &&
-                              MediaQuery.sizeOf(context).width >= 375) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              _timeAgo(doc.createdAt),
-                              style: text.bodySmall?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ],
+                        ),
+                        child: _activityRow(context, doc),
                       ),
-                    );
-                  }).toList(),
+                  ],
                 );
               },
             ),

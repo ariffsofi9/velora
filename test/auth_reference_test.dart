@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/screens/auth/account_selection_page.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/signup_page.dart';
 import 'package:velora/screens/auth/splash_page.dart';
@@ -37,21 +38,31 @@ void main() {
     (tester) async {
       await tester.pumpWidget(_app(const LoginPage()));
       expect(
-        tester.widget<Text>(find.text('Welcome Back')).style?.fontWeight,
+        tester.widget<Text>(find.text('Log In').first).style?.fontWeight,
         FontWeight.w700,
       );
+      final subtitle = find.text('Welcome back to VELORA');
+      final subtitleStyle = DefaultTextStyle.of(
+        tester.element(subtitle),
+      ).style.merge(tester.widget<Text>(subtitle).style);
+      expect(subtitleStyle.fontWeight ?? FontWeight.normal, FontWeight.w400);
+      final field = tester.widget<TextField>(find.byType(TextField).first);
+      final inputContext = tester.element(find.byType(TextField).first);
+      final inputTheme = Theme.of(inputContext);
+      final inputStyle = inputTheme.textTheme.bodyLarge!.merge(field.style);
+
+      expect(inputStyle.fontWeight ?? FontWeight.normal, FontWeight.w400);
+
+      final label = find.text('Email address');
       expect(
         tester
-            .widget<Text>(find.text('Log in to continue to Velora'))
-            .style
-            ?.fontWeight,
-        FontWeight.w400,
+            .widgetList<Text>(label)
+            .any((text) => text.style?.fontWeight == FontWeight.w600),
+        isTrue,
       );
-      final field = tester.widget<TextField>(find.byType(TextField).first);
-      expect(field.style?.fontWeight, FontWeight.w400);
-      expect(field.decoration?.labelStyle?.fontWeight, FontWeight.w400);
-      expect(field.decoration?.floatingLabelStyle?.fontWeight, FontWeight.w600);
-      expect(field.decoration?.hintStyle?.fontWeight, FontWeight.w400);
+
+      final hintStyle = inputStyle.merge(field.decoration?.hintStyle);
+      expect(hintStyle.fontWeight ?? FontWeight.normal, FontWeight.w400);
       final button = tester.widget<FilledButton>(find.byType(FilledButton));
       expect(button.style?.textStyle?.resolve({})?.fontWeight, FontWeight.w600);
     },
@@ -118,7 +129,10 @@ void main() {
       isFalse,
     );
     await tester.ensureVisible(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
     await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(find.text('Please enter email and password.'), findsOneWidget);
   });
@@ -127,16 +141,54 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(_app(const LoginPage()));
-    final originalLogin = tester.state(find.byType(LoginPage));
-    await tester.ensureVisible(find.text('Owner sign-up'));
-    await tester.tap(find.text('Owner sign-up'));
+    final signUp = find.widgetWithText(TextButton, 'Sign Up');
+    await tester.ensureVisible(signUp);
     await tester.pumpAndSettle();
+    expect(signUp.hitTestable(), findsOneWidget);
+    await tester.tap(signUp);
+    await tester.pumpAndSettle();
+
+    final owner = find.text('Owner');
+    await tester.ensureVisible(owner);
+    await tester.pumpAndSettle();
+    expect(owner.hitTestable(), findsOneWidget);
+    await tester.tap(owner);
+    await tester.pumpAndSettle();
+    expect(find.byType(SignUpPage), findsNothing);
+    final proceed = find.byKey(const ValueKey('account-continue'));
+    await tester.ensureVisible(proceed);
+    await tester.pumpAndSettle();
+    await tester.tap(proceed);
+    await tester.pumpAndSettle();
+
     expect(find.byType(SignUpPage), findsOneWidget);
-    await tester.ensureVisible(find.text('Log in'));
-    await tester.tap(find.text('Log in'));
+    expect(
+      tester.widget<SignUpPage>(find.byType(SignUpPage)).joiningWithInvitation,
+      isFalse,
+    );
+
+    final login = find.widgetWithText(TextButton, 'Log In');
+
+    await tester.scrollUntilVisible(
+      login,
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(SignUpPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      maxScrolls: 20,
+    );
+
     await tester.pumpAndSettle();
+    expect(login.hitTestable(), findsOneWidget);
+    await tester.tap(login);
+    await tester.pumpAndSettle();
+
     expect(find.byType(LoginPage), findsOneWidget);
-    expect(tester.state(find.byType(LoginPage)), same(originalLogin));
+    expect(find.byType(SignUpPage, skipOffstage: false), findsNothing);
+    expect(find.byType(LoginPage, skipOffstage: false), findsOneWidget);
     expect(
       Navigator.of(tester.element(find.byType(LoginPage))).canPop(),
       isFalse,
@@ -157,9 +209,15 @@ void main() {
       await tester.enterText(fields.at(index), text);
     }
     await tester.ensureVisible(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile).hitTestable(), findsOneWidget);
     await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
     await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(
       find.text('Please agree to the Terms & Conditions.'),
@@ -167,7 +225,7 @@ void main() {
     );
   });
 
-  testWidgets('Welcome scrolls at 2x text and Get Started opens Login', (
+  testWidgets('Welcome scrolls at 2x text and account selection opens Login', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 360);
@@ -179,8 +237,23 @@ void main() {
     await tester.ensureVisible(action);
     await tester.pumpAndSettle();
     expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+    expect(action.hitTestable(), findsOneWidget);
     await tester.tap(action);
     await tester.pumpAndSettle();
+
+    expect(find.byType(AccountSelectionPage), findsOneWidget);
+
+    final login = find.descendant(
+      of: find.byType(AccountSelectionPage),
+      matching: find.widgetWithText(TextButton, 'Log In'),
+    );
+
+    await tester.ensureVisible(login);
+    await tester.pumpAndSettle();
+    expect(login.hitTestable(), findsOneWidget);
+    await tester.tap(login);
+    await tester.pumpAndSettle();
+
     expect(find.byType(LoginPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -267,8 +340,7 @@ void main() {
               );
               for (final child in [
                 find.byType(VeloraWordmark),
-                find.text('AI Smart Inventory for F&B Businesses'),
-                find.byType(LinearProgressIndicator),
+                find.byType(VeloraBrandSymbol),
               ]) {
                 final bounds = tester.getRect(child);
                 expect(bounds.left, greaterThanOrEqualTo(safeBounds.left));

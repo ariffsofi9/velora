@@ -7,6 +7,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/animation/app_motion.dart';
+
 import '../../../services/workspace_inventory_create_service.dart';
 import '../../../services/workspace_inventory_https_transport.dart'
     show HttpsWorkspaceInventory, InventoryHttpsCreateException;
@@ -56,6 +58,19 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
     super.didChangeDependencies();
     context.dependOnInheritedWidgetOfExactType<AndroidPilotAuthScope>();
     if (!identical(_boundPolicy, _policy)) _policyBlocked = true;
+    if (!_loadedCatalog && _allowed) {
+      _loadedCatalog = true;
+      _loadCatalog(DefaultAssetBundle.of(context));
+    }
+  }
+
+  Future<void> _loadCatalog(AssetBundle bundle) async {
+    try {
+      final catalog = await InventoryCatalog.load(bundle);
+      if (_current) setState(() => _catalog = catalog);
+    } catch (error) {
+      debugPrint('Inventory catalog unavailable: $error');
+    }
   }
 
   @override
@@ -70,6 +85,18 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
 
   final itemNameController = TextEditingController();
   final quantityController = TextEditingController();
+
+  final _nameFocus = FocusNode();
+  InventoryCatalog? _catalog;
+  InventoryCatalogItem? _recommendation;
+  String? _categoryBeforeRecommendation;
+  String? _unitBeforeRecommendation;
+  bool _automaticCategory = false;
+  bool _automaticUnit = false;
+  bool _loadedCatalog = false;
+  bool _suggestionsDismissed = false;
+  bool _validateFields = false;
+  String _photoReference = '';
 
   String selectedCategory = 'Meat';
   String selectedUnit = 'kg';
@@ -86,15 +113,13 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   String? _submissionFingerprint;
   String? _idempotencyKey;
 
-  final categories = ['Meat', 'Dairy', 'Vegetable', 'Fruit', 'Bakery', 'Other'];
-  final units = ['kg', 'g', 'L', 'ml', 'pcs'];
-
   bool get _hasVerifiedWorkspace => widget.workspaceSession != null;
 
   @override
   void initState() {
     super.initState();
     _boundPolicy = _policy;
+    _nameFocus.addListener(_onNameFocus);
     WidgetsBinding.instance.addObserver(this);
     widget.workspaceSession?.addListener(_onAvailability);
   }
@@ -104,6 +129,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     widget.workspaceSession?.removeListener(_onAvailability);
     _confirmationTimer?.cancel();
+    _nameFocus.dispose();
     itemNameController.dispose();
     quantityController.dispose();
     super.dispose();
@@ -163,11 +189,19 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
 
   Future<void> _pickExpiryDate() async {
     if (!_current || !_editable) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final last = DateTime(max(2035, today.year + 1), 12, 31);
+    final selected = selectedDate;
     final pickedDate = await showDatePicker(
       context: context,
-      firstDate: DateTime.now(),
-      lastDate: DateTime(2035),
-      initialDate: DateTime.now(),
+      firstDate: today,
+      lastDate: last,
+      initialDate:
+          selected != null &&
+              !selected.isBefore(today) &&
+              !selected.isAfter(last)
+          ? selected
+          : today,
     );
 
     if (pickedDate != null && _current && _editable) {
@@ -189,25 +223,15 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       return;
     }
 
-    final quantityText = quantityController.text.trim();
-    final name = itemNameController.text.trim().replaceAll(RegExp(r'\s+'), ' ');
-    final quantity = RegExp(r'^[0-9]+$').hasMatch(quantityText)
-        ? int.tryParse(quantityText)
-        : null;
-    if (name.isEmpty || quantityText.isEmpty || selectedDate == null) {
-      _showMessage('Please fill item name, quantity and expiry date');
-      return;
-    }
-    if (quantity == null || quantity < 0) {
-      _showMessage('Quantity must be a whole number of zero or more.');
-      return;
-    }
-    if (quantity > 9007199254740991) {
-      _showMessage('Quantity exceeds the supported range.');
-      return;
-    }
-    if (name.length > 100 || RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(name)) {
-      _showMessage('Enter a valid item name of up to 100 characters.');
+    final name = _name;
+    final quantity = _quantity;
+    if (_nameError != null || _quantityError != null || selectedDate == null) {
+      setState(() => _validateFields = true);
+      if (name.isEmpty ||
+          quantityController.text.trim().isEmpty ||
+          selectedDate == null) {
+        _showMessage('Please fill item name, quantity and expiry date');
+      }
       return;
     }
 
@@ -218,9 +242,10 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         idempotencyKey: 'pending-idempotency-key',
         name: name,
         category: selectedCategory,
-        quantity: quantity,
+        quantity: quantity!,
         unit: selectedUnit,
         expiryDate: selectedDate!,
+        imageUrl: _photoReference,
       );
       final fingerprint = requestWithoutKey.fingerprint;
       if (_submissionFingerprint != fingerprint || _idempotencyKey == null) {
@@ -235,6 +260,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         quantity: requestWithoutKey.quantity,
         unit: requestWithoutKey.unit,
         expiryDate: requestWithoutKey.expiryDate,
+        imageUrl: requestWithoutKey.imageUrl,
       );
 
       await creator.createItem(request);
@@ -320,9 +346,116 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       'Unable to add the item right now. Please retry.',
   };
 
-  String get expiryText {
-    if (selectedDate == null) return 'Select date';
-    return '${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}';
+  String get _name =>
+      itemNameController.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  int? get _quantity {
+    final text = quantityController.text.trim();
+    return RegExp(r'^[0-9]+$').hasMatch(text) ? int.tryParse(text) : null;
+  }
+
+  String? get _nameError {
+    if (_name.isEmpty) return 'Enter an item name.';
+    if (_name.length > 100 || RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(_name)) {
+      return 'Enter a valid item name of up to 100 characters.';
+    }
+    return null;
+  }
+
+  String? get _quantityError {
+    final text = quantityController.text.trim();
+    if (text.isEmpty) return 'Enter a quantity.';
+    if (!RegExp(r'^[0-9]+$').hasMatch(text)) {
+      return 'Quantity must be a whole number of zero or more.';
+    }
+    final quantity = _quantity;
+    if (quantity == null || quantity > 9007199254740991) {
+      return 'Quantity exceeds the supported range.';
+    }
+    return null;
+  }
+
+  void _onNameFocus() {
+    if (mounted) setState(() {});
+  }
+
+  void _clearCatalogDefaults(String name) {
+    if (InventoryCatalog.isBundledReference(_photoReference) &&
+        _catalog?.photoForName(name) != _photoReference) {
+      _photoReference = '';
+    }
+
+    final recommendation = _recommendation;
+    if (recommendation != null &&
+        recommendation.name.trim().toLowerCase() != name.trim().toLowerCase()) {
+      if (_automaticCategory) {
+        selectedCategory = _categoryBeforeRecommendation ?? 'Meat';
+      }
+      if (_automaticUnit) {
+        selectedUnit = _unitBeforeRecommendation ?? 'kg';
+      }
+      _automaticCategory = false;
+      _automaticUnit = false;
+      _recommendation = null;
+    }
+  }
+
+  void _onItemNameChanged(String value) {
+    if (!_current || !_editable) return;
+
+    setState(() {
+      _suggestionsDismissed = false;
+      _clearCatalogDefaults(value);
+    });
+  }
+
+  void _useCustomItemName() {
+    if (!_current || !_editable) return;
+
+    setState(() {
+      _suggestionsDismissed = true;
+      _clearCatalogDefaults(itemNameController.text);
+
+      if (_automaticCategory) {
+        selectedCategory = _categoryBeforeRecommendation ?? 'Meat';
+      }
+      if (_automaticUnit) {
+        selectedUnit = _unitBeforeRecommendation ?? 'kg';
+      }
+
+      _automaticCategory = false;
+      _automaticUnit = false;
+      _recommendation = null;
+    });
+
+    _nameFocus.unfocus();
+  }
+
+  void _selectSuggestion(InventoryCatalogItem item) {
+    if (!_current || !_editable) return;
+    setState(() {
+      itemNameController.value = TextEditingValue(
+        text: item.name,
+        selection: TextSelection.collapsed(offset: item.name.length),
+      );
+      _suggestionsDismissed = true;
+      _recommendation = item;
+      if (!_automaticCategory) {
+        _categoryBeforeRecommendation = selectedCategory;
+      }
+      if (!_automaticUnit) {
+        _unitBeforeRecommendation = selectedUnit;
+      }
+      selectedCategory = item.category;
+      selectedUnit = item.unit;
+      _automaticCategory = true;
+      _automaticUnit = true;
+      if (_photoReference.isEmpty ||
+          InventoryCatalog.isBundledReference(_photoReference)) {
+        _photoReference = item.photoReference;
+      }
+    });
+    _nameFocus.unfocus();
   }
 
   @override
@@ -334,95 +467,238 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
 
   Widget _buildContent(BuildContext context) {
     if (!_allowed) return const PilotAccessBlockedPage();
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.symmetric(
-            horizontal: ((MediaQuery.sizeOf(context).width - 640) / 2).clamp(
-              20.0,
-              double.infinity,
+    final recommendations = _recommendation;
+    final suggestedUnits = {
+      if (recommendations != null) ...[
+        recommendations.unit,
+        ...recommendations.alternatives,
+      ],
+      ...InventoryCatalog.units,
+    }.toList();
+    final quantity = AddItemTextField(
+      label: (Localizations.localeOf(context).languageCode == 'ms'
+          ? 'Kuantiti *'
+          : 'Quantity *'),
+      controller: quantityController,
+      hint: '0',
+      keyboardType: TextInputType.number,
+      enabled: _editable,
+      error: _validateFields ? _quantityError : null,
+      onChanged: (_) {
+        if (_validateFields) setState(() {});
+      },
+    );
+    final unit = AddItemDropdown(
+      label: (Localizations.localeOf(context).languageCode == 'ms'
+          ? 'Unit *'
+          : 'Unit *'),
+      value: selectedUnit,
+      items: suggestedUnits,
+      onChanged: _editable
+          ? (value) {
+              if (_current && _editable) {
+                setState(() {
+                  selectedUnit = value;
+                  _automaticUnit = false;
+                });
+              }
+            }
+          : null,
+    );
+
+    return InventoryItemForm(
+      title: (Localizations.localeOf(context).languageCode == 'ms'
+          ? 'Tambah Item'
+          : 'Add Item'),
+      subtitle: (Localizations.localeOf(context).languageCode == 'ms'
+          ? 'Tambah item baharu ke inventori anda.'
+          : 'Add a new item to your inventory.'),
+      children: [
+        InventoryFormSection(
+          title: (Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Butiran Item'
+              : 'Item Details'),
+          divider: false,
+          children: [
+            InventoryFormPhoto(
+              reference: _photoReference,
+              nameController: itemNameController,
+              category: selectedCategory,
+              enabled: _editable,
+              onChanged: (value) {
+                if (_current && _editable) {
+                  setState(() => _photoReference = value);
+                }
+              },
             ),
-            vertical: 16,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const AddItemHeader(),
-              if (_confirmationPending) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Confirmation pending. Return to Inventory and open Inventory recovery.',
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AddItemTextField(
+                  label: (Localizations.localeOf(context).languageCode == 'ms'
+                      ? 'Nama item *'
+                      : 'Item name *'),
+                  controller: itemNameController,
+                  hint: 'Enter item name',
+                  enabled: _editable,
+                  focusNode: _nameFocus,
+                  error: _validateFields ? _nameError : null,
+                  onChanged: _onItemNameChanged,
                 ),
+                _suggestions(context),
               ],
-              const SizedBox(height: 20),
-              const AddItemTextFieldLabel(text: 'Item Name'),
-              AddItemTextField(
-                controller: itemNameController,
-                hint: 'e.g. Chicken Breast',
-                enabled: _editable,
-              ),
-              const SizedBox(height: 16),
-              const AddItemTextFieldLabel(text: 'Category'),
-              AddItemDropdown(
-                value: selectedCategory,
-                items: categories,
-                onChanged: _editable
-                    ? (value) {
-                        if (!_current || !_editable || value == null) return;
-                        setState(() => selectedCategory = value);
+            ),
+            AddItemDropdown(
+              label: (Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Kategori *'
+                  : 'Category *'),
+              value: selectedCategory,
+              items: InventoryCatalog.categories,
+              onChanged: _editable
+                  ? (value) {
+                      if (_current && _editable) {
+                        setState(() {
+                          selectedCategory = value;
+                          _automaticCategory = false;
+                        });
                       }
-                    : null,
-              ),
-              const SizedBox(height: 16),
-              const AddItemTextFieldLabel(text: 'Quantity'),
-              Row(
-                children: [
-                  Expanded(
-                    child: AddItemTextField(
-                      controller: quantityController,
-                      hint: '0',
-                      keyboardType: TextInputType.number,
-                      enabled: _editable,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                    width: 60 + MediaQuery.textScalerOf(context).scale(14) * 2,
-                    child: AddItemDropdown(
-                      value: selectedUnit,
-                      items: units,
-                      onChanged: _editable
-                          ? (value) {
-                              if (!_current || !_editable || value == null) {
-                                return;
-                              }
-                              setState(() => selectedUnit = value);
-                            }
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const AddItemTextFieldLabel(text: 'Expiry Date'),
-              AddItemDateBox(
-                expiryText: expiryText,
-                selectedDate: selectedDate,
-                enabled: _editable,
-                onTap: _pickExpiryDate,
-              ),
-              const SizedBox(height: 24),
-              AddItemSaveButton(
-                isSaving: isSaving,
-                enabled: _editable,
-                onTap: _saveItem,
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
+                    }
+                  : null,
+            ),
+          ],
         ),
-      ),
+        InventoryFormSection(
+          title: (Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Maklumat Stok'
+              : 'Stock Information'),
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+                if (constraints.maxWidth / scale < 225) {
+                  return Column(
+                    children: [quantity, const SizedBox(height: 8), unit],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: quantity),
+                    const SizedBox(width: 8),
+                    Expanded(child: unit),
+                  ],
+                );
+              },
+            ),
+            if (recommendations != null)
+              InventoryFormNote(
+                'Suggested units: ${[recommendations.unit, ...recommendations.alternatives].join(', ')}',
+              ),
+            InventoryFormThreshold(unit: selectedUnit),
+          ],
+        ),
+        InventoryFormSection(
+          title: (Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Penyimpanan & Luput'
+              : 'Storage & Expiry'),
+          children: [
+            AddItemDateBox(
+              label: (Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Tarikh simpan'
+                  : 'Stored on'),
+              date: DateTime.now(),
+            ),
+            AddItemDateBox(
+              key: const ValueKey('add-expiry-date'),
+              label: (Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Tarikh luput *'
+                  : 'Expiry date *'),
+              date: selectedDate,
+              error: _validateFields && selectedDate == null
+                  ? 'Select an expiry date.'
+                  : null,
+              onTap: _editable ? _pickExpiryDate : null,
+            ),
+          ],
+        ),
+        if (_confirmationPending)
+          const InventoryFormNote(
+            'Confirmation pending. Return to Inventory and open Inventory recovery.',
+          ),
+        AddItemSaveButton(
+          isSaving: isSaving,
+          enabled: _editable,
+          onTap: _saveItem,
+        ),
+      ],
+    );
+  }
+
+  Widget _suggestions(BuildContext context) {
+    final matches = _editable && _nameFocus.hasFocus && !_suggestionsDismissed
+        ? _catalog?.search(
+                itemNameController.text,
+                workspaceType: widget.workspaceSession?.businessType,
+              ) ??
+              const <InventoryCatalogItem>[]
+        : const <InventoryCatalogItem>[];
+    final theme = Theme.of(context);
+    return AnimatedSize(
+      alignment: Alignment.topCenter,
+      duration: AppMotion.duration(context, AppMotion.selection),
+      child: matches.isEmpty
+          ? const SizedBox(width: double.infinity)
+          : TextFieldTapRegion(
+              child: Material(
+                color: theme.colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  side: BorderSide(color: theme.colorScheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: InventoryFormNote('Suggested items'),
+                    ),
+                    for (final item in matches)
+                      ListTile(
+                        dense: true,
+                        leading: SizedBox.square(
+                          dimension: 30,
+                          child: InventoryItemPhoto(
+                            reference: item.photoReference,
+                            fallback: Icon(
+                              inventoryCategoryIcon(item.category),
+                              size: 20,
+                              color: theme.colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          item.displayName(
+                            Localizations.localeOf(context).languageCode,
+                          ),
+                        ),
+                        subtitle: Text('${item.category} · ${item.unit}'),
+                        trailing: const Icon(Icons.add, size: 18),
+                        onTap: () => _selectSuggestion(item),
+                      ),
+                    TextButton.icon(
+                      onPressed: _useCustomItemName,
+                      icon: const Icon(Icons.add, size: 16),
+                      label: Text(
+                        Localizations.localeOf(context).languageCode == 'ms'
+                            ? 'Gunakan nama item sendiri'
+                            : 'Use custom item name',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
     );
   }
 }

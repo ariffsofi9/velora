@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_tokens.dart';
-
 class DashboardHeader extends StatelessWidget {
   final Widget notificationBell;
   final String? firstName;
   final String? photoUrl;
   final Widget? avatar;
   final String? businessIdentity;
+
   const DashboardHeader({
     super.key,
     required this.notificationBell,
@@ -17,96 +16,94 @@ class DashboardHeader extends StatelessWidget {
     this.businessIdentity,
   });
 
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    return hour < 12
+        ? 'Good morning'
+        : hour < 18
+        ? 'Good afternoon'
+        : 'Good evening';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final text = theme.textTheme;
     final name = firstName?.trim() ?? '';
+    final business = (businessIdentity ?? '').split(' · ').first.trim();
+
     final uri = Uri.tryParse(photoUrl?.trim() ?? '');
     final photo = uri != null && uri.scheme == 'https' && uri.host.isNotEmpty
         ? NetworkImage(uri.toString())
         : null;
-    final date = MaterialLocalizations.of(
-      context,
-    ).formatMediumDate(DateTime.now());
-    return Row(
+
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          label: photo == null ? 'Profile' : 'Profile photo',
-          child:
-              avatar ??
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: Theme.of(
-                  context,
-                ).colorScheme.primary.withValues(alpha: .10),
-                foregroundImage: photo,
-                onForegroundImageError: photo == null
-                    ? null
-                    : (error, stack) {},
-                child: Icon(
-                  Icons.person_outline,
-                  color: Theme.of(context).colorScheme.primary,
-                  size: 22,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'VELORA',
+                style: text.titleMedium?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: .8,
                 ),
               ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name.isEmpty ? 'Welcome back' : _greeting(),
-                style: (name.isEmpty ? text.titleLarge : text.bodySmall)
-                    ?.copyWith(
-                      color: name.isEmpty
-                          ? Theme.of(context).colorScheme.onSurface
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
-                      fontWeight: name.isEmpty
-                          ? FontWeight.w700
-                          : FontWeight.w400,
-                    ),
-              ),
-              if (name.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  name,
-                  style: text.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                ),
-              ],
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                date,
-                style: text.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-              if (businessIdentity case final identity?) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  identity,
-                  style: text.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+            notificationBell,
+            const SizedBox(width: 8),
+            Semantics(
+              label: photo == null ? 'Profile' : 'Profile photo',
+              child:
+                  avatar ??
+                  CircleAvatar(
+                    radius: 16,
+                    backgroundColor: colors.primary.withValues(alpha: .10),
+                    foregroundImage: photo,
+                    onForegroundImageError: photo == null
+                        ? null
+                        : (error, stack) {},
+                    child: name.isEmpty
+                        ? Icon(
+                            Icons.person_outline,
+                            size: 17,
+                            color: colors.primary,
+                          )
+                        : FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              String.fromCharCode(
+                                name.runes.first,
+                              ).toUpperCase(),
+                              key: const ValueKey('profile-initial'),
+                              style: text.labelMedium?.copyWith(
+                                color: colors.primary,
+                              ),
+                            ),
+                          ),
                   ),
-                ),
-              ],
-            ],
-          ),
+            ),
+          ],
         ),
-        const SizedBox(width: 8),
-        notificationBell,
+        const SizedBox(height: 12),
+        Text(
+          MaterialLocalizations.of(context).formatFullDate(DateTime.now()),
+          style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          business.isEmpty ? 'Welcome back' : business,
+          style: text.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          name.isEmpty ? '${_greeting()}.' : '${_greeting()}, $name.',
+          style: text.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+        ),
       ],
     );
-  }
-
-  String _greeting() {
-    final hour = DateTime.now().hour;
-    return hour < 12
-        ? 'Good morning,'
-        : hour < 18
-        ? 'Good afternoon,'
-        : 'Good evening,';
   }
 }

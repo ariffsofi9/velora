@@ -33,6 +33,8 @@ class DashboardPage extends StatefulWidget {
   final VoidCallback? onCheckNotifications;
   final VoidCallback? onAddTap;
   final VoidCallback? onInventoryTap;
+  final VoidCallback? onStockInTap;
+  final VoidCallback? onStockOutTap;
   final VoidCallback? onAlertTap;
   final ValueChanged<StockAttention>? onStockAlertTap;
   final VoidCallback? onActivityTap;
@@ -49,6 +51,8 @@ class DashboardPage extends StatefulWidget {
     this.onCheckNotifications,
     this.onAddTap,
     this.onInventoryTap,
+    this.onStockInTap,
+    this.onStockOutTap,
     this.onAlertTap,
     this.onStockAlertTap,
     this.onActivityTap,
@@ -176,7 +180,9 @@ class _DashboardPageState extends State<DashboardPage> {
     return ListenableBuilder(
       listenable: service,
       builder: (context, child) => NotificationBell(
-        onTap: widget.onAlertTap,
+        onTap: service.canAccess
+            ? (widget.onCheckNotifications ?? widget.onAlertTap)
+            : widget.onAlertTap,
         unreadCount: service.canAccess ? service.unreadCount : 0,
       ),
     );
@@ -277,6 +283,8 @@ class _DashboardPageState extends State<DashboardPage> {
               onAlertTap:
                   widget.onAlertTap ?? () => _showMutationsUnavailable(context),
               onStockAlertTap: widget.onStockAlertTap,
+              onStockInTap: widget.onStockInTap,
+              onStockOutTap: widget.onStockOutTap,
             );
           },
         ),

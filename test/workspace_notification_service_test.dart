@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart';
+import 'package:velora/screens/notifications/notification_history_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,6 +47,111 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('individual checkbox updates read state and unread count', (
+    tester,
+  ) async {
+    final service = NotificationService(
+      session: workspace(),
+      isCurrent: () => true,
+      now: () => clock,
+      deliver: () async {},
+    );
+
+    await tester.runAsync(() async {
+      await service.observe([item()]);
+    });
+
+    expect(service.unreadCount, 2);
+
+    await tester.pumpWidget(
+      MaterialApp(home: NotificationHistoryPage(service: service)),
+    );
+    await tester.pumpAndSettle();
+
+    final checkbox = find.byType(Checkbox).first;
+    await tester.scrollUntilVisible(
+      checkbox,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+
+    await tester.runAsync(() async {
+      await tester.tap(checkbox);
+      for (var i = 0; i < 100 && service.unreadCount != 1; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+
+    expect(service.unreadCount, 1);
+    expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+
+    await tester.scrollUntilVisible(
+      find.text('Read all'),
+      -180,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Read all'));
+      for (var i = 0; i < 100 && service.unreadCount != 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pumpAndSettle();
+
+    expect(service.unreadCount, 0);
+    expect(find.text('0 unread'), findsOneWidget);
+    expect(service.history.length, 2);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
+  });
+
+  testWidgets('View Active Alerts invokes the supplied navigation', (
+    tester,
+  ) async {
+    var opened = 0;
+
+    final service = NotificationService(
+      session: workspace(),
+      isCurrent: () => true,
+      now: () => clock,
+      deliver: () async {},
+    );
+
+    await tester.runAsync(() async {
+      await service.load();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NotificationHistoryPage(
+          service: service,
+          onViewAlerts: () => opened++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.text('View Active Alerts');
+
+    await tester.scrollUntilVisible(
+      button,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(opened, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
   });
 
   test('real policies create one batch and suppress repeated alerts', () async {

@@ -1,3 +1,4 @@
+import 'package:velora/services/firebase_startup_config.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -1143,7 +1144,12 @@ void main() {
         expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
         expect(user.reloads, 1);
         expect(resolver.calls, 0);
-        await tester.tap(find.text('Sign out'));
+        final signOutButton = find.widgetWithText(TextButton, 'Sign out');
+        expect(signOutButton, findsOneWidget);
+        await tester.ensureVisible(signOutButton);
+        await tester.pumpAndSettle();
+        expect(signOutButton.hitTestable(), findsOneWidget);
+        await tester.tap(signOutButton);
         await tester.pumpAndSettle();
         expect(auth.firebaseAuth.currentUser, isNull);
         expect(find.byType(LoginPage), findsOneWidget);
@@ -1205,6 +1211,120 @@ void main() {
       expect(resolver.calls, 1);
     });
   }
+
+  testWidgets('explicit Owner onboarding skips duplicate workspace choice', (
+    tester,
+  ) async {
+    final auth = _Auth(_FirebaseAuth(_User(verified: true)));
+    final resolver = _Resolver(
+      () async => throw const WorkspaceResolutionException(
+        WorkspaceFailure.missingMembership,
+      ),
+    );
+
+    await tester.pumpWidget(
+      FirebaseStartupProfile(
+        options: const FirebaseOptions(
+          apiKey: 'fixture-api-key',
+          appId: 'fixture-app-id',
+          messagingSenderId: 'fixture-sender',
+          projectId: AndroidPilotPolicy.approvedProject,
+        ),
+        child: MaterialApp(
+          home: WorkspaceGate(
+            authService: auth,
+            resolver: resolver,
+            ownerOnboarding: true,
+            setupBuilder: (_) =>
+                const Scaffold(body: Text('Direct Owner setup')),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Direct Owner setup'), findsOneWidget);
+    expect(find.byKey(const ValueKey('workspace-choice-owner')), findsNothing);
+    expect(find.byKey(const ValueKey('workspace-choice-staff')), findsNothing);
+    expect(resolver.calls, 1);
+  });
+
+  testWidgets('verified missing membership opens Business Setup directly', (
+    tester,
+  ) async {
+    final auth = _Auth(_FirebaseAuth(_User(verified: true)));
+    final resolver = _Resolver(
+      () async => throw const WorkspaceResolutionException(
+        WorkspaceFailure.missingMembership,
+      ),
+    );
+
+    await tester.pumpWidget(
+      FirebaseStartupProfile(
+        options: const FirebaseOptions(
+          apiKey: 'fixture-api-key',
+          appId: 'fixture-app-id',
+          messagingSenderId: 'fixture-sender',
+          projectId: AndroidPilotPolicy.approvedProject,
+        ),
+        child: MaterialApp(
+          home: WorkspaceGate(
+            authService: auth,
+            resolver: resolver,
+            setupBuilder: (_) =>
+                const Scaffold(body: Text('Owner setup selected')),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('workspace-choice-owner')), findsNothing);
+    expect(find.byKey(const ValueKey('workspace-choice-staff')), findsNothing);
+    expect(resolver.calls, 1);
+
+    expect(find.text('Owner setup selected'), findsOneWidget);
+    expect(find.text('Join with an Invitation'), findsNothing);
+  });
+
+  testWidgets('membership recovery cannot offer Owner setup when disallowed', (
+    tester,
+  ) async {
+    final auth = _Auth(_FirebaseAuth(_User(verified: true)));
+    final resolver = _Resolver(
+      () async => throw const WorkspaceResolutionException(
+        WorkspaceFailure.missingMembership,
+      ),
+    );
+
+    await tester.pumpWidget(
+      FirebaseStartupProfile(
+        options: const FirebaseOptions(
+          apiKey: 'fixture-api-key',
+          appId: 'fixture-app-id',
+          messagingSenderId: 'fixture-sender',
+          projectId: AndroidPilotPolicy.approvedProject,
+        ),
+        child: MaterialApp(
+          home: WorkspaceGate(
+            authService: auth,
+            resolver: resolver,
+            allowOwnerSetup: false,
+            setupBuilder: (_) => const Text('Owner setup selected'),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('workspace-choice-owner')), findsNothing);
+    expect(find.byKey(const ValueKey('workspace-choice-staff')), findsNothing);
+    expect(find.text('Owner setup selected'), findsNothing);
+    expect(find.byKey(const ValueKey('workspace-retry')), findsOneWidget);
+  });
 
   testWidgets('only missing membership reaches Business Setup preview', (
     tester,

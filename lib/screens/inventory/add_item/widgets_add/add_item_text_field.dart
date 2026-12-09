@@ -1,43 +1,553 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
-class AddItemTextFieldLabel extends StatelessWidget {
-  final String text;
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../logic/low_stock_policy.dart';
+import '../../../../models/cafe_workspace.dart';
+import 'add_item_header.dart';
 
-  const AddItemTextFieldLabel({super.key, required this.text});
+class InventoryFormField extends StatelessWidget {
+  const InventoryFormField({
+    super.key,
+    required this.label,
+    required this.child,
+  });
+
+  final String label;
+  final Widget child;
+
+  static InputDecoration decoration(
+    BuildContext context, {
+    String? hint,
+    String? error,
+    EdgeInsetsGeometry padding = const EdgeInsets.symmetric(
+      horizontal: 14,
+      vertical: 12,
+    ),
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    OutlineInputBorder border(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(24),
+      borderSide: BorderSide(color: color),
+    );
+    return InputDecoration(
+      hintText: hint,
+      errorText: error,
+      errorMaxLines: 4,
+      isDense: true,
+      filled: false,
+      constraints: const BoxConstraints(minHeight: AppSpacing.minTouchTarget),
+      contentPadding: padding,
+      border: border(scheme.outlineVariant),
+      enabledBorder: border(scheme.outlineVariant),
+      disabledBorder: border(scheme.outlineVariant),
+      focusedBorder: border(scheme.primary),
+      errorBorder: border(scheme.error),
+      focusedErrorBorder: border(scheme.error),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+      ),
+      const SizedBox(height: 4),
+      Semantics(label: label, child: child),
+    ],
+  );
+}
+
+class AddItemTextField extends StatelessWidget {
+  const AddItemTextField({
+    super.key,
+    required this.label,
+    required this.controller,
+    required this.hint,
+    required this.enabled,
+    this.focusNode,
+    this.onChanged,
+    this.error,
+    this.keyboardType,
+  });
+
+  final String label;
+  final TextEditingController controller;
+  final String hint;
+  final bool enabled;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final String? error;
+  final TextInputType? keyboardType;
+
+  @override
+  Widget build(BuildContext context) => InventoryFormField(
+    label: label,
+    child: TextField(
+      controller: controller,
+      enabled: enabled,
+      focusNode: focusNode,
+      onChanged: onChanged,
+      keyboardType: keyboardType,
+      textInputAction: keyboardType == null
+          ? TextInputAction.next
+          : TextInputAction.done,
+      style: Theme.of(context).textTheme.bodyMedium,
+      decoration: InventoryFormField.decoration(
+        context,
+        hint: hint,
+        error: error,
+      ),
+    ),
+  );
+}
+
+class InventoryFormThreshold extends StatelessWidget {
+  const InventoryFormThreshold({
+    super.key,
+    required this.unit,
+    this.showExplanation = true,
+  });
+
+  final String unit;
+  final bool showExplanation;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    return InventoryFormField(
+      label: showExplanation
+          ? 'Low stock threshold'
+          : 'Low stock threshold ($unit)',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InputDecorator(
+            decoration: InventoryFormField.decoration(context),
+            child: Text(
+              showExplanation
+                  ? '${LowStockPolicy.fallbackThreshold} $unit'
+                  : '${LowStockPolicy.fallbackThreshold}',
+            ),
+          ),
+          if (showExplanation) ...[
+            const SizedBox(height: 4),
+            const InventoryFormNote(
+              'Low stock alerts use this shared threshold.',
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class AddItemTextField extends StatelessWidget {
-  final TextEditingController controller;
-  final String hint;
-  final TextInputType keyboardType;
-  final bool enabled;
+IconData inventoryCategoryIcon(String category) => switch (category) {
+  'Meat' => Icons.set_meal_outlined,
+  'Dairy' => Icons.water_drop_outlined,
+  'Vegetable' => Icons.eco_outlined,
+  'Fruit' => Icons.apple_outlined,
+  'Bakery' => Icons.bakery_dining_outlined,
+  _ => Icons.inventory_2_outlined,
+};
 
-  const AddItemTextField({
+class InventoryFormPhoto extends StatefulWidget {
+  const InventoryFormPhoto({
     super.key,
-    required this.controller,
-    required this.hint,
-    this.keyboardType = TextInputType.text,
-    this.enabled = true,
+    required this.reference,
+    required this.category,
+    required this.nameController,
+    required this.enabled,
+    required this.onChanged,
   });
+
+  final String reference;
+  final String category;
+  final TextEditingController nameController;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<InventoryFormPhoto> createState() => _InventoryFormPhotoState();
+}
+
+class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
+  AssetBundle? _bundle;
+  late Future<InventoryCatalog> _catalog;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bundle = DefaultAssetBundle.of(context);
+    if (!identical(bundle, _bundle)) {
+      _bundle = bundle;
+      _catalog = InventoryCatalog.load(bundle);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<InventoryCatalog>(
+    future: _catalog,
+    builder: (context, catalog) => ValueListenableBuilder<TextEditingValue>(
+      valueListenable: widget.nameController,
+      builder: (context, name, _) =>
+          _buildPhoto(context, catalog.data?.photoForName(name.text)),
+    ),
+  );
+
+  Widget _buildPhoto(BuildContext context, String? catalogPhoto) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final hasPhoto = widget.reference.isNotEmpty;
+    final hasAction = hasPhoto || catalogPhoto != null;
+    final action = hasPhoto ? 'Change photo' : 'Add photo';
+    Future<void> change() async {
+      final name = widget.nameController.text;
+      final category = widget.category;
+      final value = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) => FutureBuilder<InventoryCatalog>(
+          future: _catalog,
+          builder: (context, catalog) {
+            final photo = catalog.data?.photoForName(name) ?? catalogPhoto;
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            action,
+                            style: theme.textTheme.titleMedium,
+                          ),
+                        ),
+                        const CloseButton(),
+                      ],
+                    ),
+                    if (photo != null)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: SizedBox.square(
+                          dimension: 38,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: InventoryItemPhoto(
+                              reference: photo,
+                              fallback: Icon(
+                                inventoryCategoryIcon(category),
+                                color: colors.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                        title: const Text('Use catalog photo'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.pop(sheetContext, photo),
+                      ),
+                    if (hasPhoto) ...[
+                      if (photo != null) const Divider(),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.delete_outline),
+                        iconColor: colors.error,
+                        textColor: colors.error,
+                        title: const Text('Remove photo'),
+                        onTap: () => Navigator.pop(sheetContext, ''),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext),
+                      child: const Text('Cancel'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      if (mounted && value != null) widget.onChanged(value);
+    }
+
+    final tile = Container(
+      width: 72,
+      height: 72,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: colors.brightness == Brightness.dark
+            ? colors.surfaceContainer
+            : Color.alphaBlend(
+                colors.onSurface.withValues(alpha: .035),
+                colors.surface,
+              ),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: InventoryItemPhoto(
+        reference: widget.reference,
+        fallback: Center(
+          child: Icon(
+            inventoryCategoryIcon(widget.category),
+            color: colors.primary,
+            size: 23,
+          ),
+        ),
+      ),
+    );
+
+    return Row(
+      children: [
+        if (hasPhoto)
+          Semantics(image: true, label: 'Item photo preview', child: tile)
+        else if (hasAction && widget.enabled)
+          Tooltip(
+            message: action,
+            child: InkWell(
+              onTap: change,
+              borderRadius: BorderRadius.circular(8),
+              child: tile,
+            ),
+          )
+        else
+          tile,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Item photo', style: theme.textTheme.bodyMedium),
+              if (hasAction)
+                TextButton(
+                  onPressed: widget.enabled ? change : null,
+                  child: Text(action),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class InventoryItemPhoto extends StatelessWidget {
+  const InventoryItemPhoto({
+    super.key,
+    required this.reference,
+    required this.fallback,
+    this.fit = BoxFit.cover,
+  });
+
+  final String reference;
+  final Widget fallback;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      enabled: enabled,
-      keyboardType: keyboardType,
-      decoration: InputDecoration(hintText: hint),
+    final asset = InventoryCatalog.photoAsset(reference);
+    if (asset != null) {
+      return Image.asset(
+        asset,
+        fit: fit,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+    final uri = Uri.tryParse(reference);
+    if (uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        !uri.authority.contains('@') &&
+        !InventoryCatalog.isBundledReference(reference)) {
+      return Image.network(
+        reference,
+        fit: fit,
+        excludeFromSemantics: true,
+        frameBuilder: (_, child, frame, _) => frame == null ? fallback : child,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+    return fallback;
+  }
+}
+
+class InventoryCatalogItem {
+  final String id;
+  final String name;
+  final String nameMs;
+  final String category;
+  final String unit;
+  final List<String> alternatives;
+  final List<String> aliases;
+  final Set<String> workspaceTypes;
+  final bool hasPhoto;
+
+  InventoryCatalogItem._({
+    required this.id,
+    required this.name,
+    required this.nameMs,
+    required this.category,
+    required this.unit,
+    required Iterable<String> alternatives,
+    required Iterable<String> aliases,
+    required Iterable<String> workspaceTypes,
+    required this.hasPhoto,
+  }) : alternatives = List.unmodifiable(alternatives),
+       aliases = List.unmodifiable(aliases),
+       workspaceTypes = Set.unmodifiable(workspaceTypes);
+
+  String displayName(String languageCode) =>
+      languageCode == 'ms' ? nameMs : name;
+
+  String get photoReference =>
+      hasPhoto ? '${InventoryCatalog._photoPrefix}$id' : '';
+}
+
+class InventoryCatalog {
+  static const categories = [
+    'Meat',
+    'Dairy',
+    'Vegetable',
+    'Fruit',
+    'Bakery',
+    'Other',
+  ];
+  static const units = ['kg', 'g', 'L', 'ml', 'pcs'];
+  static const asset = 'assets/inventory_catalog/items.json';
+
+  // The existing imageUrl field accepts HTTPS references. This reserved,
+  // non-network namespace gives bundled photos stable IDs under that contract.
+  static const _photoHost = 'velora.invalid';
+  static const _photoPrefix = 'https://$_photoHost/inventory-catalog/v1/';
+  static final _validId = RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$');
+  static final _spaces = RegExp(r'[^a-z0-9]+');
+
+  final List<InventoryCatalogItem> items;
+
+  InventoryCatalog._(Iterable<InventoryCatalogItem> items)
+    : items = List.unmodifiable(items);
+
+  static Future<InventoryCatalog> load(AssetBundle bundle) async {
+    final json = jsonDecode(await bundle.loadString(asset)) as List<dynamic>;
+    final ids = <String>{};
+    return InventoryCatalog._(
+      json.map((entry) {
+        final item = entry as Map<String, dynamic>;
+        final id = item['id'] as String;
+        final category = item['category'] as String;
+        final unit = item['unit'] as String;
+        final alternatives = (item['alternatives'] as List<dynamic>)
+            .cast<String>();
+        if (!_validId.hasMatch(id) ||
+            !ids.add(id) ||
+            !categories.contains(category) ||
+            !units.contains(unit) ||
+            alternatives.any((alternative) => !units.contains(alternative))) {
+          throw FormatException('Invalid inventory catalog entry', id);
+        }
+        return InventoryCatalogItem._(
+          id: id,
+          name: item['name'] as String,
+          nameMs: item['nameMs'] as String? ?? item['name'] as String,
+          category: category,
+          unit: unit,
+          alternatives: alternatives,
+          aliases: (item['aliases'] as List<dynamic>).cast<String>(),
+          workspaceTypes: (item['workspaceTypes'] as List<dynamic>? ?? const [])
+              .cast<String>(),
+          hasPhoto: item['photo'] == true,
+        );
+      }),
     );
+  }
+
+  static String _normalize(String text) =>
+      text.toLowerCase().replaceAll(_spaces, ' ').trim();
+
+  String? photoForName(String name) {
+    final query = _normalize(name);
+    if (query.isEmpty) return null;
+    for (final item in items) {
+      if (_normalize(item.name) == query) {
+        return item.hasPhoto ? item.photoReference : null;
+      }
+    }
+    final matches = items.where(
+      (item) => [
+        item.nameMs,
+        ...item.aliases,
+      ].any((alias) => _normalize(alias) == query),
+    );
+    return matches.length == 1 && matches.single.hasPhoto
+        ? matches.single.photoReference
+        : null;
+  }
+
+  List<InventoryCatalogItem> search(String input, {String? workspaceType}) {
+    final query = _normalize(input);
+    if (query.length < 2) return const [];
+    final type = workspaceType == null
+        ? null
+        : CafeWorkspace.canonicalBusinessType(workspaceType);
+    final knownType = CafeWorkspace.categoryLabels.containsKey(type)
+        ? type
+        : null;
+    final matches = <({InventoryCatalogItem item, int rank})>[];
+    for (final item in items) {
+      final name = _normalize(item.name);
+      final aliases = [...item.aliases, item.nameMs].map(_normalize);
+      final rank = switch (name) {
+        _ when name == query => 0,
+        _ when aliases.contains(query) => 1,
+        _ when name.startsWith(query) => 2,
+        _ when aliases.any((alias) => alias.startsWith(query)) => 3,
+        _ when name.split(' ').any((word) => word.startsWith(query)) => 4,
+        _ => null,
+      };
+      if (rank != null) matches.add((item: item, rank: rank));
+    }
+    matches.sort((a, b) {
+      final rank = a.rank.compareTo(b.rank);
+      if (rank != 0) return rank;
+      final aRelevant = a.item.workspaceTypes.contains(knownType);
+      final bRelevant = b.item.workspaceTypes.contains(knownType);
+      if (aRelevant != bRelevant) return aRelevant ? -1 : 1;
+
+      // Preserve broad two-character workspace suggestions.
+      // Prefer concise name matches for more specific searches.
+      if (query.length >= 3 && a.rank == 2) {
+        final length = _normalize(
+          a.item.name,
+        ).length.compareTo(_normalize(b.item.name).length);
+        if (length != 0) return length;
+      }
+
+      return a.item.id.compareTo(b.item.id);
+    });
+    return matches.take(4).map((match) => match.item).toList();
+  }
+
+  static bool isBundledReference(String value) =>
+      Uri.tryParse(value)?.host == _photoHost;
+
+  static String? photoAsset(String value) {
+    if (!value.startsWith(_photoPrefix)) return null;
+    final id = value.substring(_photoPrefix.length);
+    return _validId.hasMatch(id)
+        ? 'assets/inventory_catalog/photos/$id.webp'
+        : null;
   }
 }

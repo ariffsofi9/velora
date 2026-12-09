@@ -29,6 +29,7 @@ import '../../repositories/workspace_saved_recipe_repository.dart';
 
 import '../dashboard/dashboard_page.dart';
 import '../inventory/inventory_page.dart';
+import '../inventory/stock/stock_adjustment_page.dart';
 import '../suggestions/suggestions_page.dart';
 import '../settings/settings_page.dart';
 import '../alerts/alerts_page.dart';
@@ -530,7 +531,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final service = _notifications;
     if (service == null || !service.canAccess) return;
 
-    _openFeature((_) => NotificationPage(service: service));
+    _openFeature(
+      (_) => NotificationPage(
+        service: service,
+        onViewAlerts: () {
+          if (!mounted ||
+              !identical(_notifications, service) ||
+              !service.canAccess) {
+            return;
+          }
+          _openAlerts();
+        },
+      ),
+    );
   }
 
   void _configureRepositories() {
@@ -543,9 +556,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _configurePages() {
+    final stockAdjuster = _realInventory ?? _inventoryMutations;
     _pages = [
       DashboardPage(
         notifications: _notifications,
+        onCheckNotifications: _openNotificationHistory,
         aiService: _recipeService,
         workspaceSession: widget.workspaceSession,
         inventoryRepository: _inventoryRepository,
@@ -554,6 +569,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             widget.savedRecipesRepository ?? _realSavedRecipes,
         onAddTap: _openAddItem,
         onInventoryTap: () => setState(() => _selectedIndex = 1),
+        onStockInTap: stockAdjuster == null
+            ? null
+            : () => _openStock(StockAdjustmentType.stockIn),
+        onStockOutTap: stockAdjuster == null
+            ? null
+            : () => _openStock(StockAdjustmentType.stockOut),
         onAlertTap: _openAlerts,
         onStockAlertTap: (attention) => _openAlerts(stockAttention: attention),
         onActivityTap: _openActivity,
@@ -631,6 +652,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _inventoryUnavailableMessage ??
               'Inventory changes are unavailable until secure workspace updates are enabled.',
         ),
+      ),
+    );
+  }
+
+  void _openStock(StockAdjustmentType direction) {
+    final session = widget.workspaceSession;
+    final repository = _inventoryRepository;
+    final adjuster = _realInventory ?? _inventoryMutations;
+    if (!session.canReadCached || !identical(repository.session, session)) {
+      return;
+    }
+    if (!session.isActive || adjuster == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            session.limitedOffline
+                ? 'Reconnect to the internet to adjust stock.'
+                : (_inventoryUnavailableMessage ??
+                      'Stock adjustments are unavailable.'),
+          ),
+        ),
+      );
+      return;
+    }
+    _openFeature(
+      (_) => InventoryPage(
+        workspaceSession: session,
+        repository: repository,
+        stockAdjuster: adjuster,
+        stockAction: direction,
+        showStandaloneAdd: false,
       ),
     );
   }

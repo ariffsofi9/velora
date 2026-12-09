@@ -21,7 +21,12 @@ void main() {
 
     expect(find.text('Shared avatar'), findsOneWidget);
     expect(find.byType(CircleAvatar), findsNothing);
-    expect(find.text('Business Owner'), findsOneWidget);
+    expect(
+      find.textContaining(
+        RegExp(r'^Good (morning|afternoon|evening), Business Owner\.$'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('profile supports the shared avatar slot', (tester) async {

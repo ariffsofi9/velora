@@ -1,8 +1,7 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../models/inventory_item.dart';
+import '../add_item/widgets_add/add_item_text_field.dart';
 
 class ItemDetailHero extends StatelessWidget {
   final InventoryItem item;
@@ -41,102 +40,54 @@ class ItemDetailHero extends StatelessWidget {
     final badgeText = dark
         ? (expired ? AppDarkColors.error : colors.onSurface)
         : expiryColor;
-    return Container(
-      padding: EdgeInsets.all(isSmall ? 18 : 22),
-      decoration: BoxDecoration(
-        color: dark ? colors.surfaceContainer : colors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: colors.outlineVariant),
-      ),
-      child: Column(
-        children: [
-          _ImageBox(
-            item: item,
-            hasImage: hasImage,
-            icon: icon,
-            iconBg: dark ? colors.primaryContainer : iconBg,
-            iconColor: dark ? colors.onPrimaryContainer : iconColor,
-            isSmall: isSmall,
-          ),
-          const SizedBox(height: 18),
-          Text(
-            item.name,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: isSmall ? 22 : 25,
-              fontWeight: FontWeight.w700,
-              color: colors.onSurface,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: SizedBox.square(
+            dimension: isSmall ? 64 : 76,
+            child: ColoredBox(
+              color: dark ? colors.primaryContainer : iconBg,
+              child: InventoryItemPhoto(
+                reference: item.imageUrl.trim(),
+                fallback: Icon(
+                  icon,
+                  size: 32,
+                  color: dark ? colors.onPrimaryContainer : iconColor,
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            item.category,
-            style: TextStyle(
-              fontWeight: FontWeight.w400,
-              color: colors.onSurfaceVariant,
-            ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.name, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                item.category,
+                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  expiryText,
+                  style: TextStyle(fontSize: 11, color: badgeText),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              color: badgeBg,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              expiryText,
-              style: TextStyle(fontWeight: FontWeight.w600, color: badgeText),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
-  }
-}
-
-class _ImageBox extends StatelessWidget {
-  final InventoryItem item;
-  final bool hasImage;
-  final IconData icon;
-  final Color iconBg;
-  final Color iconColor;
-  final bool isSmall;
-
-  const _ImageBox({
-    required this.item,
-    required this.hasImage,
-    required this.icon,
-    required this.iconBg,
-    required this.iconColor,
-    required this.isSmall,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final height = isSmall ? 150.0 : 180.0;
-
-    return Container(
-      height: height,
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: iconBg,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: hasImage && !kIsWeb
-            ? Image.file(
-                File(item.imageUrl),
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stack) => _fallbackIcon(),
-              )
-            : _fallbackIcon(),
-      ),
-    );
-  }
-
-  Widget _fallbackIcon() {
-    return Icon(icon, size: isSmall ? 58 : 70, color: iconColor);
   }
 }
 

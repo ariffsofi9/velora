@@ -139,13 +139,12 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       const up = userPath(current.uid); const wp = workspacePath(current.cafeId);
       const user = usage(previousUser, day, current.uid);
       const workspace = usage(previousWorkspace, day, current.cafeId);
-      // Issuance budget is separate from admitted quota: 2x the daily allowance.
+      // Daily counters are retained for usage accounting, not admission limits.
       if (workspace.lock) {
         if (allowRecovery && time >= workspace.lock.until) return {recover: workspace.lock};
         fail('resource-exhausted', 'workspace-busy');
       }
-      if (user.issued >= 20 || workspace.issued >= 60 || user.admitted >= 10 ||
-          workspace.admitted >= 30) fail('resource-exhausted', 'quota-exhausted');
+
       const ticket = {schemaVersion: 1, ticketId, ...current, issuedAt: time,
         expiresAt: time + TICKET_MS, retainUntil: time + TICKET_MS + RETAIN_MS, state: 'issued',
         ...(payloadDigest === undefined ? {} : {payloadDigest})};
@@ -185,7 +184,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if (!oldUser || !oldWorkspace) fail('failed-precondition');
       const user = usage(oldUser, day, current.uid); const workspace = usage(oldWorkspace, day, current.cafeId);
       if (workspace.lock) fail('resource-exhausted', 'workspace-busy');
-      if (user.admitted >= 10 || workspace.admitted >= 30) fail('resource-exhausted', 'quota-exhausted');
+
       const leaseUntil = time + LEASE_MS;
       tx.update(up, {...user, admitted: user.admitted + 1});
       tx.update(wp, {...workspace, admitted: workspace.admitted + 1, lock: {ticketId, fence, until: leaseUntil}});

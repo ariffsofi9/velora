@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 class AddItemSaveButton extends StatelessWidget {
   final bool isSaving;
   final bool enabled;
+  final String label;
   final VoidCallback onTap;
 
   const AddItemSaveButton({
@@ -10,6 +11,7 @@ class AddItemSaveButton extends StatelessWidget {
     required this.isSaving,
     required this.onTap,
     this.enabled = true,
+    this.label = 'Save Item',
   });
 
   @override
@@ -17,7 +19,10 @@ class AddItemSaveButton extends StatelessWidget {
     return SizedBox(
       width: double.infinity,
       child: FilledButton(
-        style: FilledButton.styleFrom(minimumSize: const Size(48, 54)),
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
         onPressed: isSaving || !enabled ? null : onTap,
         child: isSaving
             ? const SizedBox.square(
@@ -27,7 +32,7 @@ class AddItemSaveButton extends StatelessWidget {
                   strokeWidth: 2.4,
                 ),
               )
-            : const Text('Save Item'),
+            : Text(label),
       ),
     );
   }

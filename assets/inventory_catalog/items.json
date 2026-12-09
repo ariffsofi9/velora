@@ -1,0 +1,3453 @@
+[
+  {
+    "id": "chicken",
+    "name": "Chicken",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ayam",
+      "chicken breast",
+      "dada ayam",
+      "poultry"
+    ],
+    "photo": true,
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Ayam"
+  },
+  {
+    "id": "beef",
+    "name": "Beef",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "daging lembu",
+      "beef steak"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Daging Lembu"
+  },
+  {
+    "id": "lamb",
+    "name": "Lamb",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "daging kambing",
+      "mutton"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Daging Kambing"
+  },
+  {
+    "id": "minced-beef",
+    "name": "Minced Beef",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "minced meat",
+      "ground beef",
+      "daging kisar"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Daging Lembu Kisar"
+  },
+  {
+    "id": "duck",
+    "name": "Duck",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "itik"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Itik"
+  },
+  {
+    "id": "turkey",
+    "name": "Turkey",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ayam belanda"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "nameMs": "Ayam Belanda"
+  },
+  {
+    "id": "chicken-wings",
+    "name": "Chicken Wings",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "wings",
+      "kepak ayam"
+    ],
+    "workspaceTypes": [
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Kepak Ayam"
+  },
+  {
+    "id": "chicken-thighs",
+    "name": "Chicken Thighs",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "thighs",
+      "paha ayam"
+    ],
+    "workspaceTypes": [
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Paha Ayam"
+  },
+  {
+    "id": "chicken-sausages",
+    "name": "Chicken Sausages",
+    "category": "Meat",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "sausages",
+      "sosej ayam"
+    ],
+    "workspaceTypes": [
+      "Food Stall / Kiosk",
+      "Food Truck"
+    ],
+    "nameMs": "Sosej Ayam"
+  },
+  {
+    "id": "prawns",
+    "name": "Prawns",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "prawn",
+      "shrimp",
+      "udang"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Udang"
+  },
+  {
+    "id": "salmon",
+    "name": "Salmon",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "ikan salmon"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Ikan Salmon"
+  },
+  {
+    "id": "tuna",
+    "name": "Tuna",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "ikan tuna"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Ikan Tuna"
+  },
+  {
+    "id": "mackerel",
+    "name": "Mackerel",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "ikan kembung"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Ikan Kembung"
+  },
+  {
+    "id": "sea-bass",
+    "name": "Sea Bass",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "siakap",
+      "seabass"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "nameMs": "Ikan Siakap"
+  },
+  {
+    "id": "squid",
+    "name": "Squid",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "sotong",
+      "calamari"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Sotong"
+  },
+  {
+    "id": "crab",
+    "name": "Crab",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "ketam"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "nameMs": "Ketam"
+  },
+  {
+    "id": "mussels",
+    "name": "Mussels",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "kupang"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "photo": true,
+    "nameMs": "Kupang"
+  },
+  {
+    "id": "fresh-milk",
+    "name": "Fresh Milk",
+    "category": "Dairy",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "milk",
+      "susu",
+      "susu segar",
+      "cow milk"
+    ],
+    "photo": true,
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "nameMs": "Susu Segar"
+  },
+  {
+    "id": "butter",
+    "name": "Butter",
+    "category": "Dairy",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g"
+    ],
+    "aliases": [
+      "mentega",
+      "unsalted butter"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery"
+    ],
+    "photo": true,
+    "nameMs": "Mentega"
+  },
+  {
+    "id": "cheddar",
+    "name": "Cheddar",
+    "category": "Dairy",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g"
+    ],
+    "aliases": [
+      "cheddar cheese",
+      "keju cheddar"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Café",
+      "Bakery",
+      "Food Truck"
+    ],
+    "photo": true,
+    "nameMs": "Keju Cheddar"
+  },
+  {
+    "id": "mozzarella",
+    "name": "Mozzarella",
+    "category": "Dairy",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g"
+    ],
+    "aliases": [
+      "mozzarella cheese",
+      "keju mozzarella"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Café",
+      "Bakery",
+      "Food Truck"
+    ],
+    "photo": true,
+    "nameMs": "Keju Mozzarella"
+  },
+  {
+    "id": "cream-cheese",
+    "name": "Cream Cheese",
+    "category": "Dairy",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g"
+    ],
+    "aliases": [
+      "keju krim"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery"
+    ],
+    "photo": true,
+    "nameMs": "Keju Krim"
+  },
+  {
+    "id": "yogurt",
+    "name": "Yogurt",
+    "category": "Dairy",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g"
+    ],
+    "aliases": [
+      "yoghurt",
+      "yogurt asli"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Yogurt"
+  },
+  {
+    "id": "whipping-cream",
+    "name": "Whipping Cream",
+    "category": "Dairy",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "heavy cream",
+      "fresh cream",
+      "krim putar"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "nameMs": "Krim Putar"
+  },
+  {
+    "id": "condensed-milk",
+    "name": "Condensed Milk",
+    "category": "Dairy",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "susu pekat",
+      "sweetened condensed milk"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "nameMs": "Susu Pekat"
+  },
+  {
+    "id": "evaporated-milk",
+    "name": "Evaporated Milk",
+    "category": "Dairy",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "susu cair",
+      "susu sejat"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "nameMs": "Susu Sejat"
+  },
+  {
+    "id": "eggs",
+    "name": "Eggs",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "egg",
+      "chicken eggs",
+      "telur",
+      "telur ayam"
+    ],
+    "photo": true,
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Telur Ayam"
+  },
+  {
+    "id": "quail-eggs",
+    "name": "Quail Eggs",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "quail egg",
+      "telur puyuh"
+    ],
+    "workspaceTypes": [
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Telur Puyuh"
+  },
+  {
+    "id": "tomato",
+    "name": "Tomato",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "tomatoes",
+      "tomato merah"
+    ],
+    "photo": true,
+    "workspaceTypes": [
+      "Café",
+      "Food Truck"
+    ],
+    "nameMs": "Tomato"
+  },
+  {
+    "id": "onion",
+    "name": "Onion",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "onions",
+      "bawang besar",
+      "bawang merah"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Truck"
+    ],
+    "photo": true,
+    "nameMs": "Bawang Besar"
+  },
+  {
+    "id": "garlic",
+    "name": "Garlic",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "bawang putih"
+    ],
+    "workspaceTypes": [
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Bawang Putih"
+  },
+  {
+    "id": "carrot",
+    "name": "Carrot",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "carrots",
+      "lobak merah"
+    ],
+    "workspaceTypes": [
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Lobak Merah"
+  },
+  {
+    "id": "potato",
+    "name": "Potato",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "potatoes",
+      "kentang",
+      "ubi kentang"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Truck"
+    ],
+    "photo": true,
+    "nameMs": "Kentang"
+  },
+  {
+    "id": "cucumber",
+    "name": "Cucumber",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "cucumbers",
+      "timun"
+    ],
+    "workspaceTypes": [
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Timun"
+  },
+  {
+    "id": "cabbage",
+    "name": "Cabbage",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "kubis",
+      "kobis"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Truck"
+    ],
+    "photo": true,
+    "nameMs": "Kubis"
+  },
+  {
+    "id": "lettuce",
+    "name": "Lettuce",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "salad leaves",
+      "daun salad"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Café",
+      "Catering",
+      "Food Truck"
+    ],
+    "nameMs": "Daun Salad"
+  },
+  {
+    "id": "spinach",
+    "name": "Spinach",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "bayam"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "photo": true,
+    "nameMs": "Bayam"
+  },
+  {
+    "id": "broccoli",
+    "name": "Broccoli",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "brokoli"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Brokoli"
+  },
+  {
+    "id": "cauliflower",
+    "name": "Cauliflower",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "bunga kubis",
+      "kobis bunga"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Bunga Kubis"
+  },
+  {
+    "id": "bell-pepper",
+    "name": "Bell Pepper",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "capsicum",
+      "lada benggala"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Lada Benggala"
+  },
+  {
+    "id": "chilli",
+    "name": "Chilli",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "chili",
+      "cili",
+      "red chilli"
+    ],
+    "workspaceTypes": [
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Cili"
+  },
+  {
+    "id": "spring-onion",
+    "name": "Spring Onion",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "scallion",
+      "green onion",
+      "daun bawang"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Daun Bawang"
+  },
+  {
+    "id": "mushrooms",
+    "name": "Mushrooms",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "mushroom",
+      "cendawan"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "photo": true,
+    "nameMs": "Cendawan"
+  },
+  {
+    "id": "bean-sprouts",
+    "name": "Bean Sprouts",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "bean sprout",
+      "taugeh",
+      "tauge"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Taugeh"
+  },
+  {
+    "id": "sweet-corn",
+    "name": "Sweet Corn",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "corn",
+      "jagung"
+    ],
+    "workspaceTypes": [
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Jagung Manis"
+  },
+  {
+    "id": "eggplant",
+    "name": "Eggplant",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "aubergine",
+      "brinjal",
+      "terung"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "photo": true,
+    "nameMs": "Terung"
+  },
+  {
+    "id": "apple",
+    "name": "Apple",
+    "category": "Fruit",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "apples",
+      "epal"
+    ],
+    "workspaceTypes": [
+      "Café"
+    ],
+    "photo": true,
+    "nameMs": "Epal"
+  },
+  {
+    "id": "banana",
+    "name": "Banana",
+    "category": "Fruit",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "bananas",
+      "pisang"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Pisang"
+  },
+  {
+    "id": "lemon",
+    "name": "Lemon",
+    "category": "Fruit",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "lemons",
+      "lemon kuning"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Lemon"
+  },
+  {
+    "id": "lime",
+    "name": "Lime",
+    "category": "Fruit",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "limes",
+      "limau nipis"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Limau Nipis"
+  },
+  {
+    "id": "orange",
+    "name": "Orange",
+    "category": "Fruit",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "oranges",
+      "oren"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Oren"
+  },
+  {
+    "id": "pineapple",
+    "name": "Pineapple",
+    "category": "Fruit",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "pineapples",
+      "nanas"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Nanas"
+  },
+  {
+    "id": "mango",
+    "name": "Mango",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "mangoes",
+      "mangga"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Mangga"
+  },
+  {
+    "id": "watermelon",
+    "name": "Watermelon",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "tembikai"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Tembikai"
+  },
+  {
+    "id": "strawberries",
+    "name": "Strawberries",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "strawberry",
+      "strawberi"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Strawberi"
+  },
+  {
+    "id": "avocado",
+    "name": "Avocado",
+    "category": "Fruit",
+    "unit": "pcs",
+    "alternatives": [
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "avocados",
+      "buah avokado"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Avokado"
+  },
+  {
+    "id": "rice",
+    "name": "Rice",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "beras",
+      "white rice"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Beras"
+  },
+  {
+    "id": "flour",
+    "name": "Flour",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "tepung",
+      "tepung gandum",
+      "wheat flour",
+      "all purpose flour",
+      "plain flour"
+    ],
+    "photo": true,
+    "workspaceTypes": [
+      "Bakery"
+    ],
+    "nameMs": "Tepung Gandum"
+  },
+  {
+    "id": "cornstarch",
+    "name": "Cornstarch",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "corn flour",
+      "tepung jagung"
+    ],
+    "workspaceTypes": [
+      "Bakery"
+    ],
+    "nameMs": "Tepung Jagung"
+  },
+  {
+    "id": "rice-flour",
+    "name": "Rice Flour",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "tepung beras"
+    ],
+    "workspaceTypes": [
+      "Bakery"
+    ],
+    "photo": true,
+    "nameMs": "Tepung Beras"
+  },
+  {
+    "id": "sugar",
+    "name": "Sugar",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "gula",
+      "gula putih",
+      "granulated sugar"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Beverage Shop",
+      "Catering"
+    ],
+    "nameMs": "Gula Putih"
+  },
+  {
+    "id": "brown-sugar",
+    "name": "Brown Sugar",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "gula perang"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Gula Perang"
+  },
+  {
+    "id": "salt",
+    "name": "Salt",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "garam",
+      "table salt"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Catering"
+    ],
+    "photo": true,
+    "nameMs": "Garam"
+  },
+  {
+    "id": "oats",
+    "name": "Oats",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "rolled oats",
+      "oat"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery"
+    ],
+    "photo": true,
+    "nameMs": "Oat"
+  },
+  {
+    "id": "pasta",
+    "name": "Pasta",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "spaghetti",
+      "macaroni"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Pasta"
+  },
+  {
+    "id": "rice-vermicelli",
+    "name": "Rice Vermicelli",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "bihun",
+      "bee hoon",
+      "rice noodles"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Bihun"
+  },
+  {
+    "id": "lentils",
+    "name": "Lentils",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "dal",
+      "dhal",
+      "kacang dal"
+    ],
+    "workspaceTypes": [
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Kacang Dal"
+  },
+  {
+    "id": "chickpeas",
+    "name": "Chickpeas",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "garbanzo",
+      "kacang kuda"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Kacang Kuda"
+  },
+  {
+    "id": "black-pepper",
+    "name": "Black Pepper",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "pepper",
+      "lada hitam"
+    ],
+    "photo": true,
+    "nameMs": "Lada Hitam"
+  },
+  {
+    "id": "cinnamon",
+    "name": "Cinnamon",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "cinnamon sticks",
+      "kayu manis"
+    ],
+    "workspaceTypes": [
+      "Bakery"
+    ],
+    "photo": true,
+    "nameMs": "Kayu Manis"
+  },
+  {
+    "id": "turmeric",
+    "name": "Turmeric",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "kunyit",
+      "turmeric powder"
+    ],
+    "photo": true,
+    "nameMs": "Kunyit"
+  },
+  {
+    "id": "ginger",
+    "name": "Ginger",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "halia"
+    ],
+    "photo": true,
+    "nameMs": "Halia"
+  },
+  {
+    "id": "cumin",
+    "name": "Cumin",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "jintan putih"
+    ],
+    "photo": true,
+    "nameMs": "Jintan Putih"
+  },
+  {
+    "id": "coriander",
+    "name": "Coriander",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "cilantro",
+      "daun ketumbar"
+    ],
+    "photo": true,
+    "nameMs": "Daun Ketumbar"
+  },
+  {
+    "id": "curry-leaves",
+    "name": "Curry Leaves",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "daun kari"
+    ],
+    "nameMs": "Daun Kari"
+  },
+  {
+    "id": "pandan-leaves",
+    "name": "Pandan Leaves",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "pandan",
+      "daun pandan"
+    ],
+    "nameMs": "Daun Pandan"
+  },
+  {
+    "id": "cooking-oil",
+    "name": "Cooking Oil",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "minyak",
+      "minyak masak",
+      "vegetable oil"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Minyak Masak"
+  },
+  {
+    "id": "olive-oil",
+    "name": "Olive Oil",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "minyak zaitun"
+    ],
+    "workspaceTypes": [
+      "Restaurant"
+    ],
+    "photo": true,
+    "nameMs": "Minyak Zaitun"
+  },
+  {
+    "id": "soy-sauce",
+    "name": "Soy Sauce",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "light soy",
+      "kicap",
+      "kicap cair"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Kicap"
+  },
+  {
+    "id": "oyster-sauce",
+    "name": "Oyster Sauce",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "sos tiram"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Sos Tiram"
+  },
+  {
+    "id": "chilli-sauce",
+    "name": "Chilli Sauce",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "chili sauce",
+      "sos cili"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk",
+      "Food Truck"
+    ],
+    "photo": true,
+    "nameMs": "Sos Cili"
+  },
+  {
+    "id": "tomato-ketchup",
+    "name": "Tomato Ketchup",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "ketchup",
+      "sos tomato"
+    ],
+    "workspaceTypes": [
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Sos Tomato"
+  },
+  {
+    "id": "mayonnaise",
+    "name": "Mayonnaise",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g"
+    ],
+    "aliases": [
+      "mayo",
+      "mayonis"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "photo": true,
+    "nameMs": "Mayonis"
+  },
+  {
+    "id": "coconut-milk",
+    "name": "Coconut Milk",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "santan"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Catering",
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Santan"
+  },
+  {
+    "id": "vinegar",
+    "name": "Vinegar",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g"
+    ],
+    "aliases": [
+      "cuka"
+    ],
+    "nameMs": "Cuka"
+  },
+  {
+    "id": "coffee-beans",
+    "name": "Coffee Beans",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "coffee",
+      "kopi",
+      "biji kopi"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Biji Kopi"
+  },
+  {
+    "id": "tea",
+    "name": "Tea",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "L",
+      "ml",
+      "kg",
+      "pcs"
+    ],
+    "aliases": [
+      "tea leaves",
+      "teh",
+      "daun teh"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Teh"
+  },
+  {
+    "id": "orange-juice",
+    "name": "Orange Juice",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "juice",
+      "jus oren"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Jus Oren"
+  },
+  {
+    "id": "mineral-water",
+    "name": "Mineral Water",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml",
+      "kg",
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "water",
+      "air mineral"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Catering"
+    ],
+    "nameMs": "Air Mineral"
+  },
+  {
+    "id": "cocoa-powder",
+    "name": "Cocoa Powder",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "L",
+      "ml",
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "cocoa",
+      "serbuk koko"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Serbuk Koko"
+  },
+  {
+    "id": "yeast",
+    "name": "Yeast",
+    "category": "Bakery",
+    "unit": "g",
+    "alternatives": [
+      "kg",
+      "pcs"
+    ],
+    "aliases": [
+      "instant yeast",
+      "yis"
+    ],
+    "workspaceTypes": [
+      "Bakery"
+    ],
+    "photo": true,
+    "nameMs": "Yis"
+  },
+  {
+    "id": "baking-powder",
+    "name": "Baking Powder",
+    "category": "Bakery",
+    "unit": "g",
+    "alternatives": [
+      "kg",
+      "pcs"
+    ],
+    "aliases": [
+      "serbuk penaik"
+    ],
+    "workspaceTypes": [
+      "Bakery"
+    ],
+    "nameMs": "Serbuk Penaik"
+  },
+  {
+    "id": "baking-soda",
+    "name": "Baking Soda",
+    "category": "Bakery",
+    "unit": "g",
+    "alternatives": [
+      "kg",
+      "pcs"
+    ],
+    "aliases": [
+      "sodium bicarbonate",
+      "soda bikarbonat"
+    ],
+    "workspaceTypes": [
+      "Bakery"
+    ],
+    "photo": true,
+    "nameMs": "Soda Bikarbonat"
+  },
+  {
+    "id": "chocolate",
+    "name": "Chocolate",
+    "category": "Bakery",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "chocolate chips",
+      "coklat"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "photo": true,
+    "nameMs": "Coklat"
+  },
+  {
+    "id": "vanilla-extract",
+    "name": "Vanilla Extract",
+    "category": "Bakery",
+    "unit": "ml",
+    "alternatives": [
+      "kg",
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "vanilla",
+      "esen vanila"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Bakery",
+      "Beverage Shop"
+    ],
+    "nameMs": "Ekstrak Vanila"
+  },
+  {
+    "id": "frozen-fries",
+    "name": "Frozen Fries",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "fries",
+      "french fries",
+      "kentang goreng sejuk beku"
+    ],
+    "workspaceTypes": [
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Kentang Goreng Sejuk Beku"
+  },
+  {
+    "id": "frozen-peas",
+    "name": "Frozen Peas",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "pcs"
+    ],
+    "aliases": [
+      "peas",
+      "kacang pis sejuk beku"
+    ],
+    "workspaceTypes": [
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Kacang Pis Sejuk Beku"
+  },
+  {
+    "id": "paper-cups",
+    "name": "Paper Cups",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "paper cup",
+      "cawan kertas",
+      "disposable cups"
+    ],
+    "photo": true,
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Food Truck"
+    ],
+    "nameMs": "Cawan Kertas"
+  },
+  {
+    "id": "cup-lids",
+    "name": "Cup Lids",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "cup lid",
+      "penutup cawan"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop",
+      "Food Truck"
+    ],
+    "nameMs": "Penutup Cawan"
+  },
+  {
+    "id": "takeaway-containers",
+    "name": "Takeaway Containers",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "takeaway box",
+      "food container",
+      "bekas makanan"
+    ],
+    "workspaceTypes": [
+      "Catering",
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Bekas Makanan"
+  },
+  {
+    "id": "paper-bags",
+    "name": "Paper Bags",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "paper bag",
+      "beg kertas"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Beg Kertas"
+  },
+  {
+    "id": "drinking-straws",
+    "name": "Drinking Straws",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "straw",
+      "straws",
+      "penyedut minuman"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Penyedut Minuman"
+  },
+  {
+    "id": "napkins",
+    "name": "Napkins",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "napkin",
+      "tisu",
+      "serviette"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Food Truck",
+      "Cloud Kitchen"
+    ],
+    "nameMs": "Tisu"
+  },
+  {
+    "id": "ice",
+    "name": "Ice",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g",
+      "L",
+      "ml",
+      "pcs"
+    ],
+    "aliases": [
+      "ais",
+      "ice cubes"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Food Stall / Kiosk"
+    ],
+    "photo": true,
+    "nameMs": "Ais"
+  },
+  {
+    "id": "yellowtail-scad",
+    "name": "Yellowtail Scad",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ikan selar",
+      "selar"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Ikan Selar"
+  },
+  {
+    "id": "anchovies",
+    "name": "Dried Anchovies",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ikan bilis",
+      "bilis"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Ikan Bilis Kering"
+  },
+  {
+    "id": "spanish-mackerel",
+    "name": "Spanish Mackerel",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ikan tenggiri",
+      "tenggiri"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Ikan Tenggiri"
+  },
+  {
+    "id": "skipjack-tuna",
+    "name": "Skipjack Tuna",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ikan tongkol",
+      "ikan aya"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Ikan Tongkol"
+  },
+  {
+    "id": "catfish",
+    "name": "Catfish",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ikan keli",
+      "keli"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Ikan Keli"
+  },
+  {
+    "id": "tilapia",
+    "name": "Tilapia",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "ikan tilapia"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Ikan Tilapia"
+  },
+  {
+    "id": "cockles",
+    "name": "Cockles",
+    "category": "Meat",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "kerang"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Kerang"
+  },
+  {
+    "id": "water-spinach",
+    "name": "Water Spinach",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "kangkung"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Kangkung"
+  },
+  {
+    "id": "mustard-greens",
+    "name": "Mustard Greens",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "sawi",
+      "sawi hijau"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Sawi"
+  },
+  {
+    "id": "long-beans",
+    "name": "Long Beans",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "kacang panjang"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Kacang Panjang"
+  },
+  {
+    "id": "okra",
+    "name": "Okra",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "bendi"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Bendi"
+  },
+  {
+    "id": "bitter-gourd",
+    "name": "Bitter Gourd",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "peria"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Peria"
+  },
+  {
+    "id": "water-spinach-red",
+    "name": "Red Spinach",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "bayam merah"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Bayam Merah"
+  },
+  {
+    "id": "petai",
+    "name": "Stink Beans",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "petai"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Petai"
+  },
+  {
+    "id": "winged-beans",
+    "name": "Winged Beans",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "kacang botol"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Kacang Botol"
+  },
+  {
+    "id": "bean-curd",
+    "name": "Tofu",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "tauhu",
+      "tahu"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Tauhu"
+  },
+  {
+    "id": "tempeh",
+    "name": "Tempeh",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "tempe"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Tempe"
+  },
+  {
+    "id": "papaya",
+    "name": "Papaya",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "betik"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Betik"
+  },
+  {
+    "id": "durian",
+    "name": "Durian",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "durian"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Durian"
+  },
+  {
+    "id": "rambutan",
+    "name": "Rambutan",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "rambutan"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Rambutan"
+  },
+  {
+    "id": "mangosteen",
+    "name": "Mangosteen",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "manggis"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Manggis"
+  },
+  {
+    "id": "jackfruit",
+    "name": "Jackfruit",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "nangka"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Nangka"
+  },
+  {
+    "id": "cempedak",
+    "name": "Cempedak",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "cempedak"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Cempedak"
+  },
+  {
+    "id": "guava",
+    "name": "Guava",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "jambu batu"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Jambu Batu"
+  },
+  {
+    "id": "calamansi",
+    "name": "Calamansi",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "limau kasturi"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Limau Kasturi"
+  },
+  {
+    "id": "kaffir-lime",
+    "name": "Kaffir Lime",
+    "category": "Fruit",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "limau purut"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Limau Purut"
+  },
+  {
+    "id": "lemongrass",
+    "name": "Lemongrass",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "serai"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Serai"
+  },
+  {
+    "id": "galangal",
+    "name": "Galangal",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "lengkuas"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Lengkuas"
+  },
+  {
+    "id": "birds-eye-chili",
+    "name": "Bird's Eye Chili",
+    "category": "Vegetable",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "cili padi",
+      "cili api"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Cili Padi"
+  },
+  {
+    "id": "dried-chili",
+    "name": "Dried Chili",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "cili kering"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Cili Kering"
+  },
+  {
+    "id": "chili-paste",
+    "name": "Chili Paste",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "cili kisar",
+      "cili boh"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Cili Kisar"
+  },
+  {
+    "id": "kaffir-lime-leaves",
+    "name": "Kaffir Lime Leaves",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "daun limau purut"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Daun Limau Purut"
+  },
+  {
+    "id": "turmeric-leaves",
+    "name": "Turmeric Leaves",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "daun kunyit"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Daun Kunyit"
+  },
+  {
+    "id": "torch-ginger",
+    "name": "Torch Ginger",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "bunga kantan"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Bunga Kantan"
+  },
+  {
+    "id": "vietnamese-coriander",
+    "name": "Vietnamese Coriander",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "daun kesum"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Daun Kesum"
+  },
+  {
+    "id": "tamarind",
+    "name": "Tamarind",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "asam jawa"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Asam Jawa"
+  },
+  {
+    "id": "dried-tamarind-slices",
+    "name": "Dried Tamarind Slices",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "asam keping",
+      "asam gelugur"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Asam Keping"
+  },
+  {
+    "id": "shrimp-paste",
+    "name": "Shrimp Paste",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "belacan"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Belacan"
+  },
+  {
+    "id": "fermented-fish-sauce",
+    "name": "Fermented Fish Sauce",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [
+      "budu"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Budu"
+  },
+  {
+    "id": "fermented-durian",
+    "name": "Fermented Durian",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "tempoyak"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Tempoyak"
+  },
+  {
+    "id": "coconut-paste",
+    "name": "Toasted Coconut Paste",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "kerisik"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Kerisik"
+  },
+  {
+    "id": "palm-sugar",
+    "name": "Palm Sugar",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "gula melaka",
+      "gula kabung"
+    ],
+    "workspaceTypes": [
+      "Café",
+      "Beverage Shop",
+      "Bakery"
+    ],
+    "photo": false,
+    "nameMs": "Gula Palma"
+  },
+  {
+    "id": "rock-sugar",
+    "name": "Rock Sugar",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "gula batu"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Gula Batu"
+  },
+  {
+    "id": "glutinous-rice-flour",
+    "name": "Glutinous Rice Flour",
+    "category": "Bakery",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "tepung pulut"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Café"
+    ],
+    "photo": false,
+    "nameMs": "Tepung Pulut"
+  },
+  {
+    "id": "tapioca-flour",
+    "name": "Tapioca Flour",
+    "category": "Bakery",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "tepung ubi"
+    ],
+    "workspaceTypes": [
+      "Bakery",
+      "Café"
+    ],
+    "photo": false,
+    "nameMs": "Tepung Ubi Kayu"
+  },
+  {
+    "id": "glutinous-rice",
+    "name": "Glutinous Rice",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "beras pulut",
+      "pulut"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Beras Pulut"
+  },
+  {
+    "id": "yellow-noodles",
+    "name": "Yellow Noodles",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "mi kuning",
+      "mee kuning"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Mi Kuning"
+  },
+  {
+    "id": "flat-rice-noodles",
+    "name": "Flat Rice Noodles",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "kuetiau",
+      "kuey teow"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Kuetiau"
+  },
+  {
+    "id": "glass-noodles",
+    "name": "Glass Noodles",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "suhun",
+      "suun"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Suhun"
+  },
+  {
+    "id": "sweet-soy-sauce",
+    "name": "Sweet Soy Sauce",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml"
+    ],
+    "aliases": [
+      "kicap manis"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Kicap Manis"
+  },
+  {
+    "id": "curry-powder",
+    "name": "Curry Powder",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "serbuk kari",
+      "rempah kari"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Serbuk Kari"
+  },
+  {
+    "id": "coriander-powder",
+    "name": "Coriander Powder",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "serbuk ketumbar"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Serbuk Ketumbar"
+  },
+  {
+    "id": "fennel",
+    "name": "Fennel",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "jintan manis"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Jintan Manis"
+  },
+  {
+    "id": "star-anise",
+    "name": "Star Anise",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "bunga lawang"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Bunga Lawang"
+  },
+  {
+    "id": "cardamom",
+    "name": "Cardamom",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "buah pelaga"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Buah Pelaga"
+  },
+  {
+    "id": "cloves",
+    "name": "Cloves",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "bunga cengkih"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Bunga Cengkih"
+  },
+  {
+    "id": "rose-syrup",
+    "name": "Rose Syrup",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml"
+    ],
+    "aliases": [
+      "sirap ros",
+      "air sirap"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Sirap Ros"
+  },
+  {
+    "id": "chocolate-malt",
+    "name": "Chocolate Malt Powder",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "serbuk malt coklat",
+      "milo"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Serbuk Malt Coklat"
+  },
+  {
+    "id": "grass-jelly",
+    "name": "Grass Jelly",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "cincau"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Cincau"
+  },
+  {
+    "id": "basil-seeds",
+    "name": "Basil Seeds",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "biji selasih"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Biji Selasih"
+  },
+  {
+    "id": "sago-pearls",
+    "name": "Sago Pearls",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "sagu",
+      "biji sagu"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Biji Sagu"
+  },
+  {
+    "id": "coconut-water",
+    "name": "Coconut Water",
+    "category": "Other",
+    "unit": "L",
+    "alternatives": [
+      "ml"
+    ],
+    "aliases": [
+      "air kelapa"
+    ],
+    "workspaceTypes": [
+      "Beverage Shop",
+      "Café",
+      "Food Stall / Kiosk"
+    ],
+    "photo": false,
+    "nameMs": "Air Kelapa"
+  },
+  {
+    "id": "chicken-nuggets",
+    "name": "Chicken Nuggets",
+    "category": "Meat",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "nugget ayam"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Nuget Ayam"
+  },
+  {
+    "id": "fish-balls",
+    "name": "Fish Balls",
+    "category": "Meat",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "bebola ikan"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Bebola Ikan"
+  },
+  {
+    "id": "fish-cakes",
+    "name": "Fish Cakes",
+    "category": "Meat",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "kek ikan"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Kek Ikan"
+  },
+  {
+    "id": "fish-crackers",
+    "name": "Fish Crackers",
+    "category": "Other",
+    "unit": "kg",
+    "alternatives": [
+      "g"
+    ],
+    "aliases": [
+      "keropok ikan",
+      "keropok lekor"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Keropok Ikan"
+  },
+  {
+    "id": "curry-puffs",
+    "name": "Curry Puffs",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "karipap"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Karipap"
+  },
+  {
+    "id": "steamed-buns",
+    "name": "Steamed Buns",
+    "category": "Bakery",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "pau"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Pau"
+  },
+  {
+    "id": "spring-roll-wrappers",
+    "name": "Spring Roll Wrappers",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "kulit popia"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Kulit Popia"
+  },
+  {
+    "id": "banana-leaves",
+    "name": "Banana Leaves",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "daun pisang"
+    ],
+    "workspaceTypes": [
+      "Restaurant",
+      "Catering",
+      "Food Stall / Kiosk",
+      "Cloud Kitchen"
+    ],
+    "photo": false,
+    "nameMs": "Daun Pisang"
+  },
+  {
+    "id": "food-wrapping-paper",
+    "name": "Food Wrapping Paper",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "kertas bungkus makanan",
+      "kertas nasi lemak"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Kertas Bungkus Makanan"
+  },
+  {
+    "id": "food-plastic-bags",
+    "name": "Food Plastic Bags",
+    "category": "Other",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "plastik makanan"
+    ],
+    "workspaceTypes": [
+      "Food Truck",
+      "Food Stall / Kiosk",
+      "Restaurant"
+    ],
+    "photo": false,
+    "nameMs": "Beg Plastik Makanan"
+  }
+]

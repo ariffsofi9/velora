@@ -55,7 +55,9 @@ WorkspaceSession _createSession() => WorkspaceSession.fromVerified(
 Future<void> _fillAdd(WidgetTester tester) async {
   await tester.enterText(find.byType(TextField).at(0), 'Milk');
   await tester.enterText(find.byType(TextField).at(1), '2');
-  tester.widget<AddItemDateBox>(find.byType(AddItemDateBox)).onTap();
+  tester
+      .widget<AddItemDateBox>(find.byKey(const ValueKey('add-expiry-date')))
+      .onTap!();
   await tester.pumpAndSettle();
   await tester.tap(find.text('OK'));
   await tester.pumpAndSettle();

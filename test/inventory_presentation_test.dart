@@ -1,9 +1,15 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/inventory_item.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/inventory/add_item/add_item_page.dart';
+import 'package:velora/screens/inventory/add_item/widgets_add/add_item_text_field.dart';
 import 'package:velora/screens/inventory/edit_item_page.dart';
 import 'package:velora/screens/inventory/item_details_page.dart';
 import 'package:velora/screens/inventory/widgets_inventory/inventory_card.dart';
@@ -32,6 +38,64 @@ class _UnexpectedCreator implements WorkspaceInventoryCreator {
 }
 
 void main() {
+  for (final theme in [AppTheme.light, AppTheme.dark]) {
+    testWidgets(
+      'Inventory thumbnail renders bundled and broken photos in ${theme.brightness.name}',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        const prefix = 'https://velora.invalid/inventory-catalog/v1/';
+        for (final (reference, expectedProvider) in [
+          ('${prefix}fresh-milk', AssetImage),
+          ('${prefix}missing-image', AssetImage),
+          ('https://example.test/item.webp', NetworkImage),
+          ('', null),
+        ]) {
+          final item = InventoryItem(
+            id: 'milk',
+            name: 'Fresh Milk',
+            category: 'Dairy',
+            quantity: 2,
+            expiryDate: DateTime(2030),
+            imageUrl: reference,
+            createdAt: DateTime(2026),
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(2)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: InventoryCard(item: item, onTap: () {}),
+              ),
+            ),
+          );
+          final thumbnail = find.byType(InventoryItemPhoto);
+          expect(tester.getSize(thumbnail), const Size(36, 36));
+          if (expectedProvider == NetworkImage) {
+            final image = tester.widget<Image>(find.byType(Image));
+            expect((image.image as NetworkImage).url, reference);
+          } else if (expectedProvider != null) {
+            expect(
+              tester.widget<Image>(find.byType(Image)).image.runtimeType,
+              expectedProvider,
+            );
+          }
+          await tester.pumpAndSettle();
+          if (!reference.endsWith('fresh-milk')) {
+            expect(find.byIcon(Icons.water_drop_outlined), findsOneWidget);
+          }
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
   final item = InventoryItem(
     id: 'test-item',
     name: 'Fresh milk for coffee',
@@ -94,7 +158,7 @@ void main() {
     expect(creator.calls, 0);
   });
 
-  testWidgets('Add Item shows only fields supported by the create callable', (
+  testWidgets('Add Item presents the supported inventory fields', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -104,11 +168,18 @@ void main() {
       ),
     );
 
-    expect(find.text('Item Name'), findsOneWidget);
-    expect(find.text('Category'), findsOneWidget);
-    expect(find.text('Quantity'), findsOneWidget);
-    expect(find.text('Expiry Date'), findsOneWidget);
-    expect(find.text('Add Photo'), findsNothing);
+    expect(find.text('Item name *'), findsOneWidget);
+    expect(find.text('Category *'), findsOneWidget);
+    expect(find.text('Quantity *'), findsOneWidget);
+    expect(find.text('Expiry date *'), findsOneWidget);
+    expect(find.text('Add photo'), findsNothing);
+    final placeholder = find.byIcon(Icons.set_meal_outlined);
+    expect(placeholder, findsOneWidget);
+    await tester.tap(placeholder);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Stored on'), findsOneWidget);
+    expect(find.text('5 kg'), findsOneWidget);
     expect(find.text('Purchase Price (RM)'), findsNothing);
   });
 
@@ -197,4 +268,100 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+    'Capture canonical Add and Edit forms with local fixtures',
+    (tester) async {
+      await tester.runAsync(() async {
+        final fonts = '${Platform.environment['WINDIR']}/Fonts';
+        const sdk = String.fromEnvironment('FLUTTER_SDK');
+        for (final (family, path) in [
+          ('Roboto', '$fonts/segoeui.ttf'),
+          (
+            'MaterialIcons',
+            '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+          ),
+        ]) {
+          final loader = FontLoader(family)
+            ..addFont(File(path).readAsBytes().then(ByteData.sublistView));
+          await loader.load();
+        }
+      });
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final milk = InventoryItem(
+        id: 'fixture-milk',
+        name: 'Fresh Milk',
+        category: 'Dairy',
+        quantity: 12,
+        unit: 'L',
+        expiryDate: DateTime(2026, 12, 15),
+        imageUrl: 'https://velora.invalid/inventory-catalog/v1/fresh-milk',
+        createdAt: DateTime(2026, 12, 8),
+      );
+      final pages = <String, Widget>{
+        'add': AddItemPage(workspaceSession: _session),
+        'edit': EditItemPage(item: milk, workspaceSession: _session),
+      };
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final size in [const Size(393, 1000), const Size(768, 1024)]) {
+          tester.view.physicalSize = size;
+          for (final entry in pages.entries) {
+            final key = GlobalKey();
+            await tester.pumpWidget(
+              RepaintBoundary(
+                key: key,
+                child: MaterialApp(
+                  debugShowCheckedModeBanner: false,
+                  theme: theme.copyWith(
+                    textTheme: theme.textTheme.apply(fontFamily: 'Roboto'),
+                  ),
+                  home: Builder(
+                    builder: (context) => TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => entry.value),
+                      ),
+                      child: const Text('Open fixture'),
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.tap(find.text('Open fixture'));
+            await tester.pumpAndSettle();
+            if (entry.key == 'edit') {
+              final context = tester.element(find.byType(EditItemPage));
+              await tester.runAsync(
+                () => precacheImage(
+                  const AssetImage(
+                    'assets/inventory_catalog/photos/fresh-milk.webp',
+                  ),
+                  context,
+                ),
+              );
+              await tester.pumpAndSettle();
+            }
+            expect(tester.takeException(), isNull);
+            final boundary =
+                key.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            await tester.runAsync(() async {
+              final image = await boundary.toImage();
+              final bytes = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              final output = Directory('.dart_tool/batch-04b-captures');
+              await output.create(recursive: true);
+              await File(
+                '${output.path}/${entry.key}-${theme.brightness.name}-${size.width.toInt()}.png',
+              ).writeAsBytes(bytes!.buffer.asUint8List());
+              image.dispose();
+            });
+          }
+        }
+      }
+    },
+    skip: !const bool.fromEnvironment('BATCH_04B_SCREENSHOT'),
+  );
 }

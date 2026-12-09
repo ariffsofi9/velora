@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/theme/app_tokens.dart';
 import '../../services/workspace_provisioning_service.dart';
 import 'business_setup_draft.dart';
 import 'business_setup_widgets.dart';
@@ -7,6 +8,7 @@ class SetupCompleteStep extends StatelessWidget {
   final BusinessSetupDraft draft;
   final VoidCallback? onEditBusiness;
   final VoidCallback? onEditPreferences;
+
   const SetupCompleteStep({
     super.key,
     required this.draft,
@@ -14,195 +16,218 @@ class SetupCompleteStep extends StatelessWidget {
     required this.onEditPreferences,
   });
 
-  Widget _row(BuildContext context, String label, String value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            value,
-            key: ValueKey('summary-$label'),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w400),
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _feature(
+  Widget _row(
     BuildContext context,
-    IconData icon,
-    String title,
-    String subtitle,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 9),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CircleAvatar(
-          radius: 18,
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest.withValues(alpha: .4),
-          child: Icon(
-            icon,
-            size: 20,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
+    String label,
+    String value, {
+    String? stableKey,
+    bool stacked = false,
+    bool? enabled,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final labelWidget = Text(
+      label,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: colors.onSurfaceVariant,
+      ),
+    );
+    final valueWidget = Text(
+      value,
+      key: ValueKey(stableKey ?? 'summary-$label'),
+      style: theme.textTheme.bodyMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        color: enabled == true
+            ? (theme.brightness == Brightness.dark
+                  ? AppDarkColors.success
+                  : AppColors.success)
+            : enabled == false
+            ? colors.onSurfaceVariant
+            : colors.onSurface,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow =
+              constraints.maxWidth <
+              20 * MediaQuery.textScalerOf(context).scale(12);
+          if (stacked || narrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [labelWidget, const SizedBox(height: 3), valueWidget],
+            );
+          }
+          return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+              Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+              const SizedBox(width: 12),
+              Flexible(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: valueWidget,
                 ),
               ),
             ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _section(
+    BuildContext context,
+    String title,
+    String editKey,
+    VoidCallback? onEdit,
+    List<Widget> children,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ColoredBox(
+            color: Color.alphaBlend(
+              colors.primary.withValues(alpha: .06),
+              colors.surface,
+            ),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: ValueKey(editKey),
+                    onPressed: onEdit,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                    ),
+                    child: Semantics(
+                      label: title,
+                      child: Text(setupLabel(context, 'Edit', 'Ubah')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  children[i],
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Center(
-        child: CircleAvatar(
-          radius: 30,
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest,
-          child: Icon(
-            Icons.check_rounded,
-            size: 34,
-            color: Theme.of(context).colorScheme.primary,
-          ),
+      SetupHeading(
+        compact: true,
+        title: setupLabel(context, 'Review Your Setup', 'Semak Tetapan Anda'),
+        subtitle: setupLabel(
+          context,
+          'Make sure everything looks right before creating your workspace.',
+          'Pastikan semua maklumat betul sebelum mencipta ruang kerja.',
         ),
       ),
       const SizedBox(height: 20),
-      Text(
-        'Your setup preview is ready',
-        textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 10),
-      Text(
-        'Review your business details and inventory preferences.',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-      const SizedBox(height: 24),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                children: [
-                  Text(
-                    'Business Setup Summary',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: onEditBusiness,
-                    icon: const Icon(Icons.edit_outlined, size: 16),
-                    label: const Text('Edit Setup'),
-                  ),
-                ],
-              ),
-              _row(context, 'Business Name', draft.businessName),
-              _row(
-                context,
-                'Workspace',
-                WorkspaceCreationRequest.businessTypeLabels[draft
-                    .businessType]!,
-              ),
-              if (draft.address.isNotEmpty)
-                _row(context, 'Business Address', draft.address),
-              const Divider(),
-              _row(context, 'Default Inventory Unit', draft.unit),
-              _row(
-                context,
-                'Low Stock Alerts',
-                draft.lowStockAlerts ? 'Enabled' : 'Disabled',
-              ),
-              _row(
-                context,
-                'Expiry Reminders',
-                draft.expiryReminders ? 'Enabled' : 'Disabled',
-              ),
-              _row(
-                context,
-                'Reminder Timing',
-                draft.expiryReminders
-                    ? '${draft.reminderDays} ${draft.reminderDays == 1 ? 'day' : 'days'} before'
-                    : 'Disabled',
-              ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: onEditPreferences,
-                  child: const Text('Edit inventory preferences'),
-                ),
-              ),
-            ],
+      _section(
+        context,
+        setupLabel(context, 'Business Details', 'Maklumat Perniagaan'),
+        'setup-edit-business',
+        onEditBusiness,
+        [
+          _row(
+            context,
+            setupLabel(context, 'Business Name', 'Nama Perniagaan'),
+            draft.businessName,
+            stableKey: 'summary-Business Name',
+            stacked: true,
           ),
+          if (draft.address.isNotEmpty)
+            _row(
+              context,
+              setupLabel(context, 'Business Address', 'Alamat Perniagaan'),
+              draft.address,
+              stableKey: 'summary-Business Address',
+              stacked: true,
+            ),
+          _row(
+            context,
+            setupLabel(context, 'Business Category', 'Kategori Perniagaan'),
+            WorkspaceCreationRequest.businessTypeLabels[draft.businessType]!,
+            stableKey: 'summary-Workspace',
+            stacked: true,
+          ),
+        ],
+      ),
+      const SizedBox(height: 12),
+      _section(
+        context,
+        setupLabel(
+          context,
+          'Notification Preferences',
+          'Tetapan Pemberitahuan',
         ),
-      ),
-      const SizedBox(height: 24),
-      const SetupLabel('What You Can Do With Velora'),
-      _feature(
-        context,
-        Icons.inventory_2_outlined,
-        'Track Ingredients',
-        'Keep your ingredients organised.',
-      ),
-      _feature(
-        context,
-        Icons.eco_outlined,
-        'Reduce Food Waste',
-        'Track expiry dates and stock levels.',
-      ),
-      _feature(
-        context,
-        Icons.restaurant_menu_outlined,
-        'AI Recipe Suggestions',
-        'Turn your inventory into recipe ideas.',
+        'setup-edit-preferences',
+        onEditPreferences,
+        [
+          _row(
+            context,
+            setupLabel(context, 'Low Stock Alerts', 'Amaran Stok Rendah'),
+            draft.lowStockAlerts
+                ? setupLabel(context, 'Enabled', 'Diaktifkan')
+                : setupLabel(context, 'Disabled', 'Dimatikan'),
+            stableKey: 'summary-Low Stock Alerts',
+            enabled: draft.lowStockAlerts,
+          ),
+          _row(
+            context,
+            setupLabel(context, 'Expiry Reminders', 'Peringatan Tarikh Luput'),
+            draft.expiryReminders
+                ? setupLabel(context, 'Enabled', 'Diaktifkan')
+                : setupLabel(context, 'Disabled', 'Dimatikan'),
+            stableKey: 'summary-Expiry Reminders',
+            enabled: draft.expiryReminders,
+          ),
+          if (draft.expiryReminders)
+            _row(
+              context,
+              setupLabel(context, 'Reminder Timing', 'Masa Peringatan'),
+              setupLabel(
+                context,
+                '${draft.reminderDays} ${draft.reminderDays == 1 ? 'day' : 'days'} before',
+                '${draft.reminderDays} hari sebelum',
+              ),
+              stableKey: 'summary-Reminder Timing',
+            ),
+        ],
       ),
     ],
   );

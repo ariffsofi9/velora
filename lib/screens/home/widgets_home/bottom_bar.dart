@@ -11,13 +11,7 @@ class VeloraBottomBar extends StatelessWidget {
     required this.onTap,
   });
 
-  Widget _item(
-    ColorScheme colors,
-    int index,
-    String label,
-    IconData icon,
-    IconData selectedIcon,
-  ) {
+  Widget _item(ColorScheme colors, int index, String label, IconData icon) {
     final selected = index == currentIndex;
     final color = selected ? colors.primary : colors.onSurfaceVariant;
     return Semantics(
@@ -39,18 +33,14 @@ class VeloraBottomBar extends StatelessWidget {
                 DecoratedBox(
                   decoration: BoxDecoration(
                     color: selected
-                        ? colors.secondaryContainer
+                        ? colors.primary.withValues(alpha: .10)
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: SizedBox(
-                    width: 44,
-                    height: 30,
-                    child: Icon(
-                      selected ? selectedIcon : icon,
-                      color: color,
-                      size: AppIconSize.standard,
-                    ),
+                    width: 36,
+                    height: 26,
+                    child: Icon(icon, color: color, size: AppIconSize.standard),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -107,17 +97,11 @@ class VeloraBottomBar extends StatelessWidget {
         ? colors.surfaceContainer
         : colors.surface;
     final destinations = [
-      _item(colors, 0, 'Home', Icons.home_outlined, Icons.home),
-      _item(
-        colors,
-        1,
-        'Inventory',
-        Icons.inventory_2_outlined,
-        Icons.inventory_2,
-      ),
+      _item(colors, 0, 'Home', Icons.home_outlined),
+      _item(colors, 1, 'Inventory', Icons.inventory_2_outlined),
       _add(colors),
-      _item(colors, 3, 'Discover', Icons.explore_outlined, Icons.explore),
-      _item(colors, 4, 'Profile', Icons.person_outline, Icons.person),
+      _item(colors, 3, 'Discover', Icons.explore_outlined),
+      _item(colors, 4, 'Profile', Icons.person_outline),
     ];
     return Material(
       color: surface,

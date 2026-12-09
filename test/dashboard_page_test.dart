@@ -87,8 +87,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('AI Tips'), findsNothing);
-        await tester.scrollUntilVisible(find.text('Discover'), 150);
-        await tester.tap(find.text('Discover'));
+        await tester.scrollUntilVisible(find.text('Discover AI'), 150);
+        await tester.tap(find.text('Discover AI'));
         await tester.pumpAndSettle();
         expect(
           tester
@@ -392,10 +392,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Discover'), 150);
-      await tester.ensureVisible(find.text('Discover'));
+      await tester.scrollUntilVisible(find.text('Discover AI'), 150);
+      await tester.ensureVisible(find.text('Discover AI'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Discover'));
+      await tester.tap(find.text('Discover AI'));
       await tester.pumpAndSettle();
       final destination = tester.widget<SuggestionsPage>(
         find.byType(SuggestionsPage),
@@ -456,9 +456,9 @@ void main() {
           return;
         }
         session.invalidate();
-        await tester.scrollUntilVisible(find.text('Discover'), 150);
-        await tester.ensureVisible(find.text('Discover'));
-        await tester.tap(find.text('Discover'));
+        await tester.scrollUntilVisible(find.text('Discover AI'), 150);
+        await tester.ensureVisible(find.text('Discover AI'));
+        await tester.tap(find.text('Discover AI'));
         await tester.pumpAndSettle();
         expect(observer.latest, same(initialRoute));
         expect(find.byType(SuggestionsPage), findsNothing);

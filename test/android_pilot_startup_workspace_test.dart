@@ -749,14 +749,20 @@ void main() {
         tester.widget<WelcomePage>(find.byType(WelcomePage)).pilot,
         same(f.dependencies),
       );
-      await tester.ensureVisible(find.text('Get Started'));
-      await tester.tap(find.text('Get Started'));
+      final getStarted = find.widgetWithText(FilledButton, 'Get Started');
+      expect(tester.widget<FilledButton>(getStarted).onPressed, isNull);
+
+      final login = find.text('Log In');
+      await tester.ensureVisible(login);
+      await tester.pumpAndSettle();
+      expect(login.hitTestable(), findsOneWidget);
+      await tester.tap(login);
       await frames(tester);
       expect(
         tester.widget<LoginPage>(find.byType(LoginPage)).pilot,
         same(f.dependencies),
       );
-      for (final label in ['Owner sign-up', 'Forgot Password?']) {
+      for (final label in ['Sign Up', 'Forgot Password?']) {
         final button = find.ancestor(
           of: find.text(label),
           matching: find.byType(TextButton),

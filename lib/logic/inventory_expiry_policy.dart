@@ -21,6 +21,7 @@ abstract final class InventoryExpiryPolicy {
 
   static String label(DateTime expiryDate, {DateTime? now}) {
     final days = daysUntil(expiryDate, now: now);
+    if (days == -1) return 'Expired yesterday';
     if (days < 0) return 'Expired ${days.abs()} days ago';
     if (days == 0) return 'Expires today';
     if (days == 1) return 'Expires tomorrow';

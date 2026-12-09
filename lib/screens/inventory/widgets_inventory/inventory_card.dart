@@ -1,12 +1,11 @@
 import '../../../core/theme/app_tokens.dart';
-import 'package:flutter/foundation.dart';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 
 import '../../../models/inventory_item.dart';
 import '../../../logic/low_stock_policy.dart';
 import '../../../logic/inventory_expiry_policy.dart';
+import '../add_item/widgets_add/add_item_text_field.dart';
 
 class InventoryCard extends StatelessWidget {
   final InventoryItem item;
@@ -22,186 +21,216 @@ class InventoryCard extends StatelessWidget {
     this.now,
   });
 
-  bool get hasImage => item.imageUrl.trim().isNotEmpty;
-
-  IconData _icon(String category) {
-    final value = category.toLowerCase();
-
-    if (value.contains('dairy')) return Icons.local_drink_outlined;
-    if (value.contains('meat')) return Icons.restaurant_outlined;
-    if (value.contains('vegetable')) return Icons.eco_outlined;
-    if (value.contains('fruit')) return Icons.apple_outlined;
-    if (value.contains('grain')) return Icons.rice_bowl_outlined;
-
-    return Icons.inventory_2_outlined;
-  }
-
-  Widget _imageOrIcon(BuildContext context) {
-    const size = 40.0;
-
-    return Container(
-      height: size,
-      width: size,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: hasImage
-            ? kIsWeb
-                  ? Icon(
-                      _icon(item.category),
-                      color: Theme.of(context).colorScheme.onSurface,
-                      size: AppIconSize.standard,
-                    )
-                  : Image.file(
-                      File(item.imageUrl),
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stack) => Icon(
-                        _icon(item.category),
-                        color: Theme.of(context).colorScheme.onSurface,
-                        size: AppIconSize.standard,
-                      ),
-                    )
-            : Icon(
-                _icon(item.category),
-                color: Theme.of(context).colorScheme.onSurface,
-                size: AppIconSize.standard,
-              ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final expiryText = InventoryExpiryPolicy.label(item.expiryDate, now: now);
-    final days = InventoryExpiryPolicy.daysUntil(item.expiryDate, now: now);
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final (expiryColor, expirySurface) = switch (days) {
-      < 0 => (
-        dark ? AppDarkColors.error : AppColors.danger,
-        dark ? AppDarkColors.errorSurface : AppColors.dangerSurface,
-      ),
-      <= InventoryExpiryPolicy.nearExpiryDays => (
-        dark ? AppDarkColors.warning : AppColors.warning,
-        dark ? AppDarkColors.warningSurface : AppColors.warningSurface,
-      ),
-      _ => (
-        dark ? AppDarkColors.success : AppColors.success,
-        dark ? AppDarkColors.successSurface : AppColors.successSurface,
-      ),
-    };
-    final attention = LowStockPolicy.attention(item);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final secondary = theme.textTheme.bodySmall?.copyWith(
-      color: colors.onSurfaceVariant,
-    );
-    final quantity = Text(
-      '${item.quantity} ${item.unit} in stock',
-      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-    );
-    final status = Wrap(
-      spacing: AppSpacing.xs,
-      runSpacing: AppSpacing.xs,
+    final dark = theme.brightness == Brightness.dark;
+
+    final days = InventoryExpiryPolicy.daysUntil(item.expiryDate, now: now);
+
+    final expiryText = InventoryExpiryPolicy.label(item.expiryDate, now: now);
+
+    final attention = LowStockPolicy.attention(item);
+
+    final warning = dark ? AppDarkColors.warning : AppColors.warning;
+
+    final danger = colors.error;
+
+    TextStyle? style(
+      double size,
+      Color color, {
+      FontWeight weight = FontWeight.w400,
+    }) {
+      return theme.textTheme.bodySmall?.copyWith(
+        fontSize: size,
+        fontWeight: weight,
+        color: color,
+        height: 1.25,
+      );
+    }
+
+    Widget statusLabel(String label, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: dark ? .16 : .09),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          Localizations.localeOf(context).languageCode == 'ms'
+              ? (const <String, String>{
+                      'Low Stock': 'Stok Rendah',
+                      'Expiring Soon': 'Hampir Luput',
+                      'Expired': 'Luput',
+                      'Out of Stock': 'Kehabisan Stok',
+                      'In Stock': 'Dalam Stok',
+                    }[label] ??
+                    label)
+              : label,
+          style: style(10, color),
+        ),
+      );
+    }
+
+    final expiryDate = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(item.expiryDate);
+
+    final metadata = Wrap(
+      spacing: 5,
+      runSpacing: 3,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        Text('Exp. $expiryDate', style: style(10, colors.onSurfaceVariant)),
         if (attention != null)
-          _tag(
+          statusLabel(
             attention.label,
-            dark ? AppDarkColors.error : AppColors.danger,
-            dark ? AppDarkColors.errorSurface : AppColors.dangerSurface,
+            attention == StockAttention.outOfStock ? danger : warning,
           ),
-        _tag(expiryText, expiryColor, expirySurface),
+        if (days <= InventoryExpiryPolicy.nearExpiryDays)
+          statusLabel(expiryText, days < 0 ? danger : warning),
       ],
     );
-    return Material(
-      color: Theme.of(context).colorScheme.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            vertical: AppSpacing.sm,
-            horizontal: AppSpacing.xs,
-          ),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Theme.of(context).colorScheme.outlineVariant,
-              ),
+
+    final identity = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          item.name,
+          style: style(13, colors.onSurface, weight: FontWeight.w500),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          Localizations.localeOf(context).languageCode == 'ms'
+              ? (const <String, String>{
+                      'Meat': 'Daging',
+                      'Dairy': 'Tenusu',
+                      'Vegetable': 'Sayur-sayuran',
+                      'Fruit': 'Buah-buahan',
+                      'Bakery': 'Bakeri',
+                      'Other': 'Lain-lain',
+                    }[item.category] ??
+                    item.category)
+              : item.category,
+          style: style(11, colors.onSurfaceVariant),
+        ),
+      ],
+    );
+
+    final quantity = Text(
+      '${item.quantity} ${item.unit}',
+      textAlign: TextAlign.end,
+      style: style(12, colors.onSurface),
+    );
+
+    final chevron = Icon(
+      Icons.chevron_right_rounded,
+      size: 15,
+      color: colors.onSurfaceVariant,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Color.alphaBlend(
+          colors.primary.withValues(alpha: dark ? .065 : .035),
+          colors.surface,
+        ),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: Color.alphaBlend(
+              colors.primary.withValues(alpha: .12),
+              colors.outlineVariant,
             ),
+            width: .8,
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final columns =
-                  constraints.maxWidth >= 640 &&
-                  MediaQuery.textScalerOf(context).scale(14) <= 19;
-              return Row(
-                crossAxisAlignment: columns
-                    ? CrossAxisAlignment.center
-                    : CrossAxisAlignment.start,
-                children: [
-                  _imageOrIcon(context),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    flex: 4,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(item.name, style: theme.textTheme.titleSmall),
-                        if (columns)
-                          Text(item.category, style: secondary)
-                        else ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Wrap(
-                            spacing: AppSpacing.sm,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              quantity,
-                              Text(item.category, style: secondary),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          status,
-                        ],
-                      ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: SizedBox.expand(
+                    child: InventoryItemPhoto(
+                      reference: item.imageUrl.trim(),
+                      fallback: Icon(
+                        inventoryCategoryIcon(item.category),
+                        color: colors.primary,
+                        size: 19,
+                      ),
                     ),
                   ),
-                  if (columns) ...[
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(flex: 2, child: quantity),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(flex: 3, child: status),
-                  ],
-                  const SizedBox(width: AppSpacing.xs),
-                  if (onHistory != null)
-                    IconButton(
-                      tooltip: 'Stock history for ${item.name}',
-                      onPressed: onHistory,
-                      icon: const Icon(Icons.history_rounded),
-                    )
-                  else
-                    Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
-                ],
-              );
-            },
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final scale =
+                          MediaQuery.textScalerOf(context).scale(13) / 13;
+
+                      final compact = constraints.maxWidth / scale < 210;
+
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (compact) ...[
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: identity),
+                                const SizedBox(width: 6),
+                                chevron,
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: quantity,
+                            ),
+                          ] else
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(child: identity),
+                                const SizedBox(width: 8),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth * .35,
+                                  ),
+                                  child: quantity,
+                                ),
+                                const SizedBox(width: 5),
+                                chevron,
+                              ],
+                            ),
+                          const SizedBox(height: 4),
+                          metadata,
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-
-  Widget _tag(String text, Color color, Color background) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: background,
-      borderRadius: BorderRadius.circular(6),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
-    ),
-  );
 }

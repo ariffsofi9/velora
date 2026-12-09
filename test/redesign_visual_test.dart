@@ -31,14 +31,21 @@ class _ActivityFixture implements WorkspaceActivityDataSource {
           'cafeId': dashboardSession.cafeId,
           'itemId': 'item-$index',
           'actorUid': dashboardSession.uid,
-          'type': 'inventory_created',
+          'type': index == 0 ? 'inventory_created' : 'inventory_stock_adjusted',
           'createdAt': DateTime.now().subtract(
-            Duration(minutes: (index + 1) * 6),
+            Duration(minutes: index == 0 ? 30 : index * 6),
           ),
           'requestHash': 'fixture-$index',
           'itemName': name,
           'quantity': index + 1,
           'unit': 'pcs',
+          if (index > 0) ...{
+            'direction': index == 1 ? 'in' : 'out',
+            'previousQuantity': 6,
+            'resultingQuantity': index == 1 ? 8 : 3,
+            'fromVersion': 1,
+            'resultVersion': 2,
+          },
         },
       ),
   ];
@@ -93,6 +100,8 @@ void main() {
             ),
             onCheckNotifications: () {},
             onActivityTap: () {},
+            onStockInTap: () {},
+            onStockOutTap: () {},
           ),
         ),
         'inventory': (_) => _workspaceScreen(
@@ -188,38 +197,70 @@ void main() {
             if (entry.key == 'login') {
               expect(
                 tester.getSize(find.byType(TextField).first).width,
-                lessThanOrEqualTo(360),
+                lessThanOrEqualTo(392),
               );
             }
             if (entry.key == 'inventory' && size.width == 1280) {
               expect(
                 tester.getSize(find.byType(InventoryCard).first).height,
-                lessThanOrEqualTo(72),
+                lessThanOrEqualTo(160),
               );
             }
-            final render =
-                boundary.currentContext!.findRenderObject()!
-                    as RenderRepaintBoundary;
-            await tester.runAsync(() async {
-              final image = await render.toImage();
-              final bytes = await image.toByteData(
-                format: ui.ImageByteFormat.png,
+            Future<void> capture(String name) async {
+              final render =
+                  boundary.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary;
+              await tester.runAsync(() async {
+                final image = await render.toImage();
+                final bytes = await image.toByteData(
+                  format: ui.ImageByteFormat.png,
+                );
+                final output = Directory(
+                  '.dart_tool/redesign-responsive/dark-contract-screenshots',
+                );
+                await output.create(recursive: true);
+                await File(
+                  '${output.path}/$name-${theme.brightness.name}-${size.width.toInt()}x${size.height.toInt()}.png',
+                ).writeAsBytes(bytes!.buffer.asUint8List());
+                image.dispose();
+              });
+            }
+
+            await capture(entry.key);
+            if (entry.key == 'inventory' && size.width == 360) {
+              await tester.tap(find.byTooltip('Filter inventory'));
+              await tester.pumpAndSettle();
+              expect(find.text('Apply filters'), findsOneWidget);
+              final category = find.byKey(
+                const ValueKey('inventory-category-filter'),
               );
-              final output = Directory(
-                '.dart_tool/redesign-responsive/dark-contract-screenshots',
+              final sort = find.byKey(const ValueKey('inventory-sort-order'));
+              expect(
+                tester.getTopLeft(sort).dy,
+                greaterThan(tester.getBottomLeft(category).dy),
               );
-              await output.create(recursive: true);
-              await File(
-                '${output.path}/${entry.key}-${theme.brightness.name}-${size.width.toInt()}x${size.height.toInt()}.png',
-              ).writeAsBytes(bytes!.buffer.asUint8List());
-              image.dispose();
-            });
+              expect(tester.takeException(), isNull);
+              await capture('inventory-filters');
+              await tester.tap(find.byType(CloseButton));
+              await tester.pumpAndSettle();
+            }
             if (entry.key == 'dashboard') {
               final activity = find.text('View All');
               if (activity.evaluate().isEmpty) {
                 await tester.scrollUntilVisible(activity, 240);
               }
-              expect(find.text('Tomatoes added to inventory'), findsOneWidget);
+              final row = find.byKey(const ValueKey('recent-activity-0'));
+              expect(
+                find.descendant(
+                  of: row,
+                  matching: find.textContaining('Tomatoes'),
+                ),
+                findsOneWidget,
+              );
+              expect(
+                find.descendant(of: row, matching: find.text('Item Created')),
+                findsOneWidget,
+              );
               expect(find.text('View All'), findsOneWidget);
             }
           }

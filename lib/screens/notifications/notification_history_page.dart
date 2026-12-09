@@ -6,8 +6,13 @@ import 'notification_service.dart';
 
 class NotificationHistoryPage extends StatelessWidget {
   final NotificationService service;
+  final VoidCallback? onViewAlerts;
 
-  const NotificationHistoryPage({super.key, required this.service});
+  const NotificationHistoryPage({
+    super.key,
+    required this.service,
+    this.onViewAlerts,
+  });
 
   Future<void> _clear(BuildContext context) async {
     final confirmed = await showDialog<bool>(
@@ -124,6 +129,15 @@ class NotificationHistoryPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text('${service.unreadCount} unread'),
+                    if (onViewAlerts != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: OutlinedButton.icon(
+                          onPressed: service.canAccess ? onViewAlerts : null,
+                          icon: const Icon(Icons.warning_amber_rounded),
+                          label: const Text('View Active Alerts'),
+                        ),
+                      ),
                     if (history.isNotEmpty)
                       Wrap(
                         spacing: 8,
@@ -156,7 +170,7 @@ class NotificationHistoryPage extends StatelessWidget {
                       ),
                     for (final item in history)
                       Card(
-                        margin: const EdgeInsets.only(top: 8),
+                        margin: const EdgeInsets.only(top: 12),
                         child: ListTile(
                           leading: Icon(
                             item.isRead
@@ -186,15 +200,16 @@ class NotificationHistoryPage extends StatelessWidget {
                               ),
                             ],
                           ),
-                          trailing: IconButton(
-                            tooltip: item.isRead ? 'Mark unread' : 'Mark read',
-                            icon: Icon(
-                              item.isRead
-                                  ? Icons.mark_email_unread_outlined
-                                  : Icons.done_rounded,
+                          trailing: Tooltip(
+                            message: item.isRead ? 'Mark unread' : 'Mark read',
+                            child: Checkbox(
+                              value: item.isRead,
+                              semanticLabel: item.isRead
+                                  ? 'Mark unread'
+                                  : 'Mark read',
+                              onChanged: (_) =>
+                                  unawaited(service.toggleRead(item.id)),
                             ),
-                            onPressed: () =>
-                                unawaited(service.toggleRead(item.id)),
                           ),
                         ),
                       ),

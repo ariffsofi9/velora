@@ -162,6 +162,8 @@ void main() {
 
     await tester.pumpWidget(_app(source));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inventory-sort-order')), findsNothing);
+    await _openFilters(tester);
 
     expect(
       find.byKey(const ValueKey('inventory-category-filter')),
@@ -185,12 +187,38 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await _openFilters(tester);
     expect(tester.takeException(), isNull);
     expect(
       find.byKey(const ValueKey('inventory-category-filter')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('inventory-sort-order')), findsOneWidget);
+  });
+
+  testWidgets('filter drafts discard on close and reset when applied', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(_InventorySource(Stream.value([_milk(), _item('Other', 10)]))),
+    );
+    await tester.pumpAndSettle();
+    await _select(tester, 'inventory-category-filter', 'Dairy');
+    expect(find.text('Other'), findsNothing);
+
+    final reset = find.text('Reset category and sort');
+    await _openFilters(tester);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await _closeFilters(tester);
+    expect(find.text('Other'), findsNothing);
+
+    await _openFilters(tester);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Other'), findsOneWidget);
   });
 
   testWidgets('malformed scoped inventory fails with a generic safe message', (
@@ -271,7 +299,7 @@ void main() {
       final source = _InventorySource(Stream.value([_milk()]));
       await tester.pumpWidget(_app(source));
       await tester.pumpAndSettle();
-      expect(find.textContaining('4 L in stock'), findsOneWidget);
+      expect(find.text('4 L in stock'), findsOneWidget);
       await tester.tap(find.byType(FloatingActionButton));
       await tester.pumpAndSettle();
       expect(find.byType(AddItemPage), findsNothing);
@@ -469,9 +497,18 @@ void main() {
     );
     await tester.pumpWidget(_journey(session, repository));
     await tester.pumpAndSettle();
+    await _openFilters(tester);
+    expect(
+      find.byKey(const ValueKey('inventory-category-filter')),
+      findsOneWidget,
+    );
     await tester.pumpWidget(_journey(_newSession(), repository));
     expect(find.text('Fresh Milk'), findsNothing);
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('inventory-category-filter')),
+      findsNothing,
+    );
     expect(source.watches, 1);
     expect(find.byKey(const ValueKey('inventory-read-error')), findsOneWidget);
   });
@@ -554,6 +591,7 @@ void main() {
     await tester.ensureVisible(find.text('Clear filters'));
     await tester.tap(find.text('Clear filters'));
     await tester.pumpAndSettle();
+    await _openFilters(tester);
     expect(
       tester
           .state<FormFieldState<String>>(
@@ -570,6 +608,7 @@ void main() {
           .value,
       InventorySortOption.expiry,
     );
+    await _closeFilters(tester);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       isEmpty,
@@ -577,6 +616,7 @@ void main() {
     await _select(tester, 'inventory-category-filter', 'Dairy');
     events.add([_item('Other', 10)]);
     await tester.pumpAndSettle();
+    await _openFilters(tester);
     expect(
       tester
           .state<FormFieldState<String>>(
@@ -585,6 +625,7 @@ void main() {
           .value,
       'All Categories',
     );
+    await _closeFilters(tester);
     await tester.ensureVisible(find.text('Other'));
     expect(find.text('Other'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -774,6 +815,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final direction in StockAdjustmentType.values) {
+    testWidgets(
+      'inventory stock selection opens ${direction.name} without dispatch',
+      (tester) async {
+        final session = _newSession();
+        final adapters = _MutationAdapters();
+        final repository = WorkspaceInventoryRepository(
+          session: session,
+          dataSource: _InventorySource(Stream.value([_milk()])),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: InventoryPage(
+              workspaceSession: session,
+              repository: repository,
+              stockAdjuster: adapters,
+              stockAction: direction,
+              showStandaloneAdd: false,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Fresh Milk'));
+        await tester.pumpAndSettle();
+        final form = tester.widget<StockAdjustmentPage>(
+          find.byType(StockAdjustmentPage),
+        );
+        expect(form.type, direction);
+        expect(form.workspaceSession, same(session));
+        expect(form.repository, same(repository));
+        expect(form.adjuster, same(adapters));
+        expect(form.item.id, 'milk-a');
+        expect(adapters.dispatches, 0);
+      },
+    );
+  }
 }
 
 const _unavailable =
@@ -802,12 +880,29 @@ Widget _journey(
   home: InventoryPage(workspaceSession: session, repository: repository),
 );
 
+Future<void> _openFilters(WidgetTester tester) async {
+  final button = find.byTooltip('Filter inventory');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeFilters(WidgetTester tester) async {
+  await tester.tap(find.byType(CloseButton));
+  await tester.pumpAndSettle();
+}
+
 Future<void> _select(WidgetTester tester, String key, String value) async {
+  await _openFilters(tester);
   final dropdown = find.byKey(ValueKey(key));
   await tester.ensureVisible(dropdown);
   await tester.tap(dropdown);
   await tester.pumpAndSettle();
   await tester.tap(find.text(value).last);
+  await tester.pumpAndSettle();
+  final apply = find.text('Apply filters');
+  await tester.ensureVisible(apply);
+  await tester.tap(apply);
   await tester.pumpAndSettle();
 }
 

@@ -342,8 +342,11 @@ void main() {
     await tester.enterText(fields.at(1), 'owner@example.test');
     await tester.enterText(fields.at(2), 'test-password');
     await tester.enterText(fields.at(3), 'test-password');
-    await tester.ensureVisible(find.byType(FilledButton));
-    await tester.tap(find.byType(FilledButton));
+    final submit = find.byType(FilledButton);
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    expect(submit.hitTestable(), findsOneWidget);
+    await tester.tap(submit);
     await tester.pump();
   }
 
@@ -424,9 +427,26 @@ void main() {
         ),
       ),
     );
-    final join = find.text('Join with an Invitation');
+    await tester.pumpAndSettle();
+
+    final signUp = find.widgetWithText(TextButton, 'Sign Up');
+    await tester.ensureVisible(signUp);
+    await tester.pumpAndSettle();
+    expect(signUp.hitTestable(), findsOneWidget);
+    await tester.tap(signUp);
+    await tester.pumpAndSettle();
+
+    final join = find.text('Staff');
     await tester.ensureVisible(join);
+    await tester.pumpAndSettle();
+    expect(join.hitTestable(), findsOneWidget);
     await tester.tap(join);
+    await tester.pumpAndSettle();
+    expect(find.byType(SignUpPage), findsNothing);
+    final proceed = find.byKey(const ValueKey('account-continue'));
+    await tester.ensureVisible(proceed);
+    await tester.pumpAndSettle();
+    await tester.tap(proceed);
     await tester.pumpAndSettle();
     expect(find.byType(SignUpPage), findsOneWidget);
     expect(events, isEmpty);
@@ -450,6 +470,7 @@ void main() {
     );
     await tester.ensureVisible(button);
     await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
     await tester.tap(button);
     await tester.pumpAndSettle();
   }
@@ -486,7 +507,7 @@ void main() {
     );
 
     await enter(tester, 'Password', password);
-    await submit(tester, 'Log in to join');
+    await submit(tester, 'Log In');
     expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
     expect(find.byType(StaffInvitationPage), findsNothing);
     (auth.currentUser! as _User).verified = true;
@@ -513,9 +534,9 @@ void main() {
     auth.verifiedOnLogin = true;
     await openInvitationRegistration(tester);
     await enter(tester, 'Invited email address', 'staff@example.test');
-    await submit(tester, 'Log in to join');
+    await submit(tester, 'Log In');
     await enter(tester, 'Password', 'fixture-password');
-    await submit(tester, 'Log in to join');
+    await submit(tester, 'Log In');
     expect(find.byType(StaffInvitationPage), findsOneWidget);
     expect(events, ['login', 'profile', 'profileSaved']);
     expect(auth.creates, 0);
@@ -536,8 +557,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(WelcomePage), findsOneWidget);
       expect(find.byType(SplashPage), findsNothing);
-      await tester.ensureVisible(find.text('Get Started'));
-      await tester.tap(find.text('Get Started'));
+      final login = find.text('Log In');
+      await tester.ensureVisible(login);
+      await tester.pumpAndSettle();
+      expect(login.hitTestable(), findsOneWidget);
+      await tester.tap(login);
       await tester.pumpAndSettle();
       expect(find.byType(LoginPage), findsOneWidget);
     },

@@ -10,33 +10,56 @@ class InventoryFilterChips extends StatelessWidget {
     required this.onSelected,
   });
 
-  static const filters = ['All Items', 'Low Stock', 'Near Expiry'];
+  static const filters = [
+    'All Items',
+    'Low Stock',
+    'Near Expiry',
+    'Out of Stock',
+    'Expired',
+  ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return Wrap(
-      spacing: 8,
-      runSpacing: 8,
+      spacing: 5,
+      runSpacing: 5,
       children: filters.map((filter) {
         final isSelected = selectedFilter == filter;
 
         return ChoiceChip(
-          label: Text(filter),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: EdgeInsets.zero,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          visualDensity: const VisualDensity(horizontal: -2, vertical: -2),
+          label: Text(
+            Localizations.localeOf(context).languageCode == 'ms'
+                ? (const <String, String>{
+                        'All': 'Semua',
+                        'Low Stock': 'Stok Rendah',
+                        'Expiring Soon': 'Hampir Luput',
+                        'Expired': 'Luput',
+                        'Out of Stock': 'Kehabisan Stok',
+                        'In Stock': 'Dalam Stok',
+                      }[filter] ??
+                      filter)
+                : filter,
+          ),
           selected: isSelected,
           onSelected: (_) => onSelected(filter),
           showCheckmark: false,
           selectedColor: colors.primary,
-          backgroundColor: colors.surfaceContainerLow,
+          backgroundColor: Color.alphaBlend(
+            Theme.of(context).colorScheme.primary.withValues(alpha: .055),
+            Theme.of(context).colorScheme.surface,
+          ),
           labelStyle: theme.textTheme.labelMedium?.copyWith(
             color: isSelected ? colors.onPrimary : colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w400,
           ),
-          side: BorderSide(
-            color: isSelected ? colors.primary : colors.outlineVariant,
-          ),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          side: BorderSide.none,
+          shape: const StadiumBorder(side: BorderSide.none),
         );
       }).toList(),
     );

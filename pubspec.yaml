@@ -12,6 +12,9 @@ dependencies:
   flutter:
     sdk: flutter
 
+  flutter_localizations:
+    sdk: flutter
+
   cloud_firestore: ^6.0.3
   firebase_core: ^4.2.1
   firebase_auth: ^6.1.0
@@ -55,3 +58,6 @@ flutter:
     - assets/images/brand/symbol-dark.png
     - assets/images/brand/wordmark-light.png
     - assets/images/brand/wordmark-dark.png
+    - assets/inventory_catalog/items.json
+    - assets/inventory_catalog/attribution.md
+    - assets/inventory_catalog/photos/

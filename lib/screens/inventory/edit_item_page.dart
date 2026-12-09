@@ -12,6 +12,11 @@ import '../../services/workspace_inventory_https_transport.dart'
     show HttpsWorkspaceInventory, InventoryHttpsUpdateException;
 import '../../services/workspace_inventory_update_service.dart';
 import '../../services/workspace_session.dart';
+import 'add_item/widgets_add/add_item_save_button.dart';
+import 'add_item/widgets_add/add_item_date_box.dart';
+import 'add_item/widgets_add/add_item_dropdown.dart';
+import 'add_item/widgets_add/add_item_header.dart';
+import 'add_item/widgets_add/add_item_text_field.dart';
 
 class EditItemPage extends StatefulWidget {
   final InventoryItem item;
@@ -68,14 +73,13 @@ class _EditItemPageState extends State<EditItemPage> {
     }
   }
 
-  static const _units = ['kg', 'g', 'L', 'ml', 'pcs'];
+  static const _customCategory = 'Custom category…';
 
   late final TextEditingController _nameController;
-  late final TextEditingController _categoryController;
-  late final TextEditingController _imageUrlController;
+  late String _category;
+  late String _photoReference;
   WorkspaceInventoryRepository? _repository;
   late InventoryItem _item;
-  late String _unit;
   late DateTime _expiryDate;
   bool _isSaving = false;
   bool _isRefreshing = false;
@@ -99,8 +103,6 @@ class _EditItemPageState extends State<EditItemPage> {
     _boundPolicy = _policy;
     _item = widget.item;
     _nameController = TextEditingController();
-    _categoryController = TextEditingController();
-    _imageUrlController = TextEditingController();
     _repository = widget.repository;
     _loadForm(_item);
   }
@@ -108,17 +110,14 @@ class _EditItemPageState extends State<EditItemPage> {
   @override
   void dispose() {
     _nameController.dispose();
-    _categoryController.dispose();
-    _imageUrlController.dispose();
     super.dispose();
   }
 
   void _loadForm(InventoryItem item) {
     _item = item;
     _nameController.text = item.name;
-    _categoryController.text = item.category;
-    _imageUrlController.text = item.imageUrl;
-    _unit = item.unit;
+    _category = item.category;
+    _photoReference = item.imageUrl;
     _expiryDate = item.expiryDate;
     _submissionFingerprint = null;
     _idempotencyKey = null;
@@ -154,14 +153,8 @@ class _EditItemPageState extends State<EditItemPage> {
     final whitespace = RegExp(r'\s+');
     final controls = RegExp(r'[\x00-\x1f\x7f-\x9f]');
     final name = _nameController.text.trim().replaceAll(whitespace, ' ');
-    final category = _categoryController.text.trim().replaceAll(
-      whitespace,
-      ' ',
-    );
-    final imageUrl = _imageUrlController.text.trim().replaceAll(
-      whitespace,
-      ' ',
-    );
+    final category = _category.trim().replaceAll(whitespace, ' ');
+    final imageUrl = _photoReference.trim().replaceAll(whitespace, ' ');
     if (name.isEmpty || category.isEmpty) {
       _showMessage('Item name and category are required.');
       return;
@@ -175,7 +168,7 @@ class _EditItemPageState extends State<EditItemPage> {
       );
       return;
     }
-    if (!_units.contains(_unit)) {
+    if (!InventoryCatalog.units.contains(_item.unit)) {
       _showMessage('Select a supported inventory unit.');
       return;
     }
@@ -201,7 +194,7 @@ class _EditItemPageState extends State<EditItemPage> {
         expectedVersion: _item.version,
         name: name,
         category: category,
-        unit: _unit,
+        unit: _item.unit,
         expiryDate: _expiryDate,
         imageUrl: imageUrl,
       );
@@ -338,7 +331,62 @@ class _EditItemPageState extends State<EditItemPage> {
       'Unable to update the item right now. Please retry.',
   };
 
-  String _formatDate(DateTime date) => '${date.day}/${date.month}/${date.year}';
+  Future<void> _changeCategory(String category) async {
+    if (!_current || !_editable) return;
+    if (category != _customCategory) {
+      setState(() => _category = category);
+      return;
+    }
+
+    final form = GlobalKey<FormState>();
+    String? value;
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Custom category'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: InventoryCatalog.categories.contains(_category)
+                ? ''
+                : _category,
+            decoration: const InputDecoration(labelText: 'Category name'),
+            textCapitalization: TextCapitalization.sentences,
+            validator: (input) {
+              final name = input?.trim().replaceAll(RegExp(r'\s+'), ' ') ?? '';
+              if (name.isEmpty ||
+                  name.length > 60 ||
+                  RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(name) ||
+                  name == _customCategory) {
+                return 'Enter a category name of up to 60 characters.';
+              }
+              return null;
+            },
+            onSaved: (input) =>
+                value = input?.trim().replaceAll(RegExp(r'\s+'), ' '),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final state = form.currentState!;
+              if (!state.validate()) return;
+              state.save();
+              Navigator.pop(dialogContext, value);
+            },
+            child: const Text('Use category'),
+          ),
+        ],
+      ),
+    );
+    if (result != null && _current && _editable) {
+      setState(() => _category = result);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -349,174 +397,158 @@ class _EditItemPageState extends State<EditItemPage> {
 
   Widget _buildContent(BuildContext context) {
     if (!_allowed) return const PilotAccessBlockedPage();
-    return Scaffold(
-      appBar: AppBar(
-        elevation: 0,
-        centerTitle: true,
-        title: const Text('Edit Item'),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.symmetric(
-            horizontal: ((MediaQuery.sizeOf(context).width - 640) / 2).clamp(
-              20.0,
-              double.infinity,
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return InventoryItemForm(
+      title: (Localizations.localeOf(context).languageCode == 'ms'
+          ? 'Edit Item'
+          : 'Edit Item'),
+      children: [
+        InventoryFormSection(
+          title: (Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Butiran Item'
+              : 'Item Details'),
+          divider: false,
+          children: [
+            InventoryFormPhoto(
+              reference: _photoReference,
+              nameController: _nameController,
+              category: _category,
+              enabled: _editable,
+              onChanged: (value) {
+                if (_current && _editable) {
+                  setState(() => _photoReference = value);
+                }
+              },
             ),
-            vertical: 24,
-          ),
-          child: Column(
-            children: [
-              Text(
-                'Quantity is read-only. Use Stock In or Stock Out when secure stock adjustments are enabled.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+            AddItemTextField(
+              label: (Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Nama item'
+                  : 'Item name'),
+              controller: _nameController,
+              hint: 'Enter item name',
+              enabled: _editable,
+            ),
+            AddItemDropdown(
+              label: (Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Kategori'
+                  : 'Category'),
+              value: _category,
+              items: {
+                ...InventoryCatalog.categories,
+                _category,
+                _customCategory,
+              }.toList(),
+              onChanged: _editable ? _changeCategory : null,
+            ),
+          ],
+        ),
+        InventoryFormSection(
+          title: (Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Maklumat Stok'
+              : 'Stock Information'),
+          children: [
+            Container(
+              key: const ValueKey('edit-current-stock'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(8),
               ),
-              if (_confirmationPending) ...[
-                const SizedBox(height: 16),
-                const Text(
-                  'Confirmation pending. Return to Inventory and open Inventory recovery.',
-                ),
-              ],
-              if (_hasConflict) ...[
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Column(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const InventoryFormNote('Current stock'),
+                  const SizedBox(height: 4),
+                  Row(
                     children: [
-                      Text(
-                        'This item changed elsewhere. Your edits were not saved.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onErrorContainer,
+                      Expanded(
+                        child: Text(
+                          '${_item.quantity} ${_item.unit}',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      TextButton.icon(
-                        key: const ValueKey('reload-latest-item'),
-                        onPressed: _isRefreshing ? null : _reloadItem,
-                        icon: _isRefreshing
-                            ? const SizedBox.square(
-                                dimension: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.refresh_rounded),
-                        label: const Text('Reload Latest Item'),
+                      Icon(
+                        Icons.lock_outline,
+                        size: 16,
+                        color: colors.onSurfaceVariant,
                       ),
                     ],
                   ),
+                  const SizedBox(height: 4),
+                  const InventoryFormNote(
+                    'Use Stock In or Stock Out to adjust quantity.',
+                  ),
+                ],
+              ),
+            ),
+            InventoryFormThreshold(unit: _item.unit, showExplanation: false),
+          ],
+        ),
+        InventoryFormSection(
+          title: (Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Penyimpanan & Luput'
+              : 'Storage & Expiry'),
+          children: [
+            AddItemDateBox(
+              label: (Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Tarikh simpan'
+                  : 'Stored on'),
+              date: _item.createdAt,
+            ),
+            AddItemDateBox(
+              key: const ValueKey('edit-expiry-date'),
+              label: (Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Tarikh luput'
+                  : 'Expiry date'),
+              date: _expiryDate,
+              onTap: _editable ? _pickExpiryDate : null,
+            ),
+          ],
+        ),
+        if (_confirmationPending)
+          const InventoryFormNote(
+            'Confirmation pending. Return to Inventory and open Inventory recovery.',
+          ),
+        if (_hasConflict)
+          Container(
+            padding: const EdgeInsets.all(14),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: colors.errorContainer,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'This item changed elsewhere. Your edits were not saved.',
+                  style: TextStyle(color: colors.onErrorContainer),
+                ),
+                TextButton.icon(
+                  key: const ValueKey('reload-latest-item'),
+                  onPressed: _isRefreshing ? null : _reloadItem,
+                  icon: _isRefreshing
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded),
+                  label: const Text('Reload Latest Item'),
                 ),
               ],
-              const SizedBox(height: 18),
-              _formCard(context),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _formCard(BuildContext context) => Container(
-    key: const ValueKey('edit-item-form-surface'),
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-    ),
-    child: Column(
-      children: [
-        _textField('Item Name', _nameController, Icons.inventory_2_outlined),
-        const SizedBox(height: 14),
-        _textField('Category', _categoryController, Icons.category_outlined),
-        const SizedBox(height: 14),
-        TextFormField(
-          key: ValueKey(
-            'edit-quantity-${_item.version}-${_item.quantity}-${_item.unit}',
-          ),
-          initialValue: '${_item.quantity} ${_item.unit}',
-          readOnly: true,
-          decoration: const InputDecoration(
-            labelText: 'Current Quantity (read-only)',
-            prefixIcon: Icon(Icons.numbers_outlined),
-          ),
-        ),
-        const SizedBox(height: 14),
-        DropdownButtonFormField<String>(
-          key: ValueKey('edit-unit-${_item.version}-$_unit'),
-          initialValue: _unit,
-          decoration: const InputDecoration(
-            labelText: 'Unit',
-            prefixIcon: Icon(Icons.straighten_rounded),
-          ),
-          items: _units
-              .map((unit) => DropdownMenuItem(value: unit, child: Text(unit)))
-              .toList(),
-          onChanged: _editable
-              ? (value) {
-                  if (!_current || !_editable || value == null) return;
-                  setState(() => _unit = value);
-                }
-              : null,
-        ),
-        const SizedBox(height: 14),
-        _datePicker(),
-        const SizedBox(height: 14),
-        _textField(
-          'Image URL (optional)',
-          _imageUrlController,
-          Icons.image_outlined,
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _editable ? _saveItem : null,
-            child: _isSaving
-                ? const SizedBox.square(
-                    dimension: 22,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2,
-                    ),
-                  )
-                : const Text('Save Changes'),
-          ),
+        AddItemSaveButton(
+          label: (Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Simpan Perubahan'
+              : 'Save Changes'),
+          isSaving: _isSaving,
+          enabled: _editable,
+          onTap: _saveItem,
         ),
       ],
-    ),
-  );
-
-  Widget _textField(
-    String label,
-    TextEditingController controller,
-    IconData icon,
-  ) => TextField(
-    controller: controller,
-    enabled: _editable,
-    decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
-  );
-
-  Widget _datePicker() => InkWell(
-    key: const ValueKey('edit-expiry-date'),
-    onTap: _editable ? _pickExpiryDate : null,
-    borderRadius: BorderRadius.circular(18),
-    child: InputDecorator(
-      decoration: const InputDecoration(
-        labelText: 'Expiry Date',
-        prefixIcon: Icon(Icons.calendar_month_outlined),
-      ),
-      child: Text(
-        _formatDate(_expiryDate),
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
-    ),
-  );
+    );
+  }
 }

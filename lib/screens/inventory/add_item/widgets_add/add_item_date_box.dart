@@ -1,59 +1,64 @@
 import 'package:flutter/material.dart';
 
-class AddItemDateBox extends StatelessWidget {
-  final String expiryText;
-  final DateTime? selectedDate;
-  final VoidCallback onTap;
-  final bool enabled;
+import 'add_item_text_field.dart';
 
+class AddItemDateBox extends StatelessWidget {
   const AddItemDateBox({
     super.key,
-    required this.expiryText,
-    required this.selectedDate,
-    required this.onTap,
-    this.enabled = true,
+    required this.label,
+    this.date,
+    this.onTap,
+    this.error,
   });
+
+  final String label;
+  final DateTime? date;
+  final VoidCallback? onTap;
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
-    final isEmpty = selectedDate == null;
-
-    final colors = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: enabled ? onTap : null,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 52),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Theme.of(context).inputDecorationTheme.fillColor,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: colors.brightness == Brightness.dark
-                ? colors.outline
-                : colors.outlineVariant,
+    final theme = Theme.of(context);
+    final date = this.date;
+    final value = date == null
+        ? 'Select date'
+        : MaterialLocalizations.of(context).formatCompactDate(date);
+    final field = InputDecorator(
+      decoration: InventoryFormField.decoration(context, error: error),
+      child: Row(
+        children: [
+          Icon(
+            Icons.calendar_today_outlined,
+            size: 16,
+            color: theme.colorScheme.onSurfaceVariant,
           ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                expiryText,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isEmpty ? colors.onSurfaceVariant : colors.onSurface,
-                ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: date == null
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.onSurface,
               ),
             ),
-            Icon(
-              Icons.calendar_month_outlined,
-              size: 20,
-              color: colors.onSurfaceVariant,
-            ),
-          ],
-        ),
+          ),
+          if (onTap != null) const Icon(Icons.expand_more_rounded, size: 18),
+        ],
       ),
+    );
+    return InventoryFormField(
+      label: label,
+      child: onTap == null
+          ? field
+          : Semantics(
+              button: true,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(24),
+                child: field,
+              ),
+            ),
     );
   }
 }

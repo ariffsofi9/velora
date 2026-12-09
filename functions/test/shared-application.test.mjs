@@ -263,10 +263,10 @@ function aiFixture(options = {}) {
     generateAi: (ticketId, data = {}, auth) => f.call('/ai/generate', {...f.context, ticketId, ...data}, auth)};
 }
 
-for (const mode of ['timeout', 'invalid-output', 'exhausted']) test(`REAL Discover ${mode} budget`, async t => {
+for (const mode of ['timeout', 'invalid-output', 'previous-limit']) test(`REAL Discover ${mode} budget`, async t => {
   const f = aiFixture({real: true}), actor = {uid: 'staff'};
   const id = (await f.issueAi({}, actor)).body.ticketId;
-  if (mode === 'exhausted') {
+  if (mode === 'previous-limit') {
     const path = 'ai_usage_users/staff';
     f.fake.replace(path, {...f.fake.snapshot()[path], admitted: 10});
   } else {
@@ -277,9 +277,10 @@ for (const mode of ['timeout', 'invalid-output', 'exhausted']) test(`REAL Discov
   const count = f.wireCalls.length - start + f.providerCalls.length;
   t.diagnostic(`${mode}: ${count} external requests`);
   assert.ok(count <= 40);
-  if (mode === 'exhausted') {
-    assert.deepEqual(result, {status: 429, body: {error: 'resource-exhausted', reason: 'quota-exhausted'}});
-    assert.equal(f.providerCalls.length, 0);
+  if (mode === 'previous-limit') {
+    assert.equal(result.status, 200);
+    assert.equal(f.providerCalls.length, 1);
+    assert.equal(f.fake.snapshot()['ai_usage_users/staff'].admitted, 11);
   } else {
     assert.equal(result.status, 503);
     assert.equal(f.fake.snapshot()[`ai_generation_tickets/${id}`].state, 'quarantined');

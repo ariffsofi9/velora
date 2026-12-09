@@ -108,8 +108,12 @@ void main() {
       await tester.enterText(fields.at(1), 'owner@example.test');
       await tester.enterText(fields.at(2), 'password');
       await tester.enterText(fields.at(3), 'password');
-      await tester.ensureVisible(find.text('Create Account'));
-      await tester.tap(find.text('Create Account'));
+      final submit = find.widgetWithText(FilledButton, 'Create Account');
+      expect(submit, findsOneWidget);
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
+      await tester.tap(submit);
       await tester.pump();
       expect(auth.names.length, length == 80 ? 1 : 0);
       expect(

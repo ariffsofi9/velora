@@ -15,7 +15,7 @@ abstract final class AppColors {
   static const surface = Color(0xFFFFFFFF);
   static const textPrimary = Color(0xFF171717);
   static const textSecondary = Color(0xFF666666);
-  static const border = nude;
+  static const border = Color(0xFFE5E7EB);
   static const lavender = secondary;
   static const success = Color(0xFF15803D);
   static const verified = Color(0xFF2563EB);
@@ -63,8 +63,8 @@ abstract final class AppIconSize {
 }
 
 abstract final class AppRadius {
-  static const control = 8.0;
-  static const card = 12.0;
+  static const control = 12.0;
+  static const card = 16.0;
 }
 
 abstract final class AppLayout {

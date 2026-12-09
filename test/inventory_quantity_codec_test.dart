@@ -1,0 +1,177 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:velora/logic/inventory_batch_policy.dart';
+import 'package:velora/logic/inventory_quantity_codec.dart';
+import 'package:velora/models/inventory_item.dart';
+
+void main() {
+  test('kilograms convert exactly to grams', () {
+    expect(InventoryQuantityCodec.parse('1.25', 'kg'), 1250);
+    expect(InventoryQuantityCodec.parse('0.001', 'kg'), 1);
+  });
+
+  test('litres convert exactly to millilitres', () {
+    expect(InventoryQuantityCodec.parse('0.125', 'L'), 125);
+    expect(InventoryQuantityCodec.parse('2.5', 'L'), 2500);
+  });
+
+  test('base units remain unchanged', () {
+    expect(InventoryQuantityCodec.parse('500', 'g'), 500);
+    expect(InventoryQuantityCodec.parse('250', 'ml'), 250);
+    expect(InventoryQuantityCodec.parse('12', 'pcs'), 12);
+  });
+
+  test('zero and trailing decimal zeros are supported', () {
+    expect(InventoryQuantityCodec.parse('0', 'kg'), 0);
+    expect(InventoryQuantityCodec.parse('1.2500', 'kg'), 1250);
+    expect(InventoryQuantityCodec.parse('12.00', 'pcs'), 12);
+  });
+
+  test('unsupported precision is rejected without rounding', () {
+    for (final unit in ['kg', 'L']) {
+      expect(
+        () => InventoryQuantityCodec.parse('0.0001', unit),
+        throwsFormatException,
+      );
+    }
+
+    for (final unit in ['g', 'ml', 'pcs']) {
+      expect(
+        () => InventoryQuantityCodec.parse('1.5', unit),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('invalid quantity syntax is rejected', () {
+    for (final input in [
+      '',
+      '-1',
+      '+1',
+      '1e3',
+      'NaN',
+      'Infinity',
+      '1,5',
+      '1,000',
+      '1.2.3',
+    ]) {
+      expect(
+        () => InventoryQuantityCodec.parse(input, 'kg'),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('unsupported units are rejected', () {
+    expect(
+      () => InventoryQuantityCodec.parse('1', 'box'),
+      throwsFormatException,
+    );
+  });
+
+  test('unsafe quantity is rejected', () {
+    expect(
+      () => InventoryQuantityCodec.parse('9007199254740992', 'pcs'),
+      throwsFormatException,
+    );
+
+    expect(
+      () => InventoryQuantityCodec.parse('9007199254740.992', 'kg'),
+      throwsFormatException,
+    );
+  });
+
+  test('maximum safe quantity remains exact', () {
+    expect(
+      InventoryQuantityCodec.parse('9007199254740.991', 'kg'),
+      InventoryBatch.maxQuantity,
+    );
+  });
+
+  test('display formatting removes unnecessary zeros', () {
+    expect(InventoryQuantityCodec.format(1250, 'kg'), '1.25');
+    expect(InventoryQuantityCodec.format(1000, 'L'), '1');
+    expect(InventoryQuantityCodec.format(125, 'L'), '0.125');
+    expect(InventoryQuantityCodec.format(12, 'pcs'), '12');
+  });
+
+  test('quantity round trip remains exact', () {
+    for (final unit in ['kg', 'g', 'L', 'ml', 'pcs']) {
+      for (final value in [
+        0,
+        1,
+        125,
+        999,
+        1000,
+        1250,
+        InventoryBatch.maxQuantity,
+      ]) {
+        expect(
+          InventoryQuantityCodec.parse(
+            InventoryQuantityCodec.format(value, unit),
+            unit,
+          ),
+          value,
+        );
+      }
+    }
+  });
+
+  test('legacy integer quantities preserve original units', () {
+    expect(InventoryQuantityCodec.fromLegacyQuantity(2, 'kg'), 2000);
+    expect(InventoryQuantityCodec.fromLegacyQuantity(2, 'pcs'), 2);
+  });
+
+  InventoryItem legacyItem({DateTime? expiry, bool archived = false}) {
+    return InventoryItem(
+      id: 'milk',
+      name: 'Fresh Milk',
+      category: 'Dairy',
+      quantity: 2,
+      unit: 'L',
+      expiryDate: expiry ?? DateTime.utc(2026, 12, 15),
+      imageUrl: '',
+      createdAt: DateTime.utc(2026, 12, 1),
+      lifecycleState: archived
+          ? InventoryLifecycleState.archived
+          : InventoryLifecycleState.active,
+    );
+  }
+
+  test('legacy preview does not mutate original item', () {
+    final item = legacyItem();
+    final batch = LegacyInventoryBatchAdapter.preview(item);
+
+    expect(batch.id, item.id);
+    expect(batch.quantity, 2000);
+    expect(batch.unit, BatchUnit.millilitre);
+    expect(batch.expiryDate, item.expiryDate);
+    expect(item.quantity, 2);
+    expect(item.unit, 'L');
+    expect(item.version, 1);
+  });
+
+  test('archived legacy items are rejected', () {
+    expect(
+      () => LegacyInventoryBatchAdapter.preview(legacyItem(archived: true)),
+      throwsStateError,
+    );
+  });
+
+  test('ambiguous local expiry is rejected', () {
+    expect(
+      () => LegacyInventoryBatchAdapter.preview(
+        legacyItem(expiry: DateTime(2026, 12, 15)),
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('non-midnight expiry requires qualification', () {
+    expect(
+      () => LegacyInventoryBatchAdapter.preview(
+        legacyItem(expiry: DateTime.utc(2026, 12, 15, 12)),
+      ),
+      throwsArgumentError,
+    );
+  });
+}

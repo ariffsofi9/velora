@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'helpers/owner_verification_fake.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/main.dart' show VeloraApp;
@@ -10,6 +14,7 @@ import 'package:velora/screens/business_setup/business_setup_page.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/business_setup/business_setup_widgets.dart';
+import 'package:velora/screens/business_setup/inventory_preferences_step.dart';
 import 'package:velora/services/workspace_https_provisioner.dart';
 import 'package:velora/services/workspace_creation_recovery.dart';
 import 'package:velora/services/workspace_provisioning_service.dart';
@@ -52,6 +57,7 @@ const _workspace = CafeWorkspace(
 );
 
 Widget setupApp({
+  ThemeData? theme,
   double scale = 1,
   double keyboard = 0,
   WorkspaceProvisioner? provisioner,
@@ -59,7 +65,8 @@ Widget setupApp({
   OwnerEmailVerification? verification,
   WorkspaceCreationRecovery? creationRecovery,
 }) => MaterialApp(
-  theme: AppTheme.light,
+  debugShowCheckedModeBanner: false,
+  theme: theme ?? AppTheme.light,
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
       textScaler: TextScaler.linear(scale),
@@ -82,6 +89,11 @@ Widget setupApp({
 Future<void> tapSetup(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
+  expect(
+    target.hitTestable(),
+    findsOneWidget,
+    reason: 'Setup action must be reachable before tapping',
+  );
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
@@ -204,6 +216,9 @@ void main() {
             .onPressed,
         isNull,
       );
+      await tester.ensureVisible(find.text('Verify email'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify email').hitTestable(), findsOneWidget);
       await tester.tap(find.text('Verify email'));
       await tester.pumpAndSettle();
       verification.verified = true;
@@ -338,7 +353,7 @@ void main() {
     await enterBusiness(tester);
     await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
     await tapSetup(tester, find.byKey(const ValueKey('setup-header-back')));
-    expect(find.text('Set Up Your Inventory'), findsOneWidget);
+    expect(find.text('Notification Preferences'), findsOneWidget);
     await tapSetup(tester, find.byKey(const ValueKey('setup-header-back')));
     expect(
       tester
@@ -714,12 +729,8 @@ void main() {
           .data,
       'Disabled',
     );
-    expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('summary-Reminder Timing')))
-          .data,
-      'Disabled',
-    );
+    expect(find.byKey(const ValueKey('summary-Reminder Timing')), findsNothing);
+    expect(find.text('Reminder Timing'), findsNothing);
     expect(
       find.byKey(const ValueKey('summary-Business Address')),
       findsNothing,
@@ -747,14 +758,211 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(setupApp());
+    expect(find.text('BUSINESS SETUP'), findsOneWidget);
+    expect(find.text('Continue'), findsOneWidget);
+    final action = find.byKey(const ValueKey('setup-next'));
+    expect(action.hitTestable(), findsOneWidget);
+    expect(
+      tester.getBottomLeft(action).dy,
+      lessThanOrEqualTo(
+        tester.view.physicalSize.height / tester.view.devicePixelRatio,
+      ),
+    );
     await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
     expect(
       find.text('Business name must be between 2 and 80 characters.'),
       findsOneWidget,
     );
-    expect(find.text('Please select a Workspace category.'), findsOneWidget);
+    expect(find.text('Please select a business category.'), findsOneWidget);
     await enterBusiness(tester, address: false);
-    expect(find.text('Set Up Your Inventory'), findsOneWidget);
+    expect(find.text('Notification Preferences'), findsOneWidget);
+  });
+
+  for (final theme in [AppTheme.light, AppTheme.dark]) {
+    testWidgets(
+      'Guided header and adaptive footer across steps ${theme.brightness}',
+      (tester) async {
+        tester.view.physicalSize = const Size(393, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(setupApp(theme: theme));
+        final next = find.byKey(const ValueKey('setup-next'));
+        expect(tester.getBottomLeft(next).dy, inInclusiveRange(940, 1000));
+        await enterBusiness(tester);
+        expect(find.text('BUSINESS SETUP'), findsOneWidget);
+        expect(find.text('Step 2 of 3'), findsOneWidget);
+        expect(Theme.of(tester.element(next)).brightness, theme.brightness);
+        expect(tester.getBottomLeft(next).dy, inInclusiveRange(940, 1000));
+        await tapSetup(tester, next);
+        expect(find.text('Step 3 of 3'), findsOneWidget);
+        final submit = find.byKey(const ValueKey('setup-dashboard'));
+        expect(Theme.of(tester.element(submit)).brightness, theme.brightness);
+        expect(tester.getBottomLeft(submit).dy, inInclusiveRange(940, 1000));
+        expect(
+          find.byKey(const ValueKey('setup-edit-business')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('setup-edit-preferences')),
+          findsOneWidget,
+        );
+        expect(find.text('12 Market Street'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Review wraps a long optional address and keeps edits available',
+    (tester) async {
+      tester.view.physicalSize = const Size(351, 806);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final provisioner = _Provisioner(
+        (_) async => throw StateError('must not create'),
+      );
+      await tester.pumpWidget(setupApp(provisioner: provisioner));
+      await tester.enterText(
+        find.byKey(const ValueKey('business-name')),
+        'Sunrise Bakery',
+      );
+      const address =
+          '12, Jalan Kebun Sultan, 15300 Kota Bharu, Kelantan, Malaysia';
+      await tester.enterText(
+        find.byKey(const ValueKey('business-address')),
+        address,
+      );
+      await tapSetup(tester, find.byKey(const ValueKey('type-Bakery')));
+      await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+      await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+      final value = find.byKey(const ValueKey('summary-Business Address'));
+      expect(tester.widget<Text>(value).data, address);
+      expect(tester.getSize(value).width, lessThanOrEqualTo(351));
+      await tapSetup(tester, find.byKey(const ValueKey('setup-edit-business')));
+      expect(
+        tester
+            .widget<TextFormField>(
+              find.byKey(const ValueKey('business-address')),
+            )
+            .controller!
+            .text,
+        address,
+      );
+      expect(provisioner.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('New setup excludes the legacy Other category', (tester) async {
+    await tester.pumpWidget(setupApp());
+
+    expect(choices(tester, 'type').options, hasLength(8));
+
+    final categories = choices(tester, 'type');
+
+    for (final category in categories.options) {
+      expect(categories.icons[category], isNotNull);
+      expect(find.byKey(ValueKey('type-$category')), findsOneWidget);
+    }
+    expect(choices(tester, 'type').options, isNot(contains('Other')));
+    expect(find.byKey(const ValueKey('type-Other')), findsNothing);
+    expect(find.text('Other F&B Business'), findsNothing);
+  });
+
+  testWidgets('Guided Step 1 keeps dark contrast and reduced motion', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(setupApp(theme: AppTheme.dark));
+    final category = find.byKey(const ValueKey('type-Bakery'));
+    await tapSetup(tester, category);
+    expect(choices(tester, 'type').selected, 'Bakery');
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(Theme.of(tester.element(category)).brightness, Brightness.dark);
+    final container = find
+        .ancestor(of: category, matching: find.byType(AnimatedContainer))
+        .first;
+    expect(tester.widget<AnimatedContainer>(container).duration, Duration.zero);
+  });
+
+  if (const bool.fromEnvironment('CAPTURE_GUIDED_SETUP')) {
+    testWidgets('Capture guided Step 1 in both themes', (tester) async {
+      tester.view.physicalSize = const Size(430, 880);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const sdk = String.fromEnvironment('FLUTTER_SDK');
+      await tester.runAsync(() async {
+        for (final entry in {
+          'Roboto': '${Platform.environment['WINDIR']}/Fonts/segoeui.ttf',
+          'MaterialIcons':
+              '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+        }.entries) {
+          final loader = FontLoader(entry.key)
+            ..addFont(
+              File(entry.value).readAsBytes().then(ByteData.sublistView),
+            );
+          await loader.load();
+        }
+      });
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        final boundary = GlobalKey();
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: boundary,
+            child: setupApp(theme: theme),
+          ),
+        );
+        final name = find.byKey(const ValueKey('business-name'));
+        await tester.runAsync(() async {
+          await precacheImage(
+            AssetImage(
+              'assets/images/brand/wordmark-${theme.brightness.name}.png',
+            ),
+            tester.element(name),
+          );
+        });
+        await tapSetup(tester, find.byKey(const ValueKey('type-Bakery')));
+        final render =
+            boundary.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        await tester.runAsync(() async {
+          final image = await render.toImage();
+          final png = await image.toByteData(format: ui.ImageByteFormat.png);
+          final folder = Directory('.dart_tool/guided-business-setup');
+          await folder.create(recursive: true);
+          await File(
+            '${folder.path}/step1-${theme.brightness.name}.png',
+          ).writeAsBytes(png!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+    });
+  }
+
+  test('Legacy Other workspace category remains compatible', () {
+    const workspace = CafeWorkspace(
+      cafeId: 'legacy-cafe',
+      uid: 'legacy-owner',
+      ownerUid: 'legacy-owner',
+      role: CafeRole.owner,
+      businessType: 'Other',
+    );
+
+    expect(workspace.businessType, 'Other');
+    expect(CafeWorkspace.canonicalBusinessType('Other'), 'Other');
+    expect(
+      CafeWorkspace.categoryLabelFor(workspace.businessType),
+      'Other F&B Business',
+    );
+    expect(
+      WorkspaceCreationRequest.businessTypeLabels['Other'],
+      'Other F&B Business',
+    );
   });
 
   const businessTypes = {
@@ -766,7 +974,6 @@ void main() {
     'Food Stall / Kiosk': 'Food Stall / Kiosk',
     'Food Truck': 'Food Truck',
     'Cloud Kitchen': 'Cloud Kitchen',
-    'Other': 'Other F&B Business',
   };
   for (final type in businessTypes.entries) {
     testWidgets('Business Setup submits ${type.value} as ${type.key}', (
@@ -866,8 +1073,24 @@ void main() {
     (tester) async {
       await tester.pumpWidget(setupApp());
       await enterBusiness(tester);
-      expect(choices(tester, 'unit').selected, 'kg');
-      expect(choices(tester, 'timing').selected, '3');
+      final preferences = find.byType(InventoryPreferencesStep);
+
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.unit,
+        'kg',
+      );
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.reminderDays,
+        3,
+      );
+
+      expect(find.text('Default Inventory Unit'), findsNothing);
+      expect(find.byKey(const ValueKey('unit-kg')), findsNothing);
+      expect(find.byKey(const ValueKey('unit-L')), findsNothing);
+
+      for (final days in [1, 3, 7]) {
+        expect(find.byKey(ValueKey('timing-$days')), findsOneWidget);
+      }
       expect(
         tester
             .widget<Switch>(find.byKey(const ValueKey('low-stock-alerts')))
@@ -880,15 +1103,22 @@ void main() {
             .value,
         isTrue,
       );
-      await tapSetup(tester, find.byKey(const ValueKey('unit-L')));
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.unit,
+        'kg',
+      );
       await tapSetup(tester, find.byKey(const ValueKey('timing-7')));
       await tapSetup(tester, find.byKey(const ValueKey('low-stock-alerts')));
       await tapSetup(tester, find.byKey(const ValueKey('expiry-reminders')));
-      expect(choices(tester, 'timing').onSelected, isNull);
       expect(
-        tester.widget<InkWell>(find.byKey(const ValueKey('timing-1'))).onTap,
-        isNull,
+        tester.widget<InventoryPreferencesStep>(preferences).draft.reminderDays,
+        7,
       );
+      expect(find.text('Remind me'), findsNothing);
+
+      for (final days in [1, 3, 7]) {
+        expect(find.byKey(ValueKey('timing-$days')), findsNothing);
+      }
       await tapSetup(tester, find.byKey(const ValueKey('setup-back')));
       expect(
         tester
@@ -908,14 +1138,55 @@ void main() {
       );
       expect(choices(tester, 'type').selected, 'Bakery');
       await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
-      expect(choices(tester, 'unit').selected, 'L');
-      expect(choices(tester, 'timing').selected, '7');
-      expect(choices(tester, 'timing').onSelected, isNull);
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.unit,
+        'kg',
+      );
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.reminderDays,
+        7,
+      );
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const ValueKey('low-stock-alerts')))
+            .value,
+        isFalse,
+      );
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const ValueKey('expiry-reminders')))
+            .value,
+        isFalse,
+      );
+      expect(find.byKey(const ValueKey('timing-7')), findsNothing);
+
       await tapSetup(tester, find.byKey(const ValueKey('expiry-reminders')));
-      expect(choices(tester, 'timing').selected, '7');
-      expect(choices(tester, 'timing').onSelected, isNotNull);
+
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.reminderDays,
+        7,
+      );
+      expect(find.text('Remind me'), findsOneWidget);
+      expect(find.byKey(const ValueKey('timing-7')), findsOneWidget);
+
+      expect(
+        tester.widget<InkWell>(find.byKey(const ValueKey('timing-7'))).onTap,
+        isNotNull,
+      );
+
+      await tapSetup(tester, find.byKey(const ValueKey('timing-1')));
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.reminderDays,
+        1,
+      );
+
+      await tapSetup(tester, find.byKey(const ValueKey('timing-7')));
+      expect(
+        tester.widget<InventoryPreferencesStep>(preferences).draft.reminderDays,
+        7,
+      );
       await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
-      expect(find.text('Your setup preview is ready'), findsOneWidget);
+      expect(find.text('Review Your Setup'), findsOneWidget);
       expect(
         tester.getBottomRight(find.byKey(const ValueKey('setup-dashboard'))).dy,
         lessThanOrEqualTo(
@@ -935,13 +1206,13 @@ void main() {
         'Bakery',
       );
       expect(
-        tester
-            .widget<Text>(
-              find.byKey(const ValueKey('summary-Default Inventory Unit')),
-            )
-            .data,
-        'L',
+        find.byKey(const ValueKey('summary-Default Inventory Unit')),
+        findsNothing,
       );
+      expect(find.text('Default Inventory Unit'), findsNothing);
+      expect(find.text('Business Details'), findsOneWidget);
+      expect(find.text('Notification Preferences'), findsOneWidget);
+      expect(find.text('What You Can Do With Velora'), findsNothing);
       expect(
         tester
             .widget<Text>(
@@ -962,11 +1233,14 @@ void main() {
             .onPressed,
         isNotNull,
       );
-      await tapSetup(tester, find.text('Edit inventory preferences'));
-      expect(find.text('Set Up Your Inventory'), findsOneWidget);
+      await tapSetup(
+        tester,
+        find.byKey(const ValueKey('setup-edit-preferences')),
+      );
+      expect(find.text('Notification Preferences'), findsOneWidget);
       await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
-      await tapSetup(tester, find.text('Edit Setup'));
-      expect(find.text('Set Up Your Business'), findsOneWidget);
+      await tapSetup(tester, find.byKey(const ValueKey('setup-edit-business')));
+      expect(find.text('Set up your business'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('business-name')),
         'Updated Cafe',
@@ -996,7 +1270,7 @@ void main() {
     await enterBusiness(tester);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Set Up Your Business'), findsOneWidget);
+    expect(find.text('Set up your business'), findsOneWidget);
     expect(choices(tester, 'type').selected, 'Bakery');
   });
 
@@ -1034,9 +1308,15 @@ void main() {
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(setupApp(scale: scale, keyboard: 220));
-        await enterBusiness(tester, address: false, businessType: 'Other');
+        await enterBusiness(
+          tester,
+          address: false,
+          businessType: 'Food Stall / Kiosk',
+        );
         expect(tester.takeException(), isNull);
+        expect(find.text('Notification Preferences'), findsOneWidget);
         await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
+        expect(find.text('Review Your Setup'), findsOneWidget);
         await tester.ensureVisible(
           find.byKey(const ValueKey('setup-dashboard')),
         );

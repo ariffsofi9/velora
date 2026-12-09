@@ -5,81 +5,96 @@ class InventoryHealthCard extends StatelessWidget {
   final int nearExpiry;
   final int lowStock;
   final int outOfStock;
+  final int expired;
   final bool unavailable;
+  final VoidCallback? onTap;
+
   const InventoryHealthCard({
     super.key,
     this.total = 0,
     this.nearExpiry = 0,
     this.lowStock = 0,
     this.outOfStock = 0,
+    this.expired = 0,
     this.unavailable = false,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final warning = nearExpiry > 0 || lowStock > 0 || outOfStock > 0;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    final attention =
+        nearExpiry > 0 || lowStock > 0 || outOfStock > 0 || expired > 0;
+
+    final details = <String>[
+      if (lowStock > 0) '$lowStock low stock',
+      if (nearExpiry > 0) '$nearExpiry expiring soon',
+      if (outOfStock > 0) '$outOfStock out of stock',
+      if (expired > 0) '$expired expired',
+    ];
+
     final title = unavailable
-        ? 'Inventory health unavailable'
+        ? 'Inventory unavailable'
         : total == 0
         ? 'Your inventory is empty'
-        : warning
-        ? 'Your inventory needs attention'
-        : 'Your inventory looks healthy';
+        : attention
+        ? 'Inventory needs attention'
+        : 'Your inventory is healthy';
+
     final message = unavailable
-        ? 'Inventory could not be loaded. Please try again later.'
+        ? 'Check your connection and try again.'
         : total == 0
-        ? 'Add your first item to start tracking stock.'
-        : outOfStock > 0
-        ? 'Review out-of-stock items and other inventory alerts.'
-        : warning
-        ? 'Review near-expiry and low-stock items.'
-        : 'No current expiry or stock warnings.';
-    final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.primary.withValues(alpha: .08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            unavailable
-                ? Icons.cloud_off_outlined
-                : warning
-                ? Icons.info_outline
-                : total == 0
-                ? Icons.inventory_2_outlined
-                : Icons.check_circle_outline,
-            color: Theme.of(context).colorScheme.primary,
-            size: 18,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: text.titleSmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                  ),
+        ? 'Add items to get started'
+        : attention
+        ? details.join(' · ')
+        : 'Your stock levels are looking good';
+
+    return Material(
+      color: colors.primary.withValues(alpha: .065),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                attention || unavailable
+                    ? Icons.info_outline
+                    : Icons.check_circle_outline,
+                size: 17,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      message,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  message,
-                  style: text.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              if (onTap != null)
+                Icon(Icons.chevron_right, size: 18, color: colors.primary),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

@@ -10,6 +10,8 @@ import 'package:flutter/services.dart' show appFlavor;
 import 'services/android_pilot_policy.dart';
 import 'services/firebase_startup_config.dart';
 import 'core/theme/app_theme.dart';
+import 'core/localization/app_language.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 // SERVICES
 import 'services/local_notification_service.dart';
@@ -72,6 +74,7 @@ Future<void> main() async {
   }
   try {
     final preferences = await SharedPreferences.getInstance();
+    AppLanguage.restore(preferences);
     AppTheme.mode.value = AppTheme.modeFor(preferences.getBool('darkModePrep'));
   } catch (_) {
     AppTheme.mode.value = ThemeMode.system;
@@ -140,25 +143,32 @@ class VeloraApp extends StatelessWidget {
       '/alerts': blocked,
       '/business-setup': blocked,
     };
-    final app = ValueListenableBuilder<ThemeMode>(
-      valueListenable: AppTheme.mode,
-      builder: (context, mode, _) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Velora',
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: mode,
-        routes: routes,
-        onGenerateInitialRoutes: (initial) => [
-          MaterialPageRoute<void>(
-            settings: RouteSettings(name: initial),
-            builder: (context) => !contained || initial == '/'
-                ? SplashPage(pilot: pilot)
-                : (routes[initial] ?? blocked)(context),
-          ),
-        ],
-        onUnknownRoute: (settings) =>
-            MaterialPageRoute<void>(settings: settings, builder: blocked),
+    final app = ValueListenableBuilder<Locale?>(
+      valueListenable: AppLanguage.locale,
+      builder: (context, locale, _) => ValueListenableBuilder<ThemeMode>(
+        valueListenable: AppTheme.mode,
+        builder: (context, mode, _) => MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'Velora',
+          locale: locale,
+          supportedLocales: AppLanguage.supportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          localeListResolutionCallback: AppLanguage.resolve,
+          theme: AppTheme.light,
+          darkTheme: AppTheme.dark,
+          themeMode: mode,
+          routes: routes,
+          onGenerateInitialRoutes: (initial) => [
+            MaterialPageRoute<void>(
+              settings: RouteSettings(name: initial),
+              builder: (context) => !contained || initial == '/'
+                  ? SplashPage(pilot: pilot)
+                  : (routes[initial] ?? blocked)(context),
+            ),
+          ],
+          onUnknownRoute: (settings) =>
+              MaterialPageRoute<void>(settings: settings, builder: blocked),
+        ),
       ),
     );
     if (pilot != null) {

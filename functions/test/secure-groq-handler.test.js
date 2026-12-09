@@ -137,15 +137,35 @@ test('different tickets contend for one workspace reservation across users', asy
   await assert.rejects(f.generate(b.ticketId, {}, 'a-staff-1'), code('resource-exhausted'));
   release(); await first; assert.equal(f.calls(), 1);
 });
-test('user 10/11 and workspace 30/31 enforced through handler', async () => {
+test('user 11th and workspace 31st generation succeed through handler without daily limits', async () => {
   const f = fixture(); const extra = await f.issue();
-  for (let i = 0; i < 10; i++) { const t = await f.issue(); await f.generate(t.ticketId); }
-  await assert.rejects(f.generate(extra.ticketId), code('resource-exhausted'));
-  const g = fixture(); const last = await g.issue({}, 'owner-a');
-  for (let i = 0; i < 30; i++) {
-    const uid = `a-staff-${i % 5}`; const t = await g.issue({}, uid); await g.generate(t.ticketId, {}, uid);
+
+  for (let i = 0; i < 10; i++) {
+    const t = await f.issue();
+    await f.generate(t.ticketId);
   }
-  await assert.rejects(g.generate(last.ticketId, {}, 'owner-a'), code('resource-exhausted'));
+
+  await f.generate(extra.ticketId);
+  assert.equal(f.calls(), 11);
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 11);
+
+  await assert.rejects(f.generate(extra.ticketId), code('already-exists'));
+  assert.equal(f.calls(), 11);
+
+  const g = fixture(); const last = await g.issue({}, 'owner-a');
+
+  for (let i = 0; i < 30; i++) {
+    const uid = `a-staff-${i % 5}`;
+    const t = await g.issue({}, uid);
+    await g.generate(t.ticketId, {}, uid);
+  }
+
+  await g.generate(last.ticketId, {}, 'owner-a');
+  assert.equal(g.calls(), 31);
+  assert.equal(g.store.docs.get('ai_usage_workspaces/a').admitted, 31);
+
+  await assert.rejects(g.generate(last.ticketId, {}, 'owner-a'), code('already-exists'));
+  assert.equal(g.calls(), 31);
 });
 test('timeout uses abort and keeps quarantine without refund', async () => {
   const f = fixture({timeoutMs: 5}); let signal;

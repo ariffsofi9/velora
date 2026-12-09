@@ -291,7 +291,25 @@ MaterialApp _app(
 Future<void> _tap(WidgetTester tester, String text) async {
   await tester.scrollUntilVisible(find.text(text), 180);
   await tester.ensureVisible(find.text(text));
+  await tester.ensureVisible(find.text(text));
+  await tester.pumpAndSettle();
   await tester.tap(find.text(text));
+}
+
+Future<void> _openBusinessInformation(WidgetTester tester) async {
+  final entry = find.widgetWithText(ListTile, 'Business Information');
+
+  await tester.scrollUntilVisible(entry, 100);
+  await tester.ensureVisible(entry);
+  await tester.tap(entry);
+  await tester.pumpAndSettle();
+
+  expect(find.widgetWithText(AppBar, 'Business Information'), findsOneWidget);
+}
+
+Future<void> _closeBusinessInformation(WidgetTester tester) async {
+  await tester.pageBack();
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -311,6 +329,7 @@ void main() {
             (AppColors.surface.computeLuminance() + .05) /
             (AppColors.verified.computeLuminance() + .05);
         expect(contrast, greaterThanOrEqualTo(4.5));
+        await _openBusinessInformation(tester);
         await tester.scrollUntilVisible(find.text('Account Role'), 100);
         expect(
           find.descendant(
@@ -321,6 +340,7 @@ void main() {
         );
         expect(find.textContaining('by default'), findsNothing);
         expect(session.membershipGeneration, 7);
+        await _closeBusinessInformation(tester);
         await tester.scrollUntilVisible(find.text('Team Management'), 100);
         expect(
           find.text(
@@ -362,6 +382,7 @@ void main() {
       final auth = _Auth();
       await tester.pumpWidget(_app(auth, _session(businessType: type.key)));
       await tester.pumpAndSettle();
+      await _openBusinessInformation(tester);
       await tester.scrollUntilVisible(find.text(type.value), 100);
       expect(
         find.descendant(
@@ -394,6 +415,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No display name'), findsOneWidget);
     expect(find.text('No email connected'), findsOneWidget);
+    await _openBusinessInformation(tester);
     await tester.scrollUntilVisible(
       find.text('Workspace category unavailable'),
       100,
@@ -411,6 +433,7 @@ void main() {
       _app(auth, _session(businessAddress: '12 Market Street')),
     );
     await tester.pumpAndSettle();
+    await _openBusinessInformation(tester);
     await tester.scrollUntilVisible(find.text('12 Market Street'), 100);
     expect(find.text('Business Address'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
@@ -512,6 +535,12 @@ void main() {
       await tester.scrollUntilVisible(find.text('Account Role'), 100);
       expect(find.text('Workspace access not verified'), findsOneWidget);
       expect(find.text('Business Name'), findsNothing);
+      final businessEntry = find.widgetWithText(
+        ListTile,
+        'Business Information',
+      );
+      await tester.scrollUntilVisible(businessEntry, 100);
+      expect(tester.widget<ListTile>(businessEntry).onTap, isNull);
       if (kind == 'unverified') {
         expect(find.text('Email unverified'), findsOneWidget);
         expect(find.text('Verified'), findsNothing);
@@ -584,28 +613,28 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, 'App Appearance');
+      final appearance = find.byType(DropdownButton<String>).first;
+      await tester.scrollUntilVisible(
+        find.text('Preferences'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.scrollUntilVisible(
+        appearance,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark').last);
       await tester.pumpAndSettle();
       expect(
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(
-        tester
-            .widget<Semantics>(
-              find
-                  .descendant(
-                    of: find.byKey(const ValueKey('appearance-system')),
-                    matching: find.byType(Semantics),
-                  )
-                  .first,
-            )
-            .properties
-            .selected,
-        isTrue,
-      );
+      expect(tester.widget<DropdownButton<String>>(appearance).value, 'system');
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },
@@ -634,23 +663,36 @@ void main() {
         tester.widget<ProfileHeaderCard>(find.byType(ProfileHeaderCard)).onEdit,
         isNotNull,
       );
-      await _tap(tester, 'App Appearance');
+      final appearance = find.byType(DropdownButton<String>).first;
+      await tester.scrollUntilVisible(
+        find.text('Preferences'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.scrollUntilVisible(
+        appearance,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark').last);
       await tester.pumpAndSettle();
       expect(
         (await SharedPreferences.getInstance()).getBool('darkModePrep'),
         true,
       );
-      expect(
-        find.text('System follows your device appearance.'),
-        findsOneWidget,
-      );
+      expect(tester.widget<DropdownButton<String>>(appearance).value, 'dark');
       expect(
         Theme.of(tester.element(find.text('Appearance'))).brightness,
         Brightness.dark,
       );
-      await tester.tap(find.byKey(const ValueKey('appearance-system')));
+      await tester.ensureVisible(appearance);
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('System').last);
       await tester.pumpAndSettle();
       expect(AppTheme.mode.value, ThemeMode.system);
       expect(
@@ -681,11 +723,23 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, 'App Appearance');
+      final appearance = find.byType(DropdownButton<String>).first;
+      await tester.scrollUntilVisible(
+        find.text('Preferences'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.scrollUntilVisible(
+        appearance,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark').last);
       await tester.pump();
-      await tester.pageBack();
       await tester.pumpAndSettle();
       await _tap(tester, 'Sign Out');
       await tester.pump();
@@ -759,28 +813,28 @@ void main() {
         _app(auth, _session(), preferences: () async => _RejectedPreferences()),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, 'App Appearance');
+      final appearance = find.byType(DropdownButton<String>).first;
+      await tester.scrollUntilVisible(
+        find.text('Preferences'),
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.scrollUntilVisible(
+        appearance,
+        120,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(appearance);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('appearance-dark')));
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Dark').last);
       await tester.pumpAndSettle();
       expect(
         find.text('Preference could not be saved. Please retry.'),
         findsOneWidget,
       );
-      expect(
-        tester
-            .widget<Semantics>(
-              find
-                  .descendant(
-                    of: find.byKey(const ValueKey('appearance-system')),
-                    matching: find.byType(Semantics),
-                  )
-                  .first,
-            )
-            .properties
-            .selected,
-        isTrue,
-      );
+      expect(tester.widget<DropdownButton<String>>(appearance).value, 'system');
       await tester.pumpWidget(const SizedBox());
       await auth.changes.close();
     },
@@ -919,6 +973,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Prior workspace'), findsNothing);
     expect(find.text('Current workspace'), findsOneWidget);
+    await _openBusinessInformation(tester);
+    expect(find.text('Prior workspace'), findsNothing);
     expect(find.text('Staff'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await auth.changes.close();

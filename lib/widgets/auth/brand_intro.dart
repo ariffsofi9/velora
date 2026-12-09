@@ -49,7 +49,7 @@ class BrandIntro extends StatelessWidget {
     final theme = Theme.of(context);
     return Scaffold(
       backgroundColor: theme.brightness == Brightness.light
-          ? AppBrandColors.cream
+          ? Colors.white
           : theme.colorScheme.surface,
       body: SafeArea(
         child: LayoutBuilder(

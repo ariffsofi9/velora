@@ -35,6 +35,14 @@ class InventoryListControls extends StatelessWidget {
                   children: [
                     for (final value in categories)
                       ChoiceChip(
+                        shape: const StadiumBorder(),
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                        padding: EdgeInsets.zero,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
+                        visualDensity: const VisualDensity(
+                          horizontal: -2,
+                          vertical: -2,
+                        ),
                         label: Text(
                           value == InventorySortHelper.allCategories
                               ? 'All'
@@ -85,7 +93,7 @@ class InventoryListControls extends StatelessWidget {
           ),
         );
 
-        if (constraints.maxWidth < 300 ||
+        if (constraints.maxWidth < 400 ||
             MediaQuery.textScalerOf(context).scale(14) > 19) {
           return Column(children: [category, const SizedBox(height: 12), sort]);
         }

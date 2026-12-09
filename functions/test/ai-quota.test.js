@@ -63,32 +63,41 @@ function fixture() {
   return {store, q, service, issue, admit, dispatch, cycle, advance: ms => { time += ms; }};
 }
 
-test('user daily quota accepts 10, rejects 11 without another charge', async () => {
+test('user can complete more than 10 generations on the same day', async () => {
   const f = fixture();
-  // Pre-issued tickets allow admission itself (rather than issuance) to hit limit.
   const tickets = await Promise.all(Array.from({length: 11}, () => f.issue()));
-  for (const ticket of tickets.slice(0, 10)) {
-    const lease = await f.admit(ticket.ticketId); await f.dispatch(lease);
+  for (const ticket of tickets) {
+    const lease = await f.admit(ticket.ticketId);
+    assert.equal(lease.admitted, true);
+    await f.dispatch(lease);
     await f.q.complete({...lease, outcome: 'success'});
   }
-  await assert.rejects(f.admit(tickets[10].ticketId), code('resource-exhausted'));
-  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 10);
+  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 11);
+  await f.cycle();
+  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 12);
 });
-test('workspace quota accepts 30 across users, rejects 31', async () => {
-  const f = fixture(); const extra = await f.issue('a-staff-5');
-  for (let i = 0; i < 30; i++) await f.cycle(`a-staff-${i % 5}`);
-  await assert.rejects(f.admit(extra.ticketId, 'a-staff-5'), code('resource-exhausted'));
-  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 30);
+
+test('workspace can complete more than 30 generations on the same day', async () => {
+  const f = fixture();
+  for (let i = 0; i < 35; i++) await f.cycle(`a-staff-${i % 5}`);
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 35);
 });
-test('ticket issuance caps user at 20 without consuming admitted quota', async () => {
-  const f = fixture(); for (let i = 0; i < 20; i++) await f.issue();
-  await assert.rejects(f.issue(), code('resource-exhausted'));
-  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 0);
+
+test('ticket issuance exceeds 20 without consuming admitted usage', async () => {
+  const f = fixture();
+  for (let i = 0; i < 25; i++) await f.issue();
+  const usage = f.store.docs.get('ai_usage_users/a-staff-0');
+  assert.equal(usage.issued, 25);
+  assert.equal(usage.admitted, 0);
 });
-test('ticket issuance caps workspace at 60 across users', async () => {
-  const f = fixture(); for (let i = 0; i < 60; i++) await f.issue(`a-staff-${i % 6}`);
-  await assert.rejects(f.issue('owner-a'), code('resource-exhausted'));
+
+test('workspace ticket issuance exceeds 60 across users', async () => {
+  const f = fixture();
+  for (let i = 0; i < 65; i++) await f.issue(`a-staff-${i % 6}`);
+  await f.issue('owner-a');
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').issued, 66);
 });
+
 test('parallel admissions on independent service instances allow only one workspace lease', async () => {
   const f = fixture(); const a = await f.issue(); const b = await f.issue('a-staff-1');
   const results = await Promise.allSettled([

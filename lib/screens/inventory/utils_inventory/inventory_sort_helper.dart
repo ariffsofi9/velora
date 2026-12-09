@@ -81,6 +81,21 @@ class InventorySortHelper {
       return items.where(LowStockPolicy.isLowStock).toList();
     }
 
+    if (filter == 'Out of Stock') {
+      return items
+          .where(
+            (item) =>
+                LowStockPolicy.attention(item) == StockAttention.outOfStock,
+          )
+          .toList();
+    }
+
+    if (filter == 'Expired') {
+      return items
+          .where((item) => InventoryExpiryPolicy.isExpired(item.expiryDate))
+          .toList();
+    }
+
     if (filter == 'Near Expiry') {
       return items
           .where((item) => InventoryExpiryPolicy.isNearExpiry(item.expiryDate))

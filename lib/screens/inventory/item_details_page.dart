@@ -17,7 +17,6 @@ import 'edit_item_page.dart';
 import 'stock/stock_adjustment_page.dart';
 import 'stock/stock_history_page.dart';
 import 'utils_inventory/expiry_helper.dart';
-import 'widgets_inventory/item_detail_action_button.dart';
 import 'widgets_inventory/item_detail_info_card.dart';
 import 'widgets_inventory/inventory_lifecycle_action.dart';
 
@@ -257,25 +256,102 @@ class ItemDetailsPage extends StatelessWidget {
                 expiryBg: expiryBg,
                 isSmall: isSmall,
               ),
+              if (!item.isArchived && workspaceSession?.limitedOffline != true)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => _goToEdit(context),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: Text(
+                      Localizations.localeOf(context).languageCode == 'ms'
+                          ? 'Sunting Item'
+                          : 'Edit Item',
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      Localizations.localeOf(context).languageCode == 'ms'
+                          ? 'Stok Semasa'
+                          : 'Current Stock',
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${item.quantity} ${item.unit}',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    if (stockAttention != null) Text(stockAttention.label),
+                  ],
+                ),
+              ),
+              if (!item.isArchived &&
+                  workspaceSession?.limitedOffline != true) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () =>
+                            _goToStock(context, StockAdjustmentType.stockIn),
+                        icon: const Icon(Icons.south_west, size: 18),
+                        label: Text(
+                          Localizations.localeOf(context).languageCode == 'ms'
+                              ? 'Stok Masuk'
+                              : 'Stock In',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: item.quantity == 0
+                            ? null
+                            : () => _goToStock(
+                                context,
+                                StockAdjustmentType.stockOut,
+                              ),
+                        icon: const Icon(Icons.north_east, size: 18),
+                        label: Text(
+                          Localizations.localeOf(context).languageCode == 'ms'
+                              ? 'Stok Keluar'
+                              : 'Stock Out',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 18),
+              Text(
+                Localizations.localeOf(context).languageCode == 'ms'
+                    ? 'Penyimpanan & Luput'
+                    : 'Storage & Expiry',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
               ItemDetailInfoCard(
                 rows: [
                   ItemDetailInfoRow(
-                    label: 'Quantity',
-                    value: '${item.quantity} ${item.unit}',
-                  ),
-                  if (stockAttention != null)
-                    ItemDetailInfoRow(
-                      label: 'Stock Status',
-                      value: stockAttention.label,
-                    ),
-                  ItemDetailInfoRow(label: 'Category', value: item.category),
-                  ItemDetailInfoRow(
-                    label: 'Expiry Date',
+                    label: (Localizations.localeOf(context).languageCode == 'ms'
+                        ? 'Tarikh Luput'
+                        : 'Expiry Date'),
                     value: _dateText(item.expiryDate),
                   ),
                   ItemDetailInfoRow(
-                    label: 'Stored On',
+                    label: (Localizations.localeOf(context).languageCode == 'ms'
+                        ? 'Tarikh Simpan'
+                        : 'Stored On'),
                     value: _dateText(item.createdAt),
                   ),
                 ],
@@ -329,60 +405,6 @@ class ItemDetailsPage extends StatelessWidget {
           ),
         ),
       ),
-      bottomNavigationBar:
-          item.isArchived || workspaceSession?.limitedOffline == true
-          ? null
-          : SafeArea(
-              minimum: const EdgeInsets.only(top: 8, bottom: 14),
-              child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: isSmall ? 16 : 22,
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: ItemDetailActionButton(
-                            label: 'Stock In',
-                            icon: Icons.add_circle_outline,
-                            color: AppColors.success,
-                            onTap: () => _goToStock(
-                              context,
-                              StockAdjustmentType.stockIn,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ItemDetailActionButton(
-                            label: 'Stock Out',
-                            icon: Icons.remove_circle_outline,
-                            color: AppColors.warning,
-                            onTap: () => _goToStock(
-                              context,
-                              StockAdjustmentType.stockOut,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: ItemDetailActionButton(
-                            label: 'Edit Item',
-                            icon: Icons.edit_outlined,
-                            color: AppColors.primary,
-                            onTap: () => _goToEdit(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
     );
   }
 }

@@ -1,8 +1,10 @@
+import '../../core/layout/app_responsive.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/auth/auth_layout.dart';
+import '../../widgets/auth/brand_intro.dart';
 
 import 'login_page.dart';
 import '../../services/auth_service.dart';
@@ -125,7 +127,8 @@ class _SignUpPageState extends State<SignUpPage> {
             authService: authService,
             workspaceResolver: resolver,
             joiningWithInvitation: joining,
-            invitedEmail: joining ? email : null,
+            invitedEmail: email,
+            ownerOnboarding: !joining,
             invitationCode: code,
             message:
                 'Account created. Check your inbox for a verification email, '
@@ -202,41 +205,113 @@ class _SignUpPageState extends State<SignUpPage> {
       );
       return;
     }
-    if (navigator.canPop()) {
-      navigator.pop();
-      return;
-    }
     final pilot = _pilot;
-    navigator.pushReplacement(
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            LoginPage(pilot: pilot, authService: widget.authService),
+        builder: (_) => LoginPage(
+          pilot: pilot,
+          authService: widget.authService,
+          workspaceResolver: widget.workspaceResolver,
+        ),
       ),
+      (route) => false,
     );
   }
 
   @override
-  Widget build(BuildContext context) => !_canRegister
+  Widget build(BuildContext context) => Theme(
+    data: authLightTheme,
+    child: Builder(builder: _buildLight),
+  );
+
+  Widget _registrationField({
+    required String label,
+    required TextEditingController controller,
+    required bool enabled,
+    bool obscure = false,
+    Widget? suffix,
+    TextInputType? keyboardType,
+  }) {
+    final (hint, icon) = switch (label) {
+      'Email address' => ('Enter your email', Icons.mail_outline),
+      'Full name' => ('Enter your full name', Icons.person_outline),
+      'Invited email address' => (
+        'Enter your invited email',
+        Icons.mail_outline,
+      ),
+      'Invitation code' => ('Enter your invitation code', Icons.key_outlined),
+      'Password' => ('Create your password', Icons.lock_outline),
+      _ => ('Confirm your password', Icons.lock_outline),
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: Color(0xFF302018),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextField(
+            controller: controller,
+            enabled: enabled,
+            obscureText: obscure,
+            keyboardType: keyboardType,
+            style: const TextStyle(fontSize: 14),
+            decoration: InputDecoration(
+              labelText: label,
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              floatingLabelStyle: const TextStyle(fontSize: 0, height: 0),
+              hintText: hint,
+              hintStyle: const TextStyle(fontSize: 14),
+              prefixIcon: Icon(icon, size: 20, color: const Color(0xFF734627)),
+              suffixIcon: suffix,
+              constraints: const BoxConstraints(minHeight: 48),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLight(BuildContext context) => !_canRegister
       ? const PilotAccessBlockedPage()
-      : AuthLayout(
+      : _RegistrationLayout(
           title: widget.joiningWithInvitation
               ? 'Join with an Invitation'
-              : 'Create an Owner Account',
+              : 'Create Account',
           subtitle: widget.joiningWithInvitation
-              ? 'Use the email address and code from your invitation.'
-              : "Let's get started with Velora.",
+              ? 'Join your team using the invitation shared by your business owner.'
+              : 'Start managing your business with VELORA',
           onBack: isLoading
               ? null
-              : widget.joiningWithInvitation
-              ? () => Navigator.of(context).maybePop()
-              : _returnToLogin,
+              : () {
+                  final navigator = Navigator.of(context);
+                  if (navigator.canPop()) {
+                    navigator.maybePop();
+                  } else {
+                    _returnToLogin();
+                  }
+                },
           children: [
-            AuthField(
-              label: 'Full name',
+            _registrationField(
+              label: _authLabel(context, 'Full name', 'Nama penuh'),
               controller: nameController,
               enabled: !isLoading,
             ),
-            AuthField(
+            _registrationField(
               label: widget.joiningWithInvitation
                   ? 'Invited email address'
                   : 'Email address',
@@ -245,14 +320,14 @@ class _SignUpPageState extends State<SignUpPage> {
               keyboardType: TextInputType.emailAddress,
             ),
             if (widget.joiningWithInvitation)
-              AuthField(
-                label: 'Invitation code',
+              _registrationField(
+                label: _authLabel(context, 'Invitation code', 'Kod jemputan'),
                 controller: invitationController,
                 enabled: !isLoading,
                 obscure: true,
               ),
-            AuthField(
-              label: 'Password',
+            _registrationField(
+              label: _authLabel(context, 'Password', 'Kata laluan'),
               controller: passwordController,
               enabled: !isLoading,
               obscure: hidePassword,
@@ -262,8 +337,12 @@ class _SignUpPageState extends State<SignUpPage> {
                 });
               }, 'password'),
             ),
-            AuthField(
-              label: 'Confirm password',
+            _registrationField(
+              label: _authLabel(
+                context,
+                'Confirm password',
+                'Sahkan kata laluan',
+              ),
               controller: confirmPasswordController,
               enabled: !isLoading,
               obscure: hideConfirmPassword,
@@ -286,21 +365,117 @@ class _SignUpPageState extends State<SignUpPage> {
                     },
               title: const Text(
                 'I agree to the Terms & Conditions.',
-                style: TextStyle(fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 4),
             AuthSubmit(
-              label: 'Create Account',
+              label: _authLabel(context, 'Create Account', 'Cipta Akaun'),
               busy: isLoading,
               onPressed: createAccount,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 4),
             AuthAccountLink(
-              prompt: 'Already have an account?',
-              label: widget.joiningWithInvitation ? 'Log in to join' : 'Log in',
+              prompt: _authLabel(
+                context,
+                'Already have an account?',
+                'Sudah mempunyai akaun?',
+              ),
+              label: _authLabel(context, 'Log In', 'Log Masuk'),
               onPressed: isLoading ? null : _returnToLogin,
             ),
           ],
         );
+}
+
+class _RegistrationLayout extends StatelessWidget {
+  const _RegistrationLayout({
+    required this.title,
+    required this.subtitle,
+    required this.children,
+    this.onBack,
+  });
+
+  final String title;
+  final String subtitle;
+  final List<Widget> children;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      appBar: onBack == null
+          ? null
+          : AppBar(leading: BackButton(onPressed: onBack)),
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = AppResponsive.compactHeight(constraints.maxHeight);
+            final ultraCompact = AppResponsive.ultraCompact(
+              availableWidth: constraints.maxWidth,
+              availableHeight: constraints.maxHeight,
+            );
+            final horizontalPadding = AppResponsive.horizontalPadding(
+              constraints.maxWidth,
+            );
+
+            return SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                ultraCompact ? 0 : (compact ? 4 : 24),
+                horizontalPadding,
+                ultraCompact ? 8 : 12,
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: VeloraBrandSymbol(
+                          size: ultraCompact ? 32 : (compact ? 48 : 68),
+                        ),
+                      ),
+                      SizedBox(height: ultraCompact ? 2 : 4),
+                      Center(
+                        child: VeloraWordmark(height: ultraCompact ? 18 : 22),
+                      ),
+                      SizedBox(height: ultraCompact ? 6 : (compact ? 12 : 24)),
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontSize: ultraCompact ? 22 : 24,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: ultraCompact ? 4 : 6),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 14,
+                        ),
+                      ),
+                      SizedBox(height: ultraCompact ? 8 : (compact ? 16 : 28)),
+                      ...children,
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+String _authLabel(BuildContext context, String en, String ms) {
+  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 }

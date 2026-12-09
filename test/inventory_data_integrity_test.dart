@@ -78,6 +78,10 @@ void main() {
         InventoryExpiryPolicy.label(DateTime(2030, 6, 11), now: now),
         'Expires tomorrow',
       );
+      expect(
+        InventoryExpiryPolicy.label(DateTime(2030, 6, 9), now: now),
+        'Expired yesterday',
+      );
     });
 
     test('near-expiry includes days zero through three, never expired', () {

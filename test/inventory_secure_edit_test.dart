@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:velora/core/theme/app_theme.dart';
@@ -15,6 +16,7 @@ import 'package:velora/screens/inventory/inventory_page.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
 import 'package:velora/services/workspace_inventory_update_service.dart';
 import 'package:velora/services/workspace_session.dart';
+import 'package:velora/screens/inventory/add_item/widgets_add/add_item_text_field.dart';
 
 import 'platform_journal_store_test.dart' as journal;
 import 'workspace_inventory_https_transport_test.dart' as transport;
@@ -163,7 +165,27 @@ final _normalPolicy = AndroidPilotPolicy.parse(
   platform: TargetPlatform.android,
 );
 
+// Preload the real catalog outside the widget test fake clock.
+// Larger JSON assets can otherwise decode through a background isolate.
+late String _preloadedInventoryCatalog;
+
+class _CatalogTestAssetBundle extends PlatformAssetBundle {
+  @override
+  Future<String> loadString(String key, {bool cache = true}) async {
+    if (key == InventoryCatalog.asset) {
+      return _preloadedInventoryCatalog;
+    }
+    return super.loadString(key, cache: cache);
+  }
+}
+
 void main() {
+  setUpAll(() async {
+    _preloadedInventoryCatalog = await rootBundle.loadString(
+      InventoryCatalog.asset,
+    );
+  });
+
   for (final theme in [AppTheme.light, AppTheme.dark]) {
     testWidgets('Edit Item form respects ${theme.brightness.name} theme', (
       tester,
@@ -182,15 +204,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final surface = tester.widget<Container>(
-        find.byKey(const ValueKey('edit-item-form-surface')),
-      );
-      final decoration = surface.decoration! as BoxDecoration;
-
-      expect(decoration.color, theme.colorScheme.surfaceContainer);
+      final scaffold = tester.element(find.byType(Scaffold));
       expect(
-        (decoration.border! as Border).top.color,
-        theme.colorScheme.outlineVariant,
+        Theme.of(scaffold).scaffoldBackgroundColor,
+        theme.colorScheme.surface,
+      );
+      final stock = tester.widget<Container>(
+        find.byKey(const ValueKey('edit-current-stock')),
+      );
+      expect(
+        (stock.decoration! as BoxDecoration).color,
+        theme.colorScheme.surfaceContainer,
       );
       expect(find.text('Save Changes'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -305,8 +329,8 @@ void main() {
         expect(find.textContaining('Confirmation pending'), findsOneWidget);
         expect(
           tester
-              .widget<ElevatedButton>(
-                find.widgetWithText(ElevatedButton, 'Save Changes'),
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Save Changes'),
               )
               .onPressed,
           isNull,
@@ -341,10 +365,11 @@ void main() {
         );
       }
       expect(source.subscriptions, before + 1);
-      expect(
-        find.byTooltip('Stock history for ${confirmed.name}'),
-        findsOneWidget,
-      );
+      await tester.tap(find.text(confirmed.name));
+      await tester.pumpAndSettle();
+      final history = find.byKey(const ValueKey('open-stock-history'));
+      await tester.scrollUntilVisible(history, 240);
+      expect(history.hitTestable(), findsOneWidget);
       expect(fixture.client.requests.map((request) => request.url.path), [
         '/inventory/update',
         if (lost) '/inventory/reconcile',
@@ -464,8 +489,8 @@ void main() {
           ),
         );
         final submit = tester
-            .widget<ElevatedButton>(
-              find.widgetWithText(ElevatedButton, 'Save Changes'),
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Save Changes'),
             )
             .onPressed!;
         update(() => policy = _pilotPolicy(invalid));
@@ -504,9 +529,7 @@ void main() {
       ),
     );
     tester
-        .widget<ElevatedButton>(
-          find.widgetWithText(ElevatedButton, 'Save Changes'),
-        )
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save Changes'))
         .onPressed!();
     await tester.pump();
     expect(updater.requests, hasLength(1));
@@ -548,24 +571,146 @@ void main() {
   });
 
   testWidgets('prefills metadata and keeps quantity read-only', (tester) async {
-    final updater = _Updater(const []);
-    await tester.pumpWidget(_app(item: _item(), updater: updater));
+    final updater = _Updater([
+      const WorkspaceInventoryUpdateResult(
+        itemId: 'item-a',
+        updated: false,
+        version: 1,
+      ),
+    ]);
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _CatalogTestAssetBundle(),
+        child: _app(item: _item(), updater: updater),
+      ),
+    );
     await _open(tester);
 
     expect(find.text('Milk'), findsOneWidget);
     expect(find.text('Dairy'), findsOneWidget);
     expect(find.text('4 L'), findsOneWidget);
-    final quantityField = tester.widget<EditableText>(
+    expect(
       find.descendant(
-        of: find.ancestor(
-          of: find.text('4 L'),
-          matching: find.byType(TextFormField),
-        ),
+        of: find.byKey(const ValueKey('edit-current-stock')),
         matching: find.byType(EditableText),
       ),
+      findsNothing,
     );
-    expect(quantityField.readOnly, isTrue);
-    expect(find.text('https://example.test/milk.png'), findsOneWidget);
+    expect(find.byType(DropdownButton<String>), findsOneWidget);
+    await tester.tap(find.text('Change photo'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Take photo'), findsNothing);
+    expect(find.text('Choose from gallery'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    final image = tester.widget<Image>(find.byType(Image).first);
+    expect((image.image as NetworkImage).url, 'https://example.test/milk.png');
+    await _save(tester);
+    await tester.pumpAndSettle();
+    expect(updater.requests.single.imageUrl, 'https://example.test/milk.png');
+  });
+
+  testWidgets('Edit replaces an HTTPS photo with the matched catalog asset', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final updater = _Updater([
+      const WorkspaceInventoryUpdateException(
+        WorkspaceInventoryUpdateFailure.unavailable,
+      ),
+      const WorkspaceInventoryUpdateResult(
+        itemId: 'item-a',
+        updated: true,
+        version: 2,
+      ),
+    ]);
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _CatalogTestAssetBundle(),
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: EditItemPage(
+            item: _item(),
+            workspaceSession: _session,
+            updater: updater,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Change photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use catalog photo'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Image>(find.byType(Image).first).image,
+      isA<AssetImage>(),
+    );
+    await _save(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(EditItemPage), findsOneWidget);
+    expect(find.textContaining('Check your connection'), findsOneWidget);
+    tester
+        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
+    await _save(tester);
+    await tester.pumpAndSettle();
+    expect(updater.requests.map((request) => request.imageUrl), [
+      'https://velora.invalid/inventory-catalog/v1/fresh-milk',
+      'https://velora.invalid/inventory-catalog/v1/fresh-milk',
+    ]);
+    expect(
+      updater.requests.first.idempotencyKey,
+      updater.requests.last.idempotencyKey,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('removing an item photo only clears its metadata reference', (
+    tester,
+  ) async {
+    final updater = _Updater([
+      const WorkspaceInventoryUpdateResult(
+        itemId: 'item-a',
+        updated: true,
+        version: 2,
+      ),
+    ]);
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _CatalogTestAssetBundle(),
+        child: _app(
+          item: _item(name: 'House blend no. 8'),
+          updater: updater,
+        ),
+      ),
+    );
+    await _open(tester);
+    await tester.tap(find.text('Change photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Use catalog photo'), findsNothing);
+    await tester.tap(find.text('Remove photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add photo'), findsNothing);
+    expect(find.text('Change photo'), findsNothing);
+    expect(find.byIcon(Icons.water_drop_outlined), findsOneWidget);
+    await _save(tester);
+    await tester.pumpAndSettle();
+    final request = updater.requests.single;
+    expect(request.imageUrl, isEmpty);
+    expect(request.unit, 'L');
+    expect(request.toCallableData().containsKey('quantity'), isFalse);
   });
 
   testWidgets('missing workspace or item identity fails closed', (
@@ -607,7 +752,11 @@ void main() {
     await _save(tester);
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    await tester.tap(find.byType(ElevatedButton));
+    expect(
+      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+      isNull,
+    );
+    await tester.tap(find.byType(FilledButton), warnIfMissed: false);
     expect(updater.requests, hasLength(1));
     final request = updater.requests.single;
     expect(request.itemId, 'item-a');
@@ -711,7 +860,9 @@ void main() {
 
     expect(find.byKey(const ValueKey('reload-latest-item')), findsOneWidget);
     expect(find.textContaining('changed elsewhere'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('reload-latest-item')));
+    final reload = find.byKey(const ValueKey('reload-latest-item'));
+    await tester.ensureVisible(reload);
+    await tester.tap(reload);
     await tester.pumpAndSettle();
     expect(find.text('Remote Milk'), findsOneWidget);
     tester

@@ -285,12 +285,23 @@ void main() {
         }
 
         Future<void> checkHistory() async {
-          await tester.tap(find.byTooltip('Stock history for Milk'));
+          await tester.tap(find.text('Milk'));
+          await tester.pumpAndSettle();
+
+          final historyButton = find.byKey(
+            const ValueKey('open-stock-history'),
+          );
+
+          await tester.scrollUntilVisible(historyButton, 160);
+          await tester.ensureVisible(historyButton);
+          await tester.tap(historyButton);
           await tester.pumpAndSettle();
           expect(
             find.byKey(const ValueKey('movement-original')),
             findsOneWidget,
           );
+          await tester.pageBack();
+          await tester.pumpAndSettle();
           await tester.pageBack();
           await tester.pumpAndSettle();
         }

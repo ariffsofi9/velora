@@ -183,6 +183,25 @@ class _PolicyAdjuster implements WorkspaceInventoryStockAdjuster {
   }
 }
 
+Future<void> _openItemHistory(WidgetTester tester, String itemName) async {
+  await tester.tap(find.text(itemName));
+  await tester.pumpAndSettle();
+
+  final action = find.byKey(const ValueKey('open-stock-history'));
+
+  await tester.scrollUntilVisible(action, 160);
+  await tester.ensureVisible(action);
+  await tester.tap(action);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeItemHistory(WidgetTester tester) async {
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+}
+
 void main() {
   for (final invalid in [false, true]) {
     for (final out in [false, true]) {
@@ -681,8 +700,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Stock history for Flour'));
-    await tester.pumpAndSettle();
+    await _openItemHistory(tester, 'Flour');
     expect(find.byKey(const ValueKey('movement-listed')), findsOneWidget);
     expect(
       tester
@@ -690,8 +708,7 @@ void main() {
           .workspaceSession,
       same(workspace),
     );
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await _closeItemHistory(tester);
     await tester.tap(find.byTooltip('Archived Items'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Stock history for Archived Sugar'));
@@ -726,12 +743,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final history = find.byTooltip('Stock history for Flour');
-      await tester.tap(history);
-      await tester.pumpAndSettle();
+      await _openItemHistory(tester, 'Flour');
       expect(find.byKey(const ValueKey('stock-history-empty')), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await _closeItemHistory(tester);
       await tester.tap(find.text('Flour'));
       await tester.pumpAndSettle();
       final stockOut = find.text('Stock Out');
@@ -748,8 +762,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(adjuster.requests.single.itemId, 'item-a');
       expect(adjuster.requests.single.direction, StockDirection.stockOut);
-      await tester.tap(history);
-      await tester.pumpAndSettle();
+      await _openItemHistory(tester, 'Flour');
       expect(reader.calls, [('item-a', null), ('item-a', null)]);
       expect(find.byKey(const ValueKey('movement-confirmed')), findsOneWidget);
     },

@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -16,6 +17,7 @@ import 'workspace_session_boundary.dart';
 import 'owner_email_verification_page.dart';
 import '../../services/owner_email_verification.dart';
 import '../../services/android_pilot_policy.dart';
+
 import '../../services/auth_service.dart';
 import '../../services/user_profile_service.dart';
 import '../../services/workspace_store.dart';
@@ -161,6 +163,7 @@ class WorkspaceGate extends StatefulWidget {
   final bool initiallyBlocked;
   final WorkspaceFailure initialFailure;
   final bool joiningWithInvitation;
+  final bool ownerOnboarding;
   final String? invitationCode;
   final bool allowOwnerSetup;
   final OwnerEmailVerification? ownerVerification;
@@ -183,6 +186,7 @@ class WorkspaceGate extends StatefulWidget {
     this.initiallyBlocked = false,
     this.initialFailure = WorkspaceFailure.sessionChanged,
     this.joiningWithInvitation = false,
+    this.ownerOnboarding = false,
     this.invitationCode,
     this.allowOwnerSetup = true,
     this.ownerVerification,
@@ -644,13 +648,19 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.light,
+    child: Builder(builder: _buildLight),
+  );
+
+  Widget _buildLight(BuildContext context) {
     if (_showVerification) {
       return OwnerEmailVerificationPage(
         verification: _verification!,
         checkAndContinue: () => _resolve(fromVerificationPage: true),
       );
     }
+
     return _buildWorkspaceStatus();
   }
 

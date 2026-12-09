@@ -73,6 +73,69 @@ class _Auth extends Fake implements FirebaseAuth {
 }
 
 void main() {
+  for (final viewport in <Size>[
+    const Size(320, 568),
+    const Size(360, 800),
+    const Size(393, 852),
+    const Size(398, 852),
+    const Size(430, 932),
+    const Size(768, 1024),
+    const Size(1024, 768),
+    const Size(1440, 900),
+  ]) {
+    for (final scale in <double>[1, 2]) {
+      testWidgets('VELORA responsive verification ${viewport.width}x'
+          '${viewport.height} scale $scale', (tester) async {
+        await tester.binding.setSurfaceSize(viewport);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        final auth = _Auth();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: OwnerEmailVerificationPage(
+              verification: FirebaseOwnerEmailVerification(auth: auth),
+              verifiedBuilder: (_) =>
+                  const Scaffold(body: Text('Verified continuation')),
+            ),
+          ),
+        );
+
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Verify your email'), findsOneWidget);
+
+        final check = find.byKey(const ValueKey('owner-check-verification'));
+        final send = find.byKey(const ValueKey('owner-send-verification'));
+        final signOut = find.text('Sign out');
+
+        for (final target in [check, send, signOut]) {
+          expect(target, findsOneWidget);
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          expect(target.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+
+        expect(tester.getSize(check).width, lessThanOrEqualTo(400));
+
+        expect(find.text('Keep your account secure'), findsOneWidget);
+
+        expect(auth.user!.sends, 0);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      });
+    }
+  }
+
   test(
     'stalled Auth operation times out without automatic email/token continuation',
     () async {
@@ -399,7 +462,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign out'));
+    final signOutButton = find.widgetWithText(TextButton, 'Sign out');
+    expect(signOutButton, findsOneWidget);
+    await tester.ensureVisible(signOutButton);
+    await tester.pumpAndSettle();
+    expect(signOutButton.hitTestable(), findsOneWidget);
+    await tester.tap(signOutButton);
     await tester.pumpAndSettle();
     expect(other.user, isNull);
     expect(find.text('Safe Login'), findsOneWidget);

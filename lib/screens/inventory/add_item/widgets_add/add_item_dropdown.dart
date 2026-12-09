@@ -1,52 +1,65 @@
-import '../../../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
-class AddItemDropdown extends StatelessWidget {
-  final String value;
-  final List<String> items;
-  final ValueChanged<String?>? onChanged;
+import '../../../../core/theme/app_tokens.dart';
+import 'add_item_text_field.dart';
 
+class AddItemDropdown extends StatelessWidget {
   const AddItemDropdown({
     super.key,
+    required this.label,
     required this.value,
     required this.items,
     required this.onChanged,
   });
 
+  final String label;
+  final String value;
+  final List<String> items;
+  final ValueChanged<String>? onChanged;
+
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      constraints: const BoxConstraints(minHeight: 52),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).inputDecorationTheme.fillColor,
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        border: Border.all(
-          color: colors.brightness == Brightness.dark
-              ? colors.outline
-              : colors.outlineVariant,
+    final change = onChanged;
+    return InventoryFormField(
+      label: label,
+      child: InputDecorator(
+        decoration: InventoryFormField.decoration(
+          context,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
         ),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: value,
-          isExpanded: true,
-          itemHeight: null,
-          icon: const Icon(Icons.keyboard_arrow_down_rounded),
-          items: items.map((item) {
-            return DropdownMenuItem(
-              value: item,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  item,
-                  style: Theme.of(context).textTheme.bodyMedium,
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: value,
+            items: [
+              for (final item in items)
+                DropdownMenuItem(
+                  value: item,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: AppSpacing.minTouchTarget,
+                    ),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        item,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            );
-          }).toList(),
-          onChanged: onChanged,
+            ],
+            onChanged: change == null
+                ? null
+                : (value) {
+                    if (value != null) change(value);
+                  },
+            isExpanded: true,
+            itemHeight: null,
+            icon: const Icon(Icons.expand_more_rounded, size: 18),
+            style: Theme.of(context).textTheme.bodyMedium,
+            borderRadius: BorderRadius.circular(AppRadius.control),
+          ),
         ),
       ),
     );

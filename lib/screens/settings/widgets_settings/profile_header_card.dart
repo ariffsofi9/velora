@@ -52,7 +52,7 @@ class ProfileHeaderCard extends StatelessWidget {
         onTap: onEdit,
         borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -87,7 +87,9 @@ class ProfileHeaderCard extends StatelessWidget {
                       const SizedBox(height: 5),
                       if (user!.emailVerified)
                         Text(
-                          'Verified',
+                          (Localizations.localeOf(context).languageCode == 'ms'
+                              ? 'Disahkan'
+                              : 'Verified'),
                           style: TextStyle(
                             color: dark
                                 ? AppDarkColors.information
@@ -100,7 +102,9 @@ class ProfileHeaderCard extends StatelessWidget {
                     if (onEdit != null) ...[
                       const SizedBox(height: 8),
                       Text(
-                        'Tap to edit profile',
+                        Localizations.localeOf(context).languageCode == 'ms'
+                            ? 'Edit profil'
+                            : 'Edit profile',
                         style: Theme.of(
                           context,
                         ).textTheme.bodySmall?.copyWith(color: colors.primary),
@@ -112,7 +116,7 @@ class ProfileHeaderCard extends StatelessWidget {
               if (onEdit != null) ...[
                 const SizedBox(width: 8),
                 Icon(
-                  Icons.chevron_right,
+                  Icons.edit_outlined,
                   color: colors.onSurfaceVariant,
                   size: 20,
                 ),

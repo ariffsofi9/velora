@@ -1,12 +1,53 @@
+import '../../core/layout/app_responsive.dart';
 import 'package:flutter/material.dart';
-import '../../core/theme/app_tokens.dart';
+
 import 'brand_intro.dart';
+import '../../core/theme/app_theme.dart';
+
+// Presentation-only palette; never changes the stored workspace theme.
+final authLightTheme = AppTheme.light.copyWith(
+  scaffoldBackgroundColor: Colors.white,
+  colorScheme: AppTheme.light.colorScheme.copyWith(
+    primary: const Color(0xFF734627),
+    onPrimary: Colors.white,
+    surface: Colors.white,
+    onSurface: const Color(0xFF302018),
+    onSurfaceVariant: const Color(0xFF59483D),
+  ),
+  appBarTheme: AppTheme.light.appBarTheme.copyWith(
+    backgroundColor: Colors.white,
+    foregroundColor: const Color(0xFF302018),
+  ),
+  inputDecorationTheme: AppTheme.light.inputDecorationTheme.copyWith(
+    filled: false,
+    floatingLabelBehavior: FloatingLabelBehavior.auto,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: const BorderSide(color: Color(0xFF734627), width: 1.5),
+    ),
+    prefixIconColor: const Color(0xFF302018),
+  ),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(
+      backgroundColor: const Color(0xFF734627),
+      foregroundColor: Colors.white,
+      minimumSize: const Size(48, 52),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    ),
+  ),
+);
 
 class AuthLayout extends StatelessWidget {
   final String title;
   final String subtitle;
   final List<Widget> children;
   final VoidCallback? onBack;
+
   const AuthLayout({
     super.key,
     required this.title,
@@ -16,119 +57,93 @@ class AuthLayout extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: LayoutBuilder(
-        builder: (context, size) => SingleChildScrollView(
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final horizontalPadding = AppResponsive.horizontalPadding(
+      MediaQuery.sizeOf(context).width,
+    );
+
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      appBar: onBack == null
+          ? null
+          : AppBar(leading: BackButton(onPressed: onBack)),
+      body: SafeArea(
+        child: CustomScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.all(24),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (onBack != null)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        onPressed: onBack,
-                        tooltip: 'Back to login',
-                        icon: const Icon(Icons.arrow_back),
-                      ),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                24,
+                horizontalPadding,
+                0,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Center(child: VeloraBrandSymbol(size: 68)),
+                        const SizedBox(height: 4),
+                        const Center(child: VeloraWordmark(height: 22)),
+                        const SizedBox(height: 24),
+                        Text(
+                          title,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineSmall?.copyWith(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          subtitle,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w400,
+                          ),
+                        ),
+                        const SizedBox(height: 32),
+                        ...children.take(
+                          children.isEmpty ? 0 : children.length - 1,
+                        ),
+                      ],
                     ),
-                  SizedBox(
-                    height: onBack != null
-                        ? (size.maxHeight < 650 ? 12 : 24)
-                        : (size.maxHeight < 650 ? 24 : 72),
                   ),
-                  const VeloraBrandSymbol(size: 48),
-                  const SizedBox(height: AppSpacing.lg),
-                  Text(
-                    title,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    subtitle,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xxl),
-                  ...children,
-                  const SizedBox(height: AppSpacing.xl),
-                ],
+                ),
               ),
             ),
-          ),
+            if (children.isNotEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    16,
+                    horizontalPadding,
+                    24,
+                  ),
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: children.last,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
-    ),
-  );
-}
-
-class AuthField extends StatelessWidget {
-  final String label;
-  final TextEditingController controller;
-  final bool obscure;
-  final bool enabled;
-  final Widget? suffix;
-  final TextInputType? keyboardType;
-  final Iterable<String>? autofillHints;
-  const AuthField({
-    super.key,
-    required this.label,
-    required this.controller,
-    this.obscure = false,
-    this.enabled = true,
-    this.suffix,
-    this.keyboardType,
-    this.autofillHints,
-  });
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-    child: TextField(
-      controller: controller,
-      obscureText: obscure,
-      enabled: enabled,
-      keyboardType: keyboardType,
-      autofillHints: autofillHints,
-      style: const TextStyle(fontWeight: FontWeight.w400),
-      decoration: InputDecoration(
-        labelText: label,
-        floatingLabelBehavior: FloatingLabelBehavior.always,
-        labelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w400,
-        ),
-        floatingLabelStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w600,
-        ),
-        hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w400,
-        ),
-        prefixIcon: Icon(
-          keyboardType == TextInputType.emailAddress
-              ? Icons.mail_outline
-              : label == 'Full name'
-              ? Icons.person_outline
-              : Icons.lock_outline,
-          size: 18,
-        ),
-        suffixIcon: suffix,
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class AuthSubmit extends StatelessWidget {
@@ -145,6 +160,8 @@ class AuthSubmit extends StatelessWidget {
   Widget build(BuildContext context) => FilledButton(
     onPressed: busy ? null : onPressed,
     style: FilledButton.styleFrom(
+      minimumSize: const Size(48, 52),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       textStyle: Theme.of(
         context,
       ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),

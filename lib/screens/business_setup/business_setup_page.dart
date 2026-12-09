@@ -1,10 +1,12 @@
+import '../../core/theme/app_theme.dart';
+import '../../core/animation/app_step_transition.dart';
 import 'dart:async';
 
-import '../team/staff_invitation_page.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../widgets/auth/brand_intro.dart';
 import '../../models/cafe_workspace.dart';
 import '../../services/firebase_startup_config.dart';
 import '../../services/real_inventory_journal.dart'
@@ -62,6 +64,7 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   final _name = TextEditingController();
   final _address = TextEditingController();
   final _form = GlobalKey<FormState>();
+  final _progress = GlobalKey();
   final _scroll = ScrollController();
   int _step = 0;
   bool _submitting = false;
@@ -456,11 +459,35 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
     ),
   };
 
+  Widget _setupActionLabel(String label) => Row(
+    children: [
+      if (!_recheckOnly && !_checkingRecovery) const SizedBox(width: 26),
+      Expanded(child: Text(label, textAlign: TextAlign.center)),
+      if (!_recheckOnly && !_checkingRecovery) ...[
+        const SizedBox(width: 8),
+        const Icon(Icons.arrow_forward, size: 18),
+      ],
+    ],
+  );
+
   Widget _footer() => switch (_step) {
     0 => FilledButton(
       key: const ValueKey('setup-next'),
       onPressed: _next,
-      child: const Text('Next'),
+      child: Row(
+        children: [
+          const SizedBox(width: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              setupLabel(context, 'Continue', 'Teruskan'),
+              textAlign: TextAlign.center,
+            ),
+          ),
+          const SizedBox(width: 8),
+          const Icon(Icons.arrow_forward, size: 18),
+        ],
+      ),
     ),
     1 => Row(
       children: [
@@ -468,7 +495,7 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
           child: OutlinedButton(
             key: const ValueKey('setup-back'),
             onPressed: () => _goToStep(0),
-            child: const Text('Back'),
+            child: Text(setupLabel(context, 'Back', 'Kembali')),
           ),
         ),
         const SizedBox(width: 12),
@@ -476,7 +503,7 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
           child: FilledButton(
             key: const ValueKey('setup-next'),
             onPressed: _next,
-            child: const Text('Next'),
+            child: Text(setupLabel(context, 'Continue', 'Teruskan')),
           ),
         ),
       ],
@@ -499,12 +526,24 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
                   dimension: 20,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(
+              : _setupActionLabel(
                   _checkingRecovery
-                      ? 'Checking workspace recovery…'
+                      ? setupLabel(
+                          context,
+                          'Checking workspace recovery…',
+                          'Menyemak pemulihan ruang kerja…',
+                        )
                       : _recheckOnly
-                      ? 'Recheck Workspace'
-                      : 'Create Workspace',
+                      ? setupLabel(
+                          context,
+                          'Recheck Workspace',
+                          'Semak Semula Ruang Kerja',
+                        )
+                      : setupLabel(
+                          context,
+                          'Create Workspace',
+                          'Cipta Ruang Kerja',
+                        ),
                 ),
         ),
         if (_submissionError != null) ...[
@@ -515,9 +554,11 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
               _submissionError!,
               key: const ValueKey('setup-submission-error'),
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontWeight: FontWeight.w400,
-                color: AppColors.danger,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? AppDarkColors.error
+                    : AppColors.danger,
                 fontSize: 12,
               ),
             ),
@@ -525,7 +566,7 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
           if (_needsVerification)
             TextButton(
               onPressed: _submitting ? null : _openVerification,
-              child: const Text('Verify email'),
+              child: Text(setupLabel(context, 'Verify email', 'Sahkan e-mel')),
             ),
         ],
       ],
@@ -533,7 +574,15 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   };
 
   @override
-  Widget build(BuildContext context) => !_canSetup || _recoveryIdentityChanged
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).brightness == Brightness.dark
+        ? AppTheme.dark
+        : AppTheme.light,
+    child: Builder(builder: _buildLight),
+  );
+
+  Widget _buildLight(BuildContext context) =>
+      !_canSetup || _recoveryIdentityChanged
       ? const PilotAccessBlockedPage()
       : PopScope(
           canPop:
@@ -546,114 +595,110 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
           },
           child: Scaffold(
             backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-            bottomNavigationBar: _step == 2
-                ? SafeArea(
-                    top: false,
-                    minimum: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                    child: Center(
-                      heightFactor: 1,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 480),
-                        child: _footer(),
-                      ),
-                    ),
-                  )
-                : null,
             body: SafeArea(
               child: LayoutBuilder(
-                builder: (context, size) => SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  controller: _scroll,
-                  padding: EdgeInsets.all(size.maxWidth < 360 ? 20 : 24),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: 480,
-                        minHeight:
-                            (size.maxHeight - (size.maxWidth < 360 ? 40 : 48))
-                                .clamp(0, double.infinity),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  SizedBox(
-                                    width: 48,
-                                    height: 48,
-                                    child: IconButton(
-                                      key: const ValueKey('setup-header-back'),
-                                      tooltip: 'Back',
-                                      icon: const Icon(Icons.arrow_back),
-                                      onPressed: _submitting || _leaving
-                                          ? null
-                                          : _back,
+                builder: (context, size) {
+                  final fixed =
+                      size.maxHeight >= 300 && _submissionError == null;
+                  final inset = size.maxWidth < 360 ? 20.0 : 24.0;
+                  final content = SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    controller: _scroll,
+                    padding: EdgeInsets.all(size.maxWidth < 360 ? 20 : 24),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: 480,
+                          minHeight:
+                              (size.maxHeight - (size.maxWidth < 360 ? 40 : 48))
+                                  .clamp(0.0, double.infinity)
+                                  .toDouble(),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 48,
+                                      height: 48,
+                                      child: IconButton(
+                                        key: const ValueKey(
+                                          'setup-header-back',
+                                        ),
+                                        tooltip: 'Back',
+                                        icon: const Icon(Icons.arrow_back),
+                                        onPressed: _submitting || _leaving
+                                            ? null
+                                            : _back,
+                                      ),
                                     ),
-                                  ),
-                                  Expanded(child: SetupProgress(step: _step)),
-                                  const SizedBox(width: 48),
-                                ],
-                              ),
-                              const SizedBox(height: 24),
-                              if (_restoredHold)
-                                Text(
-                                  _creationUncertain
-                                      ? 'Recheck whether your Workspace is available before submitting another creation request.'
-                                      : 'Workspace setup is unavailable.',
-                                )
-                              else
-                                _stepBody(),
-                              if (_step == 0 &&
-                                  !_checkingRecovery &&
-                                  !_restoredHold &&
-                                  FirebaseStartupProfile.read(
-                                        context,
-                                      )?.projectId ==
-                                      AndroidPilotPolicy.approvedProject &&
-                                  (_pilot?.allows(
-                                        AndroidPilotCapability.teamCallables,
-                                      ) ??
-                                      true))
-                                TextButton(
-                                  onPressed: _submitting || _leaving
-                                      ? null
-                                      : () {
-                                          if (!_canSetup ||
-                                              _recoveryIdentityChanged) {
-                                            return;
-                                          }
-                                          final pilot = _pilot;
-                                          Navigator.of(context).push(
-                                            MaterialPageRoute<void>(
-                                              builder: (_) =>
-                                                  StaffInvitationPage(
-                                                    pilot: pilot,
-                                                  ),
-                                            ),
-                                          );
-                                        },
-                                  child: const Text('Join with an Invitation'),
+                                    Expanded(
+                                      child: const Center(
+                                        child: VeloraWordmark(height: 18),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 48),
+                                  ],
                                 ),
-                            ],
-                          ),
-                          if (_step < 2)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 28),
-                              child: SizedBox(
-                                width: double.infinity,
-                                child: _footer(),
-                              ),
+                                const SizedBox(height: 8),
+                                SetupProgress(
+                                  key: _progress,
+                                  step: _step,
+                                  guided: true,
+                                ),
+                                const SizedBox(height: 12),
+                                if (_restoredHold)
+                                  Text(
+                                    _creationUncertain
+                                        ? 'Recheck whether your Workspace is available before submitting another creation request.'
+                                        : 'Workspace setup is unavailable.',
+                                  )
+                                else
+                                  AppStepTransition(
+                                    step: _step,
+                                    child: _stepBody(),
+                                  ),
+                              ],
                             ),
-                        ],
+                            if (!fixed)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 16),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: _footer(),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                  if (!fixed) return content;
+                  return Column(
+                    children: [
+                      Expanded(child: content),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(inset, 8, inset, 16),
+                        child: Center(
+                          heightFactor: 1,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 480),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: _footer(),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),

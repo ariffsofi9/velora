@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/screens/auth/account_selection_page.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/splash_page.dart';
 import 'package:velora/screens/auth/welcome_page.dart';
@@ -26,18 +27,26 @@ class _Observer extends NavigatorObserver {
   ) => top = topRoute;
 }
 
-Widget _app(Widget child, {NavigatorObserver? observer, double scale = 1}) =>
-    MaterialApp(
-      theme: AppTheme.light,
-      navigatorObservers: [?observer],
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(textScaler: TextScaler.linear(scale)),
-        child: child!,
-      ),
-      home: child,
-    );
+Widget _app(
+  Widget child, {
+  NavigatorObserver? observer,
+  double scale = 1,
+  bool reducedMotion = false,
+  ThemeMode mode = ThemeMode.light,
+}) => MaterialApp(
+  theme: AppTheme.light,
+  darkTheme: AppTheme.dark,
+  themeMode: mode,
+  navigatorObservers: [?observer],
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(
+      textScaler: TextScaler.linear(scale),
+      disableAnimations: reducedMotion,
+    ),
+    child: child!,
+  ),
+  home: child,
+);
 
 void main() {
   for (final size in [
@@ -55,7 +64,10 @@ void main() {
         await tester.pumpWidget(_app(const WelcomePage(), scale: scale));
         await tester.pumpAndSettle();
         expect(find.byType(VeloraWordmark), findsOneWidget);
-        expect(find.text('AI Smart Inventory for F&B'), findsOneWidget);
+        expect(
+          find.text('Smarter Inventory for Your Business'),
+          findsOneWidget,
+        );
         final button = find.widgetWithText(FilledButton, 'Get Started');
         await tester.ensureVisible(button);
         await tester.pumpAndSettle();
@@ -66,21 +78,44 @@ void main() {
     }
   }
 
-  testWidgets('Get Started opens Login and replaces Welcome', (tester) async {
-    await tester.pumpWidget(_app(const WelcomePage()));
-    await tester.ensureVisible(find.text('Get Started'));
-    await tester.tap(find.text('Get Started'));
-    await tester.pumpAndSettle();
-    expect(find.byType(LoginPage), findsOneWidget);
-    expect(find.byType(WelcomePage), findsNothing);
-    expect(
-      Navigator.of(tester.element(find.byType(LoginPage))).canPop(),
-      isFalse,
-    );
-  });
+  testWidgets(
+    'Get Started opens account selection and Login replaces Welcome',
+    (tester) async {
+      await tester.pumpWidget(_app(const WelcomePage()));
+
+      final getStarted = find.widgetWithText(FilledButton, 'Get Started');
+      await tester.ensureVisible(getStarted);
+      await tester.pumpAndSettle();
+      expect(getStarted.hitTestable(), findsOneWidget);
+      await tester.tap(getStarted);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AccountSelectionPage), findsOneWidget);
+      expect(find.text('Owner'), findsOneWidget);
+      expect(find.text('Staff'), findsOneWidget);
+      expect(find.byType(LoginPage), findsNothing);
+
+      final login = find.descendant(
+        of: find.byType(AccountSelectionPage),
+        matching: find.widgetWithText(TextButton, 'Log In'),
+      );
+
+      await tester.ensureVisible(login);
+      await tester.pumpAndSettle();
+      expect(login.hitTestable(), findsOneWidget);
+      await tester.tap(login);
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginPage), findsOneWidget);
+      expect(find.byType(WelcomePage), findsNothing);
+      expect(
+        Navigator.of(tester.element(find.byType(LoginPage))).canPop(),
+        isFalse,
+      );
+    },
+  );
 
   testWidgets(
-    'Restorable session opens the workspace gate as soon as restoration completes',
+    'Restorable session opens workspace gate after splash animation completes',
     (tester) async {
       final session = Completer<bool>();
       final observer = _Observer();
@@ -91,17 +126,109 @@ void main() {
         ),
       );
       expect(find.byType(SplashPage), findsOneWidget);
+      final splashRoute = observer.top;
+      final splashContext = tester.element(find.byType(SplashPage));
+
       session.complete(true);
-      // Flush routing without resolving a real Firebase workspace.
       await tester.idle();
+
+      // Session restoration must not interrupt the intro.
+      expect(observer.top, same(splashRoute));
+
+      await tester.pump(const Duration(milliseconds: 1700));
+      expect(observer.top, same(splashRoute));
+      expect(find.byType(SplashPage), findsOneWidget);
+
+      // Finish the intro without building a real Firebase workspace.
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(observer.top, isNot(same(splashRoute)));
+
       final route = observer.top! as MaterialPageRoute<dynamic>;
-      expect(
-        route.builder(tester.element(find.byType(SplashPage))),
-        isA<WorkspaceGate>(),
-      );
+      expect(route.builder(splashContext), isA<WorkspaceGate>());
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('Splash waits for slow session restoration', (tester) async {
+    final session = Completer<bool>();
+
+    await tester.pumpWidget(
+      _app(SplashPage(authService: _Session(session.future))),
+    );
+
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.byType(SplashPage), findsOneWidget);
+    expect(find.byType(WelcomePage), findsNothing);
+
+    session.complete(false);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SplashPage), findsNothing);
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reduced motion skips the splash animation delay', (
+    tester,
+  ) async {
+    final session = Completer<bool>();
+    final observer = _Observer();
+
+    await tester.pumpWidget(
+      _app(
+        SplashPage(authService: _Session(session.future)),
+        observer: observer,
+        reducedMotion: true,
+      ),
+    );
+
+    final splashRoute = observer.top;
+    session.complete(false);
+
+    await tester.pump();
+    await tester.pump();
+
+    expect(observer.top, isNot(same(splashRoute)));
+
+    await tester.pumpAndSettle();
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Splash and Welcome use light theme under dark mode', (
+    tester,
+  ) async {
+    final session = Completer<bool>();
+
+    await tester.pumpWidget(
+      _app(
+        SplashPage(authService: _Session(session.future)),
+        mode: ThemeMode.dark,
+      ),
+    );
+
+    expect(
+      Theme.of(tester.element(find.byType(VeloraBrandSymbol))).brightness,
+      Brightness.light,
+    );
+
+    session.complete(false);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(WelcomePage), findsOneWidget);
+    expect(
+      Theme.of(tester.element(find.byType(VeloraBrandSymbol))).brightness,
+      Brightness.light,
+    );
+
+    // The surrounding MaterialApp still retains the dark theme.
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Restoration waits for a covering route to close', (
     tester,

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../../core/theme/app_tokens.dart';
+import '../../core/layout/app_responsive.dart';
+import '../../widgets/auth/auth_layout.dart';
+import '../../widgets/auth/brand_intro.dart';
 import '../../services/android_pilot_policy.dart';
 import '../../services/owner_email_verification.dart';
 import 'login_page.dart';
@@ -144,15 +146,24 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: authLightTheme,
+    child: Builder(builder: _buildLight),
+  );
+
+  Widget _buildLight(BuildContext context) {
     final wait = (widget.verification.resendRemaining.inMilliseconds / 1000)
         .ceil();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _leave();
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: true,
         appBar: AppBar(
           leading: IconButton(
             tooltip: 'Sign out and return to Login',
@@ -160,54 +171,321 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
             icon: const Icon(Icons.arrow_back),
           ),
         ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Verify your email',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Semantics(liveRegion: true, child: Text(_message)),
-                  if (_busy)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: 'Checking email verification',
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final height = constraints.maxHeight;
+              final ultra = AppResponsive.ultraCompact(
+                availableWidth: width,
+                availableHeight: height,
+              );
+              final tight =
+                  height < 700 || AppResponsive.keyboardVisible(context);
+              final horizontal = AppResponsive.horizontalPadding(width);
+              final vertical = tight ? 8.0 : 20.0;
+
+              return SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.symmetric(
+                  horizontal: horizontal,
+                  vertical: vertical,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: 400,
+                      minHeight: (height - vertical * 2)
+                          .clamp(0.0, double.infinity)
+                          .toDouble(),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: VeloraBrandSymbol(
+                            size: ultra ? 32 : (tight ? 40 : 64),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 4),
+                        Center(child: VeloraWordmark(height: ultra ? 18 : 22)),
+                        SizedBox(height: tight ? 12 : 24),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            _authLabel(
+                              context,
+                              'Verify your email',
+                              'Sahkan e-mel anda',
+                            ),
+                            style: theme.textTheme.headlineSmall?.copyWith(
+                              fontSize: ultra ? 20 : 22,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _authLabel(
+                            context,
+                            'Open the verification link in your email, '
+                                'then return here to continue.',
+                            'Buka pautan pengesahan dalam e-mel anda, '
+                                'kemudian kembali ke sini untuk meneruskan.',
+                          ),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 14,
+                            height: 1.4,
+                          ),
+                        ),
+                        SizedBox(height: tight ? 12 : 20),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: colors.primary.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.all(tight ? 10 : 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.info_outline,
+                                      size: 18,
+                                      color: colors.primary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _authLabel(
+                                          context,
+                                          'Verification status',
+                                          'Status pengesahan',
+                                        ),
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    _message,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontSize: 12,
+                                      height: 1.45,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                if (_busy) ...[
+                                  const SizedBox(height: 8),
+                                  LinearProgressIndicator(
+                                    semanticsLabel: _authLabel(
+                                      context,
+                                      'Checking email verification',
+                                      'Menyemak pengesahan e-mel',
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: tight ? 12 : 20),
+                        FilledButton(
+                          key: const ValueKey('owner-check-verification'),
+                          onPressed: _busy ? null : _check,
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(48, 52),
+                            textStyle: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: Text(
+                            _authLabel(context, 'Check again', 'Semak semula'),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          key: const ValueKey('owner-send-verification'),
+                          onPressed: _busy || wait > 0 || !_canSend
+                              ? null
+                              : _send,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          child: Text(
+                            wait > 0
+                                ? _authLabel(
+                                    context,
+                                    'Resend available in ${wait}s',
+                                    'Hantar semula dalam ${wait}s',
+                                  )
+                                : _authLabel(
+                                    context,
+                                    'Send / resend verification email',
+                                    'Hantar / hantar semula e-mel pengesahan',
+                                  ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        SizedBox(height: tight ? 4 : 16),
+                        const Divider(height: 8),
+                        SizedBox(height: tight ? 6 : 8),
+                        Text(
+                          _authLabel(
+                            context,
+                            "Didn't receive the email?",
+                            "Tidak menerima e-mel?",
+                          ),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: tight ? 8 : 16),
+                        _VerificationHelpRow(
+                          icon: Icons.mail_outline,
+                          title: _authLabel(
+                            context,
+                            'Check your spam folder',
+                            'Semak folder spam',
+                          ),
+                          description: _authLabel(
+                            context,
+                            'The verification email might be there.',
+                            'E-mel pengesahan mungkin berada di sana.',
+                          ),
+                        ),
+                        SizedBox(height: tight ? 8 : 16),
+                        _VerificationHelpRow(
+                          icon: Icons.schedule_outlined,
+                          title: _authLabel(
+                            context,
+                            'Allow a little time',
+                            'Tunggu sebentar',
+                          ),
+                          description: _authLabel(
+                            context,
+                            'Email delivery may take a few minutes.',
+                            'Penghantaran e-mel mungkin mengambil masa beberapa minit.',
+                          ),
+                        ),
+                        SizedBox(height: tight ? 8 : 16),
+                        _VerificationHelpRow(
+                          icon: Icons.lock_outline,
+                          title: _authLabel(
+                            context,
+                            'Keep your account secure',
+                            'Lindungi akaun anda',
+                          ),
+                          description: _authLabel(
+                            context,
+                            'Never share your verification link.',
+                            'Jangan kongsi pautan pengesahan anda.',
+                          ),
+                        ),
+                        SizedBox(height: tight ? 4 : 12),
+                        Center(
+                          child: TextButton(
+                            onPressed: _busy ? null : _leave,
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              textStyle: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            child: Text(
+                              _authLabel(context, 'Sign out', 'Log keluar'),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  const SizedBox(height: AppSpacing.lg),
-                  FilledButton(
-                    key: const ValueKey('owner-check-verification'),
-                    onPressed: _busy ? null : _check,
-                    child: const Text('Check again'),
                   ),
-                  OutlinedButton(
-                    key: const ValueKey('owner-send-verification'),
-                    onPressed: _busy || wait > 0 || !_canSend ? null : _send,
-                    child: Text(
-                      wait > 0
-                          ? 'Resend available in ${wait}s'
-                          : 'Send / resend verification email',
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _busy ? null : _leave,
-                    child: const Text('Sign out'),
-                  ),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+class _VerificationHelpRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String description;
+
+  const _VerificationHelpRow({
+    required this.icon,
+    required this.title,
+    required this.description,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 20, color: theme.colorScheme.primary),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                description,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 12,
+                  height: 1.45,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+String _authLabel(BuildContext context, String en, String ms) {
+  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 }

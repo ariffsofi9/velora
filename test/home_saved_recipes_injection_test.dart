@@ -18,6 +18,7 @@ import 'package:velora/repositories/workspace_saved_recipe_repository.dart'
 import 'package:velora/screens/home/home_page.dart';
 import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
+import 'package:velora/screens/inventory/stock/stock_adjustment_page.dart';
 import 'package:velora/screens/inventory/add_item/add_item_page.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
 import 'package:velora/screens/suggestions/suggestions_page.dart';
@@ -388,6 +389,26 @@ void main() {
     expect(inventory.inventoryUpdater, same(creator));
     expect(inventory.stockAdjuster, same(creator));
     expect(inventory.lifecycleManager, same(creator));
+    bottomBar.onTap(0);
+    await tester.pump();
+    final dashboard = tester.widget<DashboardPage>(find.byType(DashboardPage));
+    for (final (direction, open) in [
+      (StockAdjustmentType.stockIn, dashboard.onStockInTap!),
+      (StockAdjustmentType.stockOut, dashboard.onStockOutTap!),
+    ]) {
+      open();
+      await tester.pumpAndSettle();
+      final picker = tester.widget<InventoryPage>(find.byType(InventoryPage));
+      expect(picker.stockAction, direction);
+      expect(picker.workspaceSession, same(workspace));
+      expect(picker.repository, same(inventory.repository));
+      expect(picker.stockAdjuster, same(creator));
+      expect(requests, isEmpty);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+    }
+    bottomBar.onTap(1);
+    await tester.pump();
     bottomBar.onTap(2);
     bottomBar.onTap(2);
     await tester.pumpAndSettle();

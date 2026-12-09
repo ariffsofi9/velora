@@ -35,7 +35,9 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Alex Taylor'), findsOneWidget);
-      expect(find.byIcon(Icons.person_outline), findsOneWidget);
+      final initial = find.byKey(const ValueKey('profile-initial'));
+      expect(initial, findsOneWidget);
+      expect(tester.widget<Text>(initial).data, 'A');
       expect(tester.takeException(), isNull);
     },
   );

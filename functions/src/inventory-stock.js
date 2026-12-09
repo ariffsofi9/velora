@@ -233,6 +233,13 @@ async function adjustInventoryStock({auth, data, store, timestamp}) {
     if (!item) {
       throw new InventoryStockError('not-found', 'Inventory item not found.');
     }
+    if (Object.prototype.hasOwnProperty.call(item, 'schemaVersion') &&
+        item.schemaVersion !== 1) {
+      throw new InventoryStockError(
+        'failed-precondition',
+        'Inventory schema is not supported by this stock writer.',
+      );
+    }
     if (!Number.isSafeInteger(item.quantity) || item.quantity < 0) {
       throw new InventoryStockError(
         'failed-precondition',

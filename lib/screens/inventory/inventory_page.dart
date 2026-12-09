@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/animation/app_motion.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
@@ -19,6 +20,7 @@ import 'add_item/add_item_page.dart';
 import 'archived_items_page.dart';
 import 'item_details_page.dart';
 import 'stock/stock_history_page.dart';
+import 'stock/stock_adjustment_page.dart';
 import 'utils_inventory/inventory_sort_helper.dart';
 import 'widgets_inventory/inventory_card.dart';
 import 'widgets_inventory/inventory_empty_state.dart';
@@ -34,6 +36,7 @@ class InventoryPage extends StatefulWidget {
   final String? mutationsUnavailableMessage;
   final WorkspaceInventoryUpdater? inventoryUpdater;
   final WorkspaceInventoryStockAdjuster? stockAdjuster;
+  final StockAdjustmentType? stockAction;
   final WorkspaceInventoryMovementReader? movementReader;
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
   final bool showStandaloneAdd;
@@ -46,6 +49,7 @@ class InventoryPage extends StatefulWidget {
     this.mutationsUnavailableMessage,
     this.inventoryUpdater,
     this.stockAdjuster,
+    this.stockAction,
     this.movementReader,
     this.lifecycleManager,
     this.showStandaloneAdd = true,
@@ -85,6 +89,7 @@ class _InventoryPageState extends State<InventoryPage> {
   late WorkspaceInventoryRepository _repository;
   late Stream<List<InventoryItem>> _itemsStream;
   _InventoryRecovery? _recovery;
+  Route<(String, InventorySortOption)>? _filterRoute;
 
   String _searchQuery = '';
   String _selectedFilter = 'All Items';
@@ -101,11 +106,13 @@ class _InventoryPageState extends State<InventoryPage> {
   @override
   void didUpdateWidget(covariant InventoryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.workspaceSession.canReadCached) _dismissFilters();
     if (_recovery case final recovery? when !_isRecoveryCurrent(recovery)) {
       _clearRecovery();
     }
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(oldWidget.repository, widget.repository)) {
+      _dismissFilters();
       _configureRepository();
       _itemsStream = _watchVerifiedItems();
       _searchController.clear();
@@ -346,6 +353,7 @@ class _InventoryPageState extends State<InventoryPage> {
 
   @override
   void dispose() {
+    _dismissFilters();
     _clearRecovery();
     _searchController.dispose();
     super.dispose();
@@ -375,6 +383,99 @@ class _InventoryPageState extends State<InventoryPage> {
     });
   }
 
+  void _dismissFilters() {
+    final route = _filterRoute;
+    _filterRoute = null;
+    if (route != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive) route.navigator?.removeRoute(route);
+      });
+    }
+  }
+
+  Future<void> _openFilters(List<String> categories) async {
+    if (!_hasVerifiedContext || _filterRoute != null) return;
+    FocusScope.of(context).unfocus();
+    final repository = _repository;
+    var category = _selectedCategory;
+    var sort = _selectedSort;
+    final navigator = Navigator.of(context);
+    final route = ModalBottomSheetRoute<(String, InventorySortOption)>(
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 520),
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      sheetAnimationStyle: AppMotion.reduced(context)
+          ? AnimationStyle.noAnimation
+          : null,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, update) => SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Filter inventory',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    const CloseButton(),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                InventoryListControls(
+                  key: ValueKey((category, sort)),
+                  categories: categories,
+                  selectedCategory: category,
+                  selectedSort: sort,
+                  onCategoryChanged: (value) => update(() => category = value),
+                  onSortChanged: (value) => update(() => sort = value),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                FilledButton(
+                  onPressed: () =>
+                      Navigator.pop(sheetContext, (category, sort)),
+                  child: const Text('Apply filters'),
+                ),
+                TextButton(
+                  onPressed: () => update(() {
+                    category = InventorySortHelper.allCategories;
+                    sort = InventorySortOption.expiry;
+                  }),
+                  child: const Text('Reset category and sort'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    _filterRoute = route;
+    final selection = await navigator.push(route);
+    if (!identical(_filterRoute, route)) return;
+    _filterRoute = null;
+    if (!mounted ||
+        !_hasVerifiedContext ||
+        !identical(repository, _repository) ||
+        selection == null) {
+      return;
+    }
+    setState(() {
+      _selectedCategory = selection.$1;
+      _selectedSort = selection.$2;
+    });
+  }
+
   Future<void> _goToAddItem() async {
     if (!widget.workspaceSession.isActive || !_requireVerifiedContext()) return;
     final creator = widget.inventoryCreator;
@@ -399,27 +500,50 @@ class _InventoryPageState extends State<InventoryPage> {
     }
   }
 
-  Future<void> _goToDetails(InventoryItem item) async {
+  Future<void> _openItem(InventoryItem item) async {
     if (!_requireVerifiedContext()) return;
     final workspace = widget.workspaceSession;
+    final repository = _repository;
+    final direction = widget.stockAction;
+    final adjuster = widget.stockAdjuster;
+    if (direction != null &&
+        (!workspace.isActive || adjuster == null || item.id.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Stock adjustments require an active workspace and a verified item.',
+          ),
+        ),
+      );
+      return;
+    }
     final changed = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => ItemDetailsPage(
-          item: item,
-          workspaceSession: workspace,
-          repository: _repository,
-          updater: widget.inventoryUpdater,
-          stockAdjuster: widget.stockAdjuster,
-          movementReader: widget.movementReader,
-          lifecycleManager: widget.lifecycleManager,
-        ),
+        builder: (_) => direction != null
+            ? StockAdjustmentPage(
+                item: item,
+                type: direction,
+                workspaceSession: workspace,
+                repository: repository,
+                adjuster: adjuster,
+              )
+            : ItemDetailsPage(
+                item: item,
+                workspaceSession: workspace,
+                repository: repository,
+                updater: widget.inventoryUpdater,
+                stockAdjuster: adjuster,
+                movementReader: widget.movementReader,
+                lifecycleManager: widget.lifecycleManager,
+              ),
       ),
     );
     if (changed == true &&
         mounted &&
         _hasVerifiedContext &&
-        identical(workspace, widget.workspaceSession)) {
+        identical(workspace, widget.workspaceSession) &&
+        identical(repository, _repository)) {
       _retry();
     }
   }
@@ -481,6 +605,7 @@ class _InventoryPageState extends State<InventoryPage> {
         math.max(0.0, (width - AppLayout.inventoryMaxWidth) / 2) +
         horizontalPadding;
     final recovery = _recovery;
+    final isStockSelection = widget.stockAction != null;
 
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -488,11 +613,15 @@ class _InventoryPageState extends State<InventoryPage> {
         backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
         centerTitle: false,
-        automaticallyImplyLeading: false,
-        titleSpacing: titleSpacing,
+        automaticallyImplyLeading: isStockSelection,
+        titleSpacing: isStockSelection ? AppSpacing.sm : titleSpacing,
         actionsPadding: EdgeInsetsDirectional.only(end: titleSpacing),
         title: Text(
-          'Inventory',
+          switch (widget.stockAction) {
+            StockAdjustmentType.stockIn => 'Stock In',
+            StockAdjustmentType.stockOut => 'Stock Out',
+            null => 'Inventory',
+          },
           style: TextStyle(
             color: Theme.of(context).colorScheme.onSurface,
             fontSize: isSmallPhone ? 20 : 22,
@@ -507,12 +636,13 @@ class _InventoryPageState extends State<InventoryPage> {
               tooltip: 'Inventory recovery',
               icon: const Icon(Icons.history_rounded),
             ),
-          IconButton(
-            key: const ValueKey('open-archived-items'),
-            onPressed: _goToArchivedItems,
-            tooltip: 'Archived Items',
-            icon: const Icon(Icons.archive_outlined),
-          ),
+          if (!isStockSelection)
+            IconButton(
+              key: const ValueKey('open-archived-items'),
+              onPressed: _goToArchivedItems,
+              tooltip: 'Archived Items',
+              icon: const Icon(Icons.archive_outlined),
+            ),
         ],
       ),
       body: StreamBuilder<List<InventoryItem>>(
@@ -600,48 +730,71 @@ class _InventoryPageState extends State<InventoryPage> {
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
                         horizontalPadding,
-                        AppSpacing.sm,
+                        AppSpacing.xs,
                         horizontalPadding,
                         AppSpacing.md,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          InventoryHeaderSummary(
-                            totalItems: items.length,
-                            visibleItems: visibleItems.length,
-                            isSmallPhone: isSmallPhone,
-                          ),
+                          if (isStockSelection)
+                            const Text('Select an inventory item.')
+                          else
+                            InventoryHeaderSummary(
+                              totalItems: items.length,
+                              visibleItems: visibleItems.length,
+                              isSmallPhone: isSmallPhone,
+                            ),
                           const SizedBox(height: AppSpacing.sm),
-                          InventorySearchBar(
-                            controller: _searchController,
-                            onChanged: (value) {
-                              setState(() => _searchQuery = value);
-                            },
+                          Row(
+                            children: [
+                              Expanded(
+                                child: InventorySearchBar(
+                                  controller: _searchController,
+                                  onChanged: (value) {
+                                    setState(() => _searchQuery = value);
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              IconButton.outlined(
+                                style: IconButton.styleFrom(
+                                  minimumSize: const Size(36, 36),
+                                  maximumSize: const Size(36, 36),
+                                  fixedSize: const Size(36, 36),
+                                  padding: EdgeInsets.zero,
+                                  iconSize: 17,
+                                  visualDensity: VisualDensity.standard,
+                                  tapTargetSize: MaterialTapTargetSize.padded,
+                                  foregroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                  side: BorderSide(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.outlineVariant,
+                                    width: .8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                                tooltip: 'Filter inventory',
+                                isSelected:
+                                    _selectedCategory !=
+                                        InventorySortHelper.allCategories ||
+                                    _selectedSort != InventorySortOption.expiry,
+                                onPressed: () => _openFilters(categories),
+                                icon: const Icon(Icons.tune_outlined),
+                                selectedIcon: const Icon(Icons.filter_alt),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           InventoryFilterChips(
                             selectedFilter: _selectedFilter,
                             onSelected: (value) {
                               setState(() => _selectedFilter = value);
-                            },
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          InventoryListControls(
-                            // Recreate form-field state when controlled values change.
-                            key: ValueKey((
-                              _selectedCategory,
-                              _selectedSort,
-                              Object.hashAll(categories),
-                            )),
-                            categories: categories,
-                            selectedCategory: _selectedCategory,
-                            selectedSort: _selectedSort,
-                            onCategoryChanged: (value) {
-                              setState(() => _selectedCategory = value);
-                            },
-                            onSortChanged: (value) {
-                              setState(() => _selectedSort = value);
                             },
                           ),
                         ],
@@ -651,7 +804,9 @@ class _InventoryPageState extends State<InventoryPage> {
                   if (items.isEmpty)
                     SliverToBoxAdapter(
                       child: InventoryEmptyState(
-                        onAdd: widget.workspaceSession.isActive
+                        onAdd:
+                            !isStockSelection &&
+                                widget.workspaceSession.isActive
                             ? _goToAddItem
                             : null,
                       ),
@@ -706,8 +861,10 @@ class _InventoryPageState extends State<InventoryPage> {
                           final item = visibleItems[index];
                           return InventoryCard(
                             item: item,
-                            onTap: () => _goToDetails(item),
-                            onHistory: () => _goToStockHistory(item),
+                            onTap: () => _openItem(item),
+                            onHistory: isStockSelection
+                                ? null
+                                : () => _goToStockHistory(item),
                           );
                         },
                       ),
