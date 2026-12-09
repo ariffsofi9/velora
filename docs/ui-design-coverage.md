@@ -279,3 +279,176 @@ This decision supersedes earlier plans requiring Batch V2.
 - Preserve all unrelated locked UI/UX.
 - Do not overwrite existing expiry dates silently.
 - No production database migration or deletion.
+
+## Permanent Approved Component Lock
+
+Every explicitly user-approved design, functionality and
+scope decision is LOCKED unless the user authorizes a change.
+
+### Authentication and Business Setup — LOCKED
+- Splash Screen and Animation
+- Welcome Page
+- Login Page
+- Sign Up Page
+- Email Verification
+- Forgot Password
+- Business Setup
+- Join Workspace
+
+### Dashboard and Navigation — LOCKED
+- Dashboard
+- Global Activity
+- Bottom Navigation
+
+### Inventory UI and UX — LOCKED
+- Inventory Page
+- Inventory Filter and Chips
+- Item Details
+- Item Details Overflow Menu
+- Add Item
+- Edit Item
+- Ingredient Suggestions
+- Catalog Photo Picker
+- Category Icon Fallback
+- Dynamic Photo Label
+- Stock In
+- Stock Out
+- Item History
+- Stock Selection
+- Remove Item Confirmation
+
+### Profile and Settings — LOCKED
+- Profile and Settings
+- Edit Profile
+- Profile Photo
+- Business Information
+- Appearance and Language
+- App Information
+- Sign Out
+
+### Locked project decisions
+- Cinnamon branding and pure white Light Mode background.
+- Dark charcoal Light Mode text and Dark Mode support.
+- No green branding.
+- Compact typography and responsive layout requirements.
+- Owner and Staff permissions and workspace isolation.
+- Historical inventory records must be preserved.
+- Remove Item requires zero remaining stock.
+- Manual GitHub checkpoint approval.
+- Mobile-first FYP delivery.
+- Lightweight Batch Management cancellation.
+- Manual Offline Recovery UI removal.
+- Previously approved merge and cancellation decisions.
+
+### Protection policy
+- Do not redesign locked pages.
+- Do not restore obsolete UI implementations.
+- Do not reactivate cancelled features.
+- Automated test success is LOCAL PASS, not user approval.
+- Implementation changes to locked functionality require
+  explicit approval.
+- Necessary input and validation integration must preserve
+  the approved visual layout and receive user acceptance.
+- Actual mobile acceptance remains separately qualified.
+
+## Batch 06F — Inventory Finalization
+
+### Implemented scope
+- Existing integer inventory storage remains canonical.
+- Fractional Add Item input supports kg and L through exact
+  normalization to grams and millilitres where needed.
+- Whole-number input retains its selected storage unit.
+- Fractional stock adjustment works for compatible base-unit
+  inventory records.
+- Existing kg/L records retain their original quantity and unit.
+- Non-representable legacy stock adjustments are rejected
+  without rounding or silently changing inventory units.
+- Low-stock attention uses equivalent physical thresholds:
+  5 kg = 5000 g, 5 L = 5000 ml, and 5 pcs.
+- Low-stock thresholds remain internal and are not exposed
+  through Add Item or Edit Item forms.
+- Existing single-expiry inventory model remains canonical.
+- Existing movement history and transaction contracts remain
+  unchanged.
+
+### Scope protection
+- Lightweight Batch Management remains CANCELLED.
+- Multiple expiry batches remain CANCELLED.
+- Automatic batch allocation remains CANCELLED.
+- Manual Offline Recovery UI remains REMOVED.
+- The 33 previously approved UI/UX components remain LOCKED.
+- No approved page has been redesigned.
+
+### Remaining qualification
+- Existing kg/L fractional adjustment limitation is retained
+  pending explicit user acceptance of the simplified scope.
+- Cook Now compatibility belongs to Discover AI qualification.
+- Single-expiry behaviour requires functional acceptance.
+- Physical Android acceptance remains pending.
+- Automated regression success is LOCAL PASS, not LOCKED.
+
+### Chrome functional acceptance
+
+- The user reported 22/22 Inventory checks passed in the actual Chrome app,
+  including fractional Add Item, normalized Stock In and Stock Out, and
+  unit-aware low-stock behaviour.
+
+## Batch 06H — Historical Activity Identity and Removal
+
+- Recent Activity and Global Activity prefer the recorded name, including
+  existing update metadata. Older entries without a recorded name can use
+  the retained item document in the same verified workspace, including
+  after removal. A missing name is shown as unavailable.
+- New stock and removal activities snapshot the item name in the existing
+  activity document. Item History shares the removal label and icon with
+  both activity feeds. Malay uses **Item Dialih Keluar**.
+- The internal soft archive continues to retain inventory and history.
+  The 33 previously approved UI/UX components remain LOCKED.
+- This correction awaits manual acceptance in the actual Chrome app.
+  The updated SDK write contract requires the companion Rules publication
+  before signed-in stock and removal acceptance. Existing records require
+  no migration.
+
+## Batch 06J — Rules and Worker deployment qualification
+
+- The `velora-73222` Rules candidate compiled with zero issues. The candidate
+  retains both verified-email read guards and zero-stock removal, and accepts
+  older supported stock and lifecycle writes that omit the activity name.
+  Publication and signed-in enforcement are pending.
+- The `rest-api` dry-run bundle differs from the verified live Worker only in
+  the inventory update, stock and lifecycle activity snapshots. The Discover
+  quota module matches live, including the UTC daily ticket and admission
+  limits per user and workspace.
+- The default backend suite passed 390 checks. The focused suite passed 480,
+  including 51 policy matrix and payload design checks. The prior Flutter
+  qualification remains the recorded result for the untouched Flutter source.
+- Publish Rules first, verify the active release and allow propagation, then
+  upload and review the Worker version before moving traffic. No migration,
+  index or schema-version change is required.
+- Signed-in Chrome acceptance remains open. Older events without a snapshot
+  can display the last saved name when a valid retained item is available.
+  The 33 approved UI/UX components retain their locks. Batch 06H awaits manual
+  acceptance.
+
+## Batch 06K - Final Activity Acceptance (LOCKED)
+
+- User-reported signed-in Chrome acceptance: 17/17 passed.
+- Previous Inventory acceptance: 22/22 passed.
+- Combined accepted scenarios: 39/39.
+- Historical item identity and Item Removed terminology: LOCKED.
+- Recent Activity and Global Activity consistency: LOCKED.
+- Authorized Owner/Staff access and workspace isolation: accepted.
+- Historical records remain available after refresh and item removal.
+- Firestore Rules publication: successful.
+- Qualified Rules SHA-256:
+  613E679FC41EED5DDED76522CA0A70A890AD68DF99E1FAF8F177CA2262C9AD9D
+- Active Worker version:
+  edd906cf-2f09-4a9f-9177-4dab0dc755d3 (100% traffic).
+- Flutter regression: 3152 passed, 6 skipped, 0 failed.
+- Backend regression: 390 passed.
+- Focused regression: 480 passed.
+- All 33 previously approved UI/UX components remain LOCKED.
+- Older events without name snapshots may show the last saved name.
+- Independent live Rules source hash readback is not recorded here.
+- Existing whole-unit kg/L fractional adjustment limitation remains outside accepted scope.
+- Next module: Discover AI and Recipes mobile visual review before implementation.

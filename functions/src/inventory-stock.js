@@ -332,6 +332,7 @@ async function adjustInventoryStock({auth, data, store, timestamp}) {
     transaction.create(activityPath, {
       ...commonAudit,
       type: 'inventory_stock_adjusted',
+      ...(typeof item.name === 'string' && item.name.trim() ? {itemName: item.name} : {}),
     });
     return {
       cafeId,

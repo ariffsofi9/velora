@@ -316,10 +316,12 @@ async function updateInventoryItem({auth, data, store, timestamp, toTimestamp}) 
         lastUpdateRequestHash: requestHash,
       });
     }
+    const itemName = changes.name ?? item.name;
     transaction.create(activityPath, {
       cafeId,
       itemId: input.itemId,
       type: updated ? 'inventory_updated' : 'inventory_update_noop',
+      ...(typeof itemName === 'string' && itemName.trim() ? {itemName} : {}),
       actorUid: uid,
       changedFields: Object.keys(changes).sort(),
       fromVersion: currentVersion,

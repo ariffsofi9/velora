@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
@@ -29,6 +30,7 @@ WorkspaceActivity _activity(
   String cafeId = 'cafe-a',
   String direction = 'out',
   String itemId = 'item-a',
+  String? itemName,
 }) => WorkspaceActivity(
   id: id,
   cafeId: cafeId,
@@ -36,7 +38,9 @@ WorkspaceActivity _activity(
   actorUid: 'staff-a',
   type: type,
   createdAt: DateTime.utc(2030, 1, 2, 3, 4),
-  itemName: type == WorkspaceActivityType.inventoryCreated ? 'Milk' : null,
+  itemName:
+      itemName ??
+      (type == WorkspaceActivityType.inventoryCreated ? 'Milk' : null),
   quantity: type == WorkspaceActivityType.inventoryUpdated ? null : 2,
   unit: type == WorkspaceActivityType.inventoryUpdated ? null : 'L',
   direction: type == WorkspaceActivityType.inventoryStockAdjusted
@@ -120,6 +124,64 @@ class _CursorSource implements WorkspaceActivityDataSource {
 Widget _app(Widget home) => MaterialApp(theme: AppTheme.light, home: home);
 
 void main() {
+  testWidgets('Global Activity and Item History use the Malay removal label', (
+    tester,
+  ) async {
+    final session = _session('cafe-a');
+    final removed = _activity(
+      'removed',
+      type: WorkspaceActivityType.inventoryArchived,
+      itemName: 'Oat Milk',
+    );
+    final page = WorkspaceActivityPage(activities: [removed]);
+    Widget malayApp(Widget home) => MaterialApp(
+      locale: const Locale('ms'),
+      supportedLocales: const [Locale('en'), Locale('ms')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      theme: AppTheme.light,
+      home: home,
+    );
+
+    await tester.pumpWidget(
+      malayApp(
+        ActivityPage(
+          workspaceSession: session,
+          activityReader: _Reader([page]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Item Dialih Keluar'), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+    await tester.tap(find.text('Oat Milk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dialih keluar daripada inventori aktif'), findsOneWidget);
+
+    await tester.pumpWidget(
+      malayApp(
+        StockHistoryPage(
+          workspaceSession: session,
+          activityReader: _Reader([page]),
+          movementReader: EmptyHistoryMovementReader(),
+          item: InventoryItem(
+            id: 'item-a',
+            name: 'Oat Milk',
+            category: 'Dairy',
+            quantity: 0,
+            unit: 'L',
+            expiryDate: DateTime.utc(2030),
+            imageUrl: '',
+            createdAt: DateTime.utc(2029),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Oat Milk'), findsOneWidget);
+    expect(find.text('Item Dialih Keluar'), findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+  });
+
   testWidgets(
     'Activity reopens the confirmed page while the session is offline',
     (tester) async {

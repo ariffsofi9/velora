@@ -73,3 +73,13 @@ test('direct archive requires zero prior stock and restore can keep legacy stock
   assert.match(lifecycle, /a\.preservedQuantity is int && a\.preservedQuantity == b\.quantity/);
   assert.match(lifecycle, /\(archive \? b\.quantity == 0 && i\.archivedBy == a\.actorUid && i\.archivedAt == request\.time :\s+!i\.keys\(\)\.hasAny\(\['archivedBy','archivedAt'\]\)\)/);
 });
+
+test('optional stock and lifecycle names are bound to the pre-write item', () => {
+  assert.match(rules, /!a\.keys\(\)\.hasAny\(\['itemName'\]\) \|\|\s+\(invText\(a\.itemName,1,100\) && a\.itemName == b\.name\)/);
+  const stock = rules.slice(rules.indexOf('function invStock('), rules.indexOf('function invEditChanges('));
+  const lifecycle = rules.slice(rules.indexOf('function invLifecycle('), rules.indexOf('function invExisting('));
+  for (const operation of [stock, lifecycle]) {
+    assert.match(operation, /invAuditKeys\(a,\[[^\n]+,'itemName'\]\) &&\s+invActivityName\(a,b\)/);
+  }
+  assert.match(stock, /!m\.keys\(\)\.hasAny\(\['itemName'\]\)/);
+});

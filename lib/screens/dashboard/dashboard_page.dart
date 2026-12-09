@@ -272,10 +272,6 @@ class _DashboardPageState extends State<DashboardPage> {
                 workspaceSession: widget.workspaceSession,
                 activityRepository: _activityRepository,
                 onViewAll: widget.onActivityTap,
-                inventoryItems: {
-                  for (final item in items)
-                    item.id: {'name': item.name, 'imageUrl': item.imageUrl},
-                },
               ),
               onAddTap:
                   widget.onAddTap ?? () => _showMutationsUnavailable(context),

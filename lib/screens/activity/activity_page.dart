@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../widgets/inventory_activity_labels.dart';
 import '../../widgets/loading_skeleton.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/workspace_activity.dart';
@@ -518,17 +519,20 @@ class _ActivityCardState extends State<_ActivityCard> {
     WorkspaceActivityType.inventoryUpdateNoop => Icons.check_circle_outline,
     WorkspaceActivityType.inventoryStockAdjusted =>
       _stockIn ? Icons.south_west : Icons.north_east,
-    WorkspaceActivityType.inventoryArchived => Icons.archive_outlined,
+    WorkspaceActivityType.inventoryArchived =>
+      InventoryActivityLabels.removalIcon,
     WorkspaceActivityType.inventoryRestored => Icons.unarchive_outlined,
   };
 
-  String _title() => switch (activity.type) {
+  String _title(BuildContext context) => switch (activity.type) {
     WorkspaceActivityType.inventoryCreated => 'Item Created',
     WorkspaceActivityType.inventoryUpdated => 'Item Updated',
     WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
     WorkspaceActivityType.inventoryStockAdjusted =>
       _stockIn ? 'Stock In' : 'Stock Out',
-    WorkspaceActivityType.inventoryArchived => 'Item Archived',
+    WorkspaceActivityType.inventoryArchived => InventoryActivityLabels.removed(
+      context,
+    ),
     WorkspaceActivityType.inventoryRestored => 'Item Restored',
   };
 
@@ -549,7 +553,7 @@ class _ActivityCardState extends State<_ActivityCard> {
       if (_stock && activity.previousQuantity != null)
         'Stock: ${activity.previousQuantity} \u2192 ${activity.resultingQuantity} ${activity.unit}',
       if (activity.type == WorkspaceActivityType.inventoryArchived)
-        'Moved to Archived Items',
+        InventoryActivityLabels.removalDetails(context),
       if (activity.type == WorkspaceActivityType.inventoryRestored)
         'Returned to active inventory',
     ];
@@ -600,14 +604,10 @@ class _ActivityCardState extends State<_ActivityCard> {
       alwaysUse24HourFormat: MediaQuery.of(context).alwaysUse24HourFormat,
     );
 
-    final historicalName = activity.itemName?.trim();
-    final fallbackName = widget.verifiedItemName?.trim();
-
-    final name = historicalName != null && historicalName.isNotEmpty
-        ? historicalName
-        : fallbackName != null && fallbackName.isNotEmpty
-        ? fallbackName
-        : 'Inventory item';
+    final name = InventoryActivityLabels.itemName(
+      context,
+      activity.itemName ?? widget.verifiedItemName,
+    );
 
     final nameStyle = theme.textTheme.bodyMedium?.copyWith(
       fontWeight: FontWeight.w500,
@@ -666,7 +666,7 @@ class _ActivityCardState extends State<_ActivityCard> {
                               Text(name, style: nameStyle),
                               const SizedBox(height: 3),
                               Text(
-                                '${_title()} \u00B7 $time',
+                                '${_title(context)} \u00B7 $time',
                                 style: detailStyle,
                               ),
                               if (compact && _quantity.isNotEmpty) ...[

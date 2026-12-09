@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/models/cafe_workspace.dart';
@@ -5,13 +7,21 @@ import 'package:velora/models/workspace_activity.dart';
 import 'package:velora/repositories/workspace_activity_repository.dart';
 import 'package:velora/services/workspace_session.dart';
 
-class _Source implements WorkspaceActivityDataSource {
+class _Source implements WorkspaceActivityInventorySource {
   List<WorkspaceActivityDocument> documents = const [];
   Object? error;
   String? path;
   int? limit;
   bool? descending;
   Object? startAfter;
+  final inventoryPaths = <String>[];
+  FutureOr<Map<String, dynamic>?> Function(String)? readItem;
+
+  @override
+  Future<Map<String, dynamic>?> fetchInventoryItem(String path) async {
+    inventoryPaths.add(path);
+    return await readItem?.call(path);
+  }
 
   @override
   Future<List<WorkspaceActivityDocument>> fetchPage({
@@ -105,6 +115,31 @@ Map<String, dynamic> _stock() => {
   'createdAt': DateTime.utc(2030),
 };
 
+Map<String, dynamic> _removed() => {
+  ..._updated(),
+  'type': 'inventory_archived',
+  'fromState': 'active',
+  'resultState': 'archived',
+  'preservedQuantity': 0,
+  'fromVersion': 4,
+  'resultVersion': 5,
+  'createdAt': DateTime.utc(2030, 1, 5),
+};
+
+Map<String, dynamic> _inventory({bool archived = false}) => {
+  'cafeId': 'cafe-a',
+  'name': 'Oat Milk',
+  'category': 'Dairy',
+  'createdAt': DateTime.utc(2030),
+  'expiryDate': DateTime.utc(2030, 2),
+  'quantity': 0,
+  'unit': 'L',
+  'version': archived ? 5 : 4,
+  'lifecycleState': archived ? 'archived' : 'active',
+  if (archived) 'archivedAt': DateTime.utc(2030, 1, 5),
+  if (archived) 'archivedBy': 'owner-a',
+};
+
 WorkspaceActivityDocument _document(String id, Map<String, dynamic> data) =>
     WorkspaceActivityDocument(id: id, data: data, cursorToken: 'cursor-$id');
 
@@ -124,6 +159,136 @@ void main() {
     );
     expect(WorkspaceActivity.fromMap('stock', _stock()).resultingQuantity, 3);
   });
+
+  test('update activity preserves the name in stored SDK metadata', () {
+    final activity = WorkspaceActivity.fromMap('rename', {
+      ..._updated(),
+      'metadata': {'name': 'Oat Milk'},
+    });
+    expect(activity.itemName, 'Oat Milk');
+  });
+
+  test(
+    'stock and update identity survives removal and a fresh session',
+    () async {
+      final source = _Source()
+        ..documents = [
+          _document('out', {
+            ..._stock(),
+            'previousQuantity': 2,
+            'resultingQuantity': 0,
+            'fromVersion': 3,
+            'resultVersion': 4,
+            'createdAt': DateTime.utc(2030, 1, 4),
+          }),
+          _document('updated', {
+            ..._updated(),
+            'metadata': {'name': 'Oat Milk'},
+            'fromVersion': 2,
+            'resultVersion': 3,
+            'createdAt': DateTime.utc(2030, 1, 3),
+          }),
+          _document('in', {
+            ..._stock(),
+            'itemName': 'Milk',
+            'direction': 'in',
+            'previousQuantity': 0,
+            'resultingQuantity': 2,
+            'createdAt': DateTime.utc(2030, 1, 2),
+          }),
+        ]
+        ..readItem = (_) => _inventory();
+      final before = await WorkspaceActivityRepository(
+        session: _session('cafe-a'),
+        dataSource: source,
+      ).getActivities();
+      expect(before.activities.map((a) => a.itemName), [
+        'Oat Milk',
+        'Oat Milk',
+        'Milk',
+      ]);
+
+      source
+        ..inventoryPaths.clear()
+        ..documents = [_document('removed', _removed()), ...source.documents]
+        ..readItem = (_) => _inventory(archived: true);
+      final after = await WorkspaceActivityRepository(
+        session: _session('cafe-a'),
+        dataSource: source,
+      ).getActivities();
+
+      expect(source.inventoryPaths, ['cafes/cafe-a/inventory/item-a']);
+      expect(after.activities.map((a) => a.id), [
+        'removed',
+        'out',
+        'updated',
+        'in',
+      ]);
+      expect(after.activities.map((a) => a.itemName), [
+        'Oat Milk',
+        'Oat Milk',
+        'Oat Milk',
+        'Milk',
+      ]);
+      final out = after.activities[1];
+      expect(out.type, WorkspaceActivityType.inventoryStockAdjusted);
+      expect(out.direction, 'out');
+      expect(out.quantity, 2);
+      expect(out.unit, 'L');
+      expect(out.resultingQuantity, 0);
+      expect(out.actorUid, 'staff-a');
+      expect(out.createdAt, DateTime.utc(2030, 1, 4));
+    },
+  );
+
+  test('missing and cross-workspace inventory names remain unknown', () async {
+    final source = _Source()
+      ..documents = [
+        _document('wrong-cafe', _stock()),
+        _document('missing', {..._removed(), 'itemId': 'missing'}),
+      ]
+      ..readItem = (path) => path.endsWith('/missing')
+          ? null
+          : {..._inventory(), 'cafeId': 'cafe-b'};
+    final page = await WorkspaceActivityRepository(
+      session: _session('cafe-a'),
+      dataSource: source,
+    ).getActivities();
+    expect(page.activities.map((a) => a.itemName), [null, null]);
+  });
+
+  test(
+    'a pending inventory name is discarded when authority changes',
+    () async {
+      final name = Completer<Map<String, dynamic>>();
+      final started = Completer<void>();
+      final source = _Source()
+        ..documents = [_document('legacy', _stock())]
+        ..readItem = (_) {
+          started.complete();
+          return name.future;
+        };
+      final session = _session('cafe-a');
+      final page = WorkspaceActivityRepository(
+        session: session,
+        dataSource: source,
+      ).getActivities();
+      await started.future;
+      session.suspendAuthority();
+      session.resumeAuthority();
+      name.complete(_inventory());
+      await expectLater(
+        page,
+        throwsA(
+          isA<WorkspaceActivityException>().having(
+            (e) => e.failure,
+            'failure',
+            WorkspaceActivityFailure.permissionDenied,
+          ),
+        ),
+      );
+    },
+  );
 
   test('strict model rejects unsupported and inconsistent records', () {
     expect(

@@ -100,6 +100,8 @@ test('archives legacy-active item atomically while preserving quantity', async (
   assert.equal(item.lifecycleState, 'archived');
   assert.equal(item.archivedBy, 'staff-a');
   assert.equal([...store.docs.keys()].filter((p) => p.includes('/activities/')).length, 1);
+  const audit = [...store.docs].find(([path]) => path.includes('/activities/'))[1];
+  assert.equal(audit.itemName, 'Milk');
 });
 
 test('refuses to archive positive stock without item or audit writes', async () => {

@@ -137,20 +137,22 @@ test('different tickets contend for one workspace reservation across users', asy
   await assert.rejects(f.generate(b.ticketId, {}, 'a-staff-1'), code('resource-exhausted'));
   release(); await first; assert.equal(f.calls(), 1);
 });
-test('user 11th and workspace 31st generation succeed through handler without daily limits', async () => {
+test('user 11th and workspace 31st generation are rejected before provider dispatch', async () => {
   const f = fixture(); const extra = await f.issue();
 
+  let completedTicket;
   for (let i = 0; i < 10; i++) {
     const t = await f.issue();
     await f.generate(t.ticketId);
+    completedTicket = t.ticketId;
   }
 
-  await f.generate(extra.ticketId);
-  assert.equal(f.calls(), 11);
-  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 11);
+  await assert.rejects(f.generate(extra.ticketId), code('resource-exhausted'));
+  assert.equal(f.calls(), 10);
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 10);
 
-  await assert.rejects(f.generate(extra.ticketId), code('already-exists'));
-  assert.equal(f.calls(), 11);
+  await assert.rejects(f.generate(completedTicket), code('already-exists'));
+  assert.equal(f.calls(), 10);
 
   const g = fixture(); const last = await g.issue({}, 'owner-a');
 
@@ -160,12 +162,11 @@ test('user 11th and workspace 31st generation succeed through handler without da
     await g.generate(t.ticketId, {}, uid);
   }
 
-  await g.generate(last.ticketId, {}, 'owner-a');
-  assert.equal(g.calls(), 31);
-  assert.equal(g.store.docs.get('ai_usage_workspaces/a').admitted, 31);
-
-  await assert.rejects(g.generate(last.ticketId, {}, 'owner-a'), code('already-exists'));
-  assert.equal(g.calls(), 31);
+  for (let retry = 0; retry < 2; retry++) {
+    await assert.rejects(g.generate(last.ticketId, {}, 'owner-a'), code('resource-exhausted'));
+  }
+  assert.equal(g.calls(), 30);
+  assert.equal(g.store.docs.get('ai_usage_workspaces/a').admitted, 30);
 });
 test('timeout uses abort and keeps quarantine without refund', async () => {
   const f = fixture({timeoutMs: 5}); let signal;

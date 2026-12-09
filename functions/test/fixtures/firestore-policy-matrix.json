@@ -7,7 +7,7 @@
     "publishedRulesSha256": "61bf5bff9a2f8551ba12b334c7437e46845ebe9ef6e6b6450e2705e5f58e9b87",
     "rulesPath": "docs/firebase/workspace.firestore.rules",
     "hashEncoding": "UTF-8 with LF line endings",
-    "rulesSha256": "d64778851d41304c70b17976c9a5693f455b2ee39b61f474de3db966b6a61362"
+    "rulesSha256": "613e679fc41eed5dded76522ca0a70a890ad68df99e1faf8f177ca2262c9ad9d"
   },
   "fixtureSemantics": "Each case starts independently from its referenced fixture. replace supplies entire documents, omit removes paths, and absent requires those paths to be absent before the operation. Unlisted documents are absent. update writeData is a field patch; create writeData is the complete proposed document. batch_create writes execute atomically. REQUEST_TIME denotes the same request-time timestamp in each bootstrap timestamp field. All data is synthetic.",
   "fixtures": {
@@ -98,7 +98,7 @@
       },
       "expected": "ALLOW",
       "predicate": "allow get, list: if invRead();",
-      "source": "docs/firebase/workspace.firestore.rules:341",
+      "source": "docs/firebase/workspace.firestore.rules:348",
       "fixtureDependencyNotes": "Use the shared active café, actor and owner links."
     },
     {
@@ -117,7 +117,7 @@
       },
       "expected": "ALLOW",
       "predicate": "allow get, list: if invRead();",
-      "source": "docs/firebase/workspace.firestore.rules:341",
+      "source": "docs/firebase/workspace.firestore.rules:348",
       "fixtureDependencyNotes": "Collection query within café A, with no filters."
     },
     {
@@ -136,7 +136,7 @@
       },
       "expected": "DENY",
       "predicate": "allow get, list: if invRead();",
-      "source": "docs/firebase/workspace.firestore.rules:341",
+      "source": "docs/firebase/workspace.firestore.rules:348",
       "fixtureDependencyNotes": "Only the actor token changes."
     },
     {
@@ -191,7 +191,7 @@
       },
       "expected": "DENY",
       "predicate": "allow create, update: if invItemWrite(itemId);",
-      "source": "docs/firebase/workspace.firestore.rules:342",
+      "source": "docs/firebase/workspace.firestore.rules:349",
       "fixtureDependencyNotes": "No companion activity is supplied. Existing target for update; absent target for create.",
       "writeData": {
         "name": "Synthetic write"
@@ -213,7 +213,7 @@
       },
       "expected": "DENY",
       "predicate": "allow create, update: if invItemWrite(itemId);",
-      "source": "docs/firebase/workspace.firestore.rules:342",
+      "source": "docs/firebase/workspace.firestore.rules:349",
       "fixtureDependencyNotes": "No companion activity is supplied. Existing target for update; absent target for create.",
       "writeData": {
         "name": "Synthetic write"
@@ -235,7 +235,7 @@
       },
       "expected": "DENY",
       "predicate": "allow delete: if false;",
-      "source": "docs/firebase/workspace.firestore.rules:343",
+      "source": "docs/firebase/workspace.firestore.rules:350",
       "fixtureDependencyNotes": "Existing target for update/delete; absent target for create."
     },
     {
@@ -254,7 +254,7 @@
       },
       "expected": "ALLOW",
       "predicate": "allow get, list: if invRead();",
-      "source": "docs/firebase/workspace.firestore.rules:341",
+      "source": "docs/firebase/workspace.firestore.rules:348",
       "fixtureDependencyNotes": "Use the shared active café, actor and owner links."
     },
     {
@@ -273,7 +273,7 @@
       },
       "expected": "ALLOW",
       "predicate": "allow get, list: if invRead();",
-      "source": "docs/firebase/workspace.firestore.rules:341",
+      "source": "docs/firebase/workspace.firestore.rules:348",
       "fixtureDependencyNotes": "Collection query within café A, with no filters."
     },
     {
@@ -292,7 +292,7 @@
       },
       "expected": "DENY",
       "predicate": "allow get, list: if invRead();",
-      "source": "docs/firebase/workspace.firestore.rules:341",
+      "source": "docs/firebase/workspace.firestore.rules:348",
       "fixtureDependencyNotes": "Only the actor token changes."
     },
     {
@@ -347,7 +347,7 @@
       },
       "expected": "DENY",
       "predicate": "allow create, update: if invItemWrite(itemId);",
-      "source": "docs/firebase/workspace.firestore.rules:342",
+      "source": "docs/firebase/workspace.firestore.rules:349",
       "fixtureDependencyNotes": "No companion activity is supplied. Existing target for update; absent target for create.",
       "writeData": {
         "name": "Synthetic write"
@@ -369,7 +369,7 @@
       },
       "expected": "DENY",
       "predicate": "allow create, update: if invItemWrite(itemId);",
-      "source": "docs/firebase/workspace.firestore.rules:342",
+      "source": "docs/firebase/workspace.firestore.rules:349",
       "fixtureDependencyNotes": "No companion activity is supplied. Existing target for update; absent target for create.",
       "writeData": {
         "name": "Synthetic write"
@@ -391,7 +391,7 @@
       },
       "expected": "DENY",
       "predicate": "allow delete: if false;",
-      "source": "docs/firebase/workspace.firestore.rules:343",
+      "source": "docs/firebase/workspace.firestore.rules:350",
       "fixtureDependencyNotes": "Existing target for update/delete; absent target for create."
     },
     {
@@ -405,7 +405,7 @@
       },
       "expected": "DENY",
       "predicate": "allow get, list: if invRead();",
-      "source": "docs/firebase/workspace.firestore.rules:341",
+      "source": "docs/firebase/workspace.firestore.rules:348",
       "fixtureDependencyNotes": "Use the shared active café, actor and owner links."
     },
     {
@@ -851,7 +851,7 @@
       },
       "expected": "DENY",
       "predicate": "default deny",
-      "source": "docs/firebase/workspace.firestore.rules:366",
+      "source": "docs/firebase/workspace.firestore.rules:373",
       "fixtureDependencyNotes": "Synthetic recipe exists. Direct Firestore operation only."
     },
     {
@@ -870,7 +870,7 @@
       },
       "expected": "DENY",
       "predicate": "default deny",
-      "source": "docs/firebase/workspace.firestore.rules:366",
+      "source": "docs/firebase/workspace.firestore.rules:373",
       "fixtureDependencyNotes": "Synthetic recipe exists. Direct Firestore operation only."
     },
     {
@@ -889,7 +889,7 @@
       },
       "expected": "DENY",
       "predicate": "default deny",
-      "source": "docs/firebase/workspace.firestore.rules:366",
+      "source": "docs/firebase/workspace.firestore.rules:373",
       "fixtureDependencyNotes": "Synthetic recipe exists. Direct Firestore operation only."
     },
     {
@@ -908,7 +908,7 @@
       },
       "expected": "DENY",
       "predicate": "default deny",
-      "source": "docs/firebase/workspace.firestore.rules:366",
+      "source": "docs/firebase/workspace.firestore.rules:373",
       "fixtureDependencyNotes": "Synthetic recipe exists. Direct Firestore operation only."
     },
     {
@@ -927,7 +927,7 @@
       },
       "expected": "DENY",
       "predicate": "default deny",
-      "source": "docs/firebase/workspace.firestore.rules:366",
+      "source": "docs/firebase/workspace.firestore.rules:373",
       "fixtureDependencyNotes": "Synthetic café B recipe exists. Direct Firestore operation only."
     },
     {

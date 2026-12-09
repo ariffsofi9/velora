@@ -641,47 +641,81 @@ void main() {
     );
   }
 
-  testWidgets('custom name saves only after whole-number quantity and expiry', (
-    tester,
-  ) async {
-    final creator = _Creator([
-      const WorkspaceInventoryCreateResult(itemId: 'created', created: true),
-    ]);
-    await tester.pumpWidget(
-      DefaultAssetBundle(
-        bundle: _CatalogTestAssetBundle(),
-        child: _app(creator: creator, keyFactory: () => 'custom-create-key'),
-      ),
-    );
-    await _openAndFill(tester);
-    final fields = find.byType(TextField);
-    await tester.ensureVisible(fields.first);
-    await tester.enterText(fields.first, 'susu');
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Use custom item name'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<TextField>(fields.first).controller!.text, 'susu');
-    expect(find.text('Suggested items'), findsNothing);
-    expect(find.byIcon(Icons.set_meal_outlined), findsOneWidget);
-    await tester.enterText(fields.at(1), '1.5');
-    final save = find.text('Save Item');
-    await tester.ensureVisible(save);
-    await tester.tap(save);
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Quantity must be a whole number of zero or more.'),
-      findsOneWidget,
-    );
-    expect(creator.requests, isEmpty);
+  const quantityCases = [
+    ('pcs', '1.5', '0', 0, 'pcs'),
+    ('pcs', '-1', '10', 10, 'pcs'),
+    ('kg', '0.0001', '1.5', 1500, 'g'),
+    ('L', '0.0001', '0.5', 500, 'ml'),
+    ('kg', '-1', '2', 2, 'kg'),
+    ('g', '0.5', '250', 250, 'g'),
+    ('ml', '0.5', '500', 500, 'ml'),
+  ];
 
-    await tester.enterText(fields.at(1), '0');
-    await tester.ensureVisible(save);
-    await tester.tap(save);
-    await tester.pumpAndSettle();
-    expect(creator.requests.single.name, 'susu');
-    expect(creator.requests.single.quantity, 0);
-    expect(creator.requests.single.imageUrl, isEmpty);
-  });
+  for (final entry in quantityCases) {
+    testWidgets('custom item rejects ${entry.$2} ${entry.$1} '
+        'and saves ${entry.$3} ${entry.$1} exactly', (tester) async {
+      final creator = _Creator([
+        const WorkspaceInventoryCreateResult(itemId: 'created', created: true),
+      ]);
+      await tester.pumpWidget(
+        DefaultAssetBundle(
+          bundle: _CatalogTestAssetBundle(),
+          child: _app(creator: creator, keyFactory: () => 'custom-create-key'),
+        ),
+      );
+      await _openAndFill(tester);
+      final fields = find.byType(TextField);
+      await tester.ensureVisible(fields.first);
+      await tester.enterText(fields.first, 'susu');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use custom item name'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(fields.first).controller!.text, 'susu');
+      expect(find.text('Suggested items'), findsNothing);
+      expect(find.byIcon(Icons.set_meal_outlined), findsOneWidget);
+
+      final dropdowns = find.byType(AddItemDropdown);
+      final unitMenu = find.descendant(
+        of: dropdowns.last,
+        matching: find.byType(DropdownButton<String>),
+      );
+
+      await tester.ensureVisible(unitMenu);
+      await tester.tap(unitMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(entry.$1).hitTestable().last);
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<AddItemDropdown>(dropdowns.last).value, entry.$1);
+
+      await tester.enterText(fields.at(1), entry.$2);
+
+      final save = find.text('Save Item');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Enter a valid quantity for the selected unit.'),
+        findsOneWidget,
+      );
+
+      expect(creator.requests, isEmpty);
+
+      await tester.enterText(fields.at(1), entry.$3);
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+
+      final request = creator.requests.single;
+
+      expect(request.name, 'susu');
+      expect(request.quantity, entry.$4);
+      expect(request.unit, entry.$5);
+      expect(request.expiryDate.day, 15);
+      expect(request.imageUrl, isEmpty);
+    });
+  }
   testWidgets(
     'temporary Firebase loss disables save and preserves the open draft',
     (tester) async {

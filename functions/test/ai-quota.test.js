@@ -63,39 +63,51 @@ function fixture() {
   return {store, q, service, issue, admit, dispatch, cycle, advance: ms => { time += ms; }};
 }
 
-test('user can complete more than 10 generations on the same day', async () => {
+test('user stops at 10 daily admissions even with an outstanding ticket', async () => {
   const f = fixture();
   const tickets = await Promise.all(Array.from({length: 11}, () => f.issue()));
-  for (const ticket of tickets) {
+  for (const ticket of tickets.slice(0, 10)) {
     const lease = await f.admit(ticket.ticketId);
     assert.equal(lease.admitted, true);
     await f.dispatch(lease);
     await f.q.complete({...lease, outcome: 'success'});
   }
-  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 11);
-  await f.cycle();
-  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 12);
+  const before = structuredClone(f.store.docs);
+  await assert.rejects(f.admit(tickets[10].ticketId), code('resource-exhausted'));
+  await assert.rejects(f.issue(), code('resource-exhausted'));
+  assert.deepEqual(f.store.docs, before);
+  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 10);
 });
 
-test('workspace can complete more than 30 generations on the same day', async () => {
+test('workspace stops at 30 daily admissions across users', async () => {
   const f = fixture();
-  for (let i = 0; i < 35; i++) await f.cycle(`a-staff-${i % 5}`);
-  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 35);
+  const pending = await f.issue('owner-a');
+  for (let i = 0; i < 30; i++) await f.cycle(`a-staff-${i % 5}`);
+  const before = structuredClone(f.store.docs);
+  await assert.rejects(f.admit(pending.ticketId, 'owner-a'), code('resource-exhausted'));
+  await assert.rejects(f.issue('owner-a'), code('resource-exhausted'));
+  assert.deepEqual(f.store.docs, before);
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 30);
 });
 
-test('ticket issuance exceeds 20 without consuming admitted usage', async () => {
+test('user stops at 20 daily tickets without consuming admitted usage', async () => {
   const f = fixture();
-  for (let i = 0; i < 25; i++) await f.issue();
+  for (let i = 0; i < 20; i++) await f.issue();
+  const before = structuredClone(f.store.docs);
+  await assert.rejects(f.issue(), code('resource-exhausted'));
+  assert.deepEqual(f.store.docs, before);
   const usage = f.store.docs.get('ai_usage_users/a-staff-0');
-  assert.equal(usage.issued, 25);
+  assert.equal(usage.issued, 20);
   assert.equal(usage.admitted, 0);
 });
 
-test('workspace ticket issuance exceeds 60 across users', async () => {
+test('workspace stops at 60 daily tickets across users', async () => {
   const f = fixture();
-  for (let i = 0; i < 65; i++) await f.issue(`a-staff-${i % 6}`);
-  await f.issue('owner-a');
-  assert.equal(f.store.docs.get('ai_usage_workspaces/a').issued, 66);
+  for (let i = 0; i < 60; i++) await f.issue(`a-staff-${i % 6}`);
+  const before = structuredClone(f.store.docs);
+  await assert.rejects(f.issue('owner-a'), code('resource-exhausted'));
+  assert.deepEqual(f.store.docs, before);
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').issued, 60);
 });
 
 test('parallel admissions on independent service instances allow only one workspace lease', async () => {

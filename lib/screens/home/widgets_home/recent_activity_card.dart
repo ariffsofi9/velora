@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/inventory_activity_labels.dart';
 import '../../../widgets/loading_skeleton.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../models/workspace_activity.dart';
@@ -9,14 +10,12 @@ import '../../../services/workspace_session.dart';
 class RecentActivityCard extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
   final WorkspaceActivityRepository? activityRepository;
-  final Map<String, Map<String, dynamic>> inventoryItems;
   final VoidCallback? onViewAll;
 
   const RecentActivityCard({
     super.key,
     this.workspaceSession,
     this.activityRepository,
-    this.inventoryItems = const {},
     this.onViewAll,
   });
 
@@ -52,15 +51,17 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     _page = _valid ? widget.activityRepository!.getActivities() : null;
   }
 
-  String _formatType(WorkspaceActivity activity) => switch (activity.type) {
-    WorkspaceActivityType.inventoryCreated => 'Item Added',
-    WorkspaceActivityType.inventoryUpdated => 'Item Updated',
-    WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
-    WorkspaceActivityType.inventoryStockAdjusted =>
-      activity.direction == 'in' ? 'Stock In' : 'Stock Out',
-    WorkspaceActivityType.inventoryArchived => 'Item Archived',
-    WorkspaceActivityType.inventoryRestored => 'Item Restored',
-  };
+  String _formatType(BuildContext context, WorkspaceActivity activity) =>
+      switch (activity.type) {
+        WorkspaceActivityType.inventoryCreated => 'Item Added',
+        WorkspaceActivityType.inventoryUpdated => 'Item Updated',
+        WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
+        WorkspaceActivityType.inventoryStockAdjusted =>
+          activity.direction == 'in' ? 'Stock In' : 'Stock Out',
+        WorkspaceActivityType.inventoryArchived =>
+          InventoryActivityLabels.removed(context),
+        WorkspaceActivityType.inventoryRestored => 'Item Restored',
+      };
 
   IconData _icon(WorkspaceActivity activity) => switch (activity.type) {
     WorkspaceActivityType.inventoryCreated => Icons.add,
@@ -68,7 +69,8 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     WorkspaceActivityType.inventoryUpdateNoop => Icons.check_circle_outline,
     WorkspaceActivityType.inventoryStockAdjusted =>
       activity.direction == 'in' ? Icons.south_west : Icons.north_east,
-    WorkspaceActivityType.inventoryArchived => Icons.archive_outlined,
+    WorkspaceActivityType.inventoryArchived =>
+      InventoryActivityLabels.removalIcon,
     WorkspaceActivityType.inventoryRestored => Icons.history_rounded,
   };
 
@@ -105,12 +107,6 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     }
 
     return '${diff.inDays} ${diff.inDays == 1 ? 'day' : 'days'} ago';
-  }
-
-  String _itemName(WorkspaceActivity activity) {
-    return activity.itemName ??
-        widget.inventoryItems[activity.itemId]?['name'] as String? ??
-        'Inventory item';
   }
 
   String _quantity(WorkspaceActivity activity) {
@@ -168,8 +164,11 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     final colors = theme.colorScheme;
     final color = _color(context, activity);
 
-    final itemName = _itemName(activity);
-    final operation = _formatType(activity);
+    final itemName = InventoryActivityLabels.itemName(
+      context,
+      activity.itemName,
+    );
+    final operation = _formatType(context, activity);
     final quantity = _quantity(activity);
     final time = _timeAgo(activity.createdAt);
 

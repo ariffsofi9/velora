@@ -2,6 +2,7 @@ import '../../../repositories/workspace_activity_repository.dart';
 import '../../../logic/item_history_controller.dart';
 import '../../../logic/item_history_merge.dart';
 import '../../../models/workspace_activity.dart';
+import '../../../widgets/inventory_activity_labels.dart';
 
 import 'package:flutter/material.dart';
 import '../widgets_inventory/item_detail_hero.dart';
@@ -277,7 +278,7 @@ class UnifiedItemHistoryRow extends StatelessWidget {
         WorkspaceActivityType.inventoryUpdateNoop =>
           ms ? 'Kemas Kini Disemak' : 'Update Checked',
         WorkspaceActivityType.inventoryArchived =>
-          ms ? 'Item Diarkibkan' : 'Item Archived',
+          InventoryActivityLabels.removed(context),
         WorkspaceActivityType.inventoryRestored =>
           ms ? 'Item Dipulihkan' : 'Item Restored',
         _ => ms ? 'Aktiviti Item' : 'Item Activity',
@@ -326,6 +327,9 @@ class UnifiedItemHistoryRow extends StatelessWidget {
       ItemHistoryKind.stockIn => Icons.south_west,
       ItemHistoryKind.stockOut => Icons.north_east,
       ItemHistoryKind.initialStock => Icons.add,
+      ItemHistoryKind.other
+          when activity?.type == WorkspaceActivityType.inventoryArchived =>
+        InventoryActivityLabels.removalIcon,
       ItemHistoryKind.other => Icons.history_outlined,
     };
 

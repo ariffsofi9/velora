@@ -769,4 +769,112 @@ void main() {
       isFalse,
     );
   });
+
+  const normalizedCases = [
+    ('g', 'kg', '0.5', 500, 1500, true),
+    ('g', 'kg', '0.25', 250, 1500, false),
+    ('ml', 'L', '0.5', 500, 1500, true),
+    ('ml', 'L', '0.25', 250, 1500, false),
+    ('g', 'kg', '1.5', 1500, 1500, false),
+    ('ml', 'L', '1.5', 1500, 1500, false),
+  ];
+
+  for (final entry in normalizedCases) {
+    testWidgets('normalized stock supports exact fractional '
+        '${entry.$3} ${entry.$2} in=${entry.$6}', (tester) async {
+      final direction = entry.$6
+          ? StockDirection.stockIn
+          : StockDirection.stockOut;
+
+      final remaining = entry.$6 ? entry.$5 + entry.$4 : entry.$5 - entry.$4;
+
+      final adjuster = _Adjuster([
+        WorkspaceInventoryStockResult(
+          itemId: 'milk',
+          direction: direction,
+          quantity: entry.$4,
+          resultingQuantity: remaining,
+          version: 2,
+          adjusted: true,
+        ),
+      ]);
+
+      final original = item(quantity: entry.$5);
+
+      final normalized = InventoryItem(
+        id: original.id,
+        name: original.name,
+        category: original.category,
+        quantity: original.quantity,
+        unit: entry.$1,
+        expiryDate: original.expiryDate,
+        imageUrl: original.imageUrl,
+        createdAt: original.createdAt,
+        version: original.version,
+      );
+
+      await tester.pumpWidget(
+        app(
+          entry.$6
+              ? StockInPage(
+                  item: normalized,
+                  workspaceSession: session,
+                  adjuster: adjuster,
+                  idempotencyKeyFactory: () => 'normalized-stock-in-key',
+                )
+              : StockOutPage(
+                  item: normalized,
+                  workspaceSession: session,
+                  adjuster: adjuster,
+                  idempotencyKeyFactory: () => 'normalized-stock-out-key',
+                ),
+        ),
+      );
+
+      final chip = find.widgetWithText(ChoiceChip, entry.$2);
+
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pump();
+
+      final field = find.byKey(const ValueKey('stock-quantity-field'));
+
+      await tester.ensureVisible(field);
+      await tester.enterText(field, entry.$3);
+      await tester.pump();
+
+      expect(
+        find.text(
+          '${entry.$3} ${entry.$2} = '
+          '${entry.$4} ${entry.$1}',
+        ),
+        findsOneWidget,
+      );
+
+      final preview = find.byKey(const ValueKey('stock-result-preview'));
+
+      await tester.scrollUntilVisible(
+        preview,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+
+      expect(tester.widget<Text>(preview).data, '$remaining ${entry.$1}');
+
+      await submit(tester, entry.$3);
+      await tester.pumpAndSettle();
+
+      final request = adjuster.requests.single;
+
+      expect(request.itemId, normalized.id);
+      expect(request.quantity, entry.$4);
+      expect(request.direction, direction);
+      expect(request.expectedVersion, normalized.version);
+    });
+  }
 }

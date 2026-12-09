@@ -394,6 +394,7 @@ class FirestoreInventoryMutations {
             ...audit,
             ...stock,
             'type': 'inventory_stock_adjusted',
+            'itemName': parsed.name,
           });
           return {
             ...ack,
@@ -419,6 +420,7 @@ class FirestoreInventoryMutations {
         tx.set(activityPath, {
           ...audit,
           'type': archive ? 'inventory_archived' : 'inventory_restored',
+          'itemName': parsed.name,
           'fromState': parsed.lifecycleState.name,
           'resultState': state,
           'fromVersion': parsed.version,

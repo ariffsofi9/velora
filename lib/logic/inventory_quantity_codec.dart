@@ -2,6 +2,28 @@ import '../models/inventory_item.dart';
 import 'inventory_batch_policy.dart';
 
 class InventoryQuantityCodec {
+  /// Normalize new fractional stock without changing legacy records.
+  /// Integer quantities retain their original storage unit.
+  static ({int quantity, String unit}) normalizeNewQuantity(
+    String input,
+    String unit,
+  ) {
+    final base = parse(input, unit);
+    final factor = scale(unit);
+
+    if (base % factor == 0) {
+      return (quantity: base ~/ factor, unit: unit);
+    }
+
+    final storageUnit = switch (unit) {
+      'kg' => 'g',
+      'L' => 'ml',
+      _ => throw const FormatException('Unsupported fractional quantity.'),
+    };
+
+    return (quantity: base, unit: storageUnit);
+  }
+
   static BatchUnit baseUnit(String unit) => switch (unit) {
     'kg' || 'g' => BatchUnit.gram,
     'L' || 'ml' => BatchUnit.millilitre,

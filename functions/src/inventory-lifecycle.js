@@ -181,6 +181,7 @@ async function setInventoryLifecycle({
       cafeId,
       itemId: input.itemId,
       type: resultState === 'archived' ? 'inventory_archived' : 'inventory_restored',
+      ...(typeof item.name === 'string' && item.name.trim() ? {itemName: item.name} : {}),
       actorUid: uid,
       fromState: currentState,
       resultState,

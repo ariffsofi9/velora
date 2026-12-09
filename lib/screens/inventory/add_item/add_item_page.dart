@@ -1,3 +1,4 @@
+import '../../../logic/inventory_quantity_codec.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import '../../../services/android_pilot_policy.dart';
@@ -244,7 +245,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         name: name,
         category: selectedCategory,
         quantity: quantity!,
-        unit: selectedUnit,
+        unit: _normalizedQuantity!.unit,
         expiryDate: selectedDate!,
         imageUrl: _photoReference,
       );
@@ -350,10 +351,18 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   String get _name =>
       itemNameController.text.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-  int? get _quantity {
-    final text = quantityController.text.trim();
-    return RegExp(r'^[0-9]+$').hasMatch(text) ? int.tryParse(text) : null;
+  ({int quantity, String unit})? get _normalizedQuantity {
+    try {
+      return InventoryQuantityCodec.normalizeNewQuantity(
+        quantityController.text,
+        selectedUnit,
+      );
+    } on FormatException {
+      return null;
+    }
   }
+
+  int? get _quantity => _normalizedQuantity?.quantity;
 
   String? get _nameError {
     if (_name.isEmpty) return 'Enter an item name.';
@@ -366,8 +375,8 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   String? get _quantityError {
     final text = quantityController.text.trim();
     if (text.isEmpty) return 'Enter a quantity.';
-    if (!RegExp(r'^[0-9]+$').hasMatch(text)) {
-      return 'Quantity must be a whole number of zero or more.';
+    if (_normalizedQuantity == null) {
+      return 'Enter a valid quantity for the selected unit.';
     }
     final quantity = _quantity;
     if (quantity == null || quantity > 9007199254740991) {
@@ -486,7 +495,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
           : 'Quantity *'),
       controller: quantityController,
       hint: '0',
-      keyboardType: TextInputType.number,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
       enabled: _editable,
       error: _validateFields ? _quantityError : null,
       onChanged: (_) {

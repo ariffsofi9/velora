@@ -7,7 +7,7 @@
     "publishedRulesSha256": "61bf5bff9a2f8551ba12b334c7437e46845ebe9ef6e6b6450e2705e5f58e9b87",
     "rulesPath": "docs/firebase/workspace.firestore.rules",
     "hashEncoding": "UTF-8 with LF line endings",
-    "rulesSha256": "d64778851d41304c70b17976c9a5693f455b2ee39b61f474de3db966b6a61362"
+    "rulesSha256": "613e679fc41eed5dded76522ca0a70a890ad68df99e1faf8f177ca2262c9ad9d"
   },
   "isolationNotes": "Project ID is source provenance only. Full source would be supplied inline only after separate approval. Missing lookups must never fall back to live data.",
   "resultAcceptance": "Require no compiler or request errors, a result for every submitted case in order, and diagnostics sufficient to rule out fixture and adapter errors. An intended missing-claim denial may use Rules missing-field semantics if distinguishable from those errors.",
@@ -35,7 +35,7 @@
       "matrixId": "owner-verified-get",
       "classification": "Conditional on API semantics",
       "rules": {
-        "source": "docs/firebase/workspace.firestore.rules:341",
+        "source": "docs/firebase/workspace.firestore.rules:348",
         "predicate": "allow get, list: if invRead();"
       },
       "existingDocuments": [
@@ -131,7 +131,7 @@
       "matrixId": "staff-verified-get",
       "classification": "Conditional on API semantics",
       "rules": {
-        "source": "docs/firebase/workspace.firestore.rules:341",
+        "source": "docs/firebase/workspace.firestore.rules:348",
         "predicate": "allow get, list: if invRead();"
       },
       "existingDocuments": [
@@ -473,7 +473,7 @@
       "matrixId": "owner-inventory-update",
       "classification": "Conditional on API semantics",
       "rules": {
-        "source": "docs/firebase/workspace.firestore.rules:342",
+        "source": "docs/firebase/workspace.firestore.rules:349",
         "predicate": "allow create, update: if invItemWrite(itemId);"
       },
       "existingDocuments": [

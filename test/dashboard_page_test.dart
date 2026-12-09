@@ -656,7 +656,19 @@ void main() {
   testWidgets('canonical events sort newest first and display at most five', (
     tester,
   ) async {
-    final source = _ActivitySource();
+    final source = _ActivitySource()
+      ..inventoryItem = {
+        'cafeId': 'dashboard-cafe',
+        'name': 'Archived Oat Milk',
+        'category': 'Dairy',
+        'quantity': 0,
+        'unit': 'L',
+        'createdAt': DateTime.utc(2025),
+        'expiryDate': DateTime.utc(2026, 2),
+        'lifecycleState': 'archived',
+        'archivedAt': DateTime.utc(2026),
+        'archivedBy': 'owner-a',
+      };
     final session = _activitySession();
     await tester.pumpWidget(
       app(
@@ -686,7 +698,12 @@ void main() {
         .complete(
           List.generate(
             25,
-            (i) => _activityDocument('$i', i, type: types[i % types.length]),
+            (i) => _activityDocument(
+              '$i',
+              i,
+              type: types[i % types.length],
+              hasItemName: i != 21 && i != 22,
+            ),
           ),
         );
     await tester.pumpAndSettle();
@@ -707,11 +724,14 @@ void main() {
       'Item Added',
       'Update Checked',
       'Stock Out',
-      'Item Archived',
+      'Item Removed',
       'Item Restored',
     ]) {
       expect(find.text(title), findsWidgets);
     }
+    expect(find.byIcon(Icons.delete_outline), findsOneWidget);
+    expect(find.text('Archived Oat Milk'), findsNWidgets(2));
+    expect(source.inventoryPaths, ['cafes/dashboard-cafe/inventory/item-a']);
     expect(source.paths.length, 1);
     expect(find.text('Load More'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -896,12 +916,21 @@ WorkspaceSession _activitySession({
   ),
 );
 
-class _ActivitySource implements WorkspaceActivityDataSource {
+class _ActivitySource implements WorkspaceActivityInventorySource {
   final paths = <String>[];
   final limits = <int>[];
   final descending = <bool>[];
   final cursors = <Object?>[];
   final pending = <Completer<List<WorkspaceActivityDocument>>>[];
+  final inventoryPaths = <String>[];
+  Map<String, dynamic>? inventoryItem;
+
+  @override
+  Future<Map<String, dynamic>?> fetchInventoryItem(String path) async {
+    inventoryPaths.add(path);
+    return inventoryItem;
+  }
+
   @override
   Future<List<WorkspaceActivityDocument>> fetchPage({
     required String path,
@@ -924,6 +953,7 @@ WorkspaceActivityDocument _activityDocument(
   int minute, {
   String cafe = 'dashboard-cafe',
   String type = 'inventory_created',
+  bool hasItemName = true,
 }) => WorkspaceActivityDocument(
   id: id,
   cursorToken: id,
@@ -935,7 +965,7 @@ WorkspaceActivityDocument _activityDocument(
     'type': type,
     'createdAt': DateTime.utc(2026, 1, 1, 0, minute),
     'requestHash': 'hash-$id',
-    'itemName': 'Milk $id',
+    if (hasItemName) 'itemName': 'Milk $id',
     'quantity': 2,
     'unit': 'L',
     'direction': 'out',

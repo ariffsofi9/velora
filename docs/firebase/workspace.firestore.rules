@@ -274,12 +274,17 @@ service cloud.firestore {
           i.version == a.fromVersion + 1 && i.updatedAt == a.createdAt &&
           i.updatedBy == a.actorUid && i.directActivityId == id;
       }
+      function invActivityName(a,b) {
+        return !a.keys().hasAny(['itemName']) ||
+          (invText(a.itemName,1,100) && a.itemName == b.name);
+      }
       function invStock(a,id,b,i) {
         let path = invMovement('stock_' + a.requestHash);
         let m = getAfter(path).data;
         let delta = a.direction == 'in' ? a.quantity : -a.quantity;
         return id == 'inventory_stock_' + a.requestHash && !exists(path) &&
-          invAuditKeys(a,['direction','quantity','unit','reason','previousQuantity','resultingQuantity','fromVersion','resultVersion']) &&
+          invAuditKeys(a,['direction','quantity','unit','reason','previousQuantity','resultingQuantity','fromVersion','resultVersion','itemName']) &&
+          invActivityName(a,b) &&
           b.get('lifecycleState','active') == 'active' && invAdvance(a,id,i) &&
           i.diff(b).affectedKeys().hasOnly(['quantity','version','updatedAt','updatedBy','directActivityId','lastStockRequestHash']) &&
           i.lastStockRequestHash == a.requestHash && a.quantity is int && a.quantity > 0 &&
@@ -290,7 +295,8 @@ service cloud.firestore {
           i.quantity == b.quantity + delta && a.resultingQuantity == i.quantity &&
           m.schemaVersion is int && m.quantity is int &&
           !m.keys().hasAny(['operationKey','generation']) &&
-          m.diff(a).affectedKeys().hasOnly(['operationKey','generation','type','delta']) &&
+          !m.keys().hasAny(['itemName']) &&
+          m.diff(a).affectedKeys().hasOnly(['operationKey','generation','type','delta','itemName']) &&
           m.type == (delta > 0 ? 'stock_in' : 'stock_out') && m.delta is int && m.delta == delta &&
           m.fromVersion is int && m.resultVersion is int && m.previousQuantity is int && m.resultingQuantity is int;
       }
@@ -313,7 +319,8 @@ service cloud.firestore {
       function invLifecycle(a,id,b,i) {
         let archive = a.type == 'inventory_archived';
         return id == 'inventory_lifecycle_' + a.requestHash && invAdvance(a,id,i) &&
-          invAuditKeys(a,['fromState','resultState','preservedQuantity','fromVersion','resultVersion']) &&
+          invAuditKeys(a,['fromState','resultState','preservedQuantity','fromVersion','resultVersion','itemName']) &&
+          invActivityName(a,b) &&
           a.fromState == b.get('lifecycleState','active') && a.fromState == (archive ? 'active' : 'archived') &&
           a.resultState == i.lifecycleState && a.resultState == (archive ? 'archived' : 'active') &&
           a.preservedQuantity is int && a.preservedQuantity == b.quantity &&

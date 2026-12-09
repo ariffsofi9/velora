@@ -164,6 +164,7 @@ test('stock in updates quantity/version and atomically writes both audits', asyn
   assert.equal(movements[0][1].delta, 3);
   assert.equal(movements[0][1].actorUid, 'staff-a');
   assert.equal(activities[0][1].type, 'inventory_stock_adjusted');
+  assert.equal(activities[0][1].itemName, 'Flour');
 });
 
 test('legacy REST stock operation fails closed on the same SDK receipt address', async () => {

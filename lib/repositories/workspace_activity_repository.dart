@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../models/inventory_item.dart';
 import '../models/workspace_activity.dart';
 import '../services/workspace_session.dart';
 
@@ -42,11 +43,29 @@ abstract interface class WorkspaceActivityDataSource {
   });
 }
 
-class FirestoreWorkspaceActivityDataSource
+abstract interface class WorkspaceActivityInventorySource
     implements WorkspaceActivityDataSource {
+  Future<Map<String, dynamic>?> fetchInventoryItem(String path);
+}
+
+class FirestoreWorkspaceActivityDataSource
+    implements WorkspaceActivityInventorySource {
   final FirebaseFirestore? _firestore;
   FirestoreWorkspaceActivityDataSource({FirebaseFirestore? firestore})
     : _firestore = firestore;
+
+  FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
+
+  @override
+  Future<Map<String, dynamic>?> fetchInventoryItem(String path) async {
+    final snapshot = await _db
+        .doc(path)
+        .get(const GetOptions(source: Source.server));
+    if (snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites) {
+      return null;
+    }
+    return snapshot.data();
+  }
 
   @override
   Future<List<WorkspaceActivityDocument>> fetchPage({
@@ -55,11 +74,10 @@ class FirestoreWorkspaceActivityDataSource
     required bool descending,
     Object? startAfter,
   }) async {
-    Query<Map<String, dynamic>> query =
-        (_firestore ?? FirebaseFirestore.instance)
-            .collection(path)
-            .orderBy('createdAt', descending: descending)
-            .limit(limit);
+    Query<Map<String, dynamic>> query = _db
+        .collection(path)
+        .orderBy('createdAt', descending: descending)
+        .limit(limit);
     if (startAfter != null) {
       if (startAfter is! DocumentSnapshot<Map<String, dynamic>>) {
         throw const WorkspaceActivityException(
@@ -121,6 +139,7 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
           ));
     }
     _requireActive();
+    final authorityRevision = session.authorityRevision;
     try {
       final documents = await _dataSource.fetchPage(
         path: collectionPath,
@@ -128,7 +147,7 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
         descending: true,
         startAfter: cursor?._token,
       );
-      _requireActive();
+      _requireActive(authorityRevision);
       final activities = documents
           .map((document) {
             final activity = WorkspaceActivity.fromMap(
@@ -141,10 +160,18 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
             return activity;
           })
           .toList(growable: false);
+      final names = await _resolveLegacyNames(activities);
+      _requireActive(authorityRevision);
       return session.remember(
         cacheKey,
         WorkspaceActivityPage(
-          activities: activities,
+          activities: [
+            for (final activity in activities)
+              if (activity.itemName == null && names[activity.itemId] != null)
+                activity.withItemName(names[activity.itemId]!)
+              else
+                activity,
+          ],
           nextCursor: documents.length == pageSize
               ? WorkspaceActivityCursor._(session, documents.last.cursorToken)
               : null,
@@ -152,7 +179,7 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
       );
     } on FirebaseException catch (error) {
       throw WorkspaceActivityException(
-        error.code == 'permission-denied'
+        _permissionDenied(error)
             ? WorkspaceActivityFailure.permissionDenied
             : WorkspaceActivityFailure.unavailable,
       );
@@ -169,8 +196,47 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
     }
   }
 
-  void _requireActive() {
-    if (!session.isActive) {
+  Future<Map<String, String>> _resolveLegacyNames(
+    List<WorkspaceActivity> activities,
+  ) async {
+    final source = _dataSource;
+    if (source is! WorkspaceActivityInventorySource) return const {};
+    final itemIds = {
+      for (final activity in activities)
+        if (activity.itemName == null && activity.itemId.length <= 128)
+          activity.itemId,
+    };
+    final names = await Future.wait(
+      itemIds.map((id) async {
+        try {
+          final data = await source.fetchInventoryItem(
+            'cafes/${session.cafeId}/inventory/$id',
+          );
+          if (data == null ||
+              (data.containsKey('cafeId') &&
+                  data['cafeId'] != session.cafeId)) {
+            return null;
+          }
+          // The scoped document remains available when the item is removed.
+          return MapEntry(id, InventoryItem.fromMap(id, data).name);
+        } on FormatException {
+          return null;
+        } on FirebaseException catch (error) {
+          if (_permissionDenied(error)) rethrow;
+          return null;
+        }
+      }),
+    );
+    return Map.fromEntries(names.whereType<MapEntry<String, String>>());
+  }
+
+  static bool _permissionDenied(FirebaseException error) =>
+      error.code == 'permission-denied' || error.code == 'unauthenticated';
+
+  void _requireActive([int? authorityRevision]) {
+    if (!session.isActive ||
+        (authorityRevision != null &&
+            authorityRevision != session.authorityRevision)) {
       throw const WorkspaceActivityException(
         WorkspaceActivityFailure.permissionDenied,
       );

@@ -200,24 +200,21 @@ test('expired ticket cannot be admitted', async () => {
   assert.equal(f.providers.length, 0);
 });
 
-for (const subject of ['user', 'workspace']) test(`${subject} previous daily limit permits issue and generation`, async () => {
+for (const subject of ['user', 'workspace']) test(`${subject} daily limit rejects issue and generation`, async () => {
   const f = fixture(), day = Math.floor(f.identity.now() / 86400000);
+  const ticketId = (await f.issue()).body.ticketId;
   const path = subject === 'user' ? 'ai_usage_users/owner' : 'ai_usage_workspaces/cafe';
   const previous = subject === 'user' ? 10 : 30;
   f.fake.replace(path,
     {schemaVersion: 1, subject: subject === 'user' ? 'owner' : 'cafe', day,
       admitted: previous, issued: 0, lock: null});
 
-  const issued = await f.issue();
-  assert.equal(issued.status, 200);
+  const before = f.fake.snapshot();
+  assert.equal((await f.issue()).status, 429);
+  assert.equal((await f.generate(ticketId)).status, 429);
   assert.equal(f.providers.length, 0);
-  assert.equal(f.fake.snapshot()[path].admitted, previous);
-  assert.equal(f.fake.snapshot()[path].issued, 1);
-
-  const generated = await f.generate(issued.body.ticketId);
-  assert.equal(generated.status, 200);
-  assert.equal(f.providers.length, 1);
-  assert.equal(f.fake.snapshot()[path].admitted, previous + 1);
+  assert.deepEqual(f.fake.snapshot(), before);
+  assert.equal(ticket(f, ticketId).state, 'issued');
 });
 test('native issue contention retries with one stable ticket ID and one durable issuance charge', async () => {
   const f = fixture(); f.fake.commitModes.push('abort');

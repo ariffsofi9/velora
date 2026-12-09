@@ -236,6 +236,25 @@ void main() {
           f.docs.keys.where((k) => k.contains('/activities/')),
           hasLength(7),
         );
+        final audits = f.docs.entries
+            .where((entry) => entry.key.contains('/activities/'))
+            .map((entry) => entry.value)
+            .toList();
+        expect(
+          audits.map(
+            (audit) =>
+                audit['itemName'] ?? (audit['metadata'] as Map?)?['name'],
+          ),
+          [
+            'Rice',
+            'New Rice',
+            'New Rice',
+            'New Rice',
+            'New Rice',
+            'New Rice',
+            'New Rice',
+          ],
+        );
         expect(
           f.docs.keys.where((k) => k.contains('/inventory_movements/')),
           hasLength(3),

@@ -168,6 +168,7 @@ test('valid metadata update increments version and writes one audit', async () =
   assert.equal(audits.length, 1);
   assert.equal(audits[0][1].actorUid, 'staff-a');
   assert.equal(audits[0][1].type, 'inventory_updated');
+  assert.equal(audits[0][1].itemName, 'Fresh Milk');
   assert.equal(
     [...store.docs.keys()].some((path) => path.includes('inventory_movements')),
     false,

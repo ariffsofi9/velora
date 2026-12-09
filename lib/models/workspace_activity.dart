@@ -53,6 +53,24 @@ class WorkspaceActivity {
     required this.reason,
   });
 
+  WorkspaceActivity withItemName(String name) => WorkspaceActivity(
+    id: id,
+    cafeId: cafeId,
+    itemId: itemId,
+    actorUid: actorUid,
+    type: type,
+    createdAt: createdAt,
+    itemName: name,
+    quantity: quantity,
+    unit: unit,
+    direction: direction,
+    previousQuantity: previousQuantity,
+    resultingQuantity: resultingQuantity,
+    changedFields: changedFields,
+    updated: updated,
+    reason: reason,
+  );
+
   factory WorkspaceActivity.fromMap(String id, Map<String, dynamic> data) {
     if (_integer(data['schemaVersion']) != 1) {
       throw const FormatException('Unsupported activity schema.');
@@ -134,6 +152,13 @@ class WorkspaceActivity {
         break;
     }
 
+    final metadata = data['metadata'];
+    final metadataName =
+        (type == WorkspaceActivityType.inventoryUpdated ||
+                type == WorkspaceActivityType.inventoryUpdateNoop) &&
+            metadata is Map
+        ? metadata['name']
+        : null;
     return WorkspaceActivity(
       id: _identity(id, 'activity ID'),
       cafeId: _identity(data['cafeId'], 'cafe ID'),
@@ -141,7 +166,7 @@ class WorkspaceActivity {
       actorUid: _identity(data['actorUid'], 'actor UID'),
       type: type,
       createdAt: _timestamp(data['createdAt']),
-      itemName: data['itemName'] is String ? data['itemName'] as String : null,
+      itemName: _optionalName(data['itemName']) ?? _optionalName(metadataName),
       quantity: quantity,
       unit: unit is String ? unit : null,
       direction: direction is String ? direction : null,
@@ -153,6 +178,17 @@ class WorkspaceActivity {
           ? data['reason'] as String
           : null,
     );
+  }
+
+  static String? _optionalName(Object? value) {
+    if (value is! String) return null;
+    final name = value.trim();
+    if (name.isEmpty ||
+        name.length > 100 ||
+        name.codeUnits.any((code) => code < 32 || code == 127)) {
+      return null;
+    }
+    return name;
   }
 
   static int _integer(Object? value) {
