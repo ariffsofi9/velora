@@ -502,7 +502,7 @@ void main() {
     expect(fixture.client.requests, hasLength(1));
     expect(
       find.text(
-        'Confirmation pending. Return to Inventory and open Inventory recovery.',
+        'Confirmation pending. Reconnect and check Inventory before trying again.',
       ),
       findsOneWidget,
     );

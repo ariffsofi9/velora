@@ -345,7 +345,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               idToken: tokenProvider.call,
               guardedStore: store,
             );
-      if (direct) {
+      if (_realInventory != null) {
         _recoverySession = workspace;
         workspace.addListener(_recoverInventory);
         WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -297,7 +297,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       _showMessage(
         error is InventoryHttpsCreateException &&
                 error.transport.code == 'inventory-operation-pending'
-            ? 'An earlier change for this item is still pending. Check its outcome in Inventory recovery.'
+            ? 'An earlier change is still pending. Reconnect and check Inventory before trying again.'
             : unknown
             ? 'Item creation could not be confirmed. Check your connection and inventory before another submission.'
             : error is InventoryHttpsCreateException &&
@@ -634,7 +634,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         ),
         if (_confirmationPending)
           const InventoryFormNote(
-            'Confirmation pending. Return to Inventory and open Inventory recovery.',
+            'Confirmation pending. Reconnect and check Inventory before trying again.',
           ),
         AddItemSaveButton(
           isSaving: isSaving,

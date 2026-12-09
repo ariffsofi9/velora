@@ -194,3 +194,88 @@ No additional feature or redesign is authorized.
 
 The checkpoint is a source-code save, not a live deployment.
 Physical-device and live backend qualification remain separate.
+
+## Final FYP Scope Simplification
+
+### Delivery priority
+- Finish actual application functionality before additional architecture work.
+- Preserve every previously approved and locked UI/UX decision.
+- No new standalone pages or optional features.
+
+### Retain
+- Lightweight batch management and automatic FEFO.
+- Exact fractional quantities.
+- Existing inventory CRUD and stock movements.
+- Item History and Global Activity.
+- Workspace isolation and atomic transactions.
+- Idempotency and essential lost-response recovery.
+- Read-only offline functionality.
+- Gemini and Groq with recipe caching.
+- Saved Recipes, Cook Now and integrated restock suggestions.
+
+### Proposed cancellation
+- Automatic bulk legacy inventory migration.
+- Advanced manual batch administration.
+- Advanced automatic unit conversion.
+- Separate AI Recipe History Page, if not locked.
+- Additional standalone recovery pages, if not locked.
+- Manual AI provider settings.
+- Advanced forecasting and personalization.
+- Additional optional infrastructure expansion.
+
+### Deferred
+- Shared Camera and Gallery upload.
+- Tablet-specific optimization and physical acceptance.
+- Advanced offline synchronization.
+
+### Implementation safeguards
+- Retain existing inventory data.
+- Preserve necessary legacy compatibility.
+- Do not remove security or transaction integrity mechanisms.
+- Do not delete existing implementation without dependency verification.
+- Do not activate unqualified V2 production writes.
+- No automatic GitHub push or deployment.
+- Previously locked decisions override scope reduction.
+
+### Remaining delivery roadmap
+1. Complete simplified Inventory functionality.
+2. Complete Discover AI and Recipes.
+3. Complete Alerts and Team Management.
+4. Global responsive layout and UI polish.
+5. Final cleanup, security and regression qualification.
+6. GitHub checkpoint.
+7. Release APK and physical mobile acceptance.
+8. UAT, survey and FYP completion.
+
+## Final Inventory Offline Recovery Scope
+
+- Remove the Inventory recovery icon and manual recovery sheet.
+- Remove user-facing manual outcome checks and reload actions.
+- Retain read-only cached inventory when available.
+- Inventory mutations require verified online authority.
+- Retain atomic transactions and duplicate prevention.
+- Retain essential internal receipt observation and existing durable holds.
+- Never automatically replay uncertain inventory mutations.
+- Preserve existing inventory journals and historical records.
+- Preserve Business Setup and staff invitation safeguards.
+- Cancel advanced offline recovery as a standalone delivery milestone.
+- Preserve every unrelated approved and locked UI/UX decision.
+
+## Final Lightweight Batch Cancellation
+
+This decision supersedes earlier plans requiring Batch V2.
+
+- Cancel Lightweight Batch Management.
+- Cancel multiple expiry batches within an inventory record.
+- Cancel automatic allocation and FEFO between batches.
+- Cancel Batch V2 persistence and migration.
+- Retain the existing inventory persistence architecture.
+- Retain one expiry date per inventory record.
+- Retain expiry monitoring and smart alerts.
+- Retain existing stock operations and historical records.
+- Retain Fractional Quantity as a separate requirement.
+- Preserve existing quantity conversion foundations.
+- Preserve AI expiry prioritization.
+- Preserve all unrelated locked UI/UX.
+- Do not overwrite existing expiry dates silently.
+- No production database migration or deletion.

@@ -833,19 +833,21 @@ void main() {
         expect(backButton.hitTestable(), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Inventory recovery'));
-        await tester.pumpAndSettle();
-        expect(find.text('Fresh Milk'), findsOneWidget);
+        expect(find.byTooltip('Inventory recovery'), findsNothing);
+
+        final verifier = fixture.realAdapter(journal.store(engine));
+        await tester.runAsync(() async {
+          await verifier.recoverPending();
+        });
+
+        // Model a fresh verified Inventory session after reconnect.
+        fixture.current!.workspace.invalidate();
+        await tester.pumpWidget(const SizedBox.shrink());
         final beforeRecovery = source.subscriptions;
-        await tester.tap(find.text('Check outcome'));
-        await _settleMutation(tester);
-        expect(
-          find.text('The original inventory change was confirmed.'),
-          findsOneWidget,
-        );
+        await openInventory(3);
+
         expect(source.subscriptions, beforeRecovery + 1);
-        await tester.tap(find.text('Close'));
-        await tester.pumpAndSettle();
+        expect(find.text('Fresh Milk'), findsOneWidget);
       } else {
         expect(source.subscriptions, before + 1);
       }

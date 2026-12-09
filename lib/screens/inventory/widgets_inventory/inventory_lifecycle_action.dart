@@ -220,7 +220,7 @@ class _InventoryLifecycleActionButtonState
         if (remove) {
           if (_pending) {
             _showMessage(
-              'Confirmation pending. Return to Inventory and open Inventory recovery.',
+              'Confirmation pending. Reconnect and check Inventory before trying again.',
             );
           } else {
             final reload = widget.onReload;
@@ -314,7 +314,7 @@ class _InventoryLifecycleActionButtonState
       ? Text(widget.item.isArchived ? 'Item restored.' : 'Item archived.')
       : _pending
       ? const Text(
-          'Confirmation pending. Return to Inventory and open Inventory recovery.',
+          'Confirmation pending. Reconnect and check Inventory before trying again.',
         )
       : _stale
       ? Column(

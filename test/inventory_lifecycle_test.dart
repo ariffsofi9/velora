@@ -354,16 +354,17 @@ void main() {
             await tester.pageBack();
             await tester.pumpAndSettle();
           }
-          await tester.tap(find.byTooltip('Inventory recovery'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Check outcome'));
-          await _settleMutation(tester);
-          expect(
-            find.text('The original inventory change was confirmed.'),
-            findsOneWidget,
-          );
-          await tester.tap(find.text('Close'));
-          await tester.pumpAndSettle();
+          expect(find.byTooltip('Inventory recovery'), findsNothing);
+          final verifier = fixture.realAdapter(journal.store(engine));
+          await tester.runAsync(() async {
+            await verifier.recoverPending();
+          });
+
+          fixture.current!.workspace.invalidate();
+          await tester.pumpWidget(const SizedBox.shrink());
+          await openInventory();
+
+          expect(find.text('Milk'), findsNothing);
         }
 
         await openInventory();

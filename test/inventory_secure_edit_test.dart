@@ -348,17 +348,18 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Inventory recovery'));
-        await tester.pumpAndSettle();
+        expect(find.byTooltip('Inventory recovery'), findsNothing);
+
+        final verifier = fixture.realAdapter(journal.store(engine));
+        await tester.runAsync(() async {
+          await verifier.recoverPending();
+        });
+
+        // Refresh the fake snapshot source on a fresh session.
+        fixture.current!.workspace.invalidate();
+        await tester.pumpWidget(const SizedBox.shrink());
         before = source.subscriptions;
-        await tester.tap(find.text('Check outcome'));
-        await _settleMutation(tester);
-        expect(
-          find.text('The original inventory change was confirmed.'),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('Close'));
-        await tester.pumpAndSettle();
+        await openInventory(3);
       } else {
         expect(
           find.text(

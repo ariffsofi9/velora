@@ -643,10 +643,12 @@ class WorkspaceInventoryTransport
   /// resolve a previously dispatched mutation.
   Future<Map<String, Object>?> confirmOperation(
     String operation,
-    String key,
-  ) async {
+    String key, {
+    bool allowGuardedObservation = false,
+  }) async {
     final captured = currentSession();
-    if (!automaticallyConfirms ||
+    if ((!automaticallyConfirms &&
+            !(allowGuardedObservation && isGuarded && journal != null)) ||
         captured == null ||
         !captured.workspace.isActive) {
       return null;
@@ -685,14 +687,21 @@ class WorkspaceInventoryTransport
   }
 
   Future<void> recoverPending() async {
-    if (!automaticallyConfirms || _recovering) return;
+    if (_recovering ||
+        (!automaticallyConfirms && !(isGuarded && journal != null))) {
+      return;
+    }
     _recovering = true;
     try {
       for (final pending in (await pendingInventory()).take(4)) {
-        await confirmOperation(pending.operation, pending.stableKey);
+        await confirmOperation(
+          pending.operation,
+          pending.stableKey,
+          allowGuardedObservation: true,
+        );
       }
     } catch (_) {
-      // Keep the durable hold for the next verified session or manual check.
+      // Keep the durable hold for the next verified session.
     } finally {
       _recovering = false;
     }

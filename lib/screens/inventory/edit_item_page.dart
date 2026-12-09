@@ -509,7 +509,7 @@ class _EditItemPageState extends State<EditItemPage> {
         ),
         if (_confirmationPending)
           const InventoryFormNote(
-            'Confirmation pending. Return to Inventory and open Inventory recovery.',
+            'Confirmation pending. Reconnect and check Inventory before trying again.',
           ),
         if (_hasConflict)
           Container(

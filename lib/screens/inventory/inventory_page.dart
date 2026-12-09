@@ -1,5 +1,4 @@
 import '../../repositories/workspace_activity_repository.dart';
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -9,7 +8,6 @@ import '../../core/theme/app_tokens.dart';
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_inventory_movement_repository.dart';
-import '../../services/mutation_recovery_service.dart';
 import '../../services/workspace_session.dart';
 import '../../services/workspace_inventory_create_service.dart';
 import '../../services/workspace_inventory_https_transport.dart';
@@ -90,7 +88,6 @@ class _InventoryPageState extends State<InventoryPage> {
   final TextEditingController _searchController = TextEditingController();
   late WorkspaceInventoryRepository _repository;
   late Stream<List<InventoryItem>> _itemsStream;
-  _InventoryRecovery? _recovery;
   Route<(String, InventorySortOption)>? _filterRoute;
 
   String _searchQuery = '';
@@ -109,9 +106,6 @@ class _InventoryPageState extends State<InventoryPage> {
   void didUpdateWidget(covariant InventoryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.workspaceSession.canReadCached) _dismissFilters();
-    if (_recovery case final recovery? when !_isRecoveryCurrent(recovery)) {
-      _clearRecovery();
-    }
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(oldWidget.repository, widget.repository)) {
       _dismissFilters();
@@ -134,201 +128,6 @@ class _InventoryPageState extends State<InventoryPage> {
   bool get _hasVerifiedContext =>
       widget.workspaceSession.canReadCached &&
       identical(_repository.session, widget.workspaceSession);
-
-  HttpsWorkspaceInventory? get _guardedInventory {
-    if (!_hasVerifiedContext) return null;
-    for (final adapter in [
-      widget.stockAdjuster,
-      widget.inventoryCreator,
-      widget.inventoryUpdater,
-      widget.lifecycleManager,
-    ].whereType<HttpsWorkspaceInventory>()) {
-      if (adapter.isGuarded &&
-          identical(
-            adapter.currentSession()?.workspace,
-            widget.workspaceSession,
-          )) {
-        return adapter;
-      }
-    }
-    return null;
-  }
-
-  bool _isRecoveryCurrent(_InventoryRecovery recovery) =>
-      mounted &&
-      identical(_recovery, recovery) &&
-      identical(_guardedInventory, recovery.transport) &&
-      recovery.session.matches(recovery.transport.currentSession());
-
-  void _clearRecovery() {
-    final recovery = _recovery;
-    _recovery = null;
-    unawaited(recovery?.changes?.cancel());
-  }
-
-  Future<void> _openRecovery() async {
-    final transport = _guardedInventory;
-    final session = transport?.currentSession();
-    if (transport == null || session == null || _recovery != null) return;
-    final recovery = _InventoryRecovery(transport, session);
-    setState(() => _recovery = recovery);
-    void revoke() {
-      if (mounted && identical(_recovery, recovery)) setState(_clearRecovery);
-    }
-
-    recovery.changes = transport.sessionChanges.listen(
-      (current) {
-        if (!session.matches(current)) revoke();
-      },
-      onError: (Object _) => revoke(),
-      onDone: revoke,
-    );
-    await _loadPending(recovery, dismissWhenEmpty: true);
-  }
-
-  Future<void> _loadPending(
-    _InventoryRecovery recovery, {
-    bool dismissWhenEmpty = false,
-  }) async {
-    if (!_isRecoveryCurrent(recovery) || recovery.busy) return;
-    setState(() {
-      recovery.busy = true;
-      recovery.message = 'Checking pending inventory changes…';
-    });
-    try {
-      final pending = await recovery.transport.pendingInventory();
-      if (!_isRecoveryCurrent(recovery)) return;
-      if (dismissWhenEmpty && pending.isEmpty) {
-        if (!mounted) return;
-        setState(_clearRecovery);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No pending inventory changes.')),
-        );
-        return;
-      }
-      setState(() {
-        recovery.pending = pending;
-        recovery.message = pending.isEmpty
-            ? 'No pending inventory changes are available for this session.'
-            : 'Pending inventory changes are unresolved.';
-      });
-    } catch (_) {
-      if (!_isRecoveryCurrent(recovery)) return;
-      setState(() {
-        recovery.pending = const [];
-        recovery.message = 'Could not check pending inventory changes.';
-      });
-    } finally {
-      if (_isRecoveryCurrent(recovery)) {
-        setState(() => recovery.busy = false);
-      }
-    }
-  }
-
-  Future<void> _observePending(
-    _InventoryRecovery recovery,
-    PendingMutationOperation pending,
-  ) async {
-    if (!_isRecoveryCurrent(recovery) || recovery.busy) return;
-    setState(() {
-      recovery.busy = true;
-      recovery.message = 'Reconciling the original inventory change…';
-    });
-    try {
-      final result = await recovery.transport.reconcile(pending);
-      if (!_isRecoveryCurrent(recovery)) return;
-      setState(() {
-        if (result.committed) {
-          recovery.pending = recovery.pending
-              .where((record) => !identical(record, pending))
-              .toList();
-          recovery.message = 'The original inventory change was confirmed.';
-          _itemsStream = _watchVerifiedItems();
-        } else {
-          recovery.message =
-              'The original inventory change is still unresolved.';
-        }
-      });
-    } catch (_) {
-      if (!_isRecoveryCurrent(recovery)) return;
-      setState(() {
-        recovery.message =
-            'Could not confirm the inventory change. Check pending changes again.';
-      });
-    } finally {
-      if (_isRecoveryCurrent(recovery)) {
-        setState(() => recovery.busy = false);
-      }
-    }
-  }
-
-  Widget _recoverySheet(BuildContext context, _InventoryRecovery recovery) {
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .45,
-        ),
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.all(16),
-          children: [
-            Row(
-              children: [
-                const Expanded(child: Text('Inventory recovery')),
-                TextButton(
-                  key: const ValueKey('inventory-recovery-close'),
-                  onPressed: recovery.busy
-                      ? null
-                      : () => setState(_clearRecovery),
-                  child: const Text('Close'),
-                ),
-              ],
-            ),
-            Semantics(liveRegion: true, child: Text(recovery.message)),
-            for (final pending in recovery.pending)
-              ListTile(
-                title: Text(switch (pending.operation) {
-                  'create' => 'Add item',
-                  'update' => 'Edit item',
-                  'adjust-stock' =>
-                    pending.request['direction'] == 'in'
-                        ? 'Stock In'
-                        : 'Stock Out',
-                  'lifecycle' =>
-                    pending.request['action'] == 'archive'
-                        ? 'Archive item'
-                        : 'Restore item',
-                  _ => 'Inventory change',
-                }),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (pending.request[pending.operation == 'create'
-                            ? 'name'
-                            : 'itemId']
-                        case final String itemId)
-                      Text(itemId),
-                    TextButton(
-                      onPressed: recovery.busy
-                          ? null
-                          : () => _observePending(recovery, pending),
-                      child: const Text('Check outcome'),
-                    ),
-                  ],
-                ),
-              ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: recovery.busy ? null : () => _loadPending(recovery),
-                child: const Text('Reload pending changes'),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Stream<List<InventoryItem>> _watchVerifiedItems() => _hasVerifiedContext
       ? _repository.watchItems()
@@ -356,7 +155,6 @@ class _InventoryPageState extends State<InventoryPage> {
   @override
   void dispose() {
     _dismissFilters();
-    _clearRecovery();
     _searchController.dispose();
     super.dispose();
   }
@@ -583,7 +381,6 @@ class _InventoryPageState extends State<InventoryPage> {
     final titleSpacing =
         math.max(0.0, (width - AppLayout.inventoryMaxWidth) / 2) +
         horizontalPadding;
-    final recovery = _recovery;
     final isStockSelection = widget.stockAction != null;
 
     return Scaffold(
@@ -607,15 +404,6 @@ class _InventoryPageState extends State<InventoryPage> {
             fontWeight: FontWeight.w700,
           ),
         ),
-        actions: [
-          if (_guardedInventory != null)
-            IconButton(
-              key: const ValueKey('inventory-recovery-open'),
-              onPressed: recovery == null ? _openRecovery : null,
-              tooltip: 'Inventory recovery',
-              icon: const Icon(Icons.history_rounded),
-            ),
-        ],
       ),
       body: StreamBuilder<List<InventoryItem>>(
         key: ObjectKey(_itemsStream),
@@ -823,8 +611,8 @@ class _InventoryPageState extends State<InventoryPage> {
                         horizontalPadding,
                         AppSpacing.xs,
                         horizontalPadding,
-                        widget.showStandaloneAdd || recovery != null
-                            ? 110 // Clearance for the standalone FAB or recovery sheet.
+                        widget.showStandaloneAdd
+                            ? 110 // Clearance for the standalone FAB.
                             : AppSpacing.xl,
                       ),
                       sliver: SliverList.builder(
@@ -847,9 +635,6 @@ class _InventoryPageState extends State<InventoryPage> {
           );
         },
       ),
-      bottomSheet: recovery != null && _isRecoveryCurrent(recovery)
-          ? _recoverySheet(context, recovery)
-          : null,
       floatingActionButton: !widget.showStandaloneAdd
           ? null
           : FloatingActionButton(
@@ -864,15 +649,4 @@ class _InventoryPageState extends State<InventoryPage> {
             ),
     );
   }
-}
-
-class _InventoryRecovery {
-  final HttpsWorkspaceInventory transport;
-  final InventoryHttpsSession session;
-  StreamSubscription<InventoryHttpsSession?>? changes;
-  List<PendingMutationOperation> pending = const [];
-  String message = '';
-  bool busy = false;
-
-  _InventoryRecovery(this.transport, this.session);
 }

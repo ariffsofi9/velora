@@ -418,7 +418,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                 if (pending) ...[
                   const SizedBox(height: 12),
                   const Text(
-                    'Confirmation pending. Return to Inventory and open Inventory recovery.',
+                    'Confirmation pending. Reconnect and check Inventory before trying again.',
                   ),
                 ],
                 if (needsReload) ...[
