@@ -10,21 +10,28 @@ class AddItemHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      if (Navigator.of(context).canPop()) ...[
-        const BackButton(),
-        const SizedBox(width: 4),
-      ],
+      if (Navigator.of(context).canPop())
+        SizedBox(
+          width: 48,
+          child: BackButton(color: Theme.of(context).colorScheme.onSurface),
+        ),
       Expanded(
-        child: Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ),
         ),
       ),
+      if (Navigator.of(context).canPop()) const SizedBox(width: 48),
     ],
   );
 }
@@ -113,6 +120,7 @@ class InventoryFormSection extends StatelessWidget {
           child: Text(
             title,
             style: theme.textTheme.titleSmall?.copyWith(
+              fontSize: 14,
               fontWeight: FontWeight.w600,
             ),
           ),

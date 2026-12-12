@@ -5,7 +5,7 @@ import 'settings_section_card.dart';
 class PreferencesSettingsCard extends StatelessWidget {
   final bool? darkModePrep;
   final VoidCallback onOpenAppearance;
-  final ValueChanged<bool?>? onThemeChanged;
+  final ValueChanged<String>? onThemeChanged;
   final ValueChanged<String>? onLanguageChanged;
 
   const PreferencesSettingsCard({
@@ -40,21 +40,24 @@ class PreferencesSettingsCard extends StatelessWidget {
             label: ms ? 'Penampilan' : 'Appearance',
             value: themeValue,
             options: themeOptions,
-            onChanged: (value) {
-              onThemeChanged!(value == 'system' ? null : value == 'dark');
-            },
+            onChanged: onThemeChanged!,
           )
         else
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.palette_outlined),
-            title: Text(ms ? 'Penampilan' : 'App Appearance'),
+            title: Text(
+              ms ? 'Penampilan' : 'App Appearance',
+              style: TextStyle(
+                fontSize: Theme.of(context).textTheme.bodyMedium?.fontSize,
+              ),
+            ),
             subtitle: Text(themeOptions[themeValue]!),
-            trailing: const Icon(Icons.chevron_right_rounded),
+            trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+            minVerticalPadding: 8,
             onTap: onOpenAppearance,
           ),
         if (onLanguageChanged != null) ...[
-          const Divider(height: 1),
           _PreferenceDropdown(
             icon: Icons.language_rounded,
             label: ms ? 'Bahasa' : 'Language',
@@ -178,7 +181,8 @@ class _PreferenceDropdownState extends State<_PreferenceDropdown> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
 
     return InkWell(
       key: ValueKey(
@@ -188,8 +192,9 @@ class _PreferenceDropdownState extends State<_PreferenceDropdown> {
       ),
       borderRadius: BorderRadius.circular(8),
       onTap: _open,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 13),
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
             Icon(widget.icon, size: 20, color: colors.primary),
@@ -197,9 +202,9 @@ class _PreferenceDropdownState extends State<_PreferenceDropdown> {
             Expanded(
               child: Text(
                 widget.label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
+                style: TextStyle(
+                  fontSize: theme.textTheme.bodyMedium?.fontSize,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),

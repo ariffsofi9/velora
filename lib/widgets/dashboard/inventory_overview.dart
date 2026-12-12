@@ -39,7 +39,7 @@ class InventoryOverview extends StatelessWidget {
           ? () => onStockTap!(attention)
           : onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -81,6 +81,7 @@ class InventoryOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final border = colors.outlineVariant;
     final warning = theme.brightness == Brightness.dark
         ? AppDarkColors.warning
@@ -99,103 +100,107 @@ class InventoryOverview extends StatelessWidget {
       );
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Material(
+        color: theme.brightness == Brightness.dark
+            ? const Color(0xFF29292B)
+            : const Color(0xFFF6F6F7),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
 
-            final title = Text(
-              'Inventory Overview',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
+                  final title = Text(
+                    ms ? 'Ringkasan Inventori' : 'Inventory Overview',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  );
+
+                  final action = TextButton(
+                    onPressed: onTap,
+                    style: TextButton.styleFrom(
+                      textStyle: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w400,
+                      ),
+                      foregroundColor: colors.primary,
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: Text(ms ? 'Lihat Inventori' : 'View Inventory'),
+                  );
+
+                  if (constraints.maxWidth / scale < 290) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [title, action],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      Expanded(child: title),
+                      Flexible(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: action,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
-            );
-
-            final action = TextButton(
-              onPressed: onTap,
-              style: TextButton.styleFrom(
-                textStyle: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w400,
-                ),
-                foregroundColor: colors.primary,
-                padding: EdgeInsets.zero,
-              ),
-              child: const Text('View Inventory'),
-            );
-
-            if (constraints.maxWidth / scale < 290) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [title, action],
-              );
-            }
-
-            return Row(
-              children: [
-                Expanded(child: title),
-                Flexible(
-                  child: Align(alignment: Alignment.centerRight, child: action),
-                ),
-              ],
-            );
-          },
-        ),
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            border: Border.all(color: border),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Material(
-            color: colors.surface,
-            child: Column(
-              children: [
-                pair(
-                  _metric(
-                    context,
-                    label: 'Total Items',
-                    value: total,
-                    icon: Icons.inventory_2_outlined,
-                    color: colors.primary,
-                    valueKey: 'total-count',
-                  ),
-                  _metric(
-                    context,
-                    label: StockAttention.lowStock.label,
-                    value: lowStock,
-                    icon: Icons.trending_down,
-                    color: warning,
-                    valueKey: 'low-stock-count',
-                    attention: StockAttention.lowStock,
-                  ),
-                ),
-                Divider(height: 1, color: border),
-                pair(
-                  _metric(
-                    context,
-                    label: 'Expiring Soon',
-                    value: nearExpiry,
-                    icon: Icons.schedule_outlined,
-                    color: warning,
-                    valueKey: 'near-expiry-count',
-                  ),
-                  _metric(
-                    context,
-                    label: StockAttention.outOfStock.label,
-                    value: outOfStock,
-                    icon: Icons.remove_circle_outline,
-                    color: colors.error,
-                    valueKey: 'out-of-stock-count',
-                    attention: StockAttention.outOfStock,
-                  ),
-                ),
-              ],
             ),
-          ),
+            Divider(height: 1, color: border),
+            pair(
+              _metric(
+                context,
+                label: ms ? 'Jumlah Item' : 'Total Items',
+                value: total,
+                icon: Icons.inventory_2_outlined,
+                color: colors.primary,
+                valueKey: 'total-count',
+              ),
+              _metric(
+                context,
+                label: ms ? 'Stok Rendah' : StockAttention.lowStock.label,
+                value: lowStock,
+                icon: Icons.trending_down,
+                color: warning,
+                valueKey: 'low-stock-count',
+                attention: StockAttention.lowStock,
+              ),
+            ),
+            Divider(height: 1, color: border),
+            pair(
+              _metric(
+                context,
+                label: ms ? 'Hampir Luput' : 'Expiring Soon',
+                value: nearExpiry,
+                icon: Icons.schedule_outlined,
+                color: warning,
+                valueKey: 'near-expiry-count',
+              ),
+              _metric(
+                context,
+                label: ms ? 'Kehabisan Stok' : StockAttention.outOfStock.label,
+                value: outOfStock,
+                icon: Icons.remove_circle_outline,
+                color: colors.error,
+                valueKey: 'out-of-stock-count',
+                attention: StockAttention.outOfStock,
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

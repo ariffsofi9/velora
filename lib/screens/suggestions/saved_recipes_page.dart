@@ -11,6 +11,7 @@ import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart'
     hide SavedRecipesPage;
 import 'workspace_recipe_details.dart';
+import 'widgets_suggestions/discover_recipe_thumbnail.dart';
 
 const _expired = 'Workspace access changed. Reopen Saved Recipes.';
 
@@ -28,12 +29,14 @@ class SavedRecipesPage extends StatefulWidget {
   final WorkspaceInventoryRepository? inventoryRepository;
   final bool compact;
   final ValueChanged<String>? onArchived;
+  final ValueChanged<String>? onRestored;
   const SavedRecipesPage({
     super.key,
     required this.repository,
     this.inventoryRepository,
     this.compact = false,
     this.onArchived,
+    this.onRestored,
   });
   @override
   State<SavedRecipesPage> createState() => _SavedRecipesPageState();
@@ -143,6 +146,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   SessionSavedRecipeCursor? _cursor;
   bool _loading = false;
   bool _pending = false;
+  bool _lifecycleInFlight = false;
   bool _retryMore = false;
   String? _error;
   final _details = <ValueNotifier<bool>>{};
@@ -165,6 +169,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   void clearData() {
     _items = [];
     _pending = false;
+    _lifecycleInFlight = false;
     _cursor = null;
     _loading = false;
     _error = null;
@@ -190,7 +195,12 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   }
 
   Future<void> _load({bool more = false}) async {
-    if (!ensureCurrent() || _loading || (more && _cursor == null)) return;
+    if (!ensureCurrent() ||
+        _lifecycleInFlight ||
+        _loading ||
+        (more && _cursor == null)) {
+      return;
+    }
     final source = repository, mode = _mode, cursor = more ? _cursor : null;
     final requestRevision = ++revision;
     _loading = true;
@@ -230,7 +240,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   }
 
   void _filter(String mode) {
-    if (!ensureCurrent() || mode == _mode) return;
+    if (!ensureCurrent() || _lifecycleInFlight || mode == _mode) return;
     revision++;
     clearData();
     _mode = mode;
@@ -260,8 +270,12 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
             access: access,
             parentCurrent: parentCurrent,
             onChanged: (archived) {
-              if (archived && parentCurrent()) {
-                widget.onArchived?.call(item.recipeId);
+              if (parentCurrent()) {
+                if (archived) {
+                  widget.onArchived?.call(item.recipeId);
+                } else {
+                  widget.onRestored?.call(item.recipeId);
+                }
               }
               if (parentCurrent()) _load();
             },
@@ -274,47 +288,37 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
     }
   }
 
+  bool get _ms => Localizations.localeOf(context).languageCode == 'ms';
+
+  bool get _canChange =>
+      current &&
+      session?.workspace.isOwner == true &&
+      repository.canMutate &&
+      !_lifecycleInFlight &&
+      !_pending &&
+      !_loading;
+
   Future<void> _remove(SavedRecipeSummary item) async {
-    final activeSession = session;
+    if (!ensureCurrent() ||
+        !_canChange ||
+        !_items.contains(item) ||
+        item.isArchived) {
+      return;
+    }
+
+    final activeSession = session!;
     final source = repository;
-    if (_pending ||
-        _loading ||
-        activeSession == null ||
-        !ensureCurrent() ||
-        !activeSession.workspace.isOwner ||
-        !source.canMutate) {
-      return;
-    }
     final epoch = revision;
-    final ms = Localizations.localeOf(context).languageCode == 'ms';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(ms ? 'Alih keluar resipi?' : 'Remove saved recipe?'),
-        content: Text(item.title),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(ms ? 'Batal' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(ms ? 'Alih keluar' : 'Remove'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted ||
-        confirmed != true ||
-        !accepts(epoch) ||
-        _pending ||
-        !identical(source, repository) ||
-        !source.canMutate) {
-      return;
-    }
-    setState(() => _pending = true);
+    final ownerBinding = binding;
+    final ms = _ms;
+
+    setState(() {
+      _lifecycleInFlight = true;
+      _error = null;
+    });
+
     try {
-      await source.lifecycle(
+      final acknowledgement = await source.lifecycle(
         SavedRecipeLifecycleIntent(
           expectedCafeId: activeSession.workspace.cafeId,
           expectedMembershipGeneration:
@@ -325,48 +329,378 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
           action: 'archive',
         ),
       );
-      if (accepts(epoch)) {
-        widget.onArchived?.call(item.recipeId);
-        await _load();
+
+      if (!accepts(epoch) || !identical(source, repository)) {
+        return;
       }
+
+      if (acknowledgement.data['isArchived'] != true) {
+        setState(() {
+          _pending = true;
+          _error = ms
+              ? 'Semak status resipi sebelum mencuba lagi.'
+              : 'Check recipe status before retrying.';
+        });
+        return;
+      }
+
+      setState(() {
+        _items = _items
+            .where((entry) => entry.recipeId != item.recipeId)
+            .toList();
+      });
+
+      widget.onArchived?.call(item.recipeId);
+
+      _lifecycleInFlight = false;
+      await _load();
+
+      if (!mounted ||
+          !current ||
+          binding != ownerBinding ||
+          !identical(source, repository)) {
+        return;
+      }
+
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      final messenger = _notificationMessenger;
+      if (messenger == null) return;
+      messenger.clearSnackBars();
+      messenger.removeCurrentSnackBar();
+
+      _showRemovalNotification(
+        messenger,
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          showCloseIcon: true,
+          content: Text(
+            ms ? 'Resipi dialih keluar.' : 'Recipe removed from saved recipes.',
+          ),
+          duration: const Duration(seconds: 4),
+          action: acknowledgement.changed && !_pending && _error == null
+              ? SnackBarAction(
+                  label: ms ? 'Buat asal' : 'Undo',
+                  onPressed: () => _undoRemove(
+                    item,
+                    acknowledgement.version,
+                    ownerBinding,
+                    source,
+                  ),
+                )
+              : null,
+        ),
+      );
     } catch (error) {
       if (!accepts(epoch) || rejectAccess(error)) return;
+
       setState(() {
         _pending = error is SavedRecipeException && error.outcomeUnknown;
+        _retryMore = false;
         _error = _pending
-            ? 'Confirmation pending. Check the result before retrying.'
-            : 'Saved recipe could not be removed.';
+            ? (ms
+                  ? 'Pengesahan belum selesai. Semak status resipi.'
+                  : 'Confirmation pending. Check the result before retrying.')
+            : (ms
+                  ? 'Resipi tidak dapat dialih keluar.'
+                  : 'Saved recipe could not be removed.');
       });
+    } finally {
+      if (accepts(epoch) && _lifecycleInFlight) {
+        setState(() => _lifecycleInFlight = false);
+      }
     }
   }
 
-  Widget _compactRow(SavedRecipeSummary item) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: const Icon(Icons.restaurant_menu_outlined),
-    title: Text(item.title),
-    onTap: () => _open(item),
-    trailing:
-        session?.workspace.isOwner == true && repository.canMutate && !_pending
-        ? PopupMenuButton<String>(
-            onSelected: (_) => _remove(item),
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'remove',
-                child: Text(
-                  Localizations.localeOf(context).languageCode == 'ms'
-                      ? 'Alih keluar'
-                      : 'Remove',
+  Future<void> _undoRemove(
+    SavedRecipeSummary item,
+    int archivedVersion,
+    int ownerBinding,
+    WorkspaceSavedRecipeRepository source,
+  ) async {
+    if (!mounted ||
+        binding != ownerBinding ||
+        !identical(source, repository) ||
+        !ensureCurrent()) {
+      return;
+    }
+
+    final ms = _ms;
+
+    if (!_canChange) {
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      final messenger = _notificationMessenger;
+      if (messenger == null) return;
+      messenger.clearSnackBars();
+      messenger.removeCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            ms
+                ? 'Resipi tidak dapat dipulihkan sekarang.'
+                : 'Recipe cannot be restored right now.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final activeSession = session!;
+    final epoch = revision;
+
+    setState(() {
+      _lifecycleInFlight = true;
+      _error = null;
+    });
+
+    try {
+      final acknowledgement = await source.lifecycle(
+        SavedRecipeLifecycleIntent(
+          expectedCafeId: activeSession.workspace.cafeId,
+          expectedMembershipGeneration:
+              activeSession.workspace.membershipGeneration,
+          idempotencyKey: newSavedRecipeKey(),
+          recipeId: item.recipeId,
+          expectedVersion: archivedVersion,
+          action: 'restore',
+        ),
+      );
+
+      if (!accepts(epoch) || !identical(source, repository)) {
+        return;
+      }
+
+      if (acknowledgement.data['isArchived'] != false) {
+        setState(() {
+          _pending = true;
+          _error = ms
+              ? 'Semak status resipi.'
+              : 'Check recipe status before retrying.';
+        });
+        return;
+      }
+
+      widget.onRestored?.call(item.recipeId);
+      _lifecycleInFlight = false;
+      await _load();
+
+      if (!mounted ||
+          !current ||
+          binding != ownerBinding ||
+          !identical(source, repository)) {
+        return;
+      }
+
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      final messenger = _notificationMessenger;
+      if (messenger == null) return;
+      messenger.clearSnackBars();
+      messenger.removeCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          content: Text(ms ? 'Resipi dipulihkan.' : 'Recipe restored.'),
+        ),
+      );
+    } catch (error) {
+      if (!accepts(epoch) || rejectAccess(error)) return;
+
+      setState(() {
+        _pending = error is SavedRecipeException && error.outcomeUnknown;
+        _retryMore = false;
+        _error = _pending
+            ? (ms
+                  ? 'Pengesahan belum selesai.'
+                  : 'Restore confirmation pending.')
+            : (ms
+                  ? 'Resipi tidak dapat dipulihkan.'
+                  : 'Recipe could not be restored.');
+      });
+    } finally {
+      if (accepts(epoch) && _lifecycleInFlight) {
+        setState(() => _lifecycleInFlight = false);
+      }
+    }
+  }
+
+  Widget _compactRow(SavedRecipeSummary item) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Column(
+      key: ValueKey('saved-row-${item.recipeId}'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _open(item),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          key: ValueKey('saved-thumbnail-${item.recipeId}'),
+                          width: 64,
+                          height: 64,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: DiscoverRecipeThumbnail(
+                              title: item.title,
+                              ms: _ms,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.35,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 14,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      _ms
+                                          ? 'Disimpan pada ${MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(item.createdAt).toLocal())}'
+                                          : 'Saved on ${MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(item.createdAt).toLocal())}',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            fontSize: 12,
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
+              IconButton(
+                key: ValueKey('saved-bookmark-${item.recipeId}'),
+                tooltip: _canChange
+                    ? (_ms ? 'Alih keluar resipi' : 'Unsave recipe')
+                    : (_ms ? 'Resipi disimpan' : 'Saved recipe'),
+                onPressed: _canChange ? () => _remove(item) : null,
+                iconSize: 24,
+                icon: Icon(Icons.bookmark_rounded, color: colors.primary),
+              ),
             ],
-          )
-        : null,
-  );
+          ),
+        ),
+        Divider(
+          height: 1,
+          thickness: 0.7,
+          indent: 76,
+          color: theme.brightness == Brightness.dark
+              ? const Color(0xFF39393B)
+              : const Color(0xFFE8E8EA),
+        ),
+      ],
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => ScaffoldMessenger(
+    child: Builder(
+      builder: (context) {
+        _notificationContext = context;
+        return _buildScaffold(context);
+      },
+    ),
+  );
+
+  BuildContext? _notificationContext;
+
+  ScaffoldMessengerState? get _notificationMessenger {
+    final target = _notificationContext;
+    if (!mounted || target == null || !target.mounted) return null;
+    return ScaffoldMessenger.maybeOf(target);
+  }
+
+  Timer? _removalNotificationTimer;
+
+  @override
+  void deactivate() {
+    _removalNotificationTimer?.cancel();
+    _removalNotificationTimer = null;
+    super.deactivate();
+  }
+
+  void _showRemovalNotification(
+    ScaffoldMessengerState messenger,
+    SnackBar notification,
+  ) {
+    _removalNotificationTimer?.cancel();
+    _removalNotificationTimer = null;
+
+    final controller = messenger.showSnackBar(notification);
+    final target = _notificationContext;
+
+    if (target == null ||
+        !target.mounted ||
+        MediaQuery.of(target).accessibleNavigation) {
+      return;
+    }
+
+    final timer = Timer(notification.duration, () {
+      _removalNotificationTimer = null;
+
+      if (!mounted || !messenger.mounted) return;
+      controller.close();
+    });
+
+    _removalNotificationTimer = timer;
+
+    unawaited(
+      controller.closed.then<void>((_) {
+        timer.cancel();
+
+        if (identical(_removalNotificationTimer, timer)) {
+          _removalNotificationTimer = null;
+        }
+      }),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) => Scaffold(
     backgroundColor: Theme.of(context).colorScheme.surface,
     appBar: AppBar(
+      centerTitle: widget.compact ? true : null,
       title: Text(
         widget.compact && Localizations.localeOf(context).languageCode == 'ms'
             ? 'Resipi Disimpan'
@@ -379,35 +713,68 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 760),
               child: ListView(
-                padding: const EdgeInsets.all(AppSpacing.lg),
+                padding: widget.compact
+                    ? const EdgeInsets.fromLTRB(16, 8, 16, 20)
+                    : const EdgeInsets.all(AppSpacing.lg),
                 children: [
-                  Text(
-                    widget.compact &&
-                            Localizations.localeOf(context).languageCode == 'ms'
-                        ? 'Koleksi resipi ruang kerja'
-                        : 'Shared workspace library',
-                  ),
+                  if (!widget.compact) const Text('Shared workspace library'),
                   if (widget.compact) ...[
                     if (session?.workspace.limitedOffline == true)
                       const Text('Offline · cached recipes'),
-                    const SizedBox(height: 12),
                     TextField(
                       key: const ValueKey('saved-recipe-search'),
                       decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.search),
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        isDense: true,
+                        floatingLabelBehavior: FloatingLabelBehavior.never,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        filled: true,
+                        fillColor:
+                            Theme.of(context).brightness == Brightness.dark
+                            ? const Color(0xFF303032)
+                            : const Color(0xFFEBEBED),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
                         labelText:
                             Localizations.localeOf(context).languageCode == 'ms'
-                            ? 'Cari resipi'
-                            : 'Search recipes',
+                            ? 'Cari resipi disimpan'
+                            : 'Search saved recipes',
                       ),
                       onChanged: (value) =>
                           setState(() => _query = value.trim().toLowerCase()),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _cursor == null
-                          ? '${_items.length} saved recipes'
-                          : '${_items.length} saved recipes loaded',
+                      _query.isNotEmpty
+                          ? (_ms
+                                ? '${_items.where((i) => i.title.toLowerCase().contains(_query)).length} resipi sepadan'
+                                : '${_items.where((i) => i.title.toLowerCase().contains(_query)).length} matching recipes')
+                          : _cursor == null
+                          ? (_ms
+                                ? '${_items.length} resipi'
+                                : '${_items.length} recipes')
+                          : (_ms
+                                ? '${_items.length} resipi dimuatkan'
+                                : '${_items.length} recipes loaded'),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                   if (_pending) ...[
@@ -422,7 +789,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                       child: const Text('Check confirmation'),
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  if (!widget.compact) const SizedBox(height: 12),
                   if (!widget.compact)
                     Wrap(
                       spacing: 8,
@@ -453,7 +820,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                           ),
                       ],
                     ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: widget.compact ? 8 : 16),
                   if (_loading && _items.isEmpty)
                     const LoadingSkeleton(
                       key: ValueKey('saved-recipes-loading'),
@@ -471,7 +838,11 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                       _items.every(
                         (i) => !i.title.toLowerCase().contains(_query),
                       ))
-                    const Text('No matching recipes in the loaded list.'),
+                    Text(
+                      _ms
+                          ? 'Tiada resipi sepadan.'
+                          : 'No matching recipes in the loaded list.',
+                    ),
                   for (final item in _items)
                     if (widget.compact)
                       if (item.title.toLowerCase().contains(_query))

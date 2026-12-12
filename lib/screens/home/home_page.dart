@@ -32,7 +32,7 @@ import '../inventory/inventory_page.dart';
 import '../inventory/stock/stock_adjustment_page.dart';
 import '../suggestions/suggestions_page.dart';
 import '../settings/settings_page.dart';
-import '../alerts/alerts_page.dart';
+import '../notifications/notifications_page.dart';
 import '../notifications/notification_service.dart';
 import '../../models/inventory_item.dart';
 import '../activity/activity_page.dart';
@@ -123,6 +123,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _selectedIndex = 0;
+  final _visitedTabs = <int>{0};
 
   late List<Widget> _pages;
   late WorkspaceInventoryRepository _inventoryRepository;
@@ -152,6 +153,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.workspaceSession.addListener(_watchNotifications);
     _configureRepositories();
   }
 
@@ -184,7 +186,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       widget.offlineInventoryRest,
     );
     if (sessionChanged) {
+      oldWidget.workspaceSession.removeListener(_watchNotifications);
+      widget.workspaceSession.addListener(_watchNotifications);
       _configureRepositories();
+      _visitedTabs
+        ..clear()
+        ..add(_selectedIndex);
     }
     if (sessionChanged || transportChanged) {
       _configureInventoryMutations();
@@ -425,6 +432,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.workspaceSession.removeListener(_watchNotifications);
     _stopNotifications();
     _notifications?.dispose();
     _notifications = null;
@@ -462,12 +470,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _notifications?.dispose();
     _notifications = null;
 
-    const project = String.fromEnvironment('VELORA_FIREBASE_PROJECT');
-
-    if (project != HttpsWorkspaceInventory.realProject ||
-        kIsWeb ||
-        defaultTargetPlatform != TargetPlatform.android ||
-        widget.offlineInventoryRest != null ||
+    if (widget.offlineInventoryRest != null ||
         _policy?.state != AndroidPilotState.normal ||
         _buildPolicy.state != AndroidPilotState.normal) {
       return;
@@ -478,7 +481,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     try {
       auth = FirebaseAuth.instance;
-      if (auth.app.options.projectId != project) return;
+      if (auth.app.options.projectId != HttpsWorkspaceInventory.realProject) {
+        return;
+      }
     } catch (_) {
       return;
     }
@@ -489,12 +494,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         auth.currentUser?.uid == workspace.uid &&
         auth.currentUser?.emailVerified == true;
 
-    if (!current() || !workspace.isActive) return;
+    if (!current() || !workspace.canReadCached) return;
 
     final service = NotificationService(session: workspace, isCurrent: current);
 
     _notifications = service;
-    unawaited(service.load());
     _watchNotifications();
   }
 
@@ -511,6 +515,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
 
+    if (!service.ready) unawaited(service.load());
     final revision = _notificationRevision;
 
     _notificationSubscription = repository.watchItems().listen(
@@ -530,7 +535,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       },
       onError: (Object _) {
-        // Inventory and Alerts keep their own existing error handling.
+        // Notifications reports errors from its scoped inventory stream.
       },
     );
   }
@@ -556,15 +561,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         savedRecipesRepository:
             widget.savedRecipesRepository ?? _realSavedRecipes,
         onAddTap: _openAddItem,
-        onInventoryTap: () => setState(() => _selectedIndex = 1),
+        onInventoryTap: () => _changePage(1),
         onStockInTap: stockAdjuster == null
             ? null
             : () => _openStock(StockAdjustmentType.stockIn),
         onStockOutTap: stockAdjuster == null
             ? null
             : () => _openStock(StockAdjustmentType.stockOut),
-        onAlertTap: _openAlerts,
-        onStockAlertTap: (attention) => _openAlerts(stockAttention: attention),
+        onAlertTap: _openNotifications,
+        onStockAlertTap: (attention) =>
+            _openNotifications(stockAttention: attention),
         onActivityTap: _openActivity,
       ),
       InventoryPage(
@@ -596,7 +602,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
 
-    setState(() => _selectedIndex = index);
+    if (index == _selectedIndex) return;
+    setState(() {
+      _selectedIndex = index;
+      _visitedTabs.add(index);
+    });
   }
 
   Route<void>? _featureRoute;
@@ -671,20 +681,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  void _openAlerts({StockAttention? stockAttention}) {
+  void _openNotifications({StockAttention? stockAttention}) {
     final workspace = widget.workspaceSession;
     final repository = _inventoryRepository;
     if (!workspace.canReadCached || !identical(repository.session, workspace)) {
       return;
     }
     final mutations = _realInventory ?? _inventoryMutations;
+    final service = _notifications;
     _openFeature(
-      (_) => AlertsPage(
+      (_) => NotificationsPage(
         workspaceSession: workspace,
         repository: repository,
         inventoryMutations: mutations,
         initialStockAttention: stockAttention,
-        notifications: _notifications,
+        notifications: service,
+        onRetryInventory: () {
+          if (mounted && identical(_notifications, service)) {
+            _watchNotifications();
+          }
+        },
       ),
     );
   }
@@ -703,7 +719,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final content = widget.workspaceSession.canReadCached
         ? KeyedSubtree(
             key: ObjectKey(widget.workspaceSession),
-            child: _pages[_selectedIndex],
+            child: IndexedStack(
+              index: _selectedIndex,
+              children: [
+                for (var index = 0; index < _pages.length; index++)
+                  if (_visitedTabs.contains(index))
+                    _HomeTab(
+                      selected: index == _selectedIndex,
+                      child: _pages[index],
+                    )
+                  else
+                    const SizedBox.shrink(),
+              ],
+            ),
           )
         : const Center(child: Text('Workspace access could not be verified.'));
     return Scaffold(
@@ -714,4 +742,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       bottomNavigationBar: navigation,
     );
   }
+}
+
+class _HomeTab extends StatefulWidget {
+  const _HomeTab({required this.selected, required this.child});
+
+  final bool selected;
+  final Widget child;
+
+  @override
+  State<_HomeTab> createState() => _HomeTabState();
+}
+
+class _HomeTabState extends State<_HomeTab> {
+  final _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TickerMode(
+    enabled: widget.selected,
+    child: ExcludeFocus(
+      excluding: !widget.selected,
+      child: PrimaryScrollController(
+        controller: _scrollController,
+        child: widget.child,
+      ),
+    ),
+  );
 }

@@ -55,6 +55,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
   bool _unconfirmed = false;
   String? _error;
 
+  bool get _ms => Localizations.localeOf(context).languageCode == 'ms';
+
   bool get _current => mounted && widget.isCurrent();
 
   bool get _photoChanged => !listEquals(_originalPhoto, _draftPhoto);
@@ -126,16 +128,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
         discard = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
-            title: const Text('Discard changes?'),
-            content: const Text('Your unsaved profile changes will be lost.'),
+            title: Text(_ms ? 'Buang perubahan?' : 'Discard changes?'),
+            content: Text(
+              _ms
+                  ? 'Perubahan profil yang belum disimpan akan hilang.'
+                  : 'Your unsaved profile changes will be lost.',
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Keep editing'),
+                child: Text(_ms ? 'Teruskan penyuntingan' : 'Keep editing'),
               ),
               TextButton(
                 onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Discard'),
+                child: Text(_ms ? 'Buang' : 'Discard'),
               ),
             ],
           ),
@@ -164,7 +170,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
     if (name.isEmpty || name.length > 80) {
       setState(() {
-        _error = 'Enter a name between 1 and 80 characters.';
+        _error = _ms
+            ? 'Masukkan nama antara 1 hingga 80 aksara.'
+            : 'Enter a name between 1 and 80 characters.';
       });
       return;
     }
@@ -222,8 +230,21 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
     if (!_current) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Edit Profile')),
-        body: const Center(child: Text('Profile editing unavailable')),
+        appBar: AppBar(
+          centerTitle: true,
+          toolbarHeight: MediaQuery.textScalerOf(context).scale(18) * 2 + 20,
+          title: Text(
+            _ms ? 'Sunting Profil' : 'Edit Profile',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+        ),
+        body: Center(
+          child: Text(
+            _ms
+                ? 'Penyuntingan profil tidak tersedia'
+                : 'Profile editing unavailable',
+          ),
+        ),
       );
     }
 
@@ -236,21 +257,26 @@ class _EditProfilePageState extends State<EditProfilePage> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Edit Profile'),
-          centerTitle: false,
+          title: Text(
+            _ms ? 'Sunting Profil' : 'Edit Profile',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ),
+          centerTitle: true,
+          toolbarHeight: MediaQuery.textScalerOf(context).scale(18) * 2 + 20,
           leading: IconButton(
-            tooltip: 'Back',
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onPressed: _saving || _picking ? null : _cancel,
             icon: const BackButtonIcon(),
           ),
         ),
         body: SafeArea(
           top: false,
-          child: Center(
+          child: Align(
+            alignment: Alignment.topCenter,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -277,12 +303,18 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         });
                       },
                     ),
-                    const SizedBox(height: 24),
-                    const Divider(),
-                    const SizedBox(height: 16),
-                    Text('Personal information', style: text.titleMedium),
-                    const SizedBox(height: 16),
-                    Text('Display name', style: text.labelLarge),
+                    const SizedBox(height: 12),
+                    const Divider(height: 1),
+                    const SizedBox(height: 12),
+                    Text(
+                      _ms ? 'Maklumat peribadi' : 'Personal information',
+                      style: text.titleSmall,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      _ms ? 'Nama paparan' : 'Display name',
+                      style: text.labelLarge,
+                    ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _name,
@@ -293,9 +325,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       onChanged: (_) {
                         setState(() => _error = null);
                       },
-                      decoration: const InputDecoration(
-                        hintText: 'Enter your name',
-                        constraints: BoxConstraints(minHeight: 48),
+                      decoration: InputDecoration(
+                        hintText: _ms
+                            ? 'Masukkan nama anda'
+                            : 'Enter your name',
+                        constraints: const BoxConstraints(minHeight: 48),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -304,11 +338,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       spacing: 8,
                       runSpacing: 4,
                       children: [
-                        Text('Email address', style: text.labelLarge),
+                        Text(
+                          _ms ? 'Alamat e-mel' : 'Email address',
+                          style: text.labelLarge,
+                        ),
                         Text(
                           widget.emailVerified
-                              ? 'Verified'
-                              : 'Email unverified',
+                              ? (_ms ? 'Disahkan' : 'Verified')
+                              : (_ms
+                                    ? 'E-mel belum disahkan'
+                                    : 'Email unverified'),
                           style: text.labelMedium?.copyWith(
                             color: widget.emailVerified
                                 ? dark
@@ -352,7 +391,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Your account email cannot be edited here.',
+                      _ms
+                          ? 'E-mel akaun anda tidak boleh disunting di sini.'
+                          : 'Your account email cannot be edited here.',
                       style: text.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
@@ -380,7 +421,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 16),
                     ElevatedButton(
                       onPressed: _canSave ? _save : null,
                       style: ElevatedButton.styleFrom(
@@ -388,7 +429,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         backgroundColor: colors.primary,
                         foregroundColor: colors.onPrimary,
                       ),
-                      child: Text(_saving ? 'Saving...' : 'Save Changes'),
+                      child: Text(
+                        _saving
+                            ? (_ms ? 'Menyimpan…' : 'Saving...')
+                            : (_ms ? 'Simpan Perubahan' : 'Save Changes'),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     TextButton(
@@ -396,7 +441,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       style: TextButton.styleFrom(
                         minimumSize: const Size(0, 48),
                       ),
-                      child: const Text('Cancel'),
+                      child: Text(_ms ? 'Batal' : 'Cancel'),
                     ),
                   ],
                 ),

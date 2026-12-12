@@ -131,8 +131,12 @@ class _DashboardPageState extends State<DashboardPage> {
     if (!session.isActive ||
         !identical(_inventoryRepository.session, session)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Workspace access could not be verified.'),
+        SnackBar(
+          content: Text(
+            Localizations.localeOf(context).languageCode == 'ms'
+                ? 'Akses ruang kerja tidak dapat disahkan.'
+                : 'Workspace access could not be verified.',
+          ),
         ),
       );
       return;
@@ -175,33 +179,29 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  Widget _buildNotificationBell(List<InventoryItem> items) {
-    final now = DateTime.now();
-    var count = 0;
-
-    if (_hasVerifiedInventory) {
-      for (final item in items) {
-        if (item.isArchived) continue;
-
-        if (LowStockPolicy.attention(item) != null) {
-          count++;
-        }
-
-        if (InventoryExpiryPolicy.isExpired(item.expiryDate, now: now) ||
-            InventoryExpiryPolicy.isNearExpiry(item.expiryDate, now: now)) {
-          count++;
-        }
-      }
+  Widget _buildNotificationBell() {
+    final service = widget.notifications;
+    if (service == null ||
+        !identical(service.session, widget.workspaceSession)) {
+      return NotificationBell(onTap: widget.onAlertTap, compact: true);
     }
-
-    return NotificationBell(onTap: widget.onAlertTap, unreadCount: count);
+    return ListenableBuilder(
+      listenable: Listenable.merge([service, widget.workspaceSession]),
+      builder: (context, _) => NotificationBell(
+        onTap: widget.onAlertTap,
+        compact: true,
+        unreadCount: _hasVerifiedInventory ? service.unreadCount : 0,
+      ),
+    );
   }
 
   void _showMutationsUnavailable(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
-          'Inventory changes are unavailable until secure workspace updates are enabled.',
+          Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Perubahan inventori tidak tersedia sehingga kemas kini ruang kerja yang selamat didayakan.'
+              : 'Inventory changes are unavailable until secure workspace updates are enabled.',
         ),
       ),
     );
@@ -260,10 +260,13 @@ class _DashboardPageState extends State<DashboardPage> {
                       auth: FirebaseAuth.instance,
                       session: widget.workspaceSession,
                       displayName: user.displayName ?? '',
-                      radius: 20,
+                      radius: 15,
+                      usePersonFallback: true,
                     )
                   : null,
-              businessIdentity: widget.workspaceSession.businessIdentityLabel,
+              businessIdentity:
+                  widget.workspaceSession.businessName ??
+                  widget.workspaceSession.workspaceCategory,
               totalItems: items.length,
               nearExpiry: _nearExpiryCount(items),
               lowStock: lowStock,
@@ -273,7 +276,7 @@ class _DashboardPageState extends State<DashboardPage> {
                     (item) => InventoryExpiryPolicy.isExpired(item.expiryDate),
                   )
                   .length,
-              notificationBell: _buildNotificationBell(items),
+              notificationBell: _buildNotificationBell(),
               recentActivity: RecentActivityCard(
                 workspaceSession: widget.workspaceSession,
                 activityRepository: _activityRepository,
@@ -347,7 +350,9 @@ class _DashboardSkeleton extends StatelessWidget {
           ),
           child: LoadingSkeleton(
             key: const ValueKey('dashboard-loading'),
-            label: 'Loading dashboard',
+            label: Localizations.localeOf(context).languageCode == 'ms'
+                ? 'Memuatkan papan pemuka'
+                : 'Loading dashboard',
             child: ListView(
               padding: EdgeInsets.symmetric(
                 horizontal: gutter,

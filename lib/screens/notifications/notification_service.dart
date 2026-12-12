@@ -164,11 +164,33 @@ class NotificationService extends ChangeNotifier {
     await _commit(expiry: value);
   });
 
-  Future<void> markAllRead() => _enqueue(() async {
-    await _commit(
-      history: _history.map((item) => item.copyWith(isRead: true)).toList(),
-    );
-  });
+  Future<bool> markAllRead() => _markRead();
+
+  Future<bool> markRead(String id) => _markRead(id: id);
+
+  Future<bool> _markRead({String? id}) async {
+    final revision = session.authorityRevision;
+    var saved = false;
+    await _enqueue(() async {
+      if (session.authorityRevision != revision) return;
+      final matching = _history.where((item) => id == null || item.id == id);
+      if (id != null && matching.isEmpty) return;
+      if (matching.every((item) => item.isRead)) {
+        saved = true;
+        return;
+      }
+      saved = await _commit(
+        history: [
+          for (final item in _history)
+            if (!item.isRead && (id == null || item.id == id))
+              item.copyWith(isRead: true)
+            else
+              item,
+        ],
+      );
+    });
+    return saved && canAccess && session.authorityRevision == revision;
+  }
 
   Future<void> toggleRead(String id) => _enqueue(() async {
     await _commit(

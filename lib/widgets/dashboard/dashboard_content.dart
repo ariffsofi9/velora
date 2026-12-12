@@ -67,6 +67,7 @@ class DashboardContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final text = Theme.of(context).textTheme;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -99,7 +100,7 @@ class DashboardContent extends StatelessWidget {
             ],
             const SizedBox(height: 18),
             Text(
-              'Quick Actions',
+              ms ? 'Tindakan Pantas' : 'Quick Actions',
               style: text.titleMedium?.copyWith(
                 color: Theme.of(context).colorScheme.onSurface,
                 fontWeight: FontWeight.w600,
@@ -112,32 +113,39 @@ class DashboardContent extends StatelessWidget {
                     size.maxWidth >= 300 &&
                     MediaQuery.textScalerOf(context).scale(12) <= 16;
                 final actions = [
-                  _action(context, 'Add Item', Icons.add_rounded, onAddTap),
                   _action(
                     context,
-                    onStockInTap == null ? 'Inventory' : 'Stock In',
+                    ms ? 'Tambah Item' : 'Add Item',
+                    Icons.add_rounded,
+                    onAddTap,
+                  ),
+                  _action(
+                    context,
+                    onStockInTap == null
+                        ? (ms ? 'Inventori' : 'Inventory')
+                        : (ms ? 'Stok Masuk' : 'Stock In'),
                     onStockInTap == null
                         ? Icons.inventory_2_outlined
-                        : Icons.add_box_outlined,
+                        : Icons.south_west,
                     onStockInTap ?? onInventoryTap,
                   ),
                   if (onStockOutTap != null)
                     _action(
                       context,
-                      'Stock Out',
-                      Icons.outbox_outlined,
+                      ms ? 'Stok Keluar' : 'Stock Out',
+                      Icons.north_east,
                       onStockOutTap!,
                     ),
                   _action(
                     context,
-                    'Discover AI',
-                    Icons.explore_outlined,
+                    ms ? 'Teroka AI' : 'Discover AI',
+                    Icons.auto_awesome_outlined,
                     onSuggestionTap,
                   ),
                   if (onStockOutTap == null)
                     _action(
                       context,
-                      'Alerts',
+                      ms ? 'Makluman' : 'Alerts',
                       Icons.notifications_outlined,
                       onAlertTap,
                     ),
@@ -171,34 +179,47 @@ class DashboardContent extends StatelessWidget {
             constraints: const BoxConstraints(
               maxWidth: AppLayout.dashboardMaxWidth,
             ),
-            child: ListView(
-              padding: EdgeInsets.symmetric(
-                horizontal: inset,
-                vertical: AppSpacing.lg,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                DashboardHeader(
-                  notificationBell: notificationBell,
-                  firstName: firstName,
-                  photoUrl: photoUrl,
-                  avatar: avatar,
-                  businessIdentity: businessIdentity,
+                Padding(
+                  padding: EdgeInsets.fromLTRB(inset, 1, inset, 1),
+                  child: DashboardHeader(
+                    notificationBell: notificationBell,
+                    photoUrl: photoUrl,
+                    avatar: avatar,
+                  ),
                 ),
-                const SizedBox(height: 18),
-                if (split)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                const Divider(height: 1),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: inset,
+                      vertical: AppSpacing.lg,
+                    ),
                     children: [
-                      Expanded(flex: 3, child: summary),
-                      const SizedBox(width: AppSpacing.lg),
-                      Expanded(flex: 2, child: recentActivity),
+                      DashboardGreeting(
+                        firstName: firstName,
+                        businessIdentity: businessIdentity,
+                      ),
+                      const SizedBox(height: 18),
+                      if (split)
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: summary),
+                            const SizedBox(width: AppSpacing.lg),
+                            Expanded(flex: 2, child: recentActivity),
+                          ],
+                        )
+                      else ...[
+                        summary,
+                        const SizedBox(height: 18),
+                        recentActivity,
+                      ],
                     ],
-                  )
-                else ...[
-                  summary,
-                  const SizedBox(height: 18),
-                  recentActivity,
-                ],
+                  ),
+                ),
               ],
             ),
           ),

@@ -141,7 +141,6 @@ class VeloraApp extends StatelessWidget {
       '/home': contained ? (context) => WorkspaceGate(pilot: pilot) : blocked,
       '/add-item': blocked,
       '/discover': blocked,
-      '/alerts': blocked,
       '/business-setup': blocked,
     };
     final app = ValueListenableBuilder<Locale?>(

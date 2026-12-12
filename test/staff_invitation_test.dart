@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/screens/team/team_management_page.dart';
@@ -198,10 +199,10 @@ Future<void> _showManualCode(WidgetTester tester, [int index = 0]) async {
 }
 
 Finder _revokeButton([String? email]) => email == null
-    ? find.widgetWithText(TextButton, 'Revoke').first
+    ? find.byTooltip('Revoke').first
     : find.descendant(
         of: find.widgetWithText(ListTile, email),
-        matching: find.widgetWithText(TextButton, 'Revoke'),
+        matching: find.byTooltip('Revoke'),
       );
 
 Future<void> _confirmRevoke(WidgetTester tester, [String? email]) async {
@@ -1075,7 +1076,7 @@ void main() {
           tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
           isNull,
         );
-        expect(find.widgetWithText(TextButton, 'Revoke'), findsNothing);
+        expect(find.byTooltip('Revoke'), findsNothing);
         expect(service.creates, 0);
         expect(service.revokes, 0);
         await tester.pumpWidget(const SizedBox());
@@ -1732,6 +1733,76 @@ void main() {
       expect(find.textContaining('PRIVATE-TOKEN'), findsNothing);
     },
   );
+  for (final width in [320.0, 360.0, 393.0, 430.0, 768.0]) {
+    for (final scale in [1.0, 2.0]) {
+      for (final dark in [false, true]) {
+        for (final ms in [false, true]) {
+          testWidgets(
+            'Owner invitation fits $width, scale $scale, dark=$dark, Malay=$ms',
+            (tester) async {
+              tester.view.physicalSize = Size(width, 640);
+              tester.view.devicePixelRatio = 1;
+              addTearDown(tester.view.resetPhysicalSize);
+              addTearDown(tester.view.resetDevicePixelRatio);
+              final invites = _Invites();
+              final email =
+                  '${'inventorycoordinator' * 3}@riverside-catering.example.test';
+              await tester.pumpWidget(
+                MaterialApp(
+                  locale: Locale(ms ? 'ms' : 'en'),
+                  supportedLocales: const [Locale('en'), Locale('ms')],
+                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                  theme: dark ? AppTheme.dark : AppTheme.light,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(textScaler: TextScaler.linear(scale)),
+                    child: child!,
+                  ),
+                  home: _invitationPage(ownerMode: true, invitations: invites),
+                ),
+              );
+              await tester.pumpAndSettle();
+              final send = find.widgetWithText(
+                FilledButton,
+                ms ? 'Hantar Jemputan' : 'Send Invitation',
+              );
+              await tester.enterText(find.byType(TextField), email);
+              await tester.ensureVisible(send);
+              expect(tester.getSize(send).height, greaterThanOrEqualTo(48));
+              await tester.tap(send);
+              await tester.pumpAndSettle();
+              expect(invites.creates, 1);
+              final row = find.widgetWithText(ListTile, email);
+              await tester.scrollUntilVisible(
+                row,
+                120,
+                scrollable: find.byType(Scrollable).first,
+              );
+              final revoke = find.byTooltip(
+                ms ? 'Batalkan jemputan' : 'Revoke',
+              );
+              await tester.ensureVisible(revoke);
+              await tester.pumpAndSettle();
+              expect(revoke.hitTestable(), findsOneWidget);
+              expect(tester.getSize(revoke).height, greaterThanOrEqualTo(48));
+              await tester.tap(revoke);
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 250));
+              expect(find.byType(AlertDialog), findsOneWidget);
+              await tester.tap(
+                find.widgetWithText(TextButton, ms ? 'Batal' : 'Cancel'),
+              );
+              await tester.pumpAndSettle();
+              expect(invites.revokes, 0);
+              expect(tester.takeException(), isNull);
+            },
+          );
+        }
+      }
+    }
+  }
+
   testWidgets('owner creates one-time code and revokes without persistence', (
     tester,
   ) async {

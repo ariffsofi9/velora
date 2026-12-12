@@ -153,6 +153,23 @@ abstract final class AppTheme {
       );
     }
 
+    final compactTextTheme = textTheme.copyWith(
+      displayLarge: textTheme.displayLarge?.copyWith(fontSize: 32),
+      displayMedium: textTheme.displayMedium?.copyWith(fontSize: 28),
+      displaySmall: textTheme.displaySmall?.copyWith(fontSize: 24),
+      headlineLarge: textTheme.headlineLarge?.copyWith(fontSize: 24),
+      headlineMedium: textTheme.headlineMedium?.copyWith(fontSize: 22),
+      headlineSmall: textTheme.headlineSmall?.copyWith(fontSize: 20),
+      titleLarge: textTheme.titleLarge?.copyWith(fontSize: 18),
+      titleMedium: textTheme.titleMedium?.copyWith(fontSize: 14),
+      titleSmall: textTheme.titleSmall?.copyWith(fontSize: 13),
+      bodyLarge: textTheme.bodyLarge?.copyWith(fontSize: 14),
+      bodyMedium: textTheme.bodyMedium?.copyWith(fontSize: 13),
+      bodySmall: textTheme.bodySmall?.copyWith(fontSize: 12),
+      labelLarge: textTheme.labelLarge?.copyWith(fontSize: 13),
+      labelMedium: textTheme.labelMedium?.copyWith(fontSize: 12),
+      labelSmall: textTheme.labelSmall?.copyWith(fontSize: 11),
+    );
     final surface = light ? scheme.surface : scheme.surfaceContainer;
     final overlay = light ? scheme.surface : scheme.surfaceContainerHigh;
     final fieldBorder = light ? scheme.outlineVariant : scheme.outline;
@@ -170,8 +187,9 @@ abstract final class AppTheme {
         surfaceTintColor: Colors.transparent,
       ),
       scaffoldBackgroundColor: scheme.surface,
-      textTheme: textTheme,
+      textTheme: compactTextTheme,
       materialTapTargetSize: MaterialTapTargetSize.padded,
+      iconTheme: const IconThemeData(size: 20),
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.onSurface,
@@ -179,7 +197,7 @@ abstract final class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: textTheme.titleLarge,
+        titleTextStyle: compactTextTheme.titleLarge,
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(style: primaryButtonStyle),
       filledButtonTheme: FilledButtonThemeData(style: primaryButtonStyle),
@@ -255,7 +273,7 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
-        titleTextStyle: textTheme.titleLarge,
+        titleTextStyle: compactTextTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium,
       ),
       bottomSheetTheme: BottomSheetThemeData(

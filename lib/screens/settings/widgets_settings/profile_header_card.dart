@@ -19,14 +19,16 @@ class ProfileHeaderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final dark = colors.brightness == Brightness.dark;
     final name = user?.displayName?.trim().isNotEmpty == true
         ? user!.displayName!
         : user == null
-        ? 'Profile unavailable'
-        : 'No display name';
+        ? (ms ? 'Profil tidak tersedia' : 'Profile unavailable')
+        : (ms ? 'Tiada nama paparan' : 'No display name');
 
-    final email = user?.email ?? 'No email connected';
+    final email =
+        user?.email ?? (ms ? 'Tiada e-mel dipautkan' : 'No email connected');
     final photoUrl = allowLegacyPhoto ? user?.photoURL?.trim() : null;
     final uri = photoUrl == null ? null : Uri.tryParse(photoUrl);
     final photo =
@@ -39,18 +41,16 @@ class ProfileHeaderCard extends StatelessWidget {
         .split(RegExp(r'\s+'))
         .where((part) => part.isNotEmpty)
         .take(2)
-        .map((part) => part[0].toUpperCase())
+        .map((part) => part.characters.first.toUpperCase())
         .join();
 
     return Material(
-      color: dark ? colors.surfaceContainer : colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colors.outlineVariant),
-      ),
+      color: dark ? colors.surfaceContainer : const Color(0xFFF5F5F5),
+      borderRadius: BorderRadius.circular(16),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onEdit,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -62,11 +62,16 @@ class ProfileHeaderCard extends StatelessWidget {
                     backgroundColor: colors.primaryContainer,
                     foregroundImage: photo,
                     onForegroundImageError: photo == null ? null : (_, _) {},
-                    child: Text(
-                      initials.isEmpty ? 'V' : initials,
-                      style: TextStyle(
-                        color: colors.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
+                    child: Padding(
+                      padding: const EdgeInsets.all(5),
+                      child: FittedBox(
+                        child: Text(
+                          initials.isEmpty ? 'V' : initials,
+                          style: TextStyle(
+                            color: colors.onPrimaryContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -76,7 +81,7 @@ class ProfileHeaderCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(name, style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 3),
                     Text(
                       email,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -84,30 +89,32 @@ class ProfileHeaderCard extends StatelessWidget {
                       ),
                     ),
                     if (user != null) ...[
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 3),
                       if (user!.emailVerified)
                         Text(
-                          (Localizations.localeOf(context).languageCode == 'ms'
-                              ? 'Disahkan'
-                              : 'Verified'),
-                          style: TextStyle(
-                            color: dark
-                                ? AppDarkColors.information
-                                : AppColors.verified,
-                          ),
+                          ms ? 'Disahkan' : 'Verified',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: dark
+                                    ? AppDarkColors.information
+                                    : AppColors.verified,
+                              ),
                         )
                       else
-                        const Text('Email unverified'),
+                        Text(ms ? 'E-mel belum disahkan' : 'Email unverified'),
                     ],
                   ],
                 ),
               ),
               if (onEdit != null) ...[
                 const SizedBox(width: 8),
-                Icon(
-                  Icons.edit_outlined,
-                  color: colors.onSurfaceVariant,
-                  size: 20,
+                Tooltip(
+                  message: ms ? 'Sunting Profil' : 'Edit Profile',
+                  child: Icon(
+                    Icons.edit_outlined,
+                    color: colors.onSurfaceVariant,
+                    size: 20,
+                  ),
                 ),
               ],
             ],

@@ -7,12 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/models/inventory_item.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
 import 'package:velora/screens/home/widgets_home/recent_activity_card.dart';
+import 'package:velora/screens/notifications/notification_service.dart';
+import 'package:velora/screens/notifications/notifications_page.dart';
 import 'package:velora/screens/suggestions/suggestions_page.dart';
 import 'dashboard_test_fakes.dart';
 import 'home_saved_recipes_injection_test.dart' show E8SavedFixture, e8Session;
@@ -53,6 +56,84 @@ Widget app(Widget child, {double scale = 1, NavigatorObserver? observer}) =>
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('Dashboard badge follows the shared inbox and new alerts', (
+    tester,
+  ) async {
+    final now = DateTime(2026, 12, 12, 12);
+    final docs = [
+      WorkspaceInventoryDocument(
+        id: 'milk',
+        data: {
+          'name': 'Milk',
+          'category': 'General',
+          'quantity': 2,
+          'unit': 'L',
+          'createdAt': now,
+          'expiryDate': now.add(const Duration(days: 2)),
+        },
+      ),
+    ];
+    final inventory = dashboardInventoryRepository(
+      stream: Stream.multi((controller) {
+        controller.add(docs);
+        controller.close();
+      }),
+    );
+    final service = NotificationService(
+      session: dashboardSession,
+      isCurrent: () => true,
+      now: () => now,
+    );
+    addTearDown(service.dispose);
+    final item = InventoryItem.fromMap(docs.single.id, docs.single.data);
+    await service.observe([item]);
+    await tester.pumpWidget(
+      app(
+        Builder(
+          builder: (context) => DashboardPage(
+            workspaceSession: dashboardSession,
+            inventoryRepository: inventory,
+            notifications: service,
+            firestore: dashboardFirestore(),
+            onAlertTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => NotificationsPage(
+                  workspaceSession: dashboardSession,
+                  repository: inventory,
+                  notifications: service,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final badge = find.byKey(const ValueKey('notification-unread-badge'));
+    expect((tester.widget<Badge>(badge).label as Text).data, '2');
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 unread'), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
+    await tester.tap(find.text('Mark all as read'));
+    await tester.pumpAndSettle();
+    expect(find.text('0 unread'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Badge>(badge).isLabelVisible, isFalse);
+    await service.observe([item]);
+    await tester.pump();
+    expect(tester.widget<Badge>(badge).isLabelVisible, isFalse);
+    final out = InventoryItem.fromMap(docs.single.id, {
+      ...docs.single.data,
+      'quantity': 0,
+    });
+    await service.observe([out]);
+    await tester.pump();
+    expect(tester.widget<Badge>(badge).isLabelVisible, isTrue);
+    expect((tester.widget<Badge>(badge).label as Text).data, '1');
+  });
+
   for (final replacement in ['repository', 'workspace']) {
     testWidgets(
       'Discover subtree closes on $replacement replacement without popping unrelated routes',
@@ -147,14 +228,7 @@ void main() {
     testWidgets(
       'Dashboard greeting preserves full name or fallback: ${entry.key}',
       (tester) async {
-        await tester.pumpWidget(
-          app(
-            DashboardHeader(
-              firstName: entry.key,
-              notificationBell: const SizedBox.shrink(),
-            ),
-          ),
-        );
+        await tester.pumpWidget(app(DashboardGreeting(firstName: entry.key)));
         if (entry.value == 'Welcome back') {
           expect(find.text(entry.value), findsOneWidget);
         } else {

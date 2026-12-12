@@ -1,13 +1,17 @@
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/core/theme/app_tokens.dart';
 import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/models/saved_recipe.dart';
 import 'package:velora/repositories/workspace_saved_recipe_repository.dart'
     hide SavedRecipesPage;
 import 'package:velora/screens/suggestions/saved_recipes_page.dart';
 import 'package:velora/services/workspace_session.dart';
+import 'platform_journal_store_test.dart' as journal_fixture;
 
 String id(int i) => 'recipe_${i.toRadixString(16).padLeft(64, '0')}';
 const instant = '2026-11-12T00:00:00.000Z';
@@ -133,17 +137,84 @@ Map<String, Object?> cursor() => {
   'afterId': id(20),
 };
 
+class LifecyclePort implements SavedRecipeMutationPort {
+  final journal = journal_fixture.store(
+    journal_fixture.FakeTransactionalJournalEngine(),
+  );
+  final requests = <Map<String, Object?>>[];
+  Completer<void>? hold;
+  bool archived = false;
+  bool stale = false;
+  bool fail = false;
+  int version = 1;
+
+  @override
+  Future<Object?> mutate(
+    SavedRecipeSession session,
+    SavedRecipeIntent intent,
+  ) async {
+    final request = intent.request;
+    requests.add(request);
+    await hold?.future;
+    final archive = request['action'] == 'archive';
+    if (fail) {
+      throw const SavedRecipeException(SavedRecipeFailure.conflict);
+    }
+    final cafe = session.workspace.cafeId;
+    final oldVersion = version;
+    if (!stale) {
+      archived = archive;
+      version++;
+    }
+    return {
+      'schemaVersion': 1,
+      'cafeId': cafe,
+      'recipeId': id(1),
+      'contentDigest': 'a' * 64,
+      'version': stale ? oldVersion : version,
+      'isArchived': archive,
+      'outcome': archive ? 'archived' : 'restored',
+      'changed': true,
+      'replayed': false,
+      'requestHash': await journal.sha256(
+        jsonEncode([
+          'velora.saved-recipe.request.v1',
+          session.projectId,
+          session.uid,
+          cafe,
+          request['idempotencyKey'],
+        ]),
+      ),
+      'payloadHash': await journal.sha256(
+        jsonEncode([
+          'velora.saved-recipe.payload.v1',
+          [
+            'lifecycle',
+            cafe,
+            request['expectedMembershipGeneration'],
+            id(1),
+            oldVersion,
+            request['action'],
+          ],
+        ]),
+      ),
+    };
+  }
+}
+
 class Fixture {
   final ports = Ports();
   final changes = StreamController<SavedRecipeSession?>.broadcast(sync: true);
   SavedRecipeSession? current = session();
   late final WorkspaceSavedRecipeRepository repository;
-  Fixture({String uid = 'owner'}) {
+  Fixture({String uid = 'owner', LifecyclePort? lifecycle}) {
     current = session(uid: uid);
     repository = WorkspaceSavedRecipeRepository(
       pilotPolicy: _normalPolicy,
       readPort: ports,
       observationPort: ports,
+      mutationPort: lifecycle,
+      journal: lifecycle?.journal,
       currentSession: () => current,
       sessionChanges: changes.stream,
     );
@@ -189,6 +260,340 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  group('Final Option F compact acceptance', () {
+    Widget compactApp(Fixture f, {bool dark = false, double scale = 1}) =>
+        MaterialApp(
+          theme: dark ? AppTheme.dark : AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: SavedRecipesPage(repository: f.repository, compact: true),
+        );
+
+    Finder row(int i) => find.byKey(ValueKey('saved-row-${id(i)}'));
+
+    final search = find.byKey(const ValueKey('saved-recipe-search'));
+
+    testWidgets('compact thumbnail retains actual 64dp size', (tester) async {
+      final f = Fixture();
+      await tester.pumpWidget(compactApp(f));
+      await tester.pumpAndSettle();
+
+      final thumbnail = find.byKey(ValueKey('saved-thumbnail-${id(1)}'));
+
+      expect(thumbnail, findsOneWidget);
+      expect(tester.getSize(thumbnail), const Size(64, 64));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('removal snackbar dismisses automatically', (tester) async {
+      final writer = LifecyclePort();
+      final f = Fixture(lifecycle: writer);
+
+      f.ports.hook = (_, _) async => page([
+        if (!writer.archived) {...summary(1), 'version': writer.version},
+      ]);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(accessibleNavigation: false),
+            child: child!,
+          ),
+          home: SavedRecipesPage(repository: f.repository, compact: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(ValueKey('saved-bookmark-${id(1)}')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Undo'), findsOneWidget);
+
+      final snackbar = tester.widget<SnackBar>(find.byType(SnackBar));
+
+      expect(snackbar.behavior, SnackBarBehavior.floating);
+      expect(snackbar.duration, const Duration(seconds: 4));
+
+      expect(
+        MediaQuery.of(
+          tester.element(find.byType(SnackBar)),
+        ).accessibleNavigation,
+        isFalse,
+      );
+
+      await tester.pump(const Duration(milliseconds: 300));
+
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+
+      await tester.pumpAndSettle();
+
+      expect(find.text('Undo'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(row(1), findsNothing);
+      expect(writer.requests, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final mode in [
+      'archive',
+      'undo',
+      'stale',
+      'failed',
+      'workspace switch',
+    ]) {
+      testWidgets('Writable lifecycle acceptance: $mode', (tester) async {
+        final writer = LifecyclePort();
+        final f = Fixture(lifecycle: writer);
+        f.ports.hook = (_, _) async => page([
+          if (!writer.archived) {...summary(1), 'version': writer.version},
+        ]);
+        await tester.pumpWidget(compactApp(f));
+        await tester.pumpAndSettle();
+        final bookmark = find.byKey(ValueKey('saved-bookmark-${id(1)}'));
+        final archive = tester.widget<IconButton>(bookmark).onPressed!;
+        writer.hold = Completer<void>();
+        archive();
+        archive();
+        await tester.pump();
+        expect(writer.requests, hasLength(1));
+        expect(writer.requests.single, containsPair('expectedCafeId', 'cafe'));
+        expect(
+          writer.requests.single,
+          containsPair('expectedMembershipGeneration', 7),
+        );
+        expect(writer.requests.single, containsPair('expectedVersion', 1));
+        expect(writer.requests.single, containsPair('recipeId', id(1)));
+        expect(writer.requests.single, containsPair('action', 'archive'));
+        expect(row(1), findsOneWidget);
+        expect(
+          find.widgetWithText(OutlinedButton, 'Check confirmation'),
+          findsNothing,
+        );
+        if (mode == 'workspace switch') {
+          f.current = session(cafe: 'other');
+          f.changes.add(f.current);
+          writer.hold!.complete();
+          await tester.pumpAndSettle();
+          expect(row(1), findsNothing);
+          expect(find.text('Undo'), findsNothing);
+          return;
+        }
+        writer.hold!.complete();
+        await tester.pumpAndSettle();
+        expect(writer.archived, isTrue);
+        expect(row(1), findsNothing);
+        expect(find.text('0 recipes'), findsOneWidget);
+        if (mode != 'archive') {
+          writer.stale = mode == 'stale';
+          writer.fail = mode == 'failed';
+          writer.hold = Completer<void>();
+          final undo = tester
+              .widget<SnackBarAction>(find.byType(SnackBarAction))
+              .onPressed;
+          undo();
+          undo();
+          await tester.pump();
+          expect(writer.requests, hasLength(2));
+          expect(writer.requests.last['expectedVersion'], 2);
+          expect(writer.requests.last['action'], 'restore');
+          expect(
+            find.widgetWithText(OutlinedButton, 'Check confirmation'),
+            findsNothing,
+          );
+          writer.hold!.complete();
+          await tester.pumpAndSettle();
+          if (writer.stale || writer.fail) {
+            expect(
+              find.text(
+                writer.stale
+                    ? 'Restore confirmation pending.'
+                    : 'Recipe could not be restored.',
+              ),
+              findsOneWidget,
+            );
+            expect(find.text('Recipe restored.'), findsNothing);
+            expect(row(1), findsNothing);
+            return;
+          }
+          expect(writer.archived, isFalse);
+          expect(find.text('1 recipes'), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(compactApp(f));
+        await tester.pumpAndSettle();
+        expect(row(1), writer.archived ? findsNothing : findsOneWidget);
+        expect(
+          find.text(writer.archived ? '0 recipes' : '1 recipes'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('Writable Staff can read but cannot unsave', (tester) async {
+      final writer = LifecyclePort();
+      final f = Fixture(uid: 'staff', lifecycle: writer);
+      await tester.pumpWidget(compactApp(f));
+      await tester.pumpAndSettle();
+      final bookmark = find.byKey(ValueKey('saved-bookmark-${id(1)}'));
+      expect(tester.widget<IconButton>(bookmark).onPressed, isNull);
+      expect(row(1), findsOneWidget);
+      expect(writer.requests, isEmpty);
+    });
+
+    testWidgets('compact list renders actual recipe rows', (tester) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => page([summary(1), summary(2)]);
+
+      await tester.pumpWidget(compactApp(f));
+      await tester.pumpAndSettle();
+
+      expect(search, findsOneWidget);
+      expect(
+        tester.widget<TextField>(search).decoration?.fillColor,
+        const Color(0xFFEBEBED),
+      );
+      expect(row(1), findsOneWidget);
+      expect(row(2), findsOneWidget);
+      expect(find.text('2 recipes'), findsOneWidget);
+
+      expect(find.byIcon(Icons.bookmark_rounded), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<Icon>(find.byIcon(Icons.bookmark_rounded))
+            .map((icon) => icon.color),
+        everyElement(AppColors.primary),
+      );
+
+      expect(find.byType(PopupMenuButton), findsNothing);
+
+      expect(find.text('Shared workspace library'), findsNothing);
+      expect(find.text('Servings'), findsNothing);
+      expect(find.text('Cooking time'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('compact rows show the created date and calendar icon', (
+      tester,
+    ) async {
+      final f = Fixture();
+      const updatedAt = '2026-12-10T12:00:00.000Z';
+      f.ports.hook = (_, _) async => page([
+        {...summary(1), 'version': 3, 'updatedAt': updatedAt},
+      ]);
+      await tester.pumpWidget(compactApp(f));
+      await tester.pumpAndSettle();
+
+      final recipe = row(1);
+      final locale = MaterialLocalizations.of(tester.element(recipe));
+      final savedDate = locale.formatMediumDate(
+        DateTime.parse(instant).toLocal(),
+      );
+      final updatedDate = locale.formatMediumDate(
+        DateTime.parse(updatedAt).toLocal(),
+      );
+      expect(
+        find.descendant(of: recipe, matching: find.text('Saved on $savedDate')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: recipe,
+          matching: find.byIcon(Icons.calendar_today_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining(updatedDate), findsNothing);
+      expect(find.text('Time unavailable'), findsNothing);
+    });
+
+    testWidgets('search updates matching rows and count locally', (
+      tester,
+    ) async {
+      final f = Fixture();
+      f.ports.hook = (_, _) async => page([summary(1), summary(2)]);
+
+      await tester.pumpWidget(compactApp(f));
+      await tester.pumpAndSettle();
+
+      final reads = f.ports.calls.length;
+
+      await tester.enterText(search, '  RECIPE 2  ');
+      await tester.pumpAndSettle();
+
+      expect(row(1), findsNothing);
+      expect(row(2), findsOneWidget);
+      expect(find.text('1 matching recipes'), findsOneWidget);
+
+      await tester.enterText(search, 'nonexistent');
+      await tester.pumpAndSettle();
+
+      expect(row(1), findsNothing);
+      expect(row(2), findsNothing);
+      expect(find.text('0 matching recipes'), findsOneWidget);
+
+      await tester.enterText(search, '');
+      await tester.pumpAndSettle();
+
+      expect(row(1), findsOneWidget);
+      expect(row(2), findsOneWidget);
+      expect(find.text('2 recipes'), findsOneWidget);
+      expect(f.ports.calls.length, reads);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final uid in ['owner', 'staff']) {
+      testWidgets('$uid cannot mutate through read-only repository', (
+        tester,
+      ) async {
+        final f = Fixture(uid: uid);
+
+        await tester.pumpWidget(compactApp(f));
+        await tester.pumpAndSettle();
+
+        final bookmark = find.ancestor(
+          of: find.byIcon(Icons.bookmark_rounded),
+          matching: find.byType(IconButton),
+        );
+
+        expect(bookmark, findsOneWidget);
+        expect(tester.widget<IconButton>(bookmark).onPressed, isNull);
+      });
+    }
+
+    for (final dark in [false, true]) {
+      for (final width in [320.0, 393.0, 768.0]) {
+        for (final scale in [1.0, 2.0]) {
+          testWidgets('compact layout fits $width scale=$scale dark=$dark', (
+            tester,
+          ) async {
+            await tester.binding.setSurfaceSize(Size(width, 800));
+
+            addTearDown(() async {
+              await tester.binding.setSurfaceSize(null);
+            });
+
+            final f = Fixture();
+
+            await tester.pumpWidget(compactApp(f, dark: dark, scale: scale));
+
+            await tester.pumpAndSettle();
+
+            expect(search, findsOneWidget);
+            expect(row(1), findsOneWidget);
+            expect(tester.takeException(), isNull);
+          });
+        }
+      }
+    }
+  });
+
   group('Dedicated History widget verification', () {
     Widget historyApp(Fixture f) => MaterialApp(
       theme: AppTheme.light,

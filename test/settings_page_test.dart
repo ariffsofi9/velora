@@ -7,8 +7,11 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:velora/core/localization/app_language.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/main.dart' show VeloraApp;
 import 'package:velora/core/theme/app_tokens.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/auth/login_page.dart';
@@ -17,6 +20,7 @@ import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/screens/settings/edit_profile_page.dart';
 import 'package:velora/screens/settings/settings_page.dart';
 import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
+import 'package:velora/screens/settings/widgets_settings/settings_section_card.dart';
 import 'package:velora/services/workspace_session.dart';
 
 class _App extends Fake implements FirebaseApp {
@@ -315,6 +319,212 @@ Future<void> _closeBusinessInformation(WidgetTester tester) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  for (final (width, ms) in [(320.0, false), (430.0, true)]) {
+    testWidgets(
+      'canonical root applies and restores Appearance at $width (Malay=$ms)',
+      (tester) async {
+        final auth = _Auth();
+        final session = _session();
+        addTearDown(auth.changes.close);
+        final oldMode = AppTheme.mode.value;
+        final oldLocale = AppLanguage.locale.value;
+        addTearDown(() => AppTheme.mode.value = oldMode);
+        addTearDown(() => AppLanguage.locale.value = oldLocale);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        tester.platformDispatcher.platformBrightnessTestValue =
+            Brightness.light;
+        await tester.binding.setSurfaceSize(Size(width, 680));
+        AppLanguage.locale.value = Locale(ms ? 'ms' : 'en');
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('darkModePrep', false);
+        final appearance = find.byKey(
+          const ValueKey('appearance-preference-row'),
+        );
+        final value = find.byKey(const ValueKey('appearance-preference-value'));
+
+        Future<void> boot() async {
+          // Apply the same persisted mode mapping as main without initializing Firebase.
+          await prefs.reload();
+          AppTheme.mode.value = AppTheme.modeFor(prefs.getBool('darkModePrep'));
+          await tester.pumpWidget(const VeloraApp());
+          final navigator = tester.state<NavigatorState>(
+            find.byType(Navigator),
+          );
+          unawaited(
+            navigator.pushReplacement<void, void>(
+              MaterialPageRoute(builder: (_) => _app(auth, session).home!),
+            ),
+          );
+          await tester.pumpAndSettle();
+          await tester.pump(const Duration(seconds: 3));
+        }
+
+        Future<void> openAppearance() async {
+          await tester.scrollUntilVisible(
+            appearance,
+            160,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.ensureVisible(appearance);
+          await tester.pumpAndSettle();
+          await tester.tap(appearance);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> select(String option) async {
+          final choice = find.byKey(ValueKey('preference-option-$option'));
+          await tester.ensureVisible(choice);
+          await tester.pumpAndSettle();
+          await tester.tap(choice);
+          await tester.pumpAndSettle();
+        }
+
+        void expectAppearance(Brightness brightness, String label) {
+          final rendered = Theme.of(tester.element(appearance));
+          expect(rendered.brightness, brightness);
+          expect(
+            rendered.scaffoldBackgroundColor,
+            brightness == Brightness.dark
+                ? AppTheme.dark.scaffoldBackgroundColor
+                : AppTheme.light.scaffoldBackgroundColor,
+          );
+          expect(tester.widget<Text>(value).data, label);
+        }
+
+        await boot();
+        await openAppearance();
+        // A valid token refresh can rebuild Settings while the sheet is open.
+        auth.changes.add(auth.user);
+        await tester.pumpAndSettle();
+        await select('dark');
+        expectAppearance(Brightness.dark, ms ? 'Gelap' : 'Dark');
+        expect(prefs.getBool('darkModePrep'), isTrue);
+
+        final business = find.widgetWithText(
+          ListTile,
+          ms ? 'Maklumat Perniagaan' : 'Business Information',
+        );
+        await tester.scrollUntilVisible(
+          business,
+          -140,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.ensureVisible(business);
+        await tester.pumpAndSettle();
+        await tester.tap(business);
+        await tester.pumpAndSettle();
+        final pageTitle = find.widgetWithText(
+          AppBar,
+          ms ? 'Maklumat Perniagaan' : 'Business Information',
+        );
+        expect(Theme.of(tester.element(pageTitle)).brightness, Brightness.dark);
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pumpAndSettle();
+
+        await tester.pumpWidget(const SizedBox());
+        AppTheme.mode.value = ThemeMode.light;
+        await boot();
+        await openAppearance();
+        expect(
+          find.byKey(const ValueKey('preference-option-dark')),
+          findsOneWidget,
+        );
+        tester.state<NavigatorState>(find.byType(Navigator)).pop();
+        await tester.pumpAndSettle();
+        expectAppearance(Brightness.dark, ms ? 'Gelap' : 'Dark');
+
+        await openAppearance();
+        await select('light');
+        expectAppearance(Brightness.light, ms ? 'Cerah' : 'Light');
+        expect(prefs.getBool('darkModePrep'), isFalse);
+        await openAppearance();
+        await select('system');
+        expectAppearance(Brightness.light, ms ? 'Sistem' : 'System');
+        expect(prefs.containsKey('darkModePrep'), isFalse);
+        tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+        await tester.pumpAndSettle();
+        expectAppearance(Brightness.dark, ms ? 'Sistem' : 'System');
+
+        await openAppearance();
+        auth.user = _User('other');
+        auth.changes.add(auth.user);
+        await tester.pumpAndSettle();
+        await select('light');
+        expect(session.isActive, isFalse);
+        expect(AppTheme.mode.value, ThemeMode.system);
+        expect(prefs.containsKey('darkModePrep'), isFalse);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'menu label sizes match App Information at $width (Malay=$ms)',
+      (tester) async {
+        final auth = _Auth();
+        addTearDown(auth.changes.close);
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.binding.setSurfaceSize(Size(width, 600));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ms ? AppTheme.dark : AppTheme.light,
+            locale: Locale(ms ? 'ms' : 'en'),
+            supportedLocales: const [Locale('en'), Locale('ms')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: _app(auth, _session()).home,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final sizes = <double?>[];
+        final labels = ms
+            ? [
+                'Maklumat Perniagaan',
+                'Pengurusan Pasukan',
+                'Penampilan',
+                'Bahasa',
+              ]
+            : [
+                'Business Information',
+                'Team Management',
+                'Appearance',
+                'Language',
+              ];
+        for (final label in labels) {
+          final entry = find.text(label);
+          await tester.scrollUntilVisible(
+            entry,
+            120,
+            scrollable: find.byType(Scrollable).first,
+          );
+          final style = tester.widget<Text>(entry).style!;
+          sizes.add(style.fontSize);
+          expect(style.fontWeight, FontWeight.w500);
+        }
+        final reference = find.text(ms ? 'Nama Aplikasi' : 'App Name');
+        await tester.scrollUntilVisible(
+          reference,
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        final size = tester.widget<Text>(reference).style!.fontSize;
+        expect(size, 13);
+        expect(sizes, everyElement(size));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   for (final role in CafeRole.values) {
     testWidgets(
       'verified ${role.name} uses session authority and authenticated profile',
@@ -333,7 +543,7 @@ void main() {
         await tester.scrollUntilVisible(find.text('Account Role'), 100);
         expect(
           find.descendant(
-            of: find.widgetWithText(ListTile, 'Account Role'),
+            of: find.widgetWithText(SettingsDetailRow, 'Account Role'),
             matching: find.text(role == CafeRole.owner ? 'Owner' : 'Staff'),
           ),
           findsOneWidget,
@@ -386,7 +596,7 @@ void main() {
       await tester.scrollUntilVisible(find.text(type.value), 100);
       expect(
         find.descendant(
-          of: find.widgetWithText(ListTile, 'Workspace'),
+          of: find.widgetWithText(SettingsDetailRow, 'Workspace'),
           matching: find.text(type.value),
         ),
         findsOneWidget,
@@ -394,7 +604,7 @@ void main() {
       await tester.scrollUntilVisible(find.text('Business Name'), 100);
       expect(
         find.descendant(
-          of: find.widgetWithText(ListTile, 'Business Name'),
+          of: find.widgetWithText(SettingsDetailRow, 'Business Name'),
           matching: find.text('Market Kitchen'),
         ),
         findsOneWidget,
@@ -440,7 +650,7 @@ void main() {
     await auth.changes.close();
   });
 
-  for (final width in [320.0, 393.0, 768.0]) {
+  for (final width in [320.0, 360.0, 393.0, 430.0, 768.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(
         'Profile and editor at $width with ${scale}x text and keyboard',
@@ -482,6 +692,17 @@ void main() {
             find.byType(EditProfilePage, skipOffstage: false),
             findsOneWidget,
           );
+          final preview = find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                widget.properties.label == 'Profile photo preview',
+          );
+          expect(tester.getSize(preview), const Size.square(68));
+          expect(
+            tester.getTopLeft(preview).dy -
+                tester.getBottomLeft(find.byType(AppBar)).dy,
+            inInclusiveRange(12, 16),
+          );
           tester.view.viewInsets = const FakeViewPadding(bottom: 220);
           await tester.pumpAndSettle();
           await tester.enterText(find.byType(TextField).first, 'Market Owner');
@@ -512,6 +733,112 @@ void main() {
           await auth.changes.close();
         },
       );
+    }
+  }
+
+  for (final width in [320.0, 360.0, 393.0, 430.0, 768.0]) {
+    for (final scale in [1.0, 2.0]) {
+      for (final dark in [false, true]) {
+        for (final ms in [false, true]) {
+          testWidgets(
+            'Profile and Business Information at $width, scale $scale, dark=$dark, Malay=$ms',
+            (tester) async {
+              tester.view.physicalSize = Size(width, 640);
+              tester.view.devicePixelRatio = 1;
+              addTearDown(tester.view.resetPhysicalSize);
+              addTearDown(tester.view.resetDevicePixelRatio);
+              final auth = _Auth();
+              final role = dark == ms ? CafeRole.owner : CafeRole.staff;
+              const business =
+                  'North Market Bakery and Catering at the Riverside Food Hall';
+              const address =
+                  'Unit 17, North Market Riverside Food Hall and Community Centre';
+              await tester.pumpWidget(
+                MaterialApp(
+                  locale: Locale(ms ? 'ms' : 'en'),
+                  supportedLocales: const [Locale('en'), Locale('ms')],
+                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                  theme: dark ? AppTheme.dark : AppTheme.light,
+                  builder: (context, child) => MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(textScaler: TextScaler.linear(scale)),
+                    child: child!,
+                  ),
+                  home: SettingsPage(
+                    auth: auth,
+                    avatarFirestore: auth.avatarFirestore,
+                    workspaceSession: _session(
+                      role: role,
+                      businessName: business,
+                      businessAddress: address,
+                    ),
+                  ),
+                ),
+              );
+              await tester.pumpAndSettle();
+              expect(find.text(ms ? 'Profil' : 'Profile'), findsOneWidget);
+              await tester.tap(find.byType(ProfileHeaderCard));
+              await tester.pumpAndSettle();
+              expect(
+                find.widgetWithText(
+                  AppBar,
+                  ms ? 'Sunting Profil' : 'Edit Profile',
+                ),
+                findsOneWidget,
+              );
+              expect(find.byType(TextField), findsOneWidget);
+              await tester.binding.handlePopRoute();
+              await tester.pumpAndSettle();
+              final appearance = find.byKey(
+                const ValueKey('appearance-preference-row'),
+              );
+              await tester.scrollUntilVisible(appearance, 120);
+              await tester.ensureVisible(appearance);
+              await tester.pumpAndSettle();
+              expect(
+                tester.getSize(appearance).height,
+                greaterThanOrEqualTo(48),
+              );
+              await tester.tap(appearance);
+              await tester.pumpAndSettle();
+              expect(find.text(ms ? 'Gelap' : 'Dark'), findsOneWidget);
+              await tester.binding.handlePopRoute();
+              await tester.pumpAndSettle();
+              final signOut = find.widgetWithText(
+                OutlinedButton,
+                ms ? 'Log Keluar' : 'Sign Out',
+              );
+              await tester.scrollUntilVisible(signOut, 120);
+              await tester.ensureVisible(signOut);
+              await tester.pumpAndSettle();
+              expect(signOut.hitTestable(), findsOneWidget);
+              expect(tester.getSize(signOut).height, greaterThanOrEqualTo(48));
+              final businessEntry = find.widgetWithText(
+                ListTile,
+                ms ? 'Maklumat Perniagaan' : 'Business Information',
+              );
+              await tester.scrollUntilVisible(businessEntry, -120);
+              await tester.ensureVisible(businessEntry);
+              await tester.pumpAndSettle();
+              await tester.tap(businessEntry);
+              await tester.pumpAndSettle();
+              final addressRow = find.widgetWithText(
+                SettingsDetailRow,
+                address,
+              );
+              await tester.scrollUntilVisible(addressRow, 120);
+              await tester.ensureVisible(addressRow);
+              await tester.pumpAndSettle();
+              expect(addressRow.hitTestable(), findsOneWidget);
+              expect(find.text('cafe'), findsNothing);
+              expect(tester.takeException(), isNull);
+              await tester.pumpWidget(const SizedBox());
+              await auth.changes.close();
+            },
+          );
+        }
+      }
     }
   }
 
@@ -1004,7 +1331,7 @@ void main() {
     expect(find.text('Current workspace'), findsOneWidget);
     await _openBusinessInformation(tester);
     expect(find.text('Prior workspace'), findsNothing);
-    expect(find.text('Staff'), findsOneWidget);
+    expect(find.widgetWithText(SettingsDetailRow, 'Staff'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await auth.changes.close();
   });

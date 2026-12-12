@@ -568,6 +568,56 @@ void main() {
     expect(find.text('Fresh Milk'), findsWidgets);
   });
 
+  testWidgets(
+    'Discover Saved belongs to the AI Suggestions section before inventory loads',
+    (tester) async {
+      final events = StreamController<List<WorkspaceInventoryDocument>>();
+      addTearDown(() {
+        unawaited(events.close());
+      });
+      final session = _context();
+      final fixture = _SavedRecipeFixture(session);
+      final source = _InventorySource(events.stream);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SuggestionsPage.discover(
+            workspaceSession: session,
+            repository: WorkspaceInventoryRepository(
+              session: session,
+              dataSource: source,
+            ),
+            savedRecipesRepository: fixture.repository,
+          ),
+        ),
+      );
+      await tester.pump();
+      final shortcut = find.byKey(const ValueKey('discover-saved-recipes'));
+      final heading = find.text('AI Suggestions');
+      expect(heading, findsOneWidget);
+      expect(shortcut.hitTestable(), findsOneWidget);
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: shortcut),
+        findsNothing,
+      );
+      expect(
+        tester.getCenter(shortcut).dx,
+        greaterThan(tester.getCenter(heading).dx),
+      );
+      expect(tester.widget<TextButton>(shortcut).onPressed, isNotNull);
+      expect(
+        find.descendant(
+          of: shortcut,
+          matching: find.byIcon(Icons.bookmark_outline),
+        ),
+        findsOneWidget,
+      );
+      events.add([]);
+      await tester.pumpAndSettle();
+      expect(shortcut.hitTestable(), findsOneWidget);
+      expect(heading, findsOneWidget);
+    },
+  );
+
   for (final role in [CafeRole.owner, CafeRole.staff]) {
     testWidgets('Saved Recipes opens read-only library for ${role.name}', (
       tester,

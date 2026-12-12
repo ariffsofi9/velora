@@ -142,6 +142,10 @@ void main() {
     await first.setExpiryEnabled(false);
     await first.observe([item()]);
     expect(first.history.length, 2);
+    final readId = first.history.first.id;
+    expect(await first.markRead(readId), isTrue);
+    expect(await first.markRead(readId), isTrue);
+    expect(first.unreadCount, 1);
     first.dispose();
 
     var delivered = 0;
@@ -159,9 +163,15 @@ void main() {
     expect(second.stockEnabled, isFalse);
     expect(second.expiryEnabled, isFalse);
     expect(second.history.length, 2);
+    expect(
+      second.history.singleWhere((entry) => entry.id == readId).isRead,
+      isTrue,
+    );
+    expect(second.unreadCount, 1);
 
     await second.observe([item()]);
     expect(second.history.length, 2);
+    expect(second.unreadCount, 1);
     expect(delivered, 0);
 
     second.dispose();

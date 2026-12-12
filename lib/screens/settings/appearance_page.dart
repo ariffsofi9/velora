@@ -51,15 +51,16 @@ class _AppearancePageState extends State<AppearancePage> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      final ms = Localizations.localeOf(context).languageCode == 'ms';
       final inset = AppLayout.pageMargin(constraints.maxWidth);
       final gutter = (constraints.maxWidth - AppLayout.settingsMaxWidth) / 2;
       final hasBack = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
       return Scaffold(
         appBar: AppBar(
           titleSpacing: math.max(inset, gutter + inset - (hasBack ? 56 : 0)),
-          title: const Text(
-            'Appearance',
-            style: TextStyle(fontWeight: FontWeight.w700),
+          title: Text(
+            ms ? 'Penampilan' : 'Appearance',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
           ),
         ),
         body: SafeArea(
@@ -77,7 +78,7 @@ class _AppearancePageState extends State<AppearancePage> {
                   AppSpacing.xl,
                 ),
                 children: [
-                  const _SectionTitle('Theme'),
+                  _SectionTitle(ms ? 'Tema' : 'Theme'),
                   const SizedBox(height: AppSpacing.md),
                   LayoutBuilder(
                     builder: (context, constraints) {
@@ -87,21 +88,21 @@ class _AppearancePageState extends State<AppearancePage> {
                       final cards = [
                         _ThemeChoice(
                           key: const ValueKey('appearance-light'),
-                          label: 'Light',
+                          label: ms ? 'Cerah' : 'Light',
                           icon: Icons.light_mode_outlined,
                           selected: _darkPreview == false,
                           onTap: _saving ? null : () => _selectPreview(false),
                         ),
                         _ThemeChoice(
                           key: const ValueKey('appearance-dark'),
-                          label: 'Dark',
+                          label: ms ? 'Gelap' : 'Dark',
                           icon: Icons.dark_mode_outlined,
                           selected: _darkPreview == true,
                           onTap: _saving ? null : () => _selectPreview(true),
                         ),
                         _ThemeChoice(
                           key: const ValueKey('appearance-system'),
-                          label: 'System',
+                          label: ms ? 'Sistem' : 'System',
                           icon: Icons.devices_outlined,
                           selected: _darkPreview == null,
                           onTap: _saving ? null : () => _selectPreview(null),
@@ -138,12 +139,16 @@ class _AppearancePageState extends State<AppearancePage> {
                     },
                   ),
                   const SizedBox(height: AppSpacing.md),
-                  const Text('System follows your device appearance.'),
+                  Text(
+                    ms
+                        ? 'Tema sistem mengikut penampilan peranti anda.'
+                        : 'System follows your device appearance.',
+                  ),
                   if (_saving) const LinearProgressIndicator(),
                   if (_saveError != null)
                     Semantics(liveRegion: true, child: Text(_saveError!)),
                   const SizedBox(height: AppSpacing.xl),
-                  const _SectionTitle('Brand Colors'),
+                  _SectionTitle(ms ? 'Warna Jenama' : 'Brand Colors'),
                   const SizedBox(height: AppSpacing.md),
                   const _ColorPreview(),
                   const SizedBox(height: AppSpacing.xl),

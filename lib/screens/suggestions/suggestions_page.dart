@@ -61,6 +61,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
   MaterialPageRoute<void>? _savedRecipesRoute;
   bool _openingSavedRecipes = false, _savedRecipesInvalidated = false;
   final _archivedRecipe = ValueNotifier<String?>(null);
+  final _restoredRecipe = ValueNotifier<String?>(null);
 
   @override
   void initState() {
@@ -182,6 +183,12 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
             _archivedRecipe.value = null;
           }
         },
+        onRestored: (id) {
+          if (_savedRecipesCurrent(repository, session)) {
+            _restoredRecipe.value = id;
+            _restoredRecipe.value = null;
+          }
+        },
       ),
     );
     _savedRecipesRoute = route;
@@ -217,6 +224,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
   void dispose() {
     unawaited(_savedRecipesSubscription?.cancel());
     _archivedRecipe.dispose();
+    _restoredRecipe.dispose();
     super.dispose();
   }
 
@@ -229,11 +237,22 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
   Widget build(BuildContext context) {
     final ms = Localizations.localeOf(context).languageCode == 'ms';
     final itemsStream = _itemsStream;
+    final discoverWithResults =
+        widget._discover &&
+        widget.aiService != null &&
+        !widget.aiService!.isDemo;
     final compactLibraryAction =
         MediaQuery.sizeOf(context).width <
         360 * (MediaQuery.textScalerOf(context).scale(14) / 14);
     final savedRecipesAction = TextButton(
       key: const ValueKey('discover-saved-recipes'),
+      style: widget._discover
+          ? TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: const Size.square(48),
+              textStyle: Theme.of(context).textTheme.bodySmall,
+            )
+          : null,
       onPressed: _savedRecipesAvailable && !_openingSavedRecipes
           ? () => _openSavedRecipes()
           : null,
@@ -245,7 +264,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                 children: [
                   const Icon(Icons.bookmark_outline, size: 20),
                   const SizedBox(width: AppSpacing.xs),
-                  Text(ms ? 'Disimpan' : 'Saved'),
+                  Flexible(child: Text(ms ? 'Disimpan' : 'Saved')),
                 ],
               ),
             )
@@ -260,28 +279,64 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
             )
           : const Text('Saved Recipes'),
     );
+    final suggestionsHeading = Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: _verified ? 0 : 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ms ? 'Cadangan AI' : 'AI Suggestions',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Flexible(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: savedRecipesAction,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
     if (!_verified || itemsStream == null) {
       return Scaffold(
         appBar: AppBar(
           title: Text(widget._discover && ms ? 'Teroka' : 'Discover'),
-          actions: [savedRecipesAction],
+          actions: [if (!widget._discover) savedRecipesAction],
         ),
         body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(
-                widget._discover
-                    ? (ms
-                          ? 'Teroka tidak tersedia kerana akses ruang kerja belum disahkan.'
-                          : 'Discover is unavailable because workspace access was not verified.')
-                    : 'AI Insights is unavailable because workspace access was not verified.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+          child: Column(
+            children: [
+              if (widget._discover) suggestionsHeading,
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      widget._discover
+                          ? (ms
+                                ? 'Teroka tidak tersedia kerana akses ruang kerja belum disahkan.'
+                                : 'Discover is unavailable because workspace access was not verified.')
+                          : 'AI Insights is unavailable because workspace access was not verified.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       );
@@ -298,154 +353,182 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
               ? 'Teroka'
               : 'Discover',
         ),
-        actions: [savedRecipesAction],
+        actions: [if (!widget._discover) savedRecipesAction],
       ),
       body: SafeArea(
-        child: StreamBuilder<List<InventoryItem>>(
-          stream: itemsStream,
-          builder: (context, snapshot) {
-            if (!_verified) {
-              return Center(
-                child: Text(
-                  widget._discover && ms
-                      ? 'Akses ruang kerja tidak tersedia.'
-                      : 'Workspace access unavailable.',
-                ),
-              );
-            }
-            final discoverWithResults =
-                widget._discover &&
-                widget.aiService != null &&
-                !widget.aiService!.isDemo;
-            if (discoverWithResults) {
-              final waiting =
-                  snapshot.connectionState == ConnectionState.waiting;
-              return Align(
-                alignment: Alignment.topCenter,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
-                    child: _buildDiscover(
-                      snapshot.hasError || waiting ? null : snapshot.data,
-                      inventoryLoading: waiting,
+        child: Column(
+          children: [
+            Expanded(
+              child: StreamBuilder<List<InventoryItem>>(
+                stream: itemsStream,
+                builder: (context, snapshot) {
+                  if (!_verified) {
+                    return Center(
+                      child: Text(
+                        widget._discover && ms
+                            ? 'Akses ruang kerja tidak tersedia.'
+                            : 'Workspace access unavailable.',
+                      ),
+                    );
+                  }
+                  if (discoverWithResults) {
+                    final waiting =
+                        snapshot.connectionState == ConnectionState.waiting;
+                    return Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 760),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
+                          child: _buildDiscover(
+                            snapshot.hasError || waiting ? null : snapshot.data,
+                            inventoryLoading: waiting,
+                            resultsHeading: suggestionsHeading,
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  if (snapshot.hasError &&
+                      snapshot.connectionState != ConnectionState.waiting) {
+                    return Column(
+                      children: [
+                        if (widget._discover) suggestionsHeading,
+                        Expanded(
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Inventory is unavailable. Check your connection and try again.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w400,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  OutlinedButton.icon(
+                                    key: const ValueKey(
+                                      'discover-inventory-retry',
+                                    ),
+                                    onPressed: _verified
+                                        ? _retryInventory
+                                        : null,
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    label: const Text('Retry'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+
+                  if (!snapshot.hasData ||
+                      snapshot.connectionState == ConnectionState.waiting) {
+                    return Column(
+                      children: [
+                        if (widget._discover) suggestionsHeading,
+                        const Expanded(
+                          child: Center(
+                            child: CircularProgressIndicator(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+
+                  final items = snapshot.data!;
+                  final nearExpiry = _helper.nearExpiryItems(items);
+                  final restockSuggestions = _restockService
+                      .generateSuggestions(items);
+
+                  return Align(
+                    alignment: widget._discover
+                        ? Alignment.topCenter
+                        : Alignment.center,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 760),
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          MediaQuery.sizeOf(context).width < 375 ? 16 : 18,
+                          18,
+                          MediaQuery.sizeOf(context).width < 375 ? 16 : 18,
+                          110,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (widget._discover)
+                              _buildDiscover(
+                                items,
+                                resultsHeading: suggestionsHeading,
+                              )
+                            else ...[
+                              const SuggestionPageTitle(),
+                              const SizedBox(height: 18),
+                              if (widget.aiService != null)
+                                SecureAiSuggestions(
+                                  key: ObjectKey(widget.aiService),
+                                  workspaceSession: widget.workspaceSession,
+                                  service: widget.aiService!,
+                                )
+                              else
+                                RecipeSuggestionsContent(
+                                  workspaceSession: widget.workspaceSession,
+                                ),
+                            ],
+                            if (!widget._discover) ...[
+                              const SizedBox(height: AppSpacing.xl),
+                              const SuggestionSectionTitle(
+                                title: 'Inventory Insights',
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+                              const SuggestionSectionTitle(
+                                title: 'Near Expiry Items',
+                              ),
+                              const SizedBox(height: 12),
+                              NearExpirySection(
+                                nearExpiry: nearExpiry,
+                                daysLeftText: _helper.daysLeftText,
+                              ),
+                              if (restockSuggestions.isNotEmpty) ...[
+                                const SizedBox(height: 26),
+                                const SuggestionSectionTitle(
+                                  title: 'Smart Restock Suggestions',
+                                ),
+                                const SizedBox(height: 12),
+                                ...restockSuggestions.map(
+                                  (suggestion) => LocalRestockReminder(
+                                    suggestion: suggestion,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 26),
+                              if (items.isEmpty)
+                                const EmptyCard(
+                                  text:
+                                      'Add inventory items first to get AI insights.',
+                                ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            }
-            if (snapshot.hasError &&
-                snapshot.connectionState != ConnectionState.waiting) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Inventory is unavailable. Check your connection and try again.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      OutlinedButton.icon(
-                        key: const ValueKey('discover-inventory-retry'),
-                        onPressed: _verified ? _retryInventory : null,
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            if (!snapshot.hasData ||
-                snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              );
-            }
-
-            final items = snapshot.data!;
-            final nearExpiry = _helper.nearExpiryItems(items);
-            final restockSuggestions = _restockService.generateSuggestions(
-              items,
-            );
-
-            return Align(
-              alignment: widget._discover
-                  ? Alignment.topCenter
-                  : Alignment.center,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 760),
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    MediaQuery.sizeOf(context).width < 375 ? 16 : 18,
-                    18,
-                    MediaQuery.sizeOf(context).width < 375 ? 16 : 18,
-                    110,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (widget._discover)
-                        _buildDiscover(items)
-                      else ...[
-                        const SuggestionPageTitle(),
-                        const SizedBox(height: 18),
-                        if (widget.aiService != null)
-                          SecureAiSuggestions(
-                            key: ObjectKey(widget.aiService),
-                            workspaceSession: widget.workspaceSession,
-                            service: widget.aiService!,
-                          )
-                        else
-                          RecipeSuggestionsContent(
-                            workspaceSession: widget.workspaceSession,
-                          ),
-                      ],
-                      if (!widget._discover) ...[
-                        const SizedBox(height: AppSpacing.xl),
-                        const SuggestionSectionTitle(
-                          title: 'Inventory Insights',
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        const SuggestionSectionTitle(
-                          title: 'Near Expiry Items',
-                        ),
-                        const SizedBox(height: 12),
-                        NearExpirySection(
-                          nearExpiry: nearExpiry,
-                          daysLeftText: _helper.daysLeftText,
-                        ),
-                        if (restockSuggestions.isNotEmpty) ...[
-                          const SizedBox(height: 26),
-                          const SuggestionSectionTitle(
-                            title: 'Smart Restock Suggestions',
-                          ),
-                          const SizedBox(height: 12),
-                          ...restockSuggestions.map(
-                            (suggestion) =>
-                                LocalRestockReminder(suggestion: suggestion),
-                          ),
-                        ],
-                        const SizedBox(height: 26),
-                        if (items.isEmpty)
-                          const EmptyCard(
-                            text:
-                                'Add inventory items first to get AI insights.',
-                          ),
-                      ],
-                    ],
-                  ),
-                ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         ),
       ),
     );
@@ -454,6 +537,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
   Widget _buildDiscover(
     List<InventoryItem>? inventory, {
     bool inventoryLoading = false,
+    Widget? resultsHeading,
   }) {
     final items = inventory ?? const <InventoryItem>[];
     final now = DateTime.now();
@@ -618,8 +702,10 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
         if (service != null && !service.isDemo)
           SecureAiSuggestions(
             canonical: true,
+            resultsHeading: resultsHeading,
             ingredientsSection: ingredientsSection,
             archivedRecipe: _archivedRecipe,
+            restoredRecipe: _restoredRecipe,
             workspaceSession: widget.workspaceSession,
             service: service,
             ingredients: inventory == null ? null : stock,
@@ -650,7 +736,13 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
           ),
         ],
 
-        if (service == null || service.isDemo) ingredientsSection,
+        if (service == null || service.isDemo) ...[
+          ingredientsSection,
+          if (resultsHeading != null) ...[
+            const SizedBox(height: 8),
+            resultsHeading,
+          ],
+        ],
         if (!_savedRecipesAvailable) ...[
           const SizedBox(height: AppSpacing.lg),
           Text(

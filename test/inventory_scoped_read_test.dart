@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/inventory_item.dart';
@@ -112,6 +113,84 @@ Widget _app(WorkspaceInventoryDataSource source, {double textScale = 1}) =>
     );
 
 void main() {
+  for (final width in [320.0, 360.0, 393.0, 430.0]) {
+    testWidgets('Inventory count and compact search at $width', (tester) async {
+      await tester.binding.setSurfaceSize(Size(width, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final events = StreamController<List<WorkspaceInventoryDocument>>();
+      addTearDown(() {
+        unawaited(events.close());
+      });
+      final source = _InventorySource(events.stream);
+      final ms = width == 320 || width == 393;
+      final app = _app(source, textScale: ms ? 2 : 1) as MaterialApp;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ms ? AppTheme.dark : AppTheme.light,
+          locale: Locale(ms ? 'ms' : 'en'),
+          supportedLocales: const [Locale('en'), Locale('ms')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          builder: app.builder,
+          home: app.home,
+        ),
+      );
+      events.add([_milk()]);
+      await tester.pumpAndSettle();
+      final count = find.byKey(const ValueKey('inventory-title-count'));
+      final input = find.byType(TextField);
+      final searchSurface = find.byKey(
+        const ValueKey('inventory-search-surface'),
+      );
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: count),
+        findsOneWidget,
+      );
+      expect(tester.widget<Text>(count).data, '1 item');
+      expect(
+        tester.getCenter(count).dx,
+        greaterThan(
+          tester.getCenter(find.text(ms ? 'Inventori' : 'Inventory')).dx,
+        ),
+      );
+      expect(tester.getSize(input).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(searchSurface).height, inInclusiveRange(36, 40));
+      expect(
+        tester.widget<DecoratedBox>(searchSurface).decoration,
+        isA<BoxDecoration>().having(
+          (decoration) => decoration.color,
+          'fill',
+          ms ? const Color(0xFF303032) : const Color(0xFFEBEBED),
+        ),
+      );
+      final filters = find.byTooltip('Filter inventory');
+      expect(
+        tester.getTopRight(count).dx,
+        closeTo(tester.getTopRight(filters).dx, 1),
+      );
+      expect(tester.getSize(filters).height, greaterThanOrEqualTo(48));
+      expect(
+        tester.getCenter(filters).dy,
+        closeTo(tester.getCenter(searchSurface).dy, 1),
+      );
+      events.add([_milk(), _item('Green Apple', 5)]);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(count).data, ms ? '2 item' : '2 items');
+      await tester.enterText(input, 'milk');
+      await tester.pumpAndSettle();
+      expect(find.text('Green Apple'), findsNothing);
+      expect(
+        tester.widget<Text>(count).data,
+        ms ? '1 daripada 2 item' : '1 of 2 items',
+      );
+      expect(
+        tester.widget<Text>(count).semanticsLabel,
+        ms ? '1 daripada 2 item ditunjukkan' : '1 of 2 items shown',
+      );
+      expect(source.watches, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('empty verified cafe shows the normal empty state', (
     tester,
   ) async {

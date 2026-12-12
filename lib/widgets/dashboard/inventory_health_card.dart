@@ -25,38 +25,47 @@ class InventoryHealthCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final attention =
         nearExpiry > 0 || lowStock > 0 || outOfStock > 0 || expired > 0;
 
     final details = <String>[
-      if (lowStock > 0) '$lowStock low stock',
-      if (nearExpiry > 0) '$nearExpiry expiring soon',
-      if (outOfStock > 0) '$outOfStock out of stock',
-      if (expired > 0) '$expired expired',
+      if (lowStock > 0) ms ? '$lowStock stok rendah' : '$lowStock low stock',
+      if (nearExpiry > 0)
+        ms ? '$nearExpiry hampir luput' : '$nearExpiry expiring soon',
+      if (outOfStock > 0)
+        ms ? '$outOfStock kehabisan stok' : '$outOfStock out of stock',
+      if (expired > 0) ms ? '$expired luput' : '$expired expired',
     ];
 
     final title = unavailable
-        ? 'Inventory unavailable'
+        ? (ms ? 'Inventori tidak tersedia' : 'Inventory unavailable')
         : total == 0
-        ? 'Your inventory is empty'
+        ? (ms ? 'Inventori anda kosong' : 'Your inventory is empty')
         : attention
-        ? 'Inventory needs attention'
-        : 'Your inventory is healthy';
+        ? (ms ? 'Inventori memerlukan perhatian' : 'Inventory needs attention')
+        : (ms
+              ? 'Inventori anda dalam keadaan baik'
+              : 'Your inventory is healthy');
 
     final message = unavailable
-        ? 'Check your connection and try again.'
+        ? (ms
+              ? 'Semak sambungan anda dan cuba lagi.'
+              : 'Check your connection and try again.')
         : total == 0
-        ? 'Add items to get started'
+        ? (ms ? 'Tambah item untuk bermula' : 'Add items to get started')
         : attention
         ? details.join(' · ')
-        : 'Your stock levels are looking good';
+        : (ms
+              ? 'Paras stok anda dalam keadaan baik'
+              : 'Your stock levels are looking good');
 
     return Material(
       color: colors.primary.withValues(alpha: .065),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(

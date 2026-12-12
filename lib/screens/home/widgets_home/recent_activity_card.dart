@@ -94,19 +94,24 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     return colors.primary;
   }
 
-  String _timeAgo(DateTime time) {
+  String _timeAgo(BuildContext context, DateTime time) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final diff = DateTime.now().difference(time);
 
-    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 1) return ms ? 'Baru sahaja' : 'Just now';
     if (diff.inMinutes < 60) {
-      return '${diff.inMinutes} min ago';
+      return ms ? '${diff.inMinutes} minit lalu' : '${diff.inMinutes} min ago';
     }
 
     if (diff.inHours < 24) {
-      return '${diff.inHours} ${diff.inHours == 1 ? 'hr' : 'hrs'} ago';
+      return ms
+          ? '${diff.inHours} jam lalu'
+          : '${diff.inHours} ${diff.inHours == 1 ? 'hr' : 'hrs'} ago';
     }
 
-    return '${diff.inDays} ${diff.inDays == 1 ? 'day' : 'days'} ago';
+    return ms
+        ? '${diff.inDays} hari lalu'
+        : '${diff.inDays} ${diff.inDays == 1 ? 'day' : 'days'} ago';
   }
 
   String _quantity(WorkspaceActivity activity) {
@@ -120,13 +125,14 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
   }
 
   Widget _emptyState(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
     return SizedBox(
       width: double.infinity,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 28),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -137,7 +143,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
             ),
             const SizedBox(height: 8),
             Text(
-              'No activity yet',
+              ms ? 'Belum ada aktiviti' : 'No activity yet',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(
                 fontWeight: FontWeight.w500,
@@ -146,7 +152,9 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Your inventory changes will appear here.',
+              ms
+                  ? 'Perubahan inventori anda akan dipaparkan di sini.'
+                  : 'Your inventory changes will appear here.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w400,
@@ -170,7 +178,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     );
     final operation = _formatType(context, activity);
     final quantity = _quantity(activity);
-    final time = _timeAgo(activity.createdAt);
+    final time = _timeAgo(context, activity.createdAt);
 
     final nameStyle = theme.textTheme.bodyMedium?.copyWith(
       fontWeight: FontWeight.w500,
@@ -274,6 +282,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
 
   @override
   Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final text = theme.textTheme;
@@ -289,7 +298,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
             children: [
               Expanded(
                 child: Text(
-                  'Recent Activity',
+                  ms ? 'Aktiviti Terkini' : 'Recent Activity',
                   style: text.titleMedium?.copyWith(
                     color: colors.onSurface,
                     fontWeight: FontWeight.w600,
@@ -315,7 +324,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                         children: [
                           Flexible(
                             child: Text(
-                              'View all',
+                              ms ? 'Lihat semua' : 'View all',
                               textAlign: TextAlign.end,
                               style: text.bodySmall?.copyWith(
                                 fontWeight: FontWeight.w400,
@@ -333,7 +342,9 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
           ),
           if (widget.workspaceSession == null)
             Text(
-              'Open Activity to view your workspace inventory history.',
+              ms
+                  ? 'Buka Aktiviti untuk melihat sejarah inventori ruang kerja anda.'
+                  : 'Open Activity to view your workspace inventory history.',
               style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
             )
           else
@@ -345,23 +356,27 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                   return Column(
                     children: [
                       Text(
-                        'Recent activity cannot load right now.',
+                        ms
+                            ? 'Aktiviti terkini tidak dapat dimuatkan buat masa ini.'
+                            : 'Recent activity cannot load right now.',
                         style: text.bodySmall?.copyWith(color: colors.error),
                       ),
                       if (_valid)
                         TextButton(
                           onPressed: () => setState(_load),
-                          child: const Text('Retry'),
+                          child: Text(ms ? 'Cuba lagi' : 'Retry'),
                         ),
                     ],
                   );
                 }
 
                 if (!snapshot.hasData) {
-                  return const LoadingSkeleton(
-                    key: ValueKey('recent-activity-loading'),
-                    label: 'Loading recent activity',
-                    child: SkeletonRows(
+                  return LoadingSkeleton(
+                    key: const ValueKey('recent-activity-loading'),
+                    label: ms
+                        ? 'Memuatkan aktiviti terkini'
+                        : 'Loading recent activity',
+                    child: const SkeletonRows(
                       count: 3,
                       leadingSize: 28,
                       rowHeight: 56,
@@ -383,8 +398,8 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                     for (final doc in visible)
                       Container(
                         key: ValueKey('recent-${doc.id}'),
-                        constraints: const BoxConstraints(minHeight: 72),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        constraints: const BoxConstraints(minHeight: 64),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
                         decoration: BoxDecoration(
                           border: Border(
                             bottom: BorderSide(

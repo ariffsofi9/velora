@@ -376,14 +376,28 @@ class _InventoryPageState extends State<InventoryPage> {
   );
 
   Widget _buildContent(BuildContext context, double width) {
-    final isSmallPhone = width < 370;
     final horizontalPadding = AppLayout.pageMargin(width);
     final titleSpacing =
         math.max(0.0, (width - AppLayout.inventoryMaxWidth) / 2) +
         horizontalPadding;
     final isStockSelection = widget.stockAction != null;
+    final colors = Theme.of(context).colorScheme;
+    final filterTarget = Size.square(isStockSelection ? 36 : 48);
 
-    return Scaffold(
+    Widget filterIcon(IconData icon) => isStockSelection
+        ? Icon(icon)
+        : Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border.all(color: colors.outlineVariant, width: .8),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon),
+          );
+
+    Widget scaffold(Widget body, {int? total, int? visible}) => Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.surface,
@@ -392,25 +406,43 @@ class _InventoryPageState extends State<InventoryPage> {
         automaticallyImplyLeading: isStockSelection,
         titleSpacing: isStockSelection ? AppSpacing.sm : titleSpacing,
         actionsPadding: EdgeInsetsDirectional.only(end: titleSpacing),
-        title: Text(
-          switch (widget.stockAction) {
-            StockAdjustmentType.stockIn => 'Stock In',
-            StockAdjustmentType.stockOut => 'Stock Out',
-            null => 'Inventory',
-          },
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface,
-            fontSize: isSmallPhone ? 20 : 22,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+        title: total == null || isStockSelection
+            ? Text(
+                switch (widget.stockAction) {
+                  StockAdjustmentType.stockIn => 'Stock In',
+                  StockAdjustmentType.stockOut => 'Stock Out',
+                  null => 'Inventory',
+                },
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              )
+            : InventoryHeaderSummary(totalItems: total, visibleItems: visible!),
       ),
-      body: StreamBuilder<List<InventoryItem>>(
-        key: ObjectKey(_itemsStream),
-        stream: _itemsStream,
-        builder: (context, snapshot) {
-          if (!_hasVerifiedContext || snapshot.hasError) {
-            return Center(
+      body: body,
+      floatingActionButton: !widget.showStandaloneAdd
+          ? null
+          : FloatingActionButton(
+              onPressed: widget.workspaceSession.isActive ? _goToAddItem : null,
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Theme.of(context).colorScheme.onPrimary,
+              elevation: 4,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Icon(Icons.add_rounded, size: 30),
+            ),
+    );
+
+    return StreamBuilder<List<InventoryItem>>(
+      key: ObjectKey(_itemsStream),
+      stream: _itemsStream,
+      builder: (context, snapshot) {
+        if (!_hasVerifiedContext || snapshot.hasError) {
+          return scaffold(
+            Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(
@@ -448,11 +480,13 @@ class _InventoryPageState extends State<InventoryPage> {
                   ],
                 ),
               ),
-            );
-          }
+            ),
+          );
+        }
 
-          if (!snapshot.hasData) {
-            return LoadingRowsView(
+        if (!snapshot.hasData) {
+          return scaffold(
+            LoadingRowsView(
               key: const ValueKey('inventory-loading'),
               label: 'Loading inventory',
               maxWidth: AppLayout.inventoryMaxWidth,
@@ -469,17 +503,19 @@ class _InventoryPageState extends State<InventoryPage> {
                   SizedBox(height: AppSpacing.md),
                 ],
               ),
-            );
-          }
+            ),
+          );
+        }
 
-          final items = snapshot.data!;
-          final categories = InventorySortHelper.categories(items);
-          if (!categories.contains(_selectedCategory)) {
-            _selectedCategory = InventorySortHelper.allCategories;
-          }
-          final visibleItems = _applySearchFilterSort(items);
+        final items = snapshot.data!;
+        final categories = InventorySortHelper.categories(items);
+        if (!categories.contains(_selectedCategory)) {
+          _selectedCategory = InventorySortHelper.allCategories;
+        }
+        final visibleItems = _applySearchFilterSort(items);
 
-          return Center(
+        return scaffold(
+          Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 maxWidth: AppLayout.inventoryMaxWidth,
@@ -497,19 +533,15 @@ class _InventoryPageState extends State<InventoryPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (isStockSelection)
-                            const Text('Select an inventory item.')
-                          else
-                            InventoryHeaderSummary(
-                              totalItems: items.length,
-                              visibleItems: visibleItems.length,
-                              isSmallPhone: isSmallPhone,
-                            ),
-                          const SizedBox(height: AppSpacing.sm),
+                          if (isStockSelection) ...[
+                            const Text('Select an inventory item.'),
+                            const SizedBox(height: AppSpacing.sm),
+                          ],
                           Row(
                             children: [
                               Expanded(
                                 child: InventorySearchBar(
+                                  compact: !isStockSelection,
                                   controller: _searchController,
                                   onChanged: (value) {
                                     setState(() => _searchQuery = value);
@@ -519,9 +551,9 @@ class _InventoryPageState extends State<InventoryPage> {
                               const SizedBox(width: AppSpacing.sm),
                               IconButton.outlined(
                                 style: IconButton.styleFrom(
-                                  minimumSize: const Size(36, 36),
-                                  maximumSize: const Size(36, 36),
-                                  fixedSize: const Size(36, 36),
+                                  minimumSize: filterTarget,
+                                  maximumSize: filterTarget,
+                                  fixedSize: filterTarget,
                                   padding: EdgeInsets.zero,
                                   iconSize: 17,
                                   visualDensity: VisualDensity.standard,
@@ -529,12 +561,15 @@ class _InventoryPageState extends State<InventoryPage> {
                                   foregroundColor: Theme.of(
                                     context,
                                   ).colorScheme.onSurfaceVariant,
-                                  side: BorderSide(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.outlineVariant,
-                                    width: .8,
-                                  ),
+                                  side: isStockSelection
+                                      ? BorderSide(
+                                          color: colors.outlineVariant,
+                                          width: .8,
+                                        )
+                                      : BorderSide.none,
+                                  backgroundColor: isStockSelection
+                                      ? null
+                                      : Colors.transparent,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(8),
                                   ),
@@ -545,8 +580,8 @@ class _InventoryPageState extends State<InventoryPage> {
                                         InventorySortHelper.allCategories ||
                                     _selectedSort != InventorySortOption.expiry,
                                 onPressed: () => _openFilters(categories),
-                                icon: const Icon(Icons.tune_outlined),
-                                selectedIcon: const Icon(Icons.filter_alt),
+                                icon: filterIcon(Icons.tune_outlined),
+                                selectedIcon: filterIcon(Icons.filter_alt),
                               ),
                             ],
                           ),
@@ -632,21 +667,11 @@ class _InventoryPageState extends State<InventoryPage> {
                 ],
               ),
             ),
-          );
-        },
-      ),
-      floatingActionButton: !widget.showStandaloneAdd
-          ? null
-          : FloatingActionButton(
-              onPressed: widget.workspaceSession.isActive ? _goToAddItem : null,
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Theme.of(context).colorScheme.onPrimary,
-              elevation: 4,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Icon(Icons.add_rounded, size: 30),
-            ),
+          ),
+          total: items.length,
+          visible: visibleItems.length,
+        );
+      },
     );
   }
 }

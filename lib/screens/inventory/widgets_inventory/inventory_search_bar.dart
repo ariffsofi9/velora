@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 class InventorySearchBar extends StatelessWidget {
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final bool compact;
 
   const InventorySearchBar({
     super.key,
     required this.controller,
     required this.onChanged,
+    this.compact = false,
   });
 
   @override
@@ -22,7 +24,10 @@ class InventorySearchBar extends StatelessWidget {
       );
     }
 
-    return TextField(
+    final fill = theme.brightness == Brightness.dark
+        ? const Color(0xFF303032)
+        : const Color(0xFFEBEBED);
+    final field = TextField(
       controller: controller,
       onChanged: onChanged,
       textInputAction: TextInputAction.search,
@@ -41,26 +46,43 @@ class InventorySearchBar extends StatelessWidget {
           color: colors.onSurfaceVariant,
         ),
         isDense: true,
-        filled: true,
-        fillColor: colors.surface,
+        filled: !compact,
+        fillColor: fill,
         prefixIcon: Icon(
           Icons.search_rounded,
-          size: 17,
+          size: 18,
           color: colors.onSurfaceVariant,
         ),
         prefixIconConstraints: const BoxConstraints(
           minWidth: 34,
-          minHeight: 40,
+          minHeight: 48,
         ),
-        constraints: const BoxConstraints(minHeight: 44),
-        contentPadding: const EdgeInsets.symmetric(
+        constraints: const BoxConstraints(minHeight: 48),
+        contentPadding: EdgeInsets.symmetric(
           horizontal: 10,
-          vertical: 10,
+          vertical: compact ? 5 : 10,
         ),
-        border: outline(colors.outlineVariant),
-        enabledBorder: outline(colors.outlineVariant),
+        border: outline(Colors.transparent),
+        enabledBorder: outline(Colors.transparent),
         focusedBorder: outline(colors.primary),
       ),
+    );
+    if (!compact) return field;
+    return Stack(
+      children: [
+        Positioned.fill(
+          top: 5,
+          bottom: 5,
+          child: DecoratedBox(
+            key: const ValueKey('inventory-search-surface'),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        field,
+      ],
     );
   }
 }

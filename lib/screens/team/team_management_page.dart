@@ -193,22 +193,33 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
         generation == null) {
       return;
     }
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     setState(() => _removing = true);
     try {
       final approved = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
-          title: const Text('Remove Staff access?'),
-          content: Text('${member.name} will lose access to this business.'),
+          title: Text(
+            ms ? 'Alih keluar akses kakitangan?' : 'Remove Staff access?',
+          ),
+          content: Text(
+            ms
+                ? '${member.name} akan kehilangan akses kepada perniagaan ini.'
+                : '${member.name} will lose access to this business.',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: Text(ms ? 'Batal' : 'Cancel'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Remove'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+                foregroundColor: Theme.of(context).colorScheme.onError,
+              ),
+              child: Text(ms ? 'Alih keluar' : 'Remove'),
             ),
           ],
         ),
@@ -461,9 +472,13 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     final previousCursor = hasPrevious ? _previousCursors.last : null;
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Team Management',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        centerTitle: true,
+        toolbarHeight: MediaQuery.textScalerOf(context).scale(20) * 2.4 + 8,
+        title: Text(
+          Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Pengurusan Pasukan'
+              : 'Team Management',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
         ),
       ),
       body: SafeArea(
@@ -485,9 +500,11 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
                   );
                 }
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const LoadingRowsView(
-                    key: ValueKey('team-loading'),
-                    label: 'Loading team membership',
+                  return LoadingRowsView(
+                    key: const ValueKey('team-loading'),
+                    label: Localizations.localeOf(context).languageCode == 'ms'
+                        ? 'Memuatkan keahlian pasukan'
+                        : 'Loading team membership',
                   );
                 }
 
@@ -515,8 +532,9 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
                   roster: workspace,
                   pendingInvitations: _pendingInvitations,
                   onRefreshInvitations: _refreshInvitations,
-                  businessIdentity:
-                      widget.workspaceSession?.businessIdentityLabel,
+                  businessName:
+                      widget.workspaceSession?.businessName ??
+                      workspace.workspace.businessName,
                   onRefresh: () => _retry(request),
                   onPrevious: hasPrevious
                       ? () => _goToPage(request, previousCursor, previous: true)
@@ -554,7 +572,7 @@ class _VerifiedTeamView extends StatelessWidget {
   final TeamRoster roster;
   final Future<StaffInvitationPageResult>? pendingInvitations;
   final VoidCallback onRefreshInvitations;
-  final String? businessIdentity;
+  final String? businessName;
   final VoidCallback onRefresh;
   final VoidCallback? onPrevious, onNext;
   final VoidCallback? onInvite;
@@ -564,7 +582,7 @@ class _VerifiedTeamView extends StatelessWidget {
     required this.roster,
     required this.pendingInvitations,
     required this.onRefreshInvitations,
-    required this.businessIdentity,
+    required this.businessName,
     required this.onRefresh,
     required this.onPrevious,
     required this.onNext,
@@ -574,66 +592,91 @@ class _VerifiedTeamView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final role = roster.workspace.role == CafeRole.owner ? 'Owner' : 'Staff';
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final role = roster.workspace.role;
+    final headingStyle = Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        _TeamHeader(
-          role: role,
-          businessIdentity: businessIdentity,
-          onInvite: onInvite,
-        ),
-        const SizedBox(height: 24),
+        WorkspaceSummaryCard(role: role, businessName: businessName),
+        if (onInvite != null) ...[
+          const SizedBox(height: 12),
+          _InviteButton(onPressed: onInvite!),
+        ],
+        const SizedBox(height: 16),
         Text(
-          'Verified Members (${roster.members.length})',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          ms
+              ? 'Ahli Disahkan (${roster.members.length})'
+              : 'Verified Members (${roster.members.length})',
+          style: headingStyle,
         ),
-        const SizedBox(height: 10),
-        if (roster.workspace.role == CafeRole.owner &&
+        const SizedBox(height: 8),
+        if (role == CafeRole.owner &&
             onPrevious == null &&
             onNext == null &&
             !roster.members.any((member) => member.role == CafeRole.staff))
-          const Text('No verified Staff members are listed.'),
+          Text(
+            ms
+                ? 'Tiada kakitangan yang disahkan.'
+                : 'No verified Staff members are listed.',
+          ),
         if (roster.members.isEmpty)
-          const Text('No verified members are available.')
+          Text(
+            ms
+                ? 'Tiada ahli yang disahkan.'
+                : 'No verified members are available.',
+          )
         else
           for (final member in roster.members) ...[
-            _MemberCard(
-              name: member.name,
-              email: member.email,
-              role: member.role == CafeRole.owner ? 'Owner' : 'Staff',
+            _MemberRow(
+              member: member,
+              isViewer: member.uid == roster.workspace.uid,
+              action:
+                  role == CafeRole.owner &&
+                      member.role == CafeRole.staff &&
+                      member.membershipGeneration != null
+                  ? IconButton(
+                      tooltip: ms ? 'Alih keluar' : 'Remove',
+                      onPressed: onRemove == null
+                          ? null
+                          : () => onRemove!(member),
+                      icon: const Icon(Icons.person_remove_outlined, size: 20),
+                    )
+                  : null,
             ),
-            if (roster.workspace.role == CafeRole.owner &&
-                member.role == CafeRole.staff &&
-                member.membershipGeneration != null)
-              TextButton(
-                onPressed: onRemove == null ? null : () => onRemove!(member),
-                child: const Text('Remove'),
-              ),
-            const SizedBox(height: 10),
+            const Divider(height: 1),
           ],
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: onRefresh,
           icon: const Icon(Icons.refresh_rounded),
-          label: const Text('Refresh members'),
+          label: Text(ms ? 'Muat semula ahli' : 'Refresh members'),
         ),
         if (pendingInvitations != null && onPrevious == null) ...[
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           Text(
-            'Pending invitations',
-            style: Theme.of(context).textTheme.titleMedium,
+            ms ? 'Jemputan belum diterima' : 'Pending invitations',
+            style: headingStyle,
           ),
           FutureBuilder<StaffInvitationPageResult>(
             future: pendingInvitations,
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
-                return const Text('Loading invitations…');
+                return Text(
+                  ms ? 'Memuatkan jemputan…' : 'Loading invitations…',
+                );
               }
               if (snapshot.hasError) {
                 return TextButton(
                   onPressed: onRefreshInvitations,
-                  child: const Text('Could not load invitations. Retry'),
+                  child: Text(
+                    ms
+                        ? 'Jemputan gagal dimuatkan. Cuba lagi'
+                        : 'Could not load invitations. Retry',
+                  ),
                 );
               }
               final page = snapshot.requireData;
@@ -646,12 +689,21 @@ class _VerifiedTeamView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (pending.isEmpty && page.nextCursor == null)
-                    const Text('No pending invitations.'),
-                  for (final invitation in pending) Text(invitation.email),
+                    Text(
+                      ms
+                          ? 'Tiada jemputan belum diterima.'
+                          : 'No pending invitations.',
+                    ),
+                  for (final invitation in pending) ...[
+                    PendingInvitationRow(email: invitation.email),
+                    const Divider(height: 1),
+                  ],
                   if (page.nextCursor != null && onInvite != null)
                     TextButton(
                       onPressed: onInvite,
-                      child: const Text('See all invitations'),
+                      child: Text(
+                        ms ? 'Lihat semua jemputan' : 'See all invitations',
+                      ),
                     ),
                 ],
               );
@@ -665,160 +717,127 @@ class _VerifiedTeamView extends StatelessWidget {
               if (onPrevious != null)
                 OutlinedButton(
                   onPressed: onPrevious,
-                  child: const Text('Previous page'),
+                  child: Text(ms ? 'Halaman sebelumnya' : 'Previous page'),
                 ),
               if (onNext != null)
                 OutlinedButton(
                   onPressed: onNext,
-                  child: const Text('Next page'),
+                  child: Text(ms ? 'Halaman seterusnya' : 'Next page'),
                 ),
             ],
           ),
         if (roster.workspace.role == CafeRole.staff)
-          const TeamBackendNotice(
-            message:
-                'Staff can view their own membership and the business owner.',
+          TeamBackendNotice(
+            message: ms
+                ? 'Kakitangan boleh melihat keahlian sendiri dan pemilik perniagaan.'
+                : 'Staff can view their own membership and the business owner.',
           ),
       ],
     );
   }
 }
 
-class _TeamHeader extends StatelessWidget {
-  final String role;
-  final String? businessIdentity;
-  final VoidCallback? onInvite;
+class _InviteButton extends StatelessWidget {
+  const _InviteButton({required this.onPressed});
 
-  const _TeamHeader({
-    required this.role,
-    required this.businessIdentity,
-    required this.onInvite,
-  });
+  final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.nude,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(
-                Icons.groups_2_outlined,
-                color: AppColors.primary,
-              ),
-            ),
-            const Text(
-              'Your business team',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (businessIdentity case final identity?) Text(identity),
-        Text(
-          role == 'Owner'
-              ? 'Your owner membership is verified.'
-              : 'Your staff membership is verified.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-        if (onInvite != null) ...[
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton.icon(
-              key: const ValueKey('invite-staff-button'),
-              onPressed: onInvite,
-              icon: const Icon(Icons.person_add_alt_1_outlined),
-              label: const Text('Invite Staff'),
-            ),
-          ),
-        ],
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    return FilledButton.icon(
+      key: const ValueKey('invite-staff-button'),
+      style: FilledButton.styleFrom(
+        minimumSize: const Size.fromHeight(AppSpacing.minTouchTarget),
+        backgroundColor: AppBrandColors.cinnamon,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      onPressed: onPressed,
+      icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
+      label: Text(
+        ms ? 'Jemput Kakitangan' : 'Invite Staff',
+        textAlign: TextAlign.center,
+      ),
+    );
+  }
 }
 
-class _MemberCard extends StatelessWidget {
-  final String name;
-  final String email;
-  final String role;
+class _MemberRow extends StatelessWidget {
+  const _MemberRow({required this.member, required this.isViewer, this.action});
 
-  const _MemberCard({
-    required this.name,
-    required this.email,
-    required this.role,
-  });
-
-  String get _initials {
-    final words = name.trim().split(RegExp(r'\s+'));
-    return words.take(2).map((word) => word[0].toUpperCase()).join();
-  }
+  final TeamMember member;
+  final bool isViewer;
+  final Widget? action;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        CircleAvatar(
-          radius: 24,
-          backgroundColor: AppColors.nude,
-          foregroundColor: AppColors.primary,
-          child: Text(
-            _initials,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-              if (email.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  email,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w400,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final initials = member.name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((word) => word.isNotEmpty)
+        .take(2)
+        .map((word) => word.characters.first.toUpperCase())
+        .join();
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 19,
+              backgroundColor: colors.primaryContainer,
+              foregroundColor: colors.onPrimaryContainer,
+              child: ExcludeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: FittedBox(
+                    child: Text(initials, style: theme.textTheme.labelMedium),
                   ),
                 ),
-              ],
-              const SizedBox(height: 10),
-              TeamRoleBadge(role: role),
-            ],
-          ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    member.name,
+                    style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
+                  ),
+                  if (member.email.isNotEmpty)
+                    Text(
+                      member.email,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      TeamRoleBadge(role: member.role),
+                      if (isViewer)
+                        Text(
+                          ms ? 'Anda' : 'You',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            ?action,
+          ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _NoTrustedTeam extends StatelessWidget {
@@ -850,56 +869,35 @@ class _NoTrustedTeam extends StatelessWidget {
   };
 
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(24),
-    children: [
-      const SizedBox(height: 48),
-      Container(
-        width: 88,
-        height: 88,
-        decoration: const BoxDecoration(
-          color: AppColors.nude,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
+  Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Icon(
           Icons.group_off_outlined,
-          color: AppColors.primary,
-          size: 40,
+          size: 24,
+          color: Theme.of(context).colorScheme.primary,
         ),
-      ),
-      const SizedBox(height: 22),
-      const Text(
-        'Team members unavailable',
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 10),
-      Text(
-        message,
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          height: 1.5,
-          fontWeight: FontWeight.w400,
+        const SizedBox(height: 12),
+        Text(
+          ms ? 'Ahli pasukan tidak tersedia' : 'Team members unavailable',
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
         ),
-      ),
-      const SizedBox(height: 22),
-      if (onInvite != null)
-        SizedBox(
-          height: 48,
-          child: FilledButton.icon(
-            key: const ValueKey('invite-staff-button'),
-            onPressed: onInvite,
-            icon: const Icon(Icons.person_add_alt_1_outlined),
-            label: const Text('Invite Staff'),
-          ),
+        const SizedBox(height: 8),
+        Text(message, textAlign: TextAlign.center),
+        const SizedBox(height: 16),
+        if (onInvite != null) ...[
+          _InviteButton(onPressed: onInvite!),
+          const SizedBox(height: 8),
+        ],
+        OutlinedButton.icon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh_rounded),
+          label: Text(ms ? 'Semak Semula' : 'Check Again'),
         ),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(
-        onPressed: onRetry,
-        icon: const Icon(Icons.refresh_rounded),
-        label: const Text('Check Again'),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

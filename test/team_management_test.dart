@@ -10,12 +10,14 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/screens/team/team_management_page.dart';
+import 'package:velora/screens/team/team_management_widgets.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/team_members_service.dart';
 import 'package:velora/services/workspace_session.dart';
@@ -114,26 +116,31 @@ class _Members implements TeamMembers {
   bool fail = false;
   bool empty = false;
   Completer<TeamRoster>? pending;
+  List<TeamMember>? rows;
   @override
   Future<TeamRoster> load(CafeWorkspace workspace) async {
     calls++;
     if (fail) throw StateError('Unavailable');
     if (pending != null) return pending!.future;
     if (empty) return TeamRoster(workspace, const []);
-    return TeamRoster(workspace, const [
-      TeamMember(
-        'owner-a',
-        'Sarah Parker',
-        'sarah@example.test',
-        CafeRole.owner,
-      ),
-      TeamMember(
-        'staff-a',
-        'Staff Member',
-        'staff@example.test',
-        CafeRole.staff,
-      ),
-    ]);
+    return TeamRoster(
+      workspace,
+      rows ??
+          const [
+            TeamMember(
+              'owner-a',
+              'Sarah Parker',
+              'sarah@example.test',
+              CafeRole.owner,
+            ),
+            TeamMember(
+              'staff-a',
+              'Staff Member',
+              'staff@example.test',
+              CafeRole.staff,
+            ),
+          ],
+    );
   }
 }
 
@@ -556,7 +563,7 @@ void main() {
     auth.changes.add(user);
     await settleRoster(tester);
     expect(find.text('Verified Owner'), findsOneWidget);
-    expect(find.text('Bakery Faris · Bakery'), findsOneWidget);
+    expect(find.text('Bakery Faris'), findsOneWidget);
     final invite = tester
         .widget<FilledButton>(find.byKey(const ValueKey('invite-staff-button')))
         .onPressed!;
@@ -565,7 +572,7 @@ void main() {
     invite();
     await tester.pumpAndSettle();
     expect(find.text('Verified Owner'), findsNothing);
-    expect(find.text('Bakery Faris · Bakery'), findsNothing);
+    expect(find.text('Bakery Faris'), findsNothing);
     expect(find.byType(StaffInvitationPage), findsNothing);
     expect(find.byKey(const ValueKey('invite-staff-button')), findsNothing);
     expect(requests, 2);
@@ -603,7 +610,7 @@ void main() {
     await settleRoster(tester);
     expect(find.text('REAL Owner'), findsOneWidget);
     expect(find.text('REAL Staff'), findsOneWidget);
-    expect(find.text('Bakery Faris · Bakery'), findsOneWidget);
+    expect(find.text('Bakery Faris'), findsOneWidget);
     expect(find.byKey(const ValueKey('invite-staff-button')), findsNothing);
     expect(find.text('Next page'), findsNothing);
     replies.add(row('other-staff', 'Other Staff', CafeRole.staff));
@@ -873,7 +880,14 @@ void main() {
 
       expect(find.text('Sarah Parker'), findsOneWidget);
       expect(find.text('sarah@example.test'), findsOneWidget);
-      expect(find.text('Owner'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(WorkspaceSummaryCard),
+          matching: find.text('Owner'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('You'), findsOneWidget);
       expect(find.text('Staff'), findsOneWidget);
       expect(find.text('staff@example.test'), findsOneWidget);
       expect(find.text('Verified Members (2)'), findsOneWidget);
@@ -902,27 +916,104 @@ void main() {
     expect(find.text('Invite Staff'), findsNothing);
   });
 
-  for (final width in [320.0, 393.0, 768.0]) {
-    testWidgets('Team Management fits $width at 2x text', (tester) async {
-      tester.view.physicalSize = Size(width, width == 320 ? 568 : 852);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        app(
-          TeamManagementPage(
-            auth: _Auth(),
-            members: _Members(),
-            resolver: _Resolver.success(ownerWorkspace),
-          ),
-          scale: 2,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-    });
+  for (final width in [320.0, 360.0, 393.0, 430.0, 768.0]) {
+    for (final scale in [1.0, 2.0]) {
+      for (final dark in [false, true]) {
+        for (final ms in [false, true]) {
+          testWidgets('Team fits $width, scale $scale, dark=$dark, Malay=$ms', (
+            tester,
+          ) async {
+            tester.view.physicalSize = Size(width, 640);
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.resetPhysicalSize);
+            addTearDown(tester.view.resetDevicePixelRatio);
+            final role = dark == ms ? CafeRole.owner : CafeRole.staff;
+            final uid = role == CafeRole.owner ? 'owner-a' : 'staff-a';
+            final auth = _Auth()..user = _User(uid);
+            const name =
+                'Nur Alexandria Rose of the North Market and Riverside Community Kitchen';
+            const business =
+                'North Market Bakery and Catering at the Riverside Food Hall';
+            final email =
+                '${'inventorycoordinator' * 3}@riverside-catering.example.test';
+            final roster = _Members()
+              ..rows = [
+                const TeamMember(
+                  'owner-a',
+                  'Workspace owner',
+                  '',
+                  CafeRole.owner,
+                ),
+                TeamMember(
+                  'staff-a',
+                  name,
+                  email,
+                  CafeRole.staff,
+                  membershipGeneration: 2,
+                ),
+              ];
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: Locale(ms ? 'ms' : 'en'),
+                supportedLocales: const [Locale('en'), Locale('ms')],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                theme: dark ? AppTheme.dark : AppTheme.light,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.linear(scale)),
+                  child: child!,
+                ),
+                home: TeamManagementPage(
+                  auth: auth,
+                  members: roster,
+                  resolver: _Resolver.success(
+                    CafeWorkspace(
+                      cafeId: 'private-workspace-id',
+                      uid: uid,
+                      ownerUid: 'owner-a',
+                      role: role,
+                      businessName: business,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.widgetWithText(WorkspaceSummaryCard, business),
+              findsOneWidget,
+            );
+            final viewer = find.text(ms ? 'Anda' : 'You');
+            await tester.scrollUntilVisible(viewer, 100);
+            await tester.pumpAndSettle();
+            expect(viewer.hitTestable(), findsOneWidget);
+            final memberEmail = find.text(email);
+            await tester.scrollUntilVisible(
+              memberEmail,
+              role == CafeRole.owner ? 120 : -120,
+            );
+            await tester.ensureVisible(memberEmail);
+            await tester.pumpAndSettle();
+            expect(memberEmail.hitTestable(), findsOneWidget);
+            expect(find.text('private-workspace-id'), findsNothing);
+            expect(
+              find.text(ms ? 'Jemput Kakitangan' : 'Invite Staff'),
+              findsNothing,
+            );
+            if (role == CafeRole.staff) {
+              expect(
+                find.byTooltip(ms ? 'Alih keluar' : 'Remove'),
+                findsNothing,
+              );
+            }
+            expect(tester.takeException(), isNull);
+            await tester.pumpWidget(const SizedBox());
+            await auth.changes.close();
+          });
+        }
+      }
+    }
   }
 
   testWidgets('Staff sees permitted team and cannot invite or manage', (
@@ -948,7 +1039,7 @@ void main() {
     expect(find.text('staff@example.test'), findsOneWidget);
     expect(find.text('sarah@example.test'), findsOneWidget);
     expect(find.text('Invite Staff'), findsNothing);
-    expect(find.text('Remove'), findsNothing);
+    expect(find.byTooltip('Remove'), findsNothing);
     expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
   });
 

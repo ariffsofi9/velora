@@ -18,18 +18,11 @@ class DashboardQuickActionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    final displayIcon = switch (title) {
-      'Stock In' => Icons.south_west,
-      'Stock Out' => Icons.north_east,
-      'Discover AI' => Icons.auto_awesome_outlined,
-      _ => icon,
-    };
-
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
@@ -41,9 +34,9 @@ class DashboardQuickActionCard extends StatelessWidget {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: .08),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(displayIcon, color: color, size: 19),
+                child: Icon(icon, color: color, size: 19),
               ),
               const SizedBox(height: 7),
               Text(

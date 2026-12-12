@@ -10,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
+import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart';
 import 'package:velora/models/cafe_workspace.dart';
@@ -18,6 +20,7 @@ import 'package:velora/repositories/workspace_saved_recipe_repository.dart'
 import 'package:velora/screens/home/home_page.dart';
 import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
+import 'package:velora/screens/notifications/notifications_page.dart';
 import 'package:velora/screens/inventory/stock/stock_adjustment_page.dart';
 import 'package:velora/screens/inventory/add_item/add_item_page.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
@@ -142,18 +145,61 @@ class E8SavedFixture
 }
 
 class _Core extends FirebasePlatform {
-  final offline = FirebaseAppPlatform(
-    '[DEFAULT]',
-    const FirebaseOptions(
-      apiKey: 'offline',
-      appId: 'offline',
-      messagingSenderId: 'offline',
-      projectId: 'offline',
-    ),
-  );
+  _Core([String name = '[DEFAULT]', String projectId = 'offline'])
+    : offline = FirebaseAppPlatform(
+        name,
+        FirebaseOptions(
+          apiKey: 'offline',
+          appId: 'offline',
+          messagingSenderId: 'offline',
+          projectId: projectId,
+        ),
+      );
+
+  final FirebaseAppPlatform offline;
   @override
   FirebaseAppPlatform app([String name = '[DEFAULT]']) => offline;
 }
+
+class _NotificationAuth extends FirebaseAuthPlatform {
+  _NotificationAuth(String uid, {required bool verified}) {
+    _user = _NotificationUser(
+      this,
+      _NotificationMultiFactor(),
+      InternalUserDetails(
+        userInfo: InternalUserInfo(
+          uid: uid,
+          isAnonymous: false,
+          isEmailVerified: verified,
+        ),
+        providerData: const [],
+      ),
+    );
+  }
+
+  late final UserPlatform _user;
+
+  @override
+  UserPlatform get currentUser => _user;
+
+  @override
+  FirebaseAuthPlatform delegateFor({required FirebaseApp app}) => this;
+
+  @override
+  FirebaseAuthPlatform setInitialValues({
+    InternalUserDetails? currentUser,
+    String? languageCode,
+  }) => this;
+
+  @override
+  Stream<UserPlatform?> idTokenChanges() => Stream.value(currentUser);
+}
+
+class _NotificationUser extends UserPlatform {
+  _NotificationUser(super.auth, super.multiFactor, super.user);
+}
+
+class _NotificationMultiFactor extends Fake implements MultiFactorPlatform {}
 
 class _Firestore extends FirebaseFirestorePlatform {
   @override
@@ -270,6 +316,119 @@ void main() {
   tearDown(() {
     FirebaseFirestorePlatform.instance = oldFirestore;
     FirebasePlatform.instance = oldCore;
+  });
+
+  for (final (role, project, verified, authorized) in [
+    (CafeRole.owner, HttpsWorkspaceInventory.realProject, true, true),
+    (CafeRole.staff, HttpsWorkspaceInventory.realProject, true, true),
+    (CafeRole.owner, HttpsWorkspaceInventory.realProject, false, false),
+    (CafeRole.owner, 'another-project', true, false),
+  ]) {
+    testWidgets(
+      'Default Home opens scoped Notifications for role=${role.name}, project=$project, verified=$verified',
+      (tester) async {
+        final workspace = e8Session(role: role);
+        final core = _Core(
+          'notifications-${role.name}-$project-$verified',
+          project,
+        );
+        final previousCore = Firebase.delegatePackingProperty;
+        Firebase.delegatePackingProperty = core;
+        final previousAuth = FirebaseAuthPlatform.instance;
+        FirebaseAuthPlatform.instance = _NotificationAuth(
+          workspace.uid,
+          verified: verified,
+        );
+        addTearDown(() {
+          FirebaseAuthPlatform.instance = previousAuth;
+          Firebase.delegatePackingProperty = previousCore;
+        });
+        final auth = FirebaseAuth.instance;
+        expect(auth.app.options.projectId, project);
+        expect(auth.currentUser?.uid, workspace.uid);
+        expect(auth.currentUser?.emailVerified, verified);
+
+        await tester.pumpWidget(
+          MaterialApp(home: HomePage(workspaceSession: workspace)),
+        );
+        await tester.pumpAndSettle();
+        tester.widget<DashboardPage>(find.byType(DashboardPage)).onAlertTap!();
+        await tester.pumpAndSettle();
+        final page = tester.widget<NotificationsPage>(
+          find.byType(NotificationsPage),
+        );
+        if (authorized) {
+          expect(page.notifications?.session, same(workspace));
+          expect(page.notifications?.canAccess, isTrue);
+          expect(page.repository?.session, same(workspace));
+        } else {
+          expect(page.notifications, isNull);
+          expect(
+            find.text(
+              'Notifications are unavailable until workspace access is verified.',
+            ),
+            findsOneWidget,
+          );
+        }
+        await tester.pumpWidget(const SizedBox());
+        // The desktop fixture has no native journal channel.
+        await tester.pump(const Duration(seconds: 3));
+      },
+    );
+  }
+
+  testWidgets('Home retains visited tabs within the current workspace only', (
+    tester,
+  ) async {
+    final workspace = ValueNotifier(e8Session());
+    addTearDown(workspace.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<WorkspaceSession>(
+          valueListenable: workspace,
+          builder: (_, session, _) => HomePage(workspaceSession: session),
+        ),
+      ),
+    );
+    final home = find.byType(DashboardPage);
+    final inventory = find.byType(InventoryPage);
+    final discover = find.byType(SuggestionsPage, skipOffstage: false);
+    final bar = find.byType(VeloraBottomBar);
+    Future<void> select(String label) async {
+      await tester.tap(find.descendant(of: bar, matching: find.text(label)));
+      await tester.pumpAndSettle();
+    }
+
+    final dashboardState = tester.state(home);
+    final dashboardScroll = PrimaryScrollController.of(tester.element(home));
+    expect(discover, findsNothing);
+    await select('Inventory');
+    final inventoryState = tester.state(inventory);
+    final inventoryScroll = PrimaryScrollController.of(
+      tester.element(inventory),
+    );
+    expect(inventoryScroll, isNot(same(dashboardScroll)));
+    expect(home, findsNothing);
+    await select('Home');
+    expect(tester.state(home), same(dashboardState));
+    await select('Inventory');
+    expect(tester.state(inventory), same(inventoryState));
+    expect(
+      PrimaryScrollController.of(tester.element(inventory)),
+      same(inventoryScroll),
+    );
+
+    await select('Discover');
+    final discoverState = tester.state(discover);
+    workspace.value = e8Session(role: CafeRole.staff);
+    await tester.pumpAndSettle();
+    expect(inventoryState.mounted, isFalse);
+    expect(discoverState.mounted, isFalse);
+    expect(
+      tester.widget<SuggestionsPage>(discover).workspaceSession,
+      workspace.value,
+    );
+    expect(tester.widget<VeloraBottomBar>(bar).currentIndex, 3);
   });
 
   testWidgets('Home requires a matching verified offline inventory transport', (
@@ -903,7 +1062,7 @@ void main() {
       await tester.tap(entry);
       await tester.pumpAndSettle();
       expect(next.operations, ['list', 'list']);
-      expect(find.text('Shared workspace library'), findsOneWidget);
+      expect(find.byKey(const ValueKey('saved-recipe-search')), findsOneWidget);
       expect(find.text('Offline latte'), findsOneWidget);
       await tester.tap(find.text('Offline latte'));
       await tester.pumpAndSettle();
@@ -973,11 +1132,11 @@ void main() {
       await tester.pump();
       await tester.tap(entry);
       await tester.pumpAndSettle();
-      expect(find.text('Shared workspace library'), findsOneWidget);
+      expect(find.byKey(const ValueKey('saved-recipe-search')), findsOneWidget);
       session.invalidate();
       matching.changes.add(null);
       await tester.pumpAndSettle();
-      expect(find.text('Shared workspace library'), findsNothing);
+      expect(find.byKey(const ValueKey('saved-recipe-search')), findsNothing);
       expect(tester.widget<TextButton>(entry).onPressed, isNull);
       await tester.pumpWidget(const MaterialApp(home: Text('Signed out')));
       await tester.pump();

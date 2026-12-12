@@ -161,10 +161,16 @@ void main() {
           expect(find.text('No recipe image provided'), findsOneWidget);
           expect(find.byType(Image), findsNothing);
           await tester.scrollUntilVisible(find.text('Ingredients'), 150);
-          await tester.tap(find.text('Ingredients'));
+          await tester.ensureVisible(find.text('Ingredients'));
+          await tester.pumpAndSettle();
+          expect(find.text('Ingredients').hitTestable(), findsOneWidget);
+          await tester.tap(find.text('Ingredients').hitTestable());
           await tester.pumpAndSettle();
           expect(find.text('1 pcs · Banana'), findsNothing);
-          await tester.tap(find.text('Ingredients'));
+          await tester.ensureVisible(find.text('Ingredients'));
+          await tester.pumpAndSettle();
+          expect(find.text('Ingredients').hitTestable(), findsOneWidget);
+          await tester.tap(find.text('Ingredients').hitTestable());
           await tester.pumpAndSettle();
           expect(find.text('200 ml · Milk'), findsOneWidget);
           await tester.scrollUntilVisible(find.text('How to Make It'), 150);

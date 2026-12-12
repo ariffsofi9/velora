@@ -16,6 +16,7 @@ import '../auth/workspace_gate.dart';
 import '../auth/login_page.dart';
 import '../team/team_management_page.dart';
 import 'appearance_page.dart';
+import 'business_information_page.dart';
 import 'widgets_settings/app_info_card.dart';
 import 'edit_profile_page.dart';
 import '../../repositories/profile_avatar_repository.dart';
@@ -31,7 +32,6 @@ class SettingsPage extends StatefulWidget {
   final FirebaseAuth? auth;
   final FirebaseFirestore? avatarFirestore;
   final Future<SharedPreferences> Function()? preferences;
-  final VoidCallback? onOpenNotifications;
   const SettingsPage({
     super.key,
     this.pilot,
@@ -39,7 +39,6 @@ class SettingsPage extends StatefulWidget {
     this.auth,
     this.avatarFirestore,
     this.preferences,
-    this.onOpenNotifications,
   });
 
   @override
@@ -266,6 +265,17 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _changeTheme(String option) async {
+    if (!_allows(AndroidPilotCapability.preferenceWrites)) return;
+    final generation = _generation;
+    final saved = await _savePreview(
+      option == 'system' ? null : option == 'dark',
+    );
+    if (!saved && _current(generation)) {
+      _feedback('Preference could not be saved. Please retry.');
+    }
+  }
+
   Future<bool> _savePreview(bool? value) async {
     if (!mounted || !_authorized || !_preferencesReady || _saving) {
       return false;
@@ -327,6 +337,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     final auth = _auth;
     final pilot = _pilot;
+    final tickerMode = TickerMode.getValuesNotifier(context);
 
     _avatarEditorOpening = true;
 
@@ -378,8 +389,10 @@ class _SettingsPageState extends State<SettingsPage> {
         throw StateError('Verified email required.');
       }
 
+      // The retained Profile tab can finish the read after a tab switch.
       if (!mounted ||
           _destination != null ||
+          !tickerMode.value.enabled ||
           ModalRoute.of(context)?.isCurrent != true) {
         return;
       }
@@ -421,7 +434,7 @@ class _SettingsPageState extends State<SettingsPage> {
         }
       }
     } catch (_) {
-      if (current()) {
+      if (current() && tickerMode.value.enabled) {
         _feedback('Profile could not be verified. Please try again.');
       }
     } finally {
@@ -488,6 +501,24 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  void _openBusinessInformation(WorkspaceSession session, int generation) {
+    if (!_current(generation) || !identical(session, widget.workspaceSession)) {
+      return;
+    }
+    final auth = _auth;
+    unawaited(
+      _openDestination(
+        MaterialPageRoute<void>(
+          builder: (_) => BusinessInformationPage(
+            session: session,
+            auth: auth,
+            isCurrent: () => _current(generation),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openAppearance() {
     if (!mounted ||
         !_allows(AndroidPilotCapability.preferenceWrites) ||
@@ -548,6 +579,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final matchingAccount =
         widget.workspaceSession != null &&
         _auth.currentUser?.uid == widget.workspaceSession!.uid;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final detailLabelSize = theme.textTheme.bodyMedium?.fontSize;
     final canPreview =
         authorized && _allows(AndroidPilotCapability.preferenceWrites);
 
@@ -557,28 +592,37 @@ class _SettingsPageState extends State<SettingsPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 680),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
-                const Text(
-                  'Profile',
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
+                Text(
+                  ms ? 'Profil' : 'Profile',
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Account, workspace and settings',
+                  ms
+                      ? 'Akaun, ruang kerja dan tetapan'
+                      : 'Account, workspace and settings',
                   style: TextStyle(
-                    fontSize: 14,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    fontSize: 13,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 if (_contained)
                   SettingsSectionCard(
                     title: 'Read-only profile',
                     children: [
                       if (_profileLoading)
-                        const Text('Verifying profileÃ¢â‚¬Â¦'),
+                        Text(
+                          Localizations.localeOf(context).languageCode == 'ms'
+                              ? 'Mengesahkan profil…'
+                              : 'Verifying profile…',
+                        ),
                       if (_authorized) ...[
                         Text(_pilotProfile!.username),
                         Text(user?.email ?? 'No email connected'),
@@ -610,7 +654,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             firestore: widget.avatarFirestore,
                             session: workspace,
                             displayName: user.displayName ?? '',
-                            radius: 28,
+                            radius: 26,
                             isCurrent: () => _current(generation),
                           )
                         : null,
@@ -625,12 +669,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         : () => _openEditProfile(user, generation),
                   ),
 
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 SettingsSectionCard(
-                  title: (Localizations.localeOf(context).languageCode == 'ms'
-                      ? 'Perniagaan'
-                      : 'Business'),
+                  title: ms ? 'Perniagaan' : 'Business',
                   children: [
                     if (!authorized &&
                         matchingAccount &&
@@ -644,165 +686,29 @@ class _SettingsPageState extends State<SettingsPage> {
                       ),
                     _AccountTile(
                       icon: Icons.storefront_outlined,
-                      title:
-                          Localizations.localeOf(context).languageCode == 'ms'
+                      titleSize: detailLabelSize,
+                      title: ms
                           ? 'Maklumat Perniagaan'
                           : 'Business Information',
                       subtitle: authorized
                           ? (workspace?.businessName ?? '')
                           : '',
                       onTap: authorized && workspace != null
-                          ? () {
-                              final session = workspace;
-                              Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (context) => StreamBuilder(
-                                    stream: _auth.idTokenChanges(),
-                                    builder: (context, snapshot) => ListenableBuilder(
-                                      listenable: session,
-                                      builder: (context, _) {
-                                        final ms =
-                                            Localizations.localeOf(
-                                              context,
-                                            ).languageCode ==
-                                            'ms';
-                                        final current =
-                                            _current(generation) &&
-                                            session.isActive &&
-                                            _auth.currentUser?.uid ==
-                                                session.uid &&
-                                            _auth.currentUser?.emailVerified ==
-                                                true;
-                                        return Scaffold(
-                                          appBar: AppBar(
-                                            title: Text(
-                                              ms
-                                                  ? 'Maklumat Perniagaan'
-                                                  : 'Business Information',
-                                            ),
-                                          ),
-                                          body: !current
-                                              ? Center(
-                                                  child: Text(
-                                                    ms
-                                                        ? 'Akses tidak tersedia.'
-                                                        : 'Access unavailable.',
-                                                  ),
-                                                )
-                                              : Center(
-                                                  child: ConstrainedBox(
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                          maxWidth: 600,
-                                                        ),
-                                                    child: ListView(
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                            16,
-                                                          ),
-                                                      children: [
-                                                        Icon(
-                                                          Icons
-                                                              .storefront_outlined,
-                                                          size: 48,
-                                                          color: Theme.of(
-                                                            context,
-                                                          ).colorScheme.primary,
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 12,
-                                                        ),
-                                                        Text(
-                                                          session.businessName ??
-                                                              '',
-                                                          textAlign:
-                                                              TextAlign.center,
-                                                          style:
-                                                              Theme.of(context)
-                                                                  .textTheme
-                                                                  .titleLarge,
-                                                        ),
-                                                        const SizedBox(
-                                                          height: 20,
-                                                        ),
-                                                        SettingsSectionCard(
-                                                          title: ms
-                                                              ? 'Butiran Perniagaan'
-                                                              : 'Business Details',
-                                                          children: [
-                                                            _AccountTile(
-                                                              icon: Icons
-                                                                  .storefront_outlined,
-                                                              title: ms
-                                                                  ? 'Nama Perniagaan'
-                                                                  : 'Business Name',
-                                                              subtitle:
-                                                                  session
-                                                                      .businessName ??
-                                                                  'Business name unavailable',
-                                                            ),
-                                                            _AccountTile(
-                                                              icon: Icons
-                                                                  .category_outlined,
-                                                              title: ms
-                                                                  ? 'Kategori'
-                                                                  : 'Workspace',
-                                                              subtitle:
-                                                                  session
-                                                                      .workspaceCategory ??
-                                                                  'Workspace category unavailable',
-                                                            ),
-                                                            _AccountTile(
-                                                              icon: Icons
-                                                                  .location_on_outlined,
-                                                              title: ms
-                                                                  ? 'Alamat Perniagaan'
-                                                                  : 'Business Address',
-                                                              subtitle:
-                                                                  session
-                                                                      .businessAddress ??
-                                                                  '-',
-                                                            ),
-                                                            _AccountTile(
-                                                              icon: Icons
-                                                                  .admin_panel_settings_outlined,
-                                                              title: ms
-                                                                  ? 'Peranan Akaun'
-                                                                  : 'Account Role',
-                                                              subtitle:
-                                                                  session
-                                                                      .isOwner
-                                                                  ? (ms
-                                                                        ? 'Pemilik'
-                                                                        : 'Owner')
-                                                                  : (ms
-                                                                        ? 'Kakitangan'
-                                                                        : 'Staff'),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
+                          ? () =>
+                                _openBusinessInformation(workspace, generation)
                           : null,
                     ),
                     _AccountTile(
                       icon: Icons.groups_2_outlined,
-                      title:
-                          (Localizations.localeOf(context).languageCode == 'ms'
-                          ? 'Pengurusan Pasukan'
-                          : 'Team Management'),
+                      titleSize: detailLabelSize,
+                      title: ms ? 'Pengurusan Pasukan' : 'Team Management',
                       subtitle: workspace?.isOwner == true
-                          ? 'Manage staff and invitations'
-                          : 'View your membership',
+                          ? (ms
+                                ? 'Urus kakitangan dan jemputan'
+                                : 'Manage staff and invitations')
+                          : (ms
+                                ? 'Lihat keahlian anda'
+                                : 'View your membership'),
                       onTap:
                           authorized &&
                               _allows(AndroidPilotCapability.teamCallables)
@@ -825,49 +731,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     const Text('Loading appearance preference...')
                   else
                     PreferencesSettingsCard(
+                      // Discard choices opened under an earlier authorization.
+                      key: ValueKey(generation),
                       darkModePrep: darkModePrep,
                       onOpenAppearance: _openAppearance,
-                      onThemeChanged: _saving
-                          ? null
-                          : (value) async {
-                              if (!_allows(
-                                AndroidPilotCapability.preferenceWrites,
-                              )) {
-                                return;
-                              }
-                              final generation = _generation;
-                              final saved = await _savePreview(value);
-                              if (!saved && _current(generation)) {
-                                _feedback(
-                                  'Preference could not be saved. Please retry.',
-                                );
-                              }
-                            },
+                      onThemeChanged: _saving ? null : _changeTheme,
                       onLanguageChanged: _saving ? null : _saveLanguage,
                     ),
-                  const SizedBox(height: 16),
-                ],
-
-                if (authorized &&
-                    !_contained &&
-                    widget.onOpenNotifications != null) ...[
-                  SettingsSectionCard(
-                    title: (Localizations.localeOf(context).languageCode == 'ms'
-                        ? 'Pemberitahuan'
-                        : 'Notifications'),
-                    children: [
-                      _AccountTile(
-                        icon: Icons.notifications_outlined,
-                        title:
-                            (Localizations.localeOf(context).languageCode ==
-                                'ms'
-                            ? 'Tetapan Pemberitahuan'
-                            : 'Notification Settings'),
-                        subtitle: 'Alerts and notification history',
-                        onTap: widget.onOpenNotifications,
-                      ),
-                    ],
-                  ),
                   const SizedBox(height: 16),
                 ],
 
@@ -889,12 +759,14 @@ class _AccountTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final double? titleSize;
   final VoidCallback? onTap;
 
   const _AccountTile({
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.titleSize,
     this.onTap,
   });
 
@@ -903,12 +775,21 @@ class _AccountTile extends StatelessWidget {
     return ListTile(
       onTap: onTap,
       contentPadding: EdgeInsets.zero,
+      minVerticalPadding: 8,
+      minLeadingWidth: 22,
+      horizontalTitleGap: 10,
       leading: Icon(
         icon,
         size: 21,
         color: Theme.of(context).colorScheme.primary,
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w400)),
+      title: Text(
+        title,
+        style: TextStyle(
+          fontSize: titleSize ?? 15,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
       subtitle: subtitle.isEmpty
           ? null
           : Text(
@@ -918,7 +799,9 @@ class _AccountTile extends StatelessWidget {
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
-      trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
+      trailing: onTap == null
+          ? null
+          : const Icon(Icons.chevron_right_rounded, size: 20),
     );
   }
 }

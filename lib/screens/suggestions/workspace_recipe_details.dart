@@ -788,7 +788,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
             title: Text(
               ms ? 'Butiran Resipi' : 'Recipe Details',
               style: theme.textTheme.titleMedium?.copyWith(
-                fontSize: 16,
+                fontSize: 18,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -814,11 +814,11 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       ),
                       children: [
                         _recipeHero(context, ms),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         Text(
                           widget.recipe.title,
                           style: theme.textTheme.titleLarge?.copyWith(
-                            fontSize: 20,
+                            fontSize: 18,
                             fontWeight: FontWeight.w600,
                             height: 1.25,
                           ),

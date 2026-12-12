@@ -129,6 +129,7 @@ class _ProfilePhotoPickerState extends State<ProfilePhotoPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     final bytes = widget.imageBytes;
@@ -138,10 +139,10 @@ class _ProfilePhotoPickerState extends State<ProfilePhotoPicker> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Semantics(
-          label: 'Profile photo preview',
+          label: ms ? 'Pratonton foto profil' : 'Profile photo preview',
           child: ClipOval(
             child: SizedBox.square(
-              dimension: 96,
+              dimension: 68,
               child: ColoredBox(
                 color: colors.primaryContainer,
                 child: bytes == null
@@ -171,7 +172,7 @@ class _ProfilePhotoPickerState extends State<ProfilePhotoPicker> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 6),
         OutlinedButton.icon(
           onPressed: enabled ? _choose : null,
           style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
@@ -181,16 +182,20 @@ class _ProfilePhotoPickerState extends State<ProfilePhotoPicker> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.camera_alt_outlined),
-          label: Text(_busy ? 'Processing photo...' : 'Change profile photo'),
+          label: Text(
+            _busy
+                ? (ms ? 'Memproses foto…' : 'Processing photo...')
+                : (ms ? 'Tukar foto profil' : 'Change profile photo'),
+          ),
         ),
         const SizedBox(height: 4),
         Text(
-          'JPG, JPEG, PNG or WebP',
+          ms ? 'JPG, JPEG, PNG atau WebP' : 'JPG, JPEG, PNG or WebP',
           style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
           textAlign: TextAlign.center,
         ),
         Text(
-          'Maximum 5 MB',
+          ms ? 'Maksimum 5 MB' : 'Maximum 5 MB',
           style: text.bodySmall?.copyWith(color: colors.onSurfaceVariant),
         ),
         if (bytes != null)
@@ -200,7 +205,7 @@ class _ProfilePhotoPickerState extends State<ProfilePhotoPicker> {
               foregroundColor: colors.error,
               minimumSize: const Size(0, 48),
             ),
-            child: const Text('Remove photo'),
+            child: Text(ms ? 'Buang foto' : 'Remove photo'),
           ),
         if (_error != null)
           Padding(

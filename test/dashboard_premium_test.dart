@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/home/widgets_home/notification_bell.dart';
@@ -16,15 +17,109 @@ Widget _app(Widget child, {NavigatorObserver? observer}) => MaterialApp(
 );
 
 void main() {
+  for (final width in [320.0, 360.0, 393.0, 430.0, 768.0, 1200.0]) {
+    for (final enlarged in [false, true]) {
+      testWidgets(
+        'Dashboard scrolls independently at $width, enlarged=$enlarged',
+        (tester) async {
+          await tester.binding.setSurfaceSize(Size(width, 550));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: enlarged ? AppTheme.dark : AppTheme.light,
+              locale: enlarged ? const Locale('ms') : const Locale('en'),
+              supportedLocales: const [Locale('en'), Locale('ms')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(enlarged ? 1.5 : 1)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: DashboardContent(
+                  firstName: 'Nur Aisyah Ahmad',
+                  businessIdentity: 'Kopi · Sore',
+                  totalItems: 2,
+                  nearExpiry: 1,
+                  lowStock: 1,
+                  notificationBell: const NotificationBell(
+                    unreadCount: 2,
+                    compact: true,
+                  ),
+                  recentActivity: const SizedBox(height: 700),
+                  onAddTap: () {},
+                  onInventoryTap: () {},
+                  onSuggestionTap: () {},
+                  onAlertTap: () {},
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final bar = find.byType(DashboardHeader);
+          final position = tester.getTopLeft(bar);
+          expect(tester.getSize(bar).height, 48);
+          final bell = find.byIcon(Icons.notifications_none_rounded);
+          expect(tester.getSize(bell), const Size.square(18));
+          expect(
+            tester.getSize(find.byType(NotificationBell)),
+            const Size.square(48),
+          );
+          expect(find.text('2'), findsWidgets);
+          expect(
+            tester.widget<Icon>(bell).color,
+            enlarged ? const Color(0xFFC9C9CC) : const Color(0xFF55555A),
+          );
+          expect(
+            tester.getSize(find.byType(CircleAvatar)),
+            const Size.square(30),
+          );
+          expect(find.byIcon(Icons.person_outline), findsOneWidget);
+          expect(tester.widget<Text>(find.text('VELORA')).style?.fontSize, 14);
+          expect(find.text('Kopi · Sore'), findsOneWidget);
+          expect(find.textContaining(', Nur Aisyah Ahmad.'), findsOneWidget);
+          expect(
+            find.text(enlarged ? 'Ringkasan Inventori' : 'Inventory Overview'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(enlarged ? 'Jumlah Item' : 'Total Items'),
+            findsOneWidget,
+          );
+          final greeting = find.byType(DashboardGreeting);
+          final initialGreetingY = tester.getTopLeft(greeting).dy;
+          final scrollable = tester.state<ScrollableState>(
+            find.byType(Scrollable),
+          );
+          scrollable.position.jumpTo(24);
+          await tester.pumpAndSettle();
+          expect(tester.getTopLeft(bar), position);
+          expect(find.text('VELORA').hitTestable(), findsOneWidget);
+          expect(scrollable.position.pixels, greaterThan(0));
+          expect(
+            tester.getTopLeft(greeting).dy,
+            closeTo(initialGreetingY - 24, .01),
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   testWidgets(
     'Header uses only an existing HTTPS profile image and handles its failure',
     (tester) async {
       await tester.pumpWidget(
         _app(
-          const DashboardHeader(
-            notificationBell: SizedBox(),
-            firstName: 'Alex Taylor',
-            photoUrl: 'https://example.invalid/profile.png',
+          const Column(
+            children: [
+              DashboardHeader(
+                notificationBell: SizedBox(),
+                photoUrl: 'https://example.invalid/profile.png',
+              ),
+              DashboardGreeting(firstName: 'Alex Taylor'),
+            ],
           ),
         ),
       );
@@ -35,9 +130,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.textContaining(', Alex Taylor.'), findsOneWidget);
-      final initial = find.byKey(const ValueKey('profile-initial'));
-      expect(initial, findsOneWidget);
-      expect(tester.widget<Text>(initial).data, 'A');
+      expect(find.byIcon(Icons.person_outline), findsOneWidget);
+      expect(find.text('A'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -46,7 +140,14 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      _app(const DashboardHeader(notificationBell: SizedBox())),
+      _app(
+        const Column(
+          children: [
+            DashboardHeader(notificationBell: SizedBox()),
+            DashboardGreeting(),
+          ],
+        ),
+      ),
     );
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.byIcon(Icons.person_outline), findsOneWidget);
@@ -211,16 +312,11 @@ void main() {
     'Header preserves the supplied full name and shows current date',
     (tester) async {
       await tester.pumpWidget(
-        _app(
-          const DashboardHeader(
-            notificationBell: SizedBox(),
-            firstName: 'Alex Taylor',
-          ),
-        ),
+        _app(const DashboardGreeting(firstName: 'Alex Taylor')),
       );
       expect(find.textContaining(', Alex Taylor.'), findsOneWidget);
       expect(find.textContaining(', Alex.'), findsNothing);
-      final context = tester.element(find.byType(DashboardHeader));
+      final context = tester.element(find.byType(DashboardGreeting));
       expect(
         find.text(
           MaterialLocalizations.of(context).formatFullDate(DateTime.now()),
@@ -234,7 +330,7 @@ void main() {
     var taps = 0;
     await tester.pumpWidget(_app(NotificationBell(onTap: () => taps++)));
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Alerts'), findsOneWidget);
+    expect(find.byTooltip('Notifications'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.notifications_rounded));
     expect(taps, 1);
   });

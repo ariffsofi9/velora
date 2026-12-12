@@ -140,7 +140,7 @@ class InventoryCard extends StatelessWidget {
         ),
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(
             color: Color.alphaBlend(
               colors.primary.withValues(alpha: .12),

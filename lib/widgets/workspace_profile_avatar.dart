@@ -16,6 +16,7 @@ class WorkspaceProfileAvatar extends StatefulWidget {
   final WorkspaceSession session;
   final String displayName;
   final double radius;
+  final bool usePersonFallback;
   final bool Function()? isCurrent;
   final Stream<ProfileAvatarRecord?> Function(bool Function() isCurrent)?
   watchAvatar;
@@ -27,6 +28,7 @@ class WorkspaceProfileAvatar extends StatefulWidget {
     required this.session,
     required this.displayName,
     required this.radius,
+    this.usePersonFallback = false,
     this.isCurrent,
     this.watchAvatar,
   });
@@ -200,17 +202,29 @@ class _WorkspaceProfileAvatarState extends State<WorkspaceProfileAvatar> {
     return CircleAvatar(
       key: ObjectKey(bytes),
       radius: widget.radius,
-      backgroundColor: colors.primaryContainer,
+      backgroundColor: widget.usePersonFallback
+          ? (colors.brightness == Brightness.dark
+                ? const Color(0xFF303032)
+                : const Color(0xFFEBEBED))
+          : colors.primaryContainer,
       foregroundImage: bytes == null ? null : MemoryImage(bytes),
       onForegroundImageError: bytes == null ? null : (_, _) {},
-      child: Text(
-        initials.isEmpty ? 'V' : initials,
-        style: TextStyle(
-          color: colors.onPrimaryContainer,
-          fontSize: widget.radius * .65,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+      child: widget.usePersonFallback
+          ? Icon(
+              Icons.person_outline,
+              size: 17,
+              color: colors.brightness == Brightness.dark
+                  ? const Color(0xFFC9C9CC)
+                  : const Color(0xFF55555A),
+            )
+          : Text(
+              initials.isEmpty ? 'V' : initials,
+              style: TextStyle(
+                color: colors.onPrimaryContainer,
+                fontSize: widget.radius * .65,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
     );
   }
 }

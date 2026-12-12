@@ -12,9 +12,38 @@ import '../../../models/saved_recipe.dart';
 import '../../../repositories/workspace_saved_recipe_repository.dart';
 import '../../../services/secure_ai_service.dart';
 import '../../../services/workspace_session.dart';
+import '../../../widgets/loading_skeleton.dart';
 import '../workspace_recipe_details.dart';
 
 typedef _DiscoverBookmark = ({String id, int version});
+
+class _DiscoverLoadingRows extends StatelessWidget {
+  const _DiscoverLoadingRows({required this.label, required this.count});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final skeleton = LoadingSkeleton(
+      key: const ValueKey('discover-loading-skeleton'),
+      label: label,
+      child: SkeletonRows(
+        count: count,
+        leadingSize: MediaQuery.sizeOf(context).width < 360 ? 56 : 72,
+        rowHeight: 84,
+      ),
+    );
+    if (MediaQuery.disableAnimationsOf(context)) return skeleton;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.65, end: 1),
+      duration: const Duration(milliseconds: 180),
+      child: skeleton,
+      builder: (context, opacity, child) =>
+          Opacity(opacity: opacity, child: child),
+    );
+  }
+}
 
 typedef _DiscoverPreview = ({
   SecureAiResult result,
@@ -31,8 +60,10 @@ class SecureAiSuggestions extends StatefulWidget {
   final bool? hasEligibleIngredients;
   final WorkspaceSavedRecipeRepository? savedRecipes;
   final bool canonical;
+  final Widget? resultsHeading;
   final Widget? ingredientsSection;
   final ValueNotifier<String?>? archivedRecipe;
+  final ValueNotifier<String?>? restoredRecipe;
   const SecureAiSuggestions({
     super.key,
     required this.workspaceSession,
@@ -41,8 +72,10 @@ class SecureAiSuggestions extends StatefulWidget {
     this.hasEligibleIngredients,
     this.savedRecipes,
     this.canonical = false,
+    this.resultsHeading,
     this.ingredientsSection,
     this.archivedRecipe,
+    this.restoredRecipe,
   });
   @override
   State<SecureAiSuggestions> createState() => _SecureAiSuggestionsState();
@@ -55,8 +88,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   bool _cancelled = false;
   int _revision = 0;
   int _restoreEpoch = 0;
+  int _bookmarkEpoch = 0;
   bool _lookupRestoredBookmarks = false;
   bool _restoredFromDisk = false;
+  bool _restoredFromCache = false;
+  bool _canRetry = false;
   SecureAiResult? _result;
   Map<String, InventoryItem>? _resultInventory;
   String? _message;
@@ -76,9 +112,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     final epoch = ++_restoreEpoch;
     _lookupRestoredBookmarks = false;
     _restoredFromDisk = false;
+    _restoredFromCache = false;
     if (widget.canonical && session != null && service.canReadCached(session)) {
       final cached = session.cached<_DiscoverPreview>(_previewCacheKey);
       _result = cached?.result ?? session.cached<SecureAiResult>(_cacheKey);
+      _restoredFromCache = _result != null;
       _resultInventory = cached?.inventory;
       _resultRequested = cached?.requested;
       if (cached != null) {
@@ -111,6 +149,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _resultRequested = cached.requested;
       if (!_loading) _recipeCount = cached.requested;
       _restoredFromDisk = true;
+      _restoredFromCache = true;
       _lookupRestoredBookmarks = true;
       _rememberResult();
     });
@@ -129,7 +168,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       return;
     }
     _lookupRestoredBookmarks = false;
-    final archiveSignal = widget.archivedRecipe?.value;
+    final bookmarkEpoch = ++_bookmarkEpoch;
+    final revision = _revision;
+    final savedSession = repo.currentSession();
     for (final recipe in result.recipes) {
       unawaited(() async {
         try {
@@ -139,7 +180,10 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
               !identical(widget.savedRecipes, repo) ||
               !identical(widget.workspaceSession, session) ||
               session?.isActive != true ||
-              widget.archivedRecipe?.value != archiveSignal ||
+              bookmarkEpoch != _bookmarkEpoch ||
+              revision != _revision ||
+              !identical(repo.currentSession(), savedSession) ||
+              _saving != null ||
               _saving == recipe) {
             return;
           }
@@ -181,6 +225,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   void initState() {
     super.initState();
     widget.archivedRecipe?.addListener(_recipeArchived);
+    widget.restoredRecipe?.addListener(_recipeRestored);
     widget.workspaceSession?.addListener(_reconcileRestoredBookmarks);
     _restoreResult();
   }
@@ -222,12 +267,23 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
 
   void _recipeArchived() {
     final id = widget.archivedRecipe?.value;
-    if (id != null && _saved.values.any((ack) => ack.id == id)) {
+    if (id == null) return;
+    _bookmarkEpoch++;
+    if (_saved.values.any((ack) => ack.id == id)) {
       setState(() {
         _saved.removeWhere((_, ack) => ack.id == id);
         _rememberResult();
       });
     }
+  }
+
+  void _recipeRestored() {
+    final id = widget.restoredRecipe?.value;
+    if (!mounted || id == null) return;
+
+    _bookmarkEpoch++;
+    _lookupRestoredBookmarks = true;
+    _reconcileRestoredBookmarks();
   }
 
   Future<void> _removeBookmark(SecureAiRecipe recipe) async {
@@ -541,8 +597,14 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       widget.workspaceSession?.addListener(_reconcileRestoredBookmarks);
     }
     if (!identical(oldWidget.archivedRecipe, widget.archivedRecipe)) {
+      _bookmarkEpoch++;
       oldWidget.archivedRecipe?.removeListener(_recipeArchived);
       widget.archivedRecipe?.addListener(_recipeArchived);
+    }
+    if (!identical(oldWidget.restoredRecipe, widget.restoredRecipe)) {
+      _bookmarkEpoch++;
+      oldWidget.restoredRecipe?.removeListener(_recipeRestored);
+      widget.restoredRecipe?.addListener(_recipeRestored);
     }
     if (oldWidget.workspaceSession != widget.workspaceSession ||
         oldWidget.service != widget.service) {
@@ -550,6 +612,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _invalidateDetails();
       _loading = false;
       _cancelled = false;
+      _canRetry = false;
       _saving = null;
       _result = null;
       _resultInventory = null;
@@ -575,7 +638,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
 
   @override
   void dispose() {
+    _bookmarkEpoch++;
     widget.archivedRecipe?.removeListener(_recipeArchived);
+    widget.restoredRecipe?.removeListener(_recipeRestored);
     widget.workspaceSession?.removeListener(_reconcileRestoredBookmarks);
     _revision++;
     _invalidateDetails();
@@ -595,6 +660,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     setState(() {
       _loading = true;
       _cancelled = false;
+      _canRetry = false;
       _message = null;
       if (!widget.canonical) {
         _saved.clear();
@@ -612,6 +678,14 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         return;
       }
       setState(() {
+        if (widget.canonical &&
+            result.recipes.isEmpty &&
+            _result?.recipes.isNotEmpty == true) {
+          _message = Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Tiada cadangan baharu. Resipi sebelumnya masih tersedia.'
+              : 'No new suggestions. Previous recipes are still available.';
+          return;
+        }
         if (widget.canonical || _matchesInventory(result)) {
           _saved.clear();
           _result = result;
@@ -621,6 +695,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             _resultRequested = requested;
             _lookupRestoredBookmarks = false;
             _restoredFromDisk = false;
+            _restoredFromCache = false;
             _rememberResult();
             unawaited(
               widget.service.cacheSuccessfulResult(session, result, requested),
@@ -630,14 +705,16 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           _message = _inventoryChanged;
         }
       });
-      if (widget.canonical) {
+      if (widget.canonical && identical(_result, result)) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || revision != _revision) return;
           final anchor = _resultsAnchor.currentContext;
           if (anchor != null) {
             Scrollable.ensureVisible(
               anchor,
-              duration: const Duration(milliseconds: 200),
+              duration: MediaQuery.disableAnimationsOf(anchor)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
             );
           }
         });
@@ -652,6 +729,12 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       }
       setState(() {
         final ms = Localizations.localeOf(context).languageCode == 'ms';
+        _canRetry = switch (error.failure) {
+          SecureAiFailure.unavailable ||
+          SecureAiFailure.invalidResponse ||
+          SecureAiFailure.providerRejected => true,
+          _ => false,
+        };
         _message = switch (error.failure) {
           SecureAiFailure.signInRequired =>
             ms
@@ -735,6 +818,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             session != null &&
             widget.service.canReadCached(session));
     if (!canRead) _invalidateDetails();
+    final hasRecipes = _result?.recipes.isNotEmpty == true;
+    final compactStatus = Theme.of(context).textTheme.bodySmall;
+    final loadingLabel = ms
+        ? 'Cadangan sedang dimuatkan…'
+        : 'Loading suggestions…';
     final changed =
         _result != null &&
         (widget.canonical
@@ -893,11 +981,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                       ? _generate
                       : null,
                   child: Text(
-                    _loading
-                        ? (ms
-                              ? 'Cadangan sedang dimuatkan…'
-                              : 'Loading suggestions…')
-                        : ms
+                    ms
                         ? 'Jana $_recipeCount Resipi'
                         : _recipeCount == 1
                         ? 'Generate 1 Recipe'
@@ -941,28 +1025,46 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         if (widget.canonical && widget.ingredientsSection != null) ...[
           const SizedBox(height: 24),
           widget.ingredientsSection!,
-          const SizedBox(height: 24),
+          SizedBox(height: widget.resultsHeading == null ? 24 : 8),
         ],
-        if (_loading)
+        if (widget.resultsHeading case final heading?)
+          KeyedSubtree(key: _resultsAnchor, child: heading),
+        if (_loading && !widget.canonical)
           const Padding(
             padding: EdgeInsets.all(AppSpacing.md),
             child: Center(child: CircularProgressIndicator()),
           ),
-        if (widget.canonical && _loading && !_cancelled)
+        if (widget.canonical && canRead && _loading && !_cancelled) ...[
+          Semantics(
+            liveRegion: hasRecipes,
+            excludeSemantics: !hasRecipes,
+            child: Text(loadingLabel, style: compactStatus),
+          ),
+          if (!hasRecipes)
+            _DiscoverLoadingRows(label: loadingLabel, count: _recipeCount),
           TextButton(
             onPressed: () => setState(() {
               _cancelled = true;
               _message = ms
-                  ? 'Paparan hasil dibatalkan.'
+                  ? 'Paparan hasil dibatalkan. Permintaan mungkin masih selesai.'
                   : 'Results cancelled. The request may still finish.';
             }),
             child: Text(ms ? 'Batal' : 'Cancel'),
           ),
-        if (widget.canonical && !active && canRead)
+        ],
+        if (widget.canonical && canRead && !active)
           Text(
-            ms
-                ? 'Luar talian · resipi tersimpan sementara'
-                : 'Offline · cached recipes',
+            hasRecipes
+                ? (ms
+                      ? 'Luar talian · resipi tersimpan sementara'
+                      : 'Offline · cached recipes')
+                : (ms ? 'Luar talian' : 'Offline'),
+            style: compactStatus,
+          )
+        else if (widget.canonical && active && hasRecipes && _restoredFromCache)
+          Text(
+            ms ? 'Resipi daripada cache' : 'Cached recipes',
+            style: compactStatus,
           ),
         if (widget.canonical && changed && canRead)
           Padding(
@@ -989,30 +1091,50 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                   )
                 : Text(_message!),
           ),
-        if (canRead && _result != null && (widget.canonical || !changed)) ...[
-          widget.canonical && !_result!.isDemo
-              ? Padding(
-                  key: _resultsAnchor,
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    ms ? 'Cadangan AI' : 'AI Suggestions',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                )
-              : Text(
-                  _result!.isDemo
-                      ? 'Demo suggestions — sample data'
-                      : 'AI suggestions',
-                  key: _resultsAnchor,
+        if (widget.canonical &&
+            _canRetry &&
+            active &&
+            widget.service.available &&
+            !_loading &&
+            _canGenerate)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: _generate,
+              child: Text(ms ? 'Cuba lagi' : 'Retry'),
+            ),
+          ),
+        if (canRead &&
+            _result != null &&
+            (widget.canonical || !changed) &&
+            !(widget.canonical && !hasRecipes && _loading && !_cancelled)) ...[
+          if (widget.canonical &&
+              !_result!.isDemo &&
+              widget.resultsHeading == null)
+            Padding(
+              key: _resultsAnchor,
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                ms ? 'Cadangan AI' : 'AI Suggestions',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
+              ),
+            )
+          else if (widget.resultsHeading == null)
+            Text(
+              _result!.isDemo
+                  ? 'Demo suggestions — sample data'
+                  : 'AI suggestions',
+              key: _resultsAnchor,
+            ),
           if (_result!.recipes.isEmpty)
             Text(
               ms
                   ? 'Tiada cadangan untuk inventori yang layak.'
                   : 'No suggestions for eligible inventory.',
+              style: widget.canonical ? compactStatus : null,
             )
           else if (widget.canonical &&
               _resultRequested != null &&
@@ -1083,8 +1205,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                       ? (ms ? 'Bahan telah luput' : 'Expired ingredients')
                       : issues.contains(RecipeAvailability.unsupported)
                       ? (ms
-                            ? 'Kuantiti atau unit tidak disokong'
-                            : 'Unsupported quantity or unit')
+                            ? 'Semak kuantiti bahan'
+                            : 'Check ingredient quantities')
                       : issues.contains(RecipeAvailability.insufficient)
                       ? (ms ? 'Stok tidak mencukupi' : 'Insufficient stock')
                       : missingCount > 0
@@ -1199,7 +1321,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                                               ? Theme.of(
                                                   context,
                                                 ).colorScheme.primary
-                                              : null,
+                                              : Theme.of(
+                                                  context,
+                                                ).colorScheme.onSurfaceVariant,
                                         ),
                                 )
                               else

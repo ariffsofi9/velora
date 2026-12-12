@@ -9,11 +9,15 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: DashboardHeader(
-            notificationBell: SizedBox.shrink(),
-            firstName: 'Business Owner',
-            photoUrl: 'https://example.invalid/legacy.jpg',
-            avatar: Text('Shared avatar'),
+          body: Column(
+            children: [
+              DashboardHeader(
+                notificationBell: SizedBox.shrink(),
+                photoUrl: 'https://example.invalid/legacy.jpg',
+                avatar: Text('Shared avatar'),
+              ),
+              DashboardGreeting(firstName: 'Business Owner'),
+            ],
           ),
         ),
       ),
@@ -50,7 +54,12 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: DashboardHeader(notificationBell: SizedBox.shrink()),
+          body: Column(
+            children: [
+              DashboardHeader(notificationBell: SizedBox.shrink()),
+              DashboardGreeting(),
+            ],
+          ),
         ),
       ),
     );

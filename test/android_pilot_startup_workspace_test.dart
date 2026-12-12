@@ -705,9 +705,9 @@ void main() {
         '/business-setup',
         '/add-item',
         '/discover',
-        '/alerts',
       ]),
     );
+    expect(material.routes!.keys, isNot(contains('/alerts')));
     final initial = material.onGenerateInitialRoutes!('/discover');
     expect(initial, hasLength(1));
     expect(

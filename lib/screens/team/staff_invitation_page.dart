@@ -4,6 +4,9 @@ import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
+
+import '../../core/theme/app_tokens.dart';
+import 'team_management_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/staff_invitation_service.dart';
@@ -63,6 +66,9 @@ class _InvitationOperation {
 }
 
 class _StaffInvitationPageState extends State<StaffInvitationPage> {
+  bool get _ownerMalay =>
+      widget.ownerMode && Localizations.localeOf(context).languageCode == 'ms';
+
   late final _buildPolicy = AndroidPilotPolicy.fromBuildConfiguration(
     isWeb: kIsWeb,
     platform: defaultTargetPlatform,
@@ -509,18 +515,25 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Revoke invitation?'),
+        scrollable: true,
+        title: Text(_ownerMalay ? 'Batalkan jemputan?' : 'Revoke invitation?'),
         content: Text(
-          '${invitation.email} will no longer be able to use this invitation.',
+          _ownerMalay
+              ? '${invitation.email} tidak lagi boleh menggunakan jemputan ini.'
+              : '${invitation.email} will no longer be able to use this invitation.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(_ownerMalay ? 'Batal' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Revoke'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            child: Text(_ownerMalay ? 'Batalkan' : 'Revoke'),
           ),
         ],
       ),
@@ -562,31 +575,45 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Pending invitations',
-          style: Theme.of(context).textTheme.titleMedium,
+          _ownerMalay ? 'Jemputan belum diterima' : 'Pending invitations',
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
         ),
         if (_statusError)
           TextButton(
             onPressed: _busy ? null : () => _loadStatuses(),
-            child: const Text('Could not load invitations. Retry'),
+            child: Text(
+              _ownerMalay
+                  ? 'Jemputan gagal dimuatkan. Cuba lagi'
+                  : 'Could not load invitations. Retry',
+            ),
           )
         else if (pending.isEmpty && !_busy && _statuses?.nextCursor == null)
-          const Text('No pending invitations.'),
+          Text(
+            _ownerMalay
+                ? 'Tiada jemputan belum diterima.'
+                : 'No pending invitations.',
+          ),
         for (final invitation in pending) ...[
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(invitation.email),
-            subtitle: Text('Expires ${invitation.expiresAt.toLocal()}'),
-            trailing: TextButton(
+          PendingInvitationRow(
+            email: invitation.email,
+            expiry: _expiryLabel(invitation.expiresAt),
+            action: IconButton(
+              tooltip: _ownerMalay ? 'Batalkan jemputan' : 'Revoke',
               onPressed: _busy ? null : () => _revokeInvitation(invitation),
-              child: const Text('Revoke'),
+              icon: const Icon(Icons.cancel_outlined, size: 20),
             ),
           ),
           if (_manualCodes[invitation.id] case final fallback?)
             ExpansionTile(
               key: ValueKey(invitation.id),
               tilePadding: EdgeInsets.zero,
-              title: const Text('Share code privately'),
+              title: Text(
+                _ownerMalay
+                    ? 'Kongsi kod secara peribadi'
+                    : 'Share code privately',
+              ),
               children: [
                 SelectableText(fallback.code),
                 TextButton(
@@ -604,18 +631,36 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                             );
                           }
                         },
-                  child: const Text('Copy one-time code'),
+                  child: Text(
+                    _ownerMalay
+                        ? 'Salin kod sekali guna'
+                        : 'Copy one-time code',
+                  ),
                 ),
               ],
             ),
+          const Divider(height: 1),
         ],
         if (_statuses?.nextCursor case final cursor?)
           TextButton(
             onPressed: _busy ? null : () => _loadStatuses(cursor),
-            child: const Text('Show more invitations'),
+            child: Text(
+              _ownerMalay ? 'Lihat lagi jemputan' : 'Show more invitations',
+            ),
           ),
       ],
     );
+  }
+
+  String _expiryLabel(DateTime expiry) {
+    final local = expiry.toLocal();
+    final material = MaterialLocalizations.of(context);
+    final date = material.formatCompactDate(local);
+    final time = material.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return _ownerMalay ? 'Luput $date, $time' : 'Expires $date, $time';
   }
 
   @override
@@ -623,7 +668,18 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
       ? const PilotAccessBlockedPage()
       : Scaffold(
           appBar: AppBar(
-            title: Text(widget.ownerMode ? 'Invite Staff' : 'Join a business'),
+            centerTitle: widget.ownerMode ? true : null,
+            toolbarHeight: widget.ownerMode
+                ? MediaQuery.textScalerOf(context).scale(20) * 2.4 + 8
+                : null,
+            title: Text(
+              widget.ownerMode
+                  ? (_ownerMalay ? 'Jemput Kakitangan' : 'Invite Staff')
+                  : 'Join a business',
+              style: widget.ownerMode
+                  ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)
+                  : null,
+            ),
           ),
           body: Center(
             child: ConstrainedBox(
@@ -631,17 +687,26 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
               child: ListView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: const EdgeInsets.all(20),
+                padding: widget.ownerMode
+                    ? EdgeInsets.fromLTRB(
+                        16,
+                        16,
+                        16,
+                        16 + MediaQuery.paddingOf(context).bottom,
+                      )
+                    : const EdgeInsets.all(20),
                 children: [
                   if (widget.ownerMode && _available)
-                    if (widget.workspaceSession?.businessIdentityLabel
-                        case final identity?)
-                      Text(identity),
+                    if (widget.workspaceSession case final session?)
+                      WorkspaceSummaryCard(
+                        businessName: session.businessName,
+                        role: session.role,
+                      ),
                   if (!widget.ownerMode)
                     const Text(
                       'Verify your invited email, then enter your 6-digit code or paste your invitation link.',
                     ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: widget.ownerMode ? 12 : 20),
                   if (_available)
                     TextField(
                       controller: _entry,
@@ -654,7 +719,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                           : TextInputType.visiblePassword,
                       decoration: InputDecoration(
                         labelText: widget.ownerMode
-                            ? 'Staff email'
+                            ? (_ownerMalay ? 'E-mel kakitangan' : 'Staff email')
                             : 'Invitation code',
                       ),
                     ),
@@ -666,6 +731,18 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                     ),
                   const SizedBox(height: 16),
                   FilledButton(
+                    style: widget.ownerMode
+                        ? FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(
+                              AppSpacing.minTouchTarget,
+                            ),
+                            backgroundColor: AppBrandColors.cinnamon,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          )
+                        : null,
                     onPressed:
                         _busy ||
                             !_available ||
@@ -717,7 +794,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                           }),
                     child: Text(
                       widget.ownerMode
-                          ? 'Send Invitation'
+                          ? (_ownerMalay
+                                ? 'Hantar Jemputan'
+                                : 'Send Invitation')
                           : 'Redeem invitation',
                     ),
                   ),
@@ -750,7 +829,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                   if (_message != null)
                     Semantics(liveRegion: true, child: Text(_message!)),
                   if (widget.ownerMode) ...[
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     if (_available) _pendingInvitations(),
                     if (_cannotCreate &&
                         _bound &&
@@ -773,7 +852,11 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                                   );
                                 }
                               }),
-                        child: const Text('Check last invitation status'),
+                        child: Text(
+                          _ownerMalay
+                              ? 'Semak status jemputan terakhir'
+                              : 'Check last invitation status',
+                        ),
                       ),
                   ],
                   if (_busy)
