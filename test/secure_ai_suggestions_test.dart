@@ -1,12 +1,16 @@
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:velora/models/inventory_item.dart';
+import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/logic/recipe_stock_preview.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/suggestions/suggestions_page.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart';
+import 'package:velora/screens/suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
 import 'package:velora/services/secure_ai_service.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/models/cafe_workspace.dart';
@@ -21,6 +25,8 @@ class _SaveRecipe extends Fake implements WorkspaceSavedRecipeRepository {
   final SavedRecipeSession session;
   final requests = <SavedRecipeSaveIntent>[];
   final response = Completer<SavedRecipeAcknowledgement>();
+  SavedRecipe? activeRecipe;
+  int lookups = 0;
   _SaveRecipe(this.session);
   @override
   bool get canMutate => true;
@@ -33,6 +39,12 @@ class _SaveRecipe extends Fake implements WorkspaceSavedRecipeRepository {
   Future<SavedRecipeAcknowledgement> save(SavedRecipeSaveIntent intent) {
     requests.add(intent);
     return response.future;
+  }
+
+  @override
+  Future<SavedRecipe?> findActiveContent(SavedRecipeContent recipe) async {
+    lookups++;
+    return activeRecipe;
   }
 }
 
@@ -82,6 +94,62 @@ AndroidPilotPolicy _pilotPolicy(bool invalid) => AndroidPilotPolicy.parse(
 );
 
 void main() {
+  test(
+    'recipe preview converts exact amounts and rejects fractional legacy stock',
+    () {
+      final now = DateTime.utc(2026, 12, 9);
+      final requirement = SavedRecipeIngredient.parse({
+        'itemId': 'milk',
+        'quantity': .25,
+        'unit': 'L',
+      });
+      InventoryItem item(String unit, int quantity, DateTime expiry) =>
+          InventoryItem(
+            id: 'milk',
+            name: 'Milk',
+            category: 'Dairy',
+            quantity: quantity,
+            unit: unit,
+            expiryDate: expiry,
+            imageUrl: '',
+            createdAt: now,
+          );
+      final future = DateTime.utc(2026, 12, 12);
+      final exact = checkRecipeStock(
+        requirement,
+        {'milk': item('ml', 1000, future)},
+        now,
+        portions: 2,
+      );
+      expect(exact.status, RecipeAvailability.available);
+      expect(exact.required, '0.5 L');
+      expect(exact.remaining, '500 ml');
+      expect(
+        checkRecipeStock(requirement, {
+          'milk': item('L', 1, future),
+        }, now).status,
+        RecipeAvailability.unsupported,
+      );
+      expect(
+        checkRecipeStock(requirement, {
+          'milk': item('ml', 150, future),
+        }, now).shortage,
+        '0.1 L',
+      );
+      expect(
+        checkRecipeStock(requirement, {
+          'milk': item('ml', 1000, DateTime.utc(2026, 12, 8)),
+        }, now).status,
+        RecipeAvailability.expired,
+      );
+      expect(
+        checkRecipeStock(requirement, {
+          'other-milk': item('ml', 1000, future),
+        }, now).status,
+        RecipeAvailability.missing,
+      );
+    },
+  );
   testWidgets(
     'Staff save uses generated ingredients and waits for acknowledgement',
     (tester) async {
@@ -155,6 +223,482 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Canonical Quick Save accepts missing stock and waits for acknowledgement',
+    (tester) async {
+      final session = fixtures.session('cafe');
+      final repo = _SaveRecipe(
+        SavedRecipeSession(
+          projectId: 'velora-73222',
+          uid: session.uid,
+          revision: 1,
+          emailVerified: true,
+          workspace: session,
+        ),
+      );
+
+      final transport = _RecipeTransport();
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => session,
+        transport: transport,
+      );
+
+      final now = DateTime.now();
+
+      final egg = InventoryItem(
+        id: 'egg',
+        name: 'Egg',
+        category: 'Other',
+        quantity: 2,
+        imageUrl: '',
+        expiryDate: now.add(const Duration(days: 3)),
+        createdAt: now,
+      );
+
+      Widget discover(Map<String, InventoryItem> stock) => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SecureAiSuggestions(
+              canonical: true,
+              workspaceSession: session,
+              service: service,
+              savedRecipes: repo,
+              ingredients: stock,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(discover({'egg': egg}));
+      await tester.tap(find.text('Generate 3 Recipes'));
+
+      final data = fixtures.result();
+      final first = (data['recipes'] as List).first as Map;
+      final missing = [
+        {'name': 'Ginger', 'quantity': 125, 'unit': 'g'},
+        {'name': 'Sesame Oil', 'quantity': 0.125, 'unit': 'L'},
+      ];
+
+      data.addAll({
+        'provider': 'mixed',
+        'recipeProviders': ['gemini', 'groq'],
+        'recipes': [
+          first,
+          {...first, 'title': 'Second dish', 'missingIngredients': missing},
+        ],
+      });
+
+      transport.completion.complete(data);
+      await tester.pumpAndSettle();
+
+      expect(transport.requests, hasLength(2));
+      expect(find.text('2 missing ingredients'), findsOneWidget);
+      expect(find.text('Ginger, Sesame Oil'), findsOneWidget);
+      expect(
+        find.text('Inventory changed. Ingredient availability updated.'),
+        findsNothing,
+      );
+
+      // Stock disappears after generation.
+      // Saving must not depend on cooking eligibility.
+      await tester.pumpWidget(discover({}));
+      await tester.pumpAndSettle();
+
+      final quickSave = find.byKey(
+        const ValueKey('discover-quick-save-Second dish'),
+      );
+
+      expect(quickSave, findsOneWidget);
+      await tester.ensureVisible(quickSave);
+
+      final submit = tester.widget<IconButton>(quickSave).onPressed!;
+
+      submit();
+      submit();
+      await tester.pump();
+
+      expect(repo.requests, hasLength(1));
+
+      expect(tester.widget<IconButton>(quickSave).onPressed, isNull);
+
+      expect(
+        find.descendant(
+          of: quickSave,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      expect(
+        find.descendant(
+          of: quickSave,
+          matching: find.byIcon(Icons.bookmark_rounded),
+        ),
+        findsNothing,
+      );
+
+      final request = repo.requests.single.request;
+
+      expect(request['expectedCafeId'], session.cafeId);
+
+      expect(request['attribution'], {
+        'kind': 'claimed-ai',
+        'provider': 'groq',
+        'ticketId': fixtures.ticket,
+      });
+
+      expect((request['recipe'] as Map)['ingredients'], [
+        {'itemId': 'egg', 'quantity': 1, 'unit': 'pcs'},
+      ]);
+      expect((request['recipe'] as Map)['missingIngredients'], missing);
+
+      repo.response.complete(
+        SavedRecipeAcknowledgement.parse(
+          recipe_fixtures.ack(),
+          cafeId: session.cafeId,
+          operation: 'save',
+        ),
+      );
+
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: quickSave,
+          matching: find.byIcon(Icons.bookmark_rounded),
+        ),
+        findsOneWidget,
+      );
+
+      expect(tester.widget<IconButton>(quickSave).onPressed, isNull);
+
+      expect(repo.requests, hasLength(1));
+      expect(transport.requests, hasLength(2));
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(discover({'egg': egg}));
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(quickSave).onPressed, isNull);
+      expect(repo.requests, hasLength(1));
+      expect(transport.requests, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'saving a mixed result uses that dish provider from cached Discover details',
+    (tester) async {
+      final session = fixtures.session('cafe');
+      final repo = _SaveRecipe(
+        SavedRecipeSession(
+          projectId: 'velora-73222',
+          uid: session.uid,
+          revision: 1,
+          emailVerified: true,
+          workspace: session,
+        ),
+      );
+      final transport = _RecipeTransport();
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => session,
+        transport: transport,
+      );
+      final now = DateTime.now();
+      final egg = InventoryItem(
+        id: 'egg',
+        name: 'Egg',
+        category: 'Other',
+        quantity: 2,
+        imageUrl: '',
+        expiryDate: now.add(const Duration(days: 3)),
+        createdAt: now,
+      );
+      Widget discover() => MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SecureAiSuggestions(
+              canonical: true,
+              workspaceSession: session,
+              service: service,
+              savedRecipes: repo,
+              ingredients: {'egg': egg},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(discover());
+      await tester.tap(find.text('Generate 3 Recipes'));
+      final data = fixtures.result();
+      final first = (data['recipes'] as List).first as Map;
+      data.addAll({
+        'provider': 'mixed',
+        'recipeProviders': ['gemini', 'groq'],
+        'recipes': [
+          first,
+          {...first, 'title': 'Second dish'},
+        ],
+      });
+      transport.completion.complete(data);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(discover());
+      await tester.pumpAndSettle();
+      expect(find.text('AI Suggestions'), findsOneWidget);
+      expect(find.text('2 recipes'), findsNothing);
+      await tester.ensureVisible(find.text('Second dish'));
+      await tester.tap(find.text('Second dish'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recipe Details'), findsOneWidget);
+      await tester.tap(find.byTooltip('Save Recipe'));
+      await tester.pump();
+      expect(repo.requests.single.request['attribution'], {
+        'kind': 'claimed-ai',
+        'provider': 'groq',
+        'ticketId': fixtures.ticket,
+      });
+      repo.response.complete(
+        SavedRecipeAcknowledgement.parse(
+          recipe_fixtures.ack(),
+          cafeId: session.cafeId,
+          operation: 'save',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(transport.requests, hasLength(2));
+    },
+  );
+  testWidgets(
+    'Discover resolves new stock and retains recipes across stream errors',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final session = fixtures.session();
+      final transport = _RecipeTransport();
+      final changes = StreamController<List<InventoryItem>>();
+      addTearDown(changes.close);
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => session,
+        transport: transport,
+      );
+      final expiry = DateTime.utc(2099, 1, 1);
+      InventoryItem item(String id, String name, String unit, int quantity) =>
+          InventoryItem(
+            id: id,
+            name: name,
+            category: 'Other',
+            quantity: quantity,
+            unit: unit,
+            imageUrl: '',
+            expiryDate: expiry,
+            createdAt: DateTime.now(),
+          );
+      final egg = item('egg', 'Egg', 'pcs', 2);
+      final ginger = item('ginger', 'Ginger', 'g', 200);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SuggestionsPage.discover(
+            workspaceSession: session,
+            repository: _Inventory(session, changes.stream),
+            aiService: service,
+          ),
+        ),
+      );
+      changes.add([egg]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Generate 3 Recipes'));
+      final data = fixtures.result();
+      (data['recipes'] as List).single['missingIngredients'] = [
+        {'name': 'Ginger', 'quantity': 0.2, 'unit': 'kg'},
+      ];
+      transport.completion.complete(data);
+      await tester.pumpAndSettle();
+      expect(find.text('1 missing ingredient'), findsOneWidget);
+      expect(
+        find.text('Inventory changed. Ingredient availability updated.'),
+        findsNothing,
+      );
+      changes.add([egg, item('tomato', 'Tomato', 'pcs', 3)]);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Inventory changed. Ingredient availability updated.'),
+        findsNothing,
+      );
+      changes.add([egg, ginger]);
+      await tester.pumpAndSettle();
+      expect(find.text('Ready to make'), findsOneWidget);
+      expect(
+        find.text('Inventory changed. Ingredient availability updated.'),
+        findsOneWidget,
+      );
+      changes.addError(StateError('offline'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mock dish'), findsOneWidget);
+      expect(find.text('Inventory unavailable'), findsOneWidget);
+      expect(
+        find.text('Inventory changed. Ingredient availability updated.'),
+        findsNothing,
+      );
+      expect(transport.requests, hasLength(2));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'Persistent Discover survives restart, cancellation and invalid generation',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final stockSession = fixtures.session('persistent-cafe', 9);
+      _SaveRecipe? library;
+      final prefs = await SharedPreferences.getInstance();
+      Future<(WorkspaceSession, _RecipeTransport)> reopen({
+        bool offline = false,
+        bool withBookmark = false,
+      }) async {
+        await tester.pumpWidget(const SizedBox());
+        final session = fixtures.session(
+          stockSession.cafeId,
+          stockSession.membershipGeneration,
+        );
+        if (offline) session.suspendAuthority();
+        final transport = _RecipeTransport();
+        if (withBookmark) {
+          library =
+              _SaveRecipe(
+                  SavedRecipeSession(
+                    projectId: 'velora-73222',
+                    uid: session.uid,
+                    revision: 1,
+                    emailVerified: true,
+                    workspace: session,
+                  ),
+                )
+                ..activeRecipe = SavedRecipe.parse(
+                  {
+                    ...recipe_fixtures.record(),
+                    'projectId': 'velora-73222',
+                    'cafeId': session.cafeId,
+                  },
+                  projectId: 'velora-73222',
+                  cafeId: session.cafeId,
+                );
+        }
+        final service = SecureAiService(
+          pilotPolicy: _normalPolicy,
+          currentSession: () => session.isActive ? session : null,
+          currentCacheSession: () => session,
+          transport: transport,
+          cacheProjectId: 'velora-73222',
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecureAiSuggestions(
+                  workspaceSession: session,
+                  service: service,
+                  canonical: true,
+                  savedRecipes: withBookmark ? library : null,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return (session, transport);
+      }
+
+      final (_, first) = await reopen();
+      await tester.tap(find.byKey(const ValueKey('discover-recipe-count-2')));
+      await tester.pump();
+      await tester.tap(find.text('Generate 2 Recipes'));
+      first.completion.complete(fixtures.result());
+      await tester.pumpAndSettle();
+      expect(find.text('Mock dish'), findsOneWidget);
+      final key = prefs.getKeys().single;
+      final original = prefs.getString(key);
+      expect(original, isNotNull);
+
+      final (_, offline) = await reopen(offline: true);
+      expect(find.text('Mock dish'), findsOneWidget);
+      expect(find.text('Generate 2 Recipes'), findsOneWidget);
+      expect(offline.requests, isEmpty);
+
+      final (_, cancelled) = await reopen();
+      expect(cancelled.requests, isEmpty);
+      await tester.tap(find.text('Generate 2 Recipes'));
+      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      cancelled.completion.complete(fixtures.result());
+      await tester.pumpAndSettle();
+      expect(prefs.getString(key), original);
+
+      final (_, interrupted) = await reopen();
+      await tester.tap(find.text('Generate 2 Recipes'));
+      await tester.pumpWidget(const SizedBox());
+      interrupted.completion.complete(fixtures.result());
+      await tester.pumpAndSettle();
+      expect(prefs.getString(key), original);
+
+      final (_, invalid) = await reopen();
+      await tester.tap(find.text('Generate 2 Recipes'));
+      invalid.completion.complete({'invalid': true});
+      await tester.pumpAndSettle();
+      expect(find.text('Mock dish'), findsOneWidget);
+      expect(prefs.getString(key), original);
+
+      final (_, replacement) = await reopen();
+      await tester.tap(find.text('Generate 2 Recipes'));
+      final response = fixtures.result();
+      ((response['recipes'] as List).single as Map)['title'] =
+          'Replacement dish';
+      replacement.completion.complete(response);
+      await tester.pumpAndSettle();
+      expect(prefs.getString(key), isNot(original));
+      final (_, restored) = await reopen(withBookmark: true);
+      expect(find.text('Replacement dish'), findsOneWidget);
+      expect(find.text('Mock dish'), findsNothing);
+      expect(restored.requests, isEmpty);
+      expect(library?.lookups, 1);
+      expect(library?.requests, isEmpty);
+      expect(find.byTooltip('Saved'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Discover generation stays 16–24 dp below the header', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final session = fixtures.session();
+    final service = SecureAiService(
+      pilotPolicy: _normalPolicy,
+      currentSession: () => session,
+      transport: _RecipeTransport(),
+    );
+    final repository = _Inventory(session);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SuggestionsPage.discover(
+          workspaceSession: session,
+          repository: repository,
+          aiService: service,
+        ),
+      ),
+    );
+    for (final viewport in [const Size(393, 852), const Size(1280, 1000)]) {
+      await tester.binding.setSurfaceSize(viewport);
+      await tester.pumpAndSettle();
+      final headerBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
+      final headingTop = tester.getTopLeft(find.text('What can you make?')).dy;
+      expect(
+        headingTop - headerBottom,
+        inInclusiveRange(16, 24),
+        reason: 'Discover header-to-heading spacing at $viewport',
+      );
+    }
+  });
+
   testWidgets('Discover uses canonical item identity and rechecks its stock', (
     tester,
   ) async {
@@ -189,8 +733,39 @@ void main() {
 
     changes.add([egg('egg')]);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Generate Recipes'));
+    expect(find.text('Inventory Insights'), findsNothing);
+    expect(find.text('Use Before Expiry'), findsNothing);
+    expect(find.text('Expired Stock'), findsNothing);
+    expect(find.text('Restock Suggestions'), findsNothing);
+    Finder selector(int count) =>
+        find.byKey(ValueKey('discover-recipe-count-$count'));
+    TextButton control(int count) => tester.widget<TextButton>(selector(count));
+    Color? background(int count) =>
+        control(count).style!.backgroundColor!.resolve({});
+    expect(find.byType(SegmentedButton<int>), findsNothing);
+    for (final count in [1, 2, 3]) {
+      expect(selector(count), findsOneWidget);
+      expect(control(count).style!.shape!.resolve({}), isA<CircleBorder>());
+    }
+    expect(background(1), Colors.transparent);
+    expect(background(2), Colors.transparent);
+    expect(background(3), isNot(Colors.transparent));
+    final panel = find.byKey(const ValueKey('discover-generation-panel'));
+    final generate = find.byKey(const ValueKey('discover-generate-recipes'));
+    expect(
+      tester.getSize(generate).width,
+      closeTo(tester.getSize(panel).width * 0.9, 1),
+    );
+    await tester.tap(selector(2));
+    await tester.pumpAndSettle();
+    expect(background(2), isNot(Colors.transparent));
+    expect(background(3), Colors.transparent);
+    await tester.tap(find.text('Generate 2 Recipes'));
     await tester.pump();
+    for (final count in [1, 2, 3]) {
+      expect(control(count).onPressed, isNull);
+    }
+    expect(transport.requests.map((data) => data['maxRecipes']), [2, 2]);
     expect(transport.requests.map((data) => data['operation']), [
       'issue',
       'generate',
@@ -202,19 +777,101 @@ void main() {
     expect(transport.requests.first['expectedCafeId'], session.cafeId);
     transport.completion.complete(fixtures.result());
     await tester.pumpAndSettle();
-    expect(find.text('Free-range eggs: 1 pcs'), findsOneWidget);
+    expect(find.text('AI Suggestions'), findsOneWidget);
+    expect(find.text('1 recipe'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.key == const ValueKey('discover-generated-recipe-preview') &&
+            widget.data == 'Free-range eggs',
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Mock dish'), findsOneWidget);
 
     // Same display name and quantity cannot substitute for the selected item.
     changes.add([egg('different-egg')]);
     await tester.pumpAndSettle();
-    expect(find.text('Mock dish'), findsNothing);
+    expect(find.text('Mock dish'), findsOneWidget);
     expect(
-      find.textContaining('Available ingredients changed'),
+      find.text('Inventory changed. Ingredient availability updated.'),
       findsOneWidget,
+    );
+    final recipeRow = find.widgetWithText(InkWell, 'Mock dish');
+    expect(recipeRow, findsOneWidget);
+    await tester.ensureVisible(recipeRow);
+    await tester.tap(recipeRow);
+    await tester.pumpAndSettle();
+    expect(find.text('Recipe Details'), findsOneWidget);
+    expect(find.text('Unavailable'), findsWidgets);
+    if (find.text('Cook Now').evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        find.text('Cook Now'),
+        180,
+        scrollable: find.byType(Scrollable).last,
+        maxScrolls: 30,
+      );
+    }
+    await tester.ensureVisible(find.text('Cook Now'));
+    await tester.tap(find.text('Cook Now'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Confirm & Deduct Stock'),
+          )
+          .onPressed,
+      isNull,
     );
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets(
+    'Discover cancellation suppresses the result and keeps one request in flight',
+    (tester) async {
+      final session = fixtures.session();
+      final transport = _RecipeTransport();
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => session,
+        transport: transport,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SecureAiSuggestions(
+                workspaceSession: session,
+                service: service,
+                canonical: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Generate 3 Recipes'));
+      await tester.pump();
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Loading suggestions…'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(transport.requests.map((request) => request['operation']), [
+        'issue',
+        'generate',
+      ]);
+      transport.completion.complete(fixtures.result());
+      await tester.pumpAndSettle();
+      expect(find.text('Mock dish'), findsNothing);
+      expect(find.text('Generate 3 Recipes'), findsOneWidget);
+    },
+  );
 
   for (final invalid in [false, true]) {
     testWidgets(
@@ -391,6 +1048,109 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  for (final (width, mode, locale) in [
+    (320.0, ThemeMode.light, const Locale('en')),
+    (768.0, ThemeMode.dark, const Locale('ms')),
+  ]) {
+    testWidgets(
+      'Discover results fit $width at doubled text in ${locale.languageCode}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 900);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final session = fixtures.session();
+        final transport = _RecipeTransport();
+        final service = SecureAiService(
+          pilotPolicy: _normalPolicy,
+          currentSession: () => session,
+          transport: transport,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: locale,
+            supportedLocales: const [Locale('en'), Locale('ms')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: mode,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecureAiSuggestions(
+                  workspaceSession: session,
+                  service: service,
+                  canonical: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        final ms = locale.languageCode == 'ms';
+        await tester.tap(
+          find.text(ms ? 'Jana 3 Resipi' : 'Generate 3 Recipes'),
+        );
+        final data = fixtures.result();
+        final recipe = (data['recipes'] as List).single as Map;
+        recipe['title'] = 'A longer recipe title for a narrow phone';
+        recipe['missingIngredients'] = [
+          {'name': 'Ginger', 'quantity': 25, 'unit': 'g'},
+        ];
+        transport.completion.complete(data);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(ms ? 'Cadangan AI' : 'AI Suggestions'),
+          findsOneWidget,
+        );
+        expect(
+          tester.getSize(find.byType(DiscoverRecipeThumbnail)),
+          Size.square(width < 360 ? 56 : 72),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('Malay Discover shows localized quota feedback', (tester) async {
+    final session = fixtures.session();
+    final transport = _RecipeTransport();
+    final service = SecureAiService(
+      pilotPolicy: _normalPolicy,
+      currentSession: () => session,
+      transport: transport,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ms'),
+        supportedLocales: const [Locale('en'), Locale('ms')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SecureAiSuggestions(
+              workspaceSession: session,
+              service: service,
+              canonical: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Jana 3 Resipi'));
+    transport.completion.completeError(
+      const SecureAiTransportException('resource-exhausted'),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Had permintaan AI dicapai. Inventori masih tersedia.'),
+      findsOneWidget,
+    );
+  });
+
   for (final width in [320.0, 393.0, 768.0, 1280.0]) {
     testWidgets('secure mock panel fits $width at doubled text', (
       tester,

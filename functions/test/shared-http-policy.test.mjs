@@ -1,10 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHttpPolicy} from '../backend/http-policy.mjs';
+import {createRealWorkerAccess, REAL_PROJECT_ID} from '../backend/backend-errors.mjs';
 
 globalThis.fetch = () => { throw Error('Unexpected network'); };
 const projectId = 'velora-spark-test', publicOrigin = 'https://backend.invalid', origin = 'https://frontend.invalid';
 const routes = ['/inventory/create', '/staff/redeem'];
+
+test('opted-in recipe routes accept only the canonical local Chrome origin', async () => {
+  const recipePaths = ['/ai/issue', '/ai/generate', '/ai/status', '/recipes/list', '/recipes/get',
+    '/recipes/save', '/recipes/lifecycle', '/recipes/reconcile'];
+  const admission = {projectId: REAL_PROJECT_ID, acquire: async () => {
+    throw new Error('Preflight must not acquire admission');
+  }};
+  const realWorker = createRealWorkerAccess({projectId: REAL_PROJECT_ID, admission,
+    acquire: Object.assign(async () => { throw new Error('Unexpected access token request'); }, {projectId: REAL_PROJECT_ID})});
+  const localhost = 'http://localhost:58561';
+  for (const enabled of [true, false]) {
+    const f = setup({projectId: REAL_PROJECT_ID, admission, realWorker, enableLocalFrontend: enabled,
+      routes: [...recipePaths, '/inventory/create', '/recipes/history']});
+    const preflight = (path, from = localhost) => f.policy(request({path, from, method: 'OPTIONS',
+      headers: {'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type'}}));
+    for (const path of recipePaths) {
+      const response = await preflight(path);
+      assert.equal(response.status, enabled ? 204 : 403, path);
+      secure(response, enabled ? localhost : null);
+      for (const denied of ['http://localhost:58562', 'http://127.0.0.1:58561', 'https://untrusted.invalid', 'null']) {
+        assert.equal((await preflight(path, denied)).status, 403);
+      }
+      assert.equal((await preflight(path, origin)).status, 204);
+    }
+    for (const path of ['/inventory/create', '/recipes/history']) {
+      assert.equal((await preflight(path)).status, 403);
+    }
+    assert.equal(f.calls(), 0);
+  }
+});
 function setup(overrides = {}) {
   let calls = 0;
   const options = {projectId, publicOrigin, allowedOrigins: [origin], routes: [...routes],

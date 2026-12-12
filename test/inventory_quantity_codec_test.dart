@@ -4,6 +4,77 @@ import 'package:velora/logic/inventory_quantity_codec.dart';
 import 'package:velora/models/inventory_item.dart';
 
 void main() {
+  group('Cook Now exact deduction planner', () {
+    final cases = [
+      (2, 'kg', '0.5', 'kg', 1, 1500, 'g'),
+      (3, 'kg', '300', 'g', 1, 2700, 'g'),
+      (2, 'L', '250', 'ml', 1, 1750, 'ml'),
+      (3, 'kg', '1', 'kg', 1, 2, 'kg'),
+      (500, 'g', '0.1', 'kg', 1, 400, 'g'),
+      (500, 'ml', '0.2', 'L', 1, 300, 'ml'),
+      (10, 'pcs', '3', 'pcs', 1, 7, 'pcs'),
+      (2, 'kg', '250', 'g', 3, 1250, 'g'),
+      (2, 'kg', '500', 'g', 4, 0, 'kg'),
+      (1, 'L', '0.125', 'L', 2, 750, 'ml'),
+      (2, 'kg', '0.125', 'kg', 2, 1750, 'g'),
+    ];
+
+    for (final entry in cases) {
+      test('${entry.$1} ${entry.$2} minus '
+          '${entry.$3} ${entry.$4} x${entry.$5}', () {
+        final result = InventoryQuantityCodec.planRecipeDeduction(
+          stockQuantity: entry.$1,
+          stockUnit: entry.$2,
+          requiredQuantity: entry.$3,
+          requiredUnit: entry.$4,
+          portions: entry.$5,
+        );
+
+        expect(result.quantity, entry.$6);
+        expect(result.unit, entry.$7);
+
+        expect(result.previousBase - result.deductedBase, result.remainingBase);
+
+        expect(
+          InventoryQuantityCodec.fromLegacyQuantity(
+            result.quantity,
+            result.unit,
+          ),
+          result.remainingBase,
+        );
+      });
+    }
+
+    final invalid = [
+      (1, 'kg', '1500', 'g', 1),
+      (2, 'kg', '250', 'ml', 1),
+      (5, 'pcs', '0.5', 'pcs', 1),
+      (2, 'kg', '0.0001', 'kg', 1),
+      (2, 'kg', '0', 'g', 1),
+      (2, 'kg', '-100', 'g', 1),
+      (2, 'kg', '100', 'g', 0),
+      (2, 'kg', '100', 'g', 21),
+      (-1, 'kg', '100', 'g', 1),
+      (1, 'kg', '600', 'g', 2),
+    ];
+
+    for (final entry in invalid) {
+      test('reject ${entry.$1} ${entry.$2}, '
+          '${entry.$3} ${entry.$4} x${entry.$5}', () {
+        expect(
+          () => InventoryQuantityCodec.planRecipeDeduction(
+            stockQuantity: entry.$1,
+            stockUnit: entry.$2,
+            requiredQuantity: entry.$3,
+            requiredUnit: entry.$4,
+            portions: entry.$5,
+          ),
+          throwsA(isA<FormatException>()),
+        );
+      });
+    }
+  });
+
   test('kilograms convert exactly to grams', () {
     expect(InventoryQuantityCodec.parse('1.25', 'kg'), 1250);
     expect(InventoryQuantityCodec.parse('0.001', 'kg'), 1);

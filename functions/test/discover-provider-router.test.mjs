@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDiscoverProviderRouter} from '../runtime/discover-provider-router.mjs';
+import {createDiscoverGenerationRouter, createDiscoverProviderRouter} from '../runtime/discover-provider-router.mjs';
 
 const groq = 'synthetic-groq-placeholder';
 const deepseek = 'synthetic-deepseek-placeholder';
@@ -57,6 +57,19 @@ test('Invalid Groq credential selects available DeepSeek', () => {
 
 
 const gemini = 'synthetic-gemini-placeholder';
+
+test('real generation routes only to configured eligible Gemini and Groq integrations', () => {
+  for (const [env, expected] of [
+    [{}, []], [{VELORA_DEEPSEEK_API_KEY: deepseek}, []],
+    [{VELORA_GROQ_API_KEY: groq, VELORA_GEMINI_API_KEY: 'invalid key'}, ['groq']],
+    [{VELORA_GEMINI_API_KEY: gemini}, ['gemini']],
+    [{VELORA_GEMINI_API_KEY: gemini, VELORA_GROQ_API_KEY: groq, VELORA_DEEPSEEK_API_KEY: deepseek}, ['gemini','groq']],
+  ]) {
+    const router = createDiscoverGenerationRouter(env, deny);
+    assert.deepEqual(router?.parallelProviders.map(p => p.providerName) ?? [], expected);
+    assert.equal(router?.fallback, undefined);
+  }
+});
 
 test('Gemini-only configuration selects Gemini', () => {
   const router = createDiscoverProviderRouter({

@@ -45,15 +45,15 @@ class RecipeHistoryEntry {
         missing is! List ||
         missing.length > 10 ||
         missing.any((id) => !SavedRecipeValidation.id(id)) ||
-        missing.toSet().length != missing.length ||
-        canPrepare != missing.isEmpty) {
+        missing.toSet().length != missing.length) {
       SavedRecipeValidation.invalid();
     }
 
     final recipe = SavedRecipeContent.parse(data['recipe']);
     final ingredientIds = recipe.ingredients.map((i) => i.itemId).toSet();
 
-    if (missing.any((id) => !ingredientIds.contains(id))) {
+    if (canPrepare != (missing.isEmpty && recipe.missingIngredients.isEmpty) ||
+        missing.any((id) => !ingredientIds.contains(id))) {
       SavedRecipeValidation.invalid();
     }
 

@@ -1,6 +1,9 @@
+import '../models/saved_recipe.dart';
 import 'android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'workspace_session.dart';
 
@@ -18,6 +21,7 @@ enum SecureAiFailure {
   quota,
   timeout,
   invalidResponse,
+  providerRejected,
   workspaceChanged,
   busy,
   denied,
@@ -36,6 +40,13 @@ abstract interface class SecureAiTransport {
   bool get available;
   bool get isDemo;
   Future<Object?> call(Map<String, Object> data);
+}
+
+abstract interface class SecureAiResultRecovery {
+  Future<SecureAiResult?> recoverPending(
+    WorkspaceSession session,
+    int maxRecipes,
+  );
 }
 
 class UnavailableSecureAiTransport implements SecureAiTransport {
@@ -193,12 +204,30 @@ class SecureAiRecipe {
   final List<SecureAiIngredient> ingredients;
   final List<String> steps;
   final String whyRecommended;
+  final String? provider;
+  final List<RecipeMissingIngredient> missingIngredients;
   const SecureAiRecipe(
     this.title,
     this.ingredients,
     this.steps,
-    this.whyRecommended,
-  );
+    this.whyRecommended, {
+    this.provider,
+    this.missingIngredients = const [],
+  });
+
+  Map<String, Object?> toRecipeJson() => {
+    'title': title,
+    'steps': steps,
+    'whyRecommended': whyRecommended,
+    'ingredients': [
+      for (final item in ingredients)
+        {'itemId': item.itemId, 'quantity': item.quantity, 'unit': item.unit},
+    ],
+    if (missingIngredients.isNotEmpty)
+      'missingIngredients': [
+        for (final item in missingIngredients) item.toJson(),
+      ],
+  };
 }
 
 class SecureAiResult {
@@ -223,9 +252,11 @@ class SecureAiResult {
     int maxRecipes, {
     required bool isDemo,
   }) {
+    final mixed = raw is Map && raw['provider'] == 'mixed';
     final data = _map(raw, {
       'schemaVersion',
       'provider',
+      if (mixed) 'recipeProviders',
       'ticketId',
       'status',
       'recipes',
@@ -236,7 +267,7 @@ class SecureAiResult {
       'usedCount',
     });
     if (data['schemaVersion'] != 2 ||
-        !['groq', 'deepseek', 'gemini'].contains(data['provider']) ||
+        !['groq', 'deepseek', 'gemini', 'mixed'].contains(data['provider']) ||
         data['ticketId'] != ticketId ||
         !['ok', 'no_suggestions'].contains(data['status']) ||
         data['recipes'] is! List ||
@@ -248,17 +279,28 @@ class SecureAiResult {
       throw const SecureAiException(SecureAiFailure.invalidResponse);
     }
     final values = data['recipes'] as List;
+    final sources = data['recipeProviders'];
+    if (mixed &&
+        (sources is! List ||
+            sources.length != values.length ||
+            sources.any((p) => p != 'groq' && p != 'gemini') ||
+            (values.isNotEmpty && sources.toSet().length != 2))) {
+      throw const SecureAiException(SecureAiFailure.invalidResponse);
+    }
     if (values.length > maxRecipes ||
         (data['status'] == 'ok') != values.isNotEmpty) {
       throw const SecureAiException(SecureAiFailure.invalidResponse);
     }
-    final recipes = values
-        .map((rawRecipe) {
-          final recipe = _map(rawRecipe, {
+    final recipes = values.indexed
+        .map((entry) {
+          final recipe = _map(entry.$2, {
             'title',
             'ingredients',
             'steps',
             'whyRecommended',
+            if (entry.$2 is Map &&
+                (entry.$2 as Map).containsKey('missingIngredients'))
+              'missingIngredients',
           });
           if (recipe['ingredients'] is! List || recipe['steps'] is! List) {
             throw const SecureAiException(SecureAiFailure.invalidResponse);
@@ -306,11 +348,23 @@ class SecureAiResult {
                 );
               })
               .toList(growable: false);
+          final missing = recipe.containsKey('missingIngredients')
+              ? RecipeMissingIngredient.parseList(recipe['missingIngredients'])
+              : const <RecipeMissingIngredient>[];
+
+          if (parsed.length + missing.length > 10) {
+            throw const FormatException('Invalid recipe ingredient count');
+          }
+
           return SecureAiRecipe(
             _text(recipe['title'], 100),
             List.unmodifiable(parsed),
             List.unmodifiable(steps.map((step) => _text(step, 300))),
             _text(recipe['whyRecommended'], 300),
+            missingIngredients: missing,
+            provider: mixed
+                ? (sources as List)[entry.$1] as String
+                : data['provider'] as String,
           );
         })
         .toList(growable: false);
@@ -335,6 +389,8 @@ class SecureAiService {
   WorkspaceSession? Function() get currentSession =>
       _policyAllowed ? _currentSession : _noSession;
   final SecureAiTransport transport;
+  final String? cacheProjectId;
+  final WorkspaceSession? Function()? _currentCacheSession;
   final Duration timeout;
   bool _busy = false;
   bool get available => _policyAllowed && transport.available;
@@ -343,8 +399,99 @@ class SecureAiService {
     required this.pilotPolicy,
     required WorkspaceSession? Function() currentSession,
     this.transport = const UnavailableSecureAiTransport(),
+    this.cacheProjectId,
+    WorkspaceSession? Function()? currentCacheSession,
     this.timeout = const Duration(seconds: 30),
-  }) : _currentSession = currentSession;
+  }) : _currentSession = currentSession,
+       _currentCacheSession = currentCacheSession;
+
+  bool canReadCached(WorkspaceSession session) =>
+      _policyAllowed &&
+      !isDemo &&
+      session.canReadCached &&
+      identical((_currentCacheSession ?? currentSession)(), session);
+
+  String _cacheKey(WorkspaceSession session) =>
+      'discover-results.v1.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration])}';
+
+  Future<({SecureAiResult result, int requested})?> restoreCached(
+    WorkspaceSession session,
+  ) async {
+    if (cacheProjectId == null || !canReadCached(session)) return null;
+    final key = _cacheKey(session);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!canReadCached(session)) return null;
+      final encoded = prefs.getString(key);
+      if (encoded == null || encoded.length > secureAiMaxResponseBytes + 2048) {
+        return null;
+      }
+      final data = _map(jsonDecode(encoded), {'scope', 'requested', 'result'});
+      final requested = data['requested'];
+      final raw = data['result'];
+      if (data['scope'] != key ||
+          requested is! int ||
+          requested < 1 ||
+          requested > 3 ||
+          raw is! Map ||
+          !SavedRecipeValidation.digest(raw['ticketId'])) {
+        return null;
+      }
+      validateSecureAiResponseBytes(raw);
+      return (
+        result: SecureAiResult.parse(
+          raw,
+          raw['ticketId'] as String,
+          requested,
+          isDemo: false,
+        ),
+        requested: requested,
+      );
+    } on Exception {
+      return null;
+    } on TypeError {
+      return null;
+    }
+  }
+
+  Future<void> cacheSuccessfulResult(
+    WorkspaceSession session,
+    SecureAiResult result,
+    int requested,
+  ) async {
+    if (cacheProjectId == null || result.isDemo || !canReadCached(session)) {
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!session.isActive || !identical(currentSession(), session)) return;
+      final key = _cacheKey(session);
+      final value = jsonEncode({
+        'scope': key,
+        'requested': requested,
+        'result': {
+          'schemaVersion': 2,
+          'ticketId': result.ticketId,
+          'provider': result.provider,
+          if (result.provider == 'mixed')
+            'recipeProviders': [
+              for (final recipe in result.recipes) recipe.provider,
+            ],
+          'status': result.recipes.isEmpty ? 'no_suggestions' : 'ok',
+          'recipes': [
+            for (final recipe in result.recipes) recipe.toRecipeJson(),
+          ],
+          'inventorySelection': {
+            'eligibleCount': result.eligibleCount,
+            'usedCount': result.usedCount,
+          },
+        },
+      });
+      await prefs.setString(key, value);
+    } on Exception {
+      // A storage failure leaves the accepted result available in this session.
+    }
+  }
 
   void _check(WorkspaceSession captured) {
     final current = currentSession();
@@ -371,6 +518,13 @@ class SecureAiService {
     if (!available) throw const SecureAiException(SecureAiFailure.unavailable);
     _busy = true;
     try {
+      if (transport case final SecureAiResultRecovery recovery) {
+        final recovered = await recovery
+            .recoverPending(session, maxRecipes)
+            .timeout(timeout);
+        _check(session);
+        if (recovered != null) return recovered;
+      }
       final request = SecureAiRequest(session, maxRecipes);
       final issued = _map(
         await transport.call(request.issueData()).timeout(timeout),
@@ -415,6 +569,8 @@ class SecureAiService {
       throw SecureAiException(switch (error.code) {
         'resource-exhausted' => SecureAiFailure.quota,
         'deadline-exceeded' => SecureAiFailure.timeout,
+        'provider-timeout' => SecureAiFailure.timeout,
+        'provider-rejected' => SecureAiFailure.providerRejected,
         'unauthenticated' => SecureAiFailure.signInRequired,
         'already-exists' => SecureAiFailure.replayed,
         'invalid-argument' => SecureAiFailure.invalidRequest,

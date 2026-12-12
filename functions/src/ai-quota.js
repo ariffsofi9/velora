@@ -166,8 +166,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     return attempt(false);
   }
 
-  async function admit({auth, expected, ticketId, payloadDigest}) {
-    if (!nonce(ticketId)) fail('invalid-argument');
+  async function admit({auth, expected, ticketId, payloadDigest, providerCalls}) {
+    const slots = providerCalls === undefined ? 1 : providerCalls;
+    if (!nonce(ticketId) || ![1, 2].includes(slots)) fail('invalid-argument');
     const fence = fresh();
     return transaction(async tx => {
       const {current, records: [ticket, receipt, oldUser, oldWorkspace]} = await authority(tx, auth, expected,
@@ -185,58 +186,66 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if (!oldUser || !oldWorkspace) fail('failed-precondition');
       const user = usage(oldUser, day, current.uid); const workspace = usage(oldWorkspace, day, current.cafeId);
       if (workspace.lock) fail('resource-exhausted', 'workspace-busy');
-      if (user.admitted >= 10 || workspace.admitted >= 30) fail('resource-exhausted', 'quota-exhausted');
+      if (user.admitted + slots > 10 || workspace.admitted + slots > 30) fail('resource-exhausted', 'quota-exhausted');
       const leaseUntil = time + LEASE_MS;
-      tx.update(up, {...user, admitted: user.admitted + 1});
-      tx.update(wp, {...workspace, admitted: workspace.admitted + 1, lock: {ticketId, fence, until: leaseUntil}});
+      tx.update(up, {...user, admitted: user.admitted + slots});
+      tx.update(wp, {...workspace, admitted: workspace.admitted + slots, lock: {ticketId, fence, until: leaseUntil}});
       tx.update(ticketPath(ticketId), {state: 'admitted'});
       tx.create(receiptPath(ticketId), {schemaVersion: 1, ticketId, uid: current.uid,
-        cafeId: current.cafeId, state: 'admitted', fence, admittedAt: time,
+        cafeId: current.cafeId, state: 'admitted', fence, admittedAt: time, ...(providerCalls ? {providerCalls} : {}),
         leaseUntil, retainUntil: time + RETAIN_MS});
       return {ticketId, admitted: true, fence};
     });
   }
 
-  async function transition({ticketId, fence, action, auth, expected, outcome, payloadDigest}) {
+  async function transition({ticketId, fence, action, auth, expected, outcome, payloadDigest, admittedCafeId, read}) {
     if (!nonce(ticketId) || !nonce(fence)) fail('invalid-argument');
-    if (action === 'complete' && !['success', 'provider-rejected', 'unknown', 'timeout'].includes(outcome)) {
+    if (action === 'complete' && !['success', 'provider-rejected', 'invalid-output', 'partial-unknown', 'unknown', 'timeout'].includes(outcome)) {
       fail('invalid-argument');
     }
     return transaction(async tx => {
-      const [ticket, receipt] = await documents(tx, [ticketPath(ticketId), receiptPath(ticketId)]);
+      const dispatch = action === 'dispatch' ? await authority(tx, auth, expected, (uid, cafeId) =>
+        [ticketPath(ticketId), receiptPath(ticketId), workspacePath(cafeId)]) : null;
+      const batchWorkspace = action === 'complete' && id(admittedCafeId);
+      const [ticket, receipt, usageRecord] = dispatch?.records ?? await documents(tx,
+        [ticketPath(ticketId), receiptPath(ticketId), ...(batchWorkspace ? [workspacePath(admittedCafeId)] : [])]);
       validTicket(ticket, ticketId);
+      if (batchWorkspace && ticket.cafeId !== admittedCafeId) fail('failed-precondition');
       if (action === 'recover' && auth) {
         const {current} = await authority(tx, auth, expected);
         if (ticket.cafeId !== current.cafeId) fail('permission-denied');
       }
       if (action === 'dispatch') {
-        sameAuthority(ticket, (await authority(tx, auth, expected)).current); checkDigest(ticket, payloadDigest);
+        sameAuthority(ticket, dispatch.current); checkDigest(ticket, payloadDigest);
       }
       validReceipt(receipt, ticket, ticketId);
-      const wp = workspacePath(ticket.cafeId); const old = await tx.get(wp);
+      const wp = workspacePath(ticket.cafeId); const old = dispatch || batchWorkspace ? usageRecord : await tx.get(wp);
       const time = clock(); const workspace = usage(old, Math.floor(time / DAY), ticket.cafeId);
       const lock = workspace.lock;
       if (!old || receipt.fence !== fence || lock?.fence !== fence || lock?.ticketId !== ticketId ||
           lock.until !== receipt.leaseUntil || !(['admitted', 'dispatched'].includes(ticket.state) ||
             (action === 'recover' && recoverOnIssue && auth && ticket.state === 'quarantined')) ||
           time < receipt.admittedAt) fail('failed-precondition');
-      let state;
+      let state, snapshot;
       if (action === 'dispatch') {
         if (ticket.state !== 'admitted' || time >= lock.until) fail('failed-precondition');
+        if (read) snapshot = await read(tx, dispatch.current, dispatch.cafe);
+        if (clock() >= lock.until) fail('failed-precondition');
         state = 'dispatched';
       } else if (action === 'recover') {
         if (time < lock.until) fail('failed-precondition');
         state = ticket.state === 'admitted' ? 'abandoned' : 'quarantined';
       } else {
         if (ticket.state !== 'dispatched') fail('failed-precondition');
-        state = ['unknown', 'timeout'].includes(outcome) || time >= lock.until ? 'quarantined' : 'completed';
+        if (outcome === 'partial-unknown' && time >= lock.until) fail('failed-precondition');
+        state = ['unknown', 'timeout', 'partial-unknown'].includes(outcome) || time >= lock.until ? 'quarantined' : 'completed';
       }
       tx.update(ticketPath(ticketId), {state});
       tx.update(receiptPath(ticketId), {state, updatedAt: time,
         ...(action === 'complete' ? {outcome} : {})});
       tx.update(wp, {...workspace, lock: (['completed', 'abandoned'].includes(state) ||
         (action === 'recover' && recoverOnIssue && auth)) ? null : lock});
-      return {ticketId, state, dispatch: action === 'dispatch'};
+      return {ticketId, state, dispatch: action === 'dispatch', ...(read ? {snapshot} : {})};
     });
   }
   // Trusted maintenance only: bounded candidate IDs, never caller timestamps or
@@ -279,11 +288,11 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   }
   // Trusted read-only callback, executed within the same authority transaction.
   // Read-only verification of the same admitted and dispatched request.
-  async function inspectDispatched({auth, expected, ticketId, payloadDigest, fence}) {
+  async function inspectDispatched({auth, expected, ticketId, payloadDigest, fence, read}) {
     if (!nonce(ticketId) || !nonce(fence)) fail('invalid-argument');
 
     return transaction(async tx => {
-      const {current, records: [ticket, receipt, old]} = await authority(
+      const {current, cafe, records: [ticket, receipt, old]} = await authority(
         tx, auth, expected, (uid, cafeId) => [
           ticketPath(ticketId),
           receiptPath(ticketId),
@@ -307,16 +316,25 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         fail('failed-precondition');
       }
 
-      return true;
+      const result = read ? await read(tx, current, cafe) : true;
+      if (clock() >= lock.until) fail('failed-precondition');
+      return result;
     });
   }
 
-  async function inspectTicket({auth, expected, ticketId, payloadDigest, read}) {
+  async function inspectTicket({auth, expected, ticketId, payloadDigest, resultFence, read}) {
     if (!nonce(ticketId) || typeof read !== 'function') fail('invalid-argument');
     return transaction(async tx => {
-      const {cafe, current, records: [ticket]} = await authority(tx, auth, expected, () => [ticketPath(ticketId)]);
+      const {cafe, current, records: [ticket, receipt, history]} = await authority(tx, auth, expected, (_, cafeId) =>
+        resultFence ? [ticketPath(ticketId), receiptPath(ticketId), `cafes/${cafeId}/recipe_history/current`] : [ticketPath(ticketId)]);
       validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
-      return read(tx, current, cafe);
+      if (resultFence) {
+        validReceipt(receipt, ticket, ticketId);
+        if (receipt.fence !== resultFence || receipt.resultSummary !== undefined ||
+            !(receipt.state === 'completed' && receipt.outcome === 'success' ||
+              receipt.state === 'quarantined' && receipt.outcome === 'partial-unknown')) fail('failed-precondition');
+      }
+      return read(tx, current, cafe, history);
     });
   }
   async function inspectWorkspace({auth, expected, read}) {
@@ -328,7 +346,32 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace,
+  // Status is observation only. Bind both records to the original actor and
+  // membership episode before the caller can read any workspace result.
+  async function inspectResult({auth, expected, ticketId, payloadDigest, read}) {
+    if (!nonce(ticketId) || typeof read !== 'function') fail('invalid-argument');
+    return transaction(async tx => {
+      const {current, cafe, records: [ticket, receipt]} = await authority(tx, auth, expected,
+        () => [ticketPath(ticketId), receiptPath(ticketId)]);
+      validTicket(ticket, ticketId);
+      sameAuthority(ticket, current);
+      checkDigest(ticket, payloadDigest);
+      if (ticket.state === 'issued') {
+        if (receipt) fail('failed-precondition');
+        return {status: clock() < ticket.expiresAt ? 'pending' : 'unavailable'};
+      }
+      validReceipt(receipt, ticket, ticketId);
+      if (ticket.state === 'admitted' || ticket.state === 'dispatched') {
+        return {status: clock() < receipt.leaseUntil ? 'pending' : 'unavailable'};
+      }
+      const partial = ticket.state === 'quarantined' && receipt.outcome === 'partial-unknown';
+      if ((!partial && (ticket.state !== 'completed' || receipt.outcome !== 'success')) ||
+          clock() >= ticket.retainUntil) return {status: 'unavailable'};
+      return read(tx, current, receipt, cafe);
+    });
+  }
+
+  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};

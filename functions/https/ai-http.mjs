@@ -6,7 +6,7 @@ import {createAuthenticatedJsonHttp, DOMAIN_HTTP_STATUSES} from './authenticated
 // Provider and secret dependencies come exclusively from trusted composition.
 // The canonical handler owns digest, admission, fencing and output validation.
 export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdentity, store,
-  getAccount, transport, getSecret, providerName, fallback, now = Date.now, timeoutMs = 15000,
+  getAccount, transport, getSecret, providerName, fallback, parallelProviders, now = Date.now, timeoutMs = 15000,
   accountTimeoutMs = 5000, verificationTimeoutMs = 5000, bodyTimeoutMs = 5000,
   cleanupTimeoutMs = 100, scheduleTimeout} = {}) {
   requireBackendProject(projectId, realWorker);
@@ -17,14 +17,16 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     throw Error('Explicit AI dependencies required');
   }
   const quota = quotaDomain.createAiQuota({store, now, requirePayloadDigest: true, recoverOnIssue: !!realWorker});
-  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, providerName, fallback, timeoutMs, historyEnabled: !!realWorker,
+  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, providerName, fallback, parallelProviders, timeoutMs, historyEnabled: !!realWorker,
+    diagnose: realWorker ? (stage, category) => console.info({event: 'recipe-generation-failure', stage, category}) : undefined,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
   return createAuthenticatedJsonHttp({projectId, storeProjectId, verifyIdentity,
     verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs,
     domainReason: error => realWorker ? error.reason : undefined,
     ...(scheduleTimeout === undefined ? {} : {scheduleTimeout}),
-    domainErrorTypes: [groq.SecureGroqError], domainStatuses: {...DOMAIN_HTTP_STATUSES, aborted: 409},
-    routes: new Map((realWorker ? ['issue', 'generate', 'history'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, ({auth, data}) => {
+    domainErrorTypes: [groq.SecureGroqError], domainStatuses: {...DOMAIN_HTTP_STATUSES, aborted: 409,
+      ...(realWorker ? {'data-loss': 422, 'provider-rejected': 424, 'provider-timeout': 504} : {})},
+    routes: new Map((realWorker ? ['issue', 'generate', 'status', 'history'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, ({auth, data}) => {
       // Operation comes exclusively from the route; even an identical client
       // selector is rejected instead of silently overriding a privileged field.
       if (Object.hasOwn(data, 'operation')) throw new groq.SecureGroqError('invalid-argument');

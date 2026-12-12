@@ -14,6 +14,9 @@ const reply = (status, error, unknown = false) => Response.json({error,
 const routeHeaders = ['authorization', 'content-type'];
 const localFrontendRoutes = new Set(['/workspace/create', '/staff/list', '/staff/remove', '/staff/remove/reconcile',
   '/staff/create', '/staff/revoke', '/staff/redeem', '/staff/reconcile']);
+const localRecipeRoutes = new Set(['/ai/issue', '/ai/generate', '/ai/status', '/recipes/list', '/recipes/get',
+  '/recipes/save', '/recipes/lifecycle', '/recipes/reconcile']);
+const localRecipeOrigin = 'http://localhost:58561';
 const securityHeaders = new Set([...routeHeaders, 'host', 'origin',
   'access-control-request-method', 'access-control-request-headers']);
 
@@ -72,8 +75,10 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
     try {
       origin = request.headers.get('origin');
       const url = new URL(request.url);
-      originAllowed = origins.has(origin) ||
-        (enableLocalFrontend && localFrontendRoutes.has(url.pathname) && isLocalFrontendOrigin(origin));
+      originAllowed = origins.has(origin) || (enableLocalFrontend && (
+        (localFrontendRoutes.has(url.pathname) && isLocalFrontendOrigin(origin)) ||
+        (localRecipeRoutes.has(url.pathname) && origin === localRecipeOrigin)
+      ));
       if (url.origin !== publicOrigin || url.username || url.password || url.search || url.hash || !known.has(url.pathname)) {
         return headers(reply(404, 'not-found'), origin);
       }

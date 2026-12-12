@@ -2,6 +2,7 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 // ignore: depend_on_referenced_packages
@@ -130,12 +131,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(source.watchedPath, 'cafes/ai-cafe/inventory');
-    expect(find.text('Recipe discovery'), findsOneWidget);
-    expect(find.text('AI recipe suggestions'), findsOneWidget);
-    expect(find.text('Fresh Milk · 1 L'), findsOneWidget);
-    expect(find.text('Empty milk · 0 L'), findsNothing);
-    expect(find.text('Expired milk · 1 L'), findsNothing);
-    expect(find.text('Archived milk · 1 L'), findsNothing);
+    expect(find.text('Find something to make today.'), findsNothing);
+    expect(find.text('What can you make?'), findsOneWidget);
+    expect(find.text('Saved'), findsOneWidget);
+    expect(find.byKey(const ValueKey('discover-neutral-hero')), findsNothing);
+    expect(find.text('Fresh Milk'), findsOneWidget);
+    expect(find.text('Empty milk'), findsNothing);
+    expect(find.text('Expired milk'), findsNothing);
+    expect(find.text('Archived milk'), findsNothing);
     expect(find.byType(RecipeSuggestionsContent), findsNothing);
     expect(find.byTooltip('Saved Recipes'), findsOneWidget);
     expect(
@@ -147,6 +150,41 @@ void main() {
       isNull,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Discover fits a narrow Dark Mode screen in Malay', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 852);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    var inventoryOpened = 0;
+    final source = _InventorySource(Stream.value([_item()]));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        locale: const Locale('ms'),
+        supportedLocales: const [Locale('en'), Locale('ms')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: SuggestionsPage.discover(
+          workspaceSession: _session,
+          repository: WorkspaceInventoryRepository(
+            session: _session,
+            dataSource: source,
+          ),
+          onInventoryTap: () => inventoryOpened++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Cari hidangan untuk hari ini.'), findsNothing);
+    final action = find.text('Lihat semua (1)');
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    expect(inventoryOpened, 1);
   });
 
   testWidgets('Discover drops old ingredients before a new workspace loads', (
@@ -184,11 +222,11 @@ void main() {
     );
     await tester.pumpWidget(discover(_session, firstRepository));
     await tester.pumpAndSettle();
-    expect(find.text('Fresh Milk · 1 L'), findsOneWidget);
+    expect(find.text('Fresh Milk'), findsOneWidget);
 
     await tester.pumpWidget(discover(next, nextRepository));
     expect(nextSource.watchedPath, 'cafes/replacement/inventory');
-    expect(find.text('Fresh Milk · 1 L'), findsNothing);
+    expect(find.text('Fresh Milk'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     changes.add(const []);
     await tester.pumpAndSettle();
@@ -197,7 +235,7 @@ void main() {
     changes.addError(StateError('synthetic inventory failure'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Inventory is unavailable'), findsOneWidget);
-    expect(find.text('Fresh Milk · 1 L'), findsNothing);
+    expect(find.text('Fresh Milk'), findsNothing);
     await tester.pumpWidget(discover(next, firstRepository));
     expect(
       find.textContaining('workspace access was not verified'),

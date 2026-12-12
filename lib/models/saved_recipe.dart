@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../logic/recipe_ingredient_normalization.dart';
+
 /// Wire validation only. Digest strings remain server evidence: this library
 /// does not implement ECMAScript canonicalization or verify SHA-256 content.
 abstract final class SavedRecipeValidation {
@@ -20,11 +22,11 @@ abstract final class SavedRecipeValidation {
       n >= min &&
       n <= 9007199254740991 &&
       n == n.truncateToDouble();
-  static bool text(Object? value, int max) {
+  static bool text(Object? value, int max, {bool validateTrim = true}) {
     if (value is! String ||
         value.isEmpty ||
         value.length > max ||
-        value.trim() != value ||
+        (validateTrim && value.trim() != value) ||
         RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(value)) {
       return false;
     }
@@ -105,15 +107,79 @@ class SavedRecipeIngredient {
       Map.unmodifiable({'itemId': itemId, 'quantity': quantity, 'unit': unit});
 }
 
+class RecipeMissingIngredient {
+  final String name;
+  final num quantity;
+  final String unit;
+
+  const RecipeMissingIngredient._(this.name, this.quantity, this.unit);
+
+  static List<RecipeMissingIngredient> parseList(Object? raw) {
+    if (raw is! List || raw.length > 2) {
+      throw const FormatException('Invalid missing ingredients');
+    }
+
+    final seen = <String>{};
+    final result = <RecipeMissingIngredient>[];
+
+    for (final entry in raw) {
+      final d = SavedRecipeValidation.fields(entry, [
+        'name',
+        'quantity',
+        'unit',
+      ]);
+
+      final name = d['name'];
+      final quantity = d['quantity'];
+      final unit = d['unit'];
+
+      if (name is! String ||
+          name.isEmpty ||
+          name.length > 100 ||
+          trimRecipeIngredientName(name) != name ||
+          !SavedRecipeValidation.text(name, 100, validateTrim: false) ||
+          quantity is! num ||
+          !quantity.isFinite ||
+          quantity <= 0 ||
+          quantity > 1000000 ||
+          unit is! String ||
+          !const ['kg', 'g', 'L', 'ml', 'pcs'].contains(unit)) {
+        throw const FormatException('Invalid missing ingredient');
+      }
+
+      final scaled = quantity * (unit == 'kg' || unit == 'L' ? 1000 : 1);
+
+      if ((scaled - scaled.round()).abs() > 1e-8 || scaled.round() < 1) {
+        throw const FormatException('Invalid missing quantity');
+      }
+
+      final key = recipeIngredientDuplicateKey(name);
+
+      if (!seen.add(key)) {
+        throw const FormatException('Duplicate missing ingredient');
+      }
+
+      result.add(RecipeMissingIngredient._(name, quantity, unit));
+    }
+
+    return List.unmodifiable(result);
+  }
+
+  Map<String, Object?> toJson() =>
+      Map.unmodifiable({'name': name, 'quantity': quantity, 'unit': unit});
+}
+
 class SavedRecipeContent {
   final String title, whyRecommended;
   final List<SavedRecipeIngredient> ingredients;
   final List<String> steps;
+  final List<RecipeMissingIngredient> missingIngredients;
   SavedRecipeContent._(
     this.title,
     this.ingredients,
     this.steps,
     this.whyRecommended,
+    this.missingIngredients,
   );
   factory SavedRecipeContent.parse(Object? raw) {
     final d = SavedRecipeValidation.fields(raw, [
@@ -121,6 +187,8 @@ class SavedRecipeContent {
       'ingredients',
       'steps',
       'whyRecommended',
+      if (raw is Map && raw.containsKey('missingIngredients'))
+        'missingIngredients',
     ]);
     final ingredients = d['ingredients'], steps = d['steps'];
     if (!SavedRecipeValidation.text(d['title'], 100) ||
@@ -138,11 +206,20 @@ class SavedRecipeContent {
     if (parsed.map((i) => i.itemId).toSet().length != parsed.length) {
       SavedRecipeValidation.invalid();
     }
+    final missing = d.containsKey('missingIngredients')
+        ? RecipeMissingIngredient.parseList(d['missingIngredients'])
+        : const <RecipeMissingIngredient>[];
+
+    if (parsed.length + missing.length > 10) {
+      throw const FormatException('Invalid recipe ingredient count');
+    }
+
     final result = SavedRecipeContent._(
       d['title'] as String,
       List.unmodifiable(parsed),
       List<String>.unmodifiable(steps),
       d['whyRecommended'] as String,
+      missing,
     );
     SavedRecipeValidation.bound(result.toJson(), 16384);
     return result;
@@ -152,6 +229,10 @@ class SavedRecipeContent {
     'ingredients': List.unmodifiable(ingredients.map((i) => i.toJson())),
     'steps': steps,
     'whyRecommended': whyRecommended,
+    if (missingIngredients.isNotEmpty)
+      'missingIngredients': List.unmodifiable(
+        missingIngredients.map((i) => i.toJson()),
+      ),
   });
 }
 

@@ -7,6 +7,8 @@ import {CERTIFICATE_URL, OAUTH_URL} from '../backend/google-http.mjs';
 import {createWorkloadAccessToken} from '../backend/workload-access-token.mjs';
 import {createRealWorkerAccess, REAL_PROJECT_ID} from '../backend/backend-errors.mjs';
 import {createRestFake} from './helpers/shared-firestore-rest-fake.cjs';
+import {registerHooks} from 'node:module';
+import {GEMINI_GENERATE_URL} from '../runtime/discover-gemini-dependencies.mjs';
 
 globalThis.fetch = () => { throw Error('Unexpected network'); };
 const projectId = 'velora-spark-test', initial = Date.UTC(2026, 10, 11);
@@ -249,10 +251,144 @@ test('composed Saved Recipes revocation after initial verification prevents stor
 });
 
 const aiSecret = 'SYNTHETIC_AI_SECRET';
+test('REAL manual result lookup recovers only the original authorized fresh generation', async () => {
+  const f = aiFixture({real: true});
+  const itemPath = 'cafes/cafe/inventory/item';
+  f.fake.replace(itemPath, {...f.fake.snapshot()[itemPath], updatedAt: new Date(initial - 1000)});
+  const {ticketId} = (await f.issueAi()).body;
+  const status = (uid = 'owner', extra = {}) =>
+    f.call('/ai/status', {...f.context, ticketId, ...extra}, {uid});
+  assert.deepEqual((await status()).body, {status: 'pending'});
+  const original = await f.generateAi(ticketId);
+  assert.equal(original.status, 200);
+  const before = f.fake.snapshot();
+  assert.deepEqual(await status().then(r => r.body), original.body);
+  assert.equal((await status('staff')).status, 403);
+  assert.equal((await f.call('/ai/status', {...f.context, ticketId}, {
+    bearer: f.token('owner', {exp: initial / 1000 - 1}),
+  })).status, 401);
+  assert.equal((await status('owner', {maxRecipes: 2})).status, 409);
+  assert.deepEqual(f.fake.snapshot(), before);
+  f.fake.hooks.runQuery = () => { f.accounts.owner.disabled = true; };
+  assert.equal((await status()).status, 401);
+  delete f.fake.hooks.runQuery;
+  f.accounts.owner.disabled = false;
+  f.advance(1000);
+  f.fake.replace(itemPath, {...before[itemPath], updatedAt: new Date(initial + 1000), quantity: 0});
+  assert.deepEqual((await status()).body, {status: 'unavailable'});
+  assert.equal(f.providerCalls.length, 1);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 1);
+});
+
+test('REAL explicit provider rejection with confirmed completion permits fresh manual generation', async () => {
+  const f = aiFixture({real: true});
+  const {ticketId} = (await f.issueAi()).body;
+  f.provider(async () => new Response(null, {status: 400}));
+  assert.deepEqual(await f.generateAi(ticketId), {status: 409, body: {error: 'failed-precondition'}});
+  assert.equal(f.fake.snapshot()[`ai_generation_requests/${ticketId}`].outcome, 'provider-rejected');
+  assert.equal((await f.issueAi()).status, 200);
+  assert.equal(f.providerCalls.length, 1);
+});
+
 const aiCompletion = () => Response.json({choices: [{finish_reason: 'stop', message: {content: JSON.stringify({recipes: [
   {title: 'Rice dish', ingredients: [{itemId: 'i1', quantity: 1, unit: 'kg'}],
     steps: ['Cook rice safely.'], whyRecommended: 'Uses rice.'},
 ]})}}]});
+test('REAL Worker entry generates and recovers two-provider results within 40 subrequests', async t => {
+  const hook = registerHooks({resolve(specifier, context, next) {
+    return specifier === 'cloudflare:workers' ? {shortCircuit: true,
+      url: 'data:text/javascript,export class DurableObject {} export class WorkerEntrypoint {}'} : next(specifier, context);
+  }});
+  let worker;
+  try { worker = (await import('../runtime/worker-entry.mjs')).default; } finally { hook.deregister(); }
+  const f = fixture({real: true});
+  t.mock.method(Date, 'now', () => initial);
+  let bindings = 0, providers = 0;
+  let loseRelease = false;
+  const stub = {reserve: () => {bindings++; return crypto.randomUUID();}, claim: () => {bindings++; return true;},
+    attribute: () => {bindings++; return true;}, finish: () => {
+      bindings++;
+      if (loseRelease) {loseRelease = false; throw Error('Synthetic lost release acknowledgement');}
+      return true;
+    },
+    registerOAuth: () => {bindings++; return crypto.randomUUID();}};
+  const acquire = () => {bindings++; return {projectId: REAL_PROJECT_ID, access_token: 'synthetic-access',
+    token_type: 'Bearer', expires_in: 300};};
+  const url = 'https://recipes.example.com';
+  const env = {VELORA_ENVIRONMENT: 'real', VELORA_FIREBASE_PROJECT: REAL_PROJECT_ID, VELORA_PUBLIC_ORIGIN: url,
+    VELORA_DURABLE_OAUTH: 'true', VELORA_GOOGLE_TOKEN_SOURCE: {acquire, acquireTracked: acquire,
+      trackedOAuthVersion: () => {bindings++; return 1;}},
+    ADMISSION: {idFromName: name => name, get: () => stub}, VELORA_DISCOVER_AI: 'v1',
+    VELORA_GROQ_API_KEY: 'synthetic-groq-placeholder', VELORA_GEMINI_API_KEY: 'synthetic-gemini-placeholder'};
+  t.mock.method(globalThis, 'fetch', async (destination, options) => {
+    if (destination === GEMINI_GENERATE_URL) {
+      providers++;
+      const recipe = {title: 'Steamed rice', ingredients: [{itemId: 'i1', quantity: 1, unit: 'kg'}],
+        steps: ['Steam rice.'], whyRecommended: 'Uses rice.'};
+      return Response.json({candidates: [{finishReason: 'STOP', content: {
+        parts: [{text: JSON.stringify({recipes: [recipe]})}]}}]});
+    }
+    if (destination === 'https://api.groq.com/openai/v1/chat/completions') {providers++; return aiCompletion();}
+    // workerd uses manual redirects. The existing Node REST fake requires its
+    // equivalent error-on-redirect policy and only serves fixed Google URLs.
+    assert.equal(options.redirect, 'manual');
+    return f.config.transport(destination, {...options, redirect: 'error'});
+  });
+  const measure = async (operation, data) => {
+    const start = f.wireCalls.length + providers + bindings, work = [];
+    const r = await worker.fetch(new Request(url + '/ai/' + operation, {method: 'POST',
+      headers: {authorization: 'Bearer ' + f.token('staff'), 'content-type': 'application/json', origin: url},
+      body: JSON.stringify({...f.context, maxRecipes: 3, ...data})}), env, {waitUntil: promise => work.push(promise)});
+    await Promise.all(work);
+    const body = await r.json();
+    const total = f.wireCalls.length + providers + bindings - start;
+    t.diagnostic('REAL parallel ' + operation + ': ' + total + ' external requests including binding RPCs');
+    assert.equal(r.status, 200, JSON.stringify({body, wire: f.wireCalls.map(c => c.url.split('/').pop()), providers, bindings}));
+    assert.ok(total <= 40, 'internal request budget exceeded: ' + total);
+    return body;
+  };
+  const {ticketId} = await measure('issue', {});
+  const result = await measure('generate', {ticketId});
+  assert.equal(result.provider, 'mixed');
+  assert.deepEqual(result.recipeProviders, ['gemini','groq']);
+  assert.equal(result.recipes.length, 2);
+  assert.deepEqual(await measure('status', {ticketId}), result);
+  assert.equal(providers, 2);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 2);
+  const next = await measure('issue', {});
+  loseRelease = true;
+  await measure('generate', {ticketId: next.ticketId});
+  assert.equal(loseRelease, false);
+  assert.equal(providers, 4);
+});
+test('REAL Gemini 429 and Groq success retain external request headroom and one admission', async t => {
+  const actor = {uid: 'staff'};
+  let primaryCalls = 0, fallbackCalls = 0;
+  const ai = {providerName: 'gemini', getSecret: () => aiSecret, transport: async () => {
+    primaryCalls++;
+    return new Response(null, {status: 429});
+  }, fallback: {providerName: 'groq', getSecret: () => 'synthetic-fallback', transport: async () => {
+    fallbackCalls++;
+    return aiCompletion();
+  }}};
+  const f = fixture({real: true, ai});
+  const {ticketId} = (await f.call('/ai/issue', f.context, actor)).body;
+  const start = f.wireCalls.length;
+  const result = await f.call('/ai/generate', {...f.context, ticketId}, actor);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.provider, 'groq');
+  assert.deepEqual([primaryCalls, fallbackCalls], [1, 1]);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 1);
+  const count = f.wireCalls.length - start + primaryCalls + fallbackCalls;
+  t.diagnostic(`authorized fallback: ${count} external requests`);
+  assert.ok(count <= 40, `fallback needs ${count} external requests`);
+  const second = (await f.call('/ai/issue', f.context, actor)).body.ticketId;
+  let reads = 0;
+  f.fake.hooks.runQuery = () => { if (++reads === 2) f.accounts.staff.disabled = true; };
+  const revoked = await f.call('/ai/generate', {...f.context, ticketId: second}, actor);
+  assert.equal(revoked.status, 401);
+  assert.deepEqual([primaryCalls, fallbackCalls], [2, 1]);
+});
 function aiFixture(options = {}) {
   const providerCalls = []; let provider = async () => aiCompletion();
   const f = fixture({...options, ai: {transport: async (url, request) => {
@@ -263,12 +399,12 @@ function aiFixture(options = {}) {
     generateAi: (ticketId, data = {}, auth) => f.call('/ai/generate', {...f.context, ticketId, ...data}, auth)};
 }
 
-for (const mode of ['timeout', 'invalid-output', 'previous-limit']) test(`REAL Discover ${mode} budget`, async t => {
+for (const mode of ['timeout', 'invalid-output', 'last-admission', 'daily-limit']) test(`REAL Discover ${mode} budget`, async t => {
   const f = aiFixture({real: true}), actor = {uid: 'staff'};
   const id = (await f.issueAi({}, actor)).body.ticketId;
-  if (mode === 'previous-limit') {
+  if (mode === 'last-admission' || mode === 'daily-limit') {
     const path = 'ai_usage_users/staff';
-    f.fake.replace(path, {...f.fake.snapshot()[path], admitted: 10});
+    f.fake.replace(path, {...f.fake.snapshot()[path], admitted: mode === 'last-admission' ? 9 : 10});
   } else {
     f.provider(mode === 'timeout' ? () => new Promise(() => {}) : async () => Response.json({}));
   }
@@ -277,10 +413,14 @@ for (const mode of ['timeout', 'invalid-output', 'previous-limit']) test(`REAL D
   const count = f.wireCalls.length - start + f.providerCalls.length;
   t.diagnostic(`${mode}: ${count} external requests`);
   assert.ok(count <= 40);
-  if (mode === 'previous-limit') {
+  if (mode === 'last-admission') {
     assert.equal(result.status, 200);
     assert.equal(f.providerCalls.length, 1);
-    assert.equal(f.fake.snapshot()['ai_usage_users/staff'].admitted, 11);
+    assert.equal(f.fake.snapshot()['ai_usage_users/staff'].admitted, 10);
+  } else if (mode === 'daily-limit') {
+    assert.deepEqual(result, {status: 429, body: {error: 'resource-exhausted', reason: 'quota-exhausted'}});
+    assert.equal(f.providerCalls.length, 0);
+    assert.equal(f.fake.snapshot()['ai_usage_users/staff'].admitted, 10);
   } else {
     assert.equal(result.status, 503);
     assert.equal(f.fake.snapshot()[`ai_generation_tickets/${id}`].state, 'quarantined');

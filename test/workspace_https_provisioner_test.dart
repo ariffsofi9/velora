@@ -120,6 +120,107 @@ WorkspaceHttpsProvisioner testConstructor(
 
 void main() {
   test(
+    'default recipe frontend uses REAL mobile and the configured web origin',
+    () {
+      expect(workspaceRecipeFrontend(isWeb: false, origin: ''), (
+        discover: true,
+        savedRecipes: true,
+      ));
+      for (final origin in [realWorkspaceOrigin, realWorkspaceLocalOrigin]) {
+        expect(workspaceRecipeFrontend(isWeb: true, origin: origin), (
+          discover: true,
+          savedRecipes: true,
+        ));
+      }
+      expect(
+        workspaceRecipeFrontend(isWeb: true, origin: 'http://localhost:58562'),
+        (discover: false, savedRecipes: false),
+      );
+      expect(
+        isApprovedWorkspaceFrontendOrigin(realWorkspaceLocalOrigin),
+        isTrue,
+      );
+      expect(
+        isApprovedWorkspaceBrowserOrigin(realWorkspaceLocalOrigin),
+        isFalse,
+      );
+    },
+  );
+
+  test(
+    'recipe features retain independent overrides and an exact browser origin',
+    () {
+      final localhost = 'http://localhost:58561';
+      expect(
+        workspaceRecipeFrontend(
+          isWeb: true,
+          origin: localhost,
+          enableLocalFrontend: true,
+          enableDiscover: true,
+          enableSavedRecipes: false,
+        ),
+        (discover: true, savedRecipes: false),
+      );
+      expect(
+        workspaceRecipeFrontend(
+          isWeb: true,
+          origin: localhost,
+          enableLocalFrontend: true,
+          enableDiscover: false,
+          enableSavedRecipes: true,
+        ),
+        (discover: false, savedRecipes: true),
+      );
+      expect(
+        workspaceRecipeFrontend(
+          isWeb: true,
+          origin: localhost,
+          enableLocalFrontend: false,
+          enableDiscover: true,
+          enableSavedRecipes: true,
+        ),
+        (discover: false, savedRecipes: false),
+      );
+      for (final denied in [
+        'http://localhost:58562',
+        'http://127.0.0.1:58561',
+        'https://untrusted.invalid',
+      ]) {
+        expect(
+          workspaceRecipeFrontend(
+            isWeb: true,
+            origin: denied,
+            enableLocalFrontend: true,
+            enableDiscover: true,
+            enableSavedRecipes: true,
+          ),
+          (discover: false, savedRecipes: false),
+        );
+      }
+      expect(
+        workspaceRecipeFrontend(
+          isWeb: true,
+          origin: realWorkspaceOrigin,
+          enableLocalFrontend: false,
+          enableDiscover: true,
+          enableSavedRecipes: true,
+        ),
+        (discover: true, savedRecipes: true),
+      );
+      expect(
+        workspaceRecipeFrontend(
+          isWeb: false,
+          origin: '',
+          enableDiscover: false,
+          enableSavedRecipes: false,
+        ),
+        (discover: false, savedRecipes: false),
+      );
+      expect(isApprovedWorkspaceBrowserOrigin(localhost), isFalse);
+    },
+  );
+
+  test(
     'only the opted-in localhost origin widens workspace and staff access',
     () {
       expect(

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "recipes": [
+    {
+      "asset": "assets/recipe_catalog/photos/banana_bread.jpg",
+      "titles": ["Banana Bread", "Roti Pisang"],
+      "source": "https://commons.wikimedia.org/wiki/File:Bananabread.jpg",
+      "license": "Public domain worldwide, released by the photographer",
+      "credit": "Billatq"
+    }
+  ]
+}

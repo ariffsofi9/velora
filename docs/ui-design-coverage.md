@@ -430,6 +430,56 @@ scope decision is LOCKED unless the user authorizes a change.
   The 33 approved UI/UX components retain their locks. Batch 06H awaits manual
   acceptance.
 
+## Batch 07 — Approved Discover and Recipes scope
+
+The module uses Discover, shared Recipe Details, and Saved Recipes, with
+Cook Now as a bottom sheet. These approval decisions define the scope.
+Signed-in Chrome acceptance is required before locking the implementation.
+
+1. Render generated recipe results inline on Discover.
+2. Keep generation, loading, cache and failure states on Discover.
+3. Fold Restock Suggestions into Discover Inventory Insights.
+4. Share one Recipe Details presentation across generated and saved recipes.
+5. Use the Cook Now sheet as the confirmation surface.
+6. Use compact confirmed feedback for Cook Now success.
+7. Remove redundant navigation after verifying the canonical replacements.
+
+The production Discover entry no longer opens the separate Recipe History
+page. The underlying history client, standalone fixture routes and legacy
+recipe widgets remain available for Batch 10 caller review. Batch 08 covers
+the approved Team Management UI refinement and simplified Alerts bottom
+sheet.
+
+The Cook Now sheet currently previews exact requirements and remaining stock.
+Stock deduction requires a trusted atomic multi-item write with a durable
+group receipt and observation support. The shipped per-item stock operations
+and their recovery records cannot provide that outcome. Quantity previews
+reject unsupported fractional deductions from whole-unit kg/L stock.
+
+Local verification passed 160 focused Flutter checks and 3,155 full-suite
+checks with six skips and zero failures. Flutter analysis reported zero
+issues. The 243 focused backend checks covered quota enforcement, secure
+generation and provider routing. Signed-in Chrome acceptance remains open.
+
+### Batch 07R1 — Discover Chrome repair
+
+- Discovery and Saved Recipes use independent build opt-ins. The opted-in
+  Chrome origin is exactly `http://localhost:58561`. The browser origin gate
+  applies only to the existing AI and Saved Recipes endpoints used by this
+  flow. Verified workspace, request authorization and quota checks still
+  govern operations.
+- Discover uses the approved recipe-first hierarchy, a Saved bookmark
+  action, an ingredient count aligned with View all, and compact Inventory
+  Insights rows. A neutral landscape panel replaces the ingredient crop
+  until a suitable prepared-food landscape asset is available.
+- Manual Worker publication and signed-in Chrome acceptance are pending.
+  Cook Now remains a stock preview. The existing 33 approved component
+  locks still apply.
+- Local verification passed 402 focused Flutter checks, 3,156 full-suite
+  checks with six skips and zero failures, and 306 focused backend checks.
+  Flutter analysis found zero issues. The dry-run Worker differs from the
+  verified deployed baseline only in the browser origin policy.
+
 ## Batch 06K - Final Activity Acceptance (LOCKED)
 
 - User-reported signed-in Chrome acceptance: 17/17 passed.
@@ -452,3 +502,114 @@ scope decision is LOCKED unless the user authorizes a change.
 - Independent live Rules source hash readback is not recorded here.
 - Existing whole-unit kg/L fractional adjustment limitation remains outside accepted scope.
 - Next module: Discover AI and Recipes mobile visual review before implementation.
+
+
+## Batch 07R3B - Discover Hero Replacement Option B
+
+User-approved design direction: LOCKED.
+
+- Replace the large decorative hero and redundant subtitle
+  with the official theme-aware VELORA symbol.
+- Compact functional generation header and responsive button.
+- Responsive horizontal ingredient photos and consistent sizing.
+- Preserve real inventory quantities and existing catalog fallback.
+- Compact generated recipe rows opening shared Recipe Details.
+- Bookmark management remains accessible within Recipe Details.
+- Flat expandable inventory insights.
+- Preserve AI generation, cache, workspace permissions and quotas.
+- Preserve all 33 previous UI/UX locks.
+- No new food image assets or fabricated recipe metadata.
+- Actual signed-in visual acceptance remains pending.
+- AI unknown-outcome diagnosis remains unresolved.
+- Atomic Cook Now deduction remains pending.
+
+
+### Batch 07R3B-R4 - Regression reconciliation
+
+- Preserve canonical inventory ingredient identity.
+- Preserve actual ingredient quantity and unit summaries
+  within compact generated recipe rows.
+- Retain stock revalidation regression coverage.
+- Align English and Malay decorative subtitle assertions
+  with the approved Option B removal.
+- Actual signed-in visual acceptance remains pending.
+
+
+### Batch 07R3B-R5 - Canonical recipe interaction
+
+- Generated recipes open through their compact clickable rows.
+- Replace obsolete View recipe control interaction in the
+  canonical regression test.
+- Preserve item identity, stock revalidation, unavailable
+  ingredient and disabled deduction assertions.
+- No security or authorization regression coverage removed.
+- Actual signed-in visual acceptance remains pending.
+
+
+### Discover final compact insight refinement
+
+- Preserve approved official VELORA symbol and Option B.
+- Compact header typography and ingredient photos.
+- Remove oversized ingredient outlines.
+- Preserve real ingredient names, quantities and units.
+- Inventory Insights follows user-provided flat three-row reference.
+- Use Before Expiry, Expired Stock and Restock Suggestions.
+- Thin dividers, semantic icons and right chevrons.
+- Proposed detail interaction: read-only bottom sheet.
+- No separate insight routes or additional AI calls.
+- Actual visual and workspace-boundary acceptance pending.
+- AI generation failure remains unresolved.
+
+
+### Batch 07R6 - Shared Recipe Details compact redesign
+
+- Generated and Saved Recipes continue using WorkspaceRecipeDetails.
+- Reference: user-approved Recipe Details design.
+- Recipe title 20sp, description and instructions 13sp.
+- Section headings 14sp, ingredient names and quantities 13sp.
+- Ingredient availability 11sp with semantic status indicators.
+- Actual inventory catalog photos at 40dp.
+- Inline portion controls with responsive wrapping and 48dp touch targets.
+- Existing exact quantity calculation and 1-20 portion multiplier retained.
+- Numbered instructions and compact section spacing.
+- Full-width Cook Now action and read-only deduction review.
+- Existing app-bar bookmark and role permissions retained.
+- Approved hero image specification: 2:1, responsive 120-180dp,
+  radius 12dp, 12dp bottom spacing.
+- Hero image currently omitted because no recipe image field or asset exists.
+- Duration, difficulty and base serving metadata are not fabricated.
+- Bottom Save Recipe action deferred until shared bookmark state is exposed.
+- No recipe schema, backend, inventory or Firestore Rules modifications.
+- Stock deduction remains disabled pending grouped atomic transaction.
+- Actual visual, accessibility and workspace-boundary acceptance pending.
+
+
+### Batch 07R8A - REAL AI client execution budget
+
+- REAL HTTPS transport configured for 45 seconds.
+- REAL SecureAiService configured for 55 seconds.
+- Default transport timeout and TEST limits retained.
+- Existing provider timeout remains 15 seconds.
+- Existing Gemini to Groq fallback policy retained.
+- Unknown-outcome cooldown and duplicate dispatch prevention retained.
+- Workspace isolation and quota protections retained.
+- No UI redesign, backend deployment or database migration.
+- Client timeout mismatch mitigation only.
+- Live AI reliability acceptance remains pending.
+- Backend deadline and provider response failures remain separate concerns.
+
+
+### Batch 07R8B - Compact generated recipe row
+
+- Canonical Discover results use compact clickable rows.
+- 64dp thumbnail slot with neutral temporary fallback.
+- Recipe title limited to two lines.
+- Ingredient preview limited to two names and remaining count.
+- Readiness and near-expiry status retained.
+- Adaptive row height and theme-aware typography.
+- Shared Recipe Details navigation preserved.
+- Full ingredient list remains available in Recipe Details.
+- Existing noncanonical and demo presentation unchanged.
+- Real recipe photo integration remains pending.
+- Live visual acceptance remains pending.
+- No AI transport, quota, database or backend changes.

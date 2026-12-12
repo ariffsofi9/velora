@@ -419,10 +419,7 @@ void main() {
         'cafes/dashboard-cafe/inventory',
         'cafes/dashboard-cafe/inventory',
       ]);
-      expect(
-        find.text('Add inventory items first to get AI insights.'),
-        findsOneWidget,
-      );
+      expect(find.text('No in-stock, unexpired ingredients.'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

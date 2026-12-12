@@ -342,6 +342,65 @@ class WorkspaceSavedRecipeRepository {
     return _session.workspace.remember(key, page);
   }
 
+  Future<SavedRecipe?> findActiveContent(SavedRecipeContent recipe) async {
+    _check();
+    if (journal == null) return null;
+    final (id, digest) = await _contentIdentity(recipe);
+    _check();
+    try {
+      final saved = await get('recipe_$id');
+      return saved.isArchived || saved.data['contentDigest'] != digest
+          ? null
+          : saved;
+    } on SavedRecipeException catch (error) {
+      if (error.failure == SavedRecipeFailure.notFound) return null;
+      rethrow;
+    }
+  }
+
+  Future<(String, String)> _contentIdentity(SavedRecipeContent recipe) async {
+    // Canonical content uses JSON numbers. Normalize integral Dart doubles
+    // before encoding so whole quantities match JSON.stringify.
+    final digest = await journal!.sha256(
+      jsonEncode([
+        'velora.saved-recipe.content.v1',
+        recipe.title,
+        [
+          for (final i in recipe.ingredients)
+            [
+              i.itemId,
+              i.quantity == i.quantity.toInt()
+                  ? i.quantity.toInt()
+                  : i.quantity,
+              i.unit,
+            ],
+        ],
+        recipe.steps,
+        recipe.whyRecommended,
+        if (recipe.missingIngredients.isNotEmpty)
+          [
+            for (final i in recipe.missingIngredients)
+              [
+                i.name,
+                i.quantity == i.quantity.toInt()
+                    ? i.quantity.toInt()
+                    : i.quantity,
+                i.unit,
+              ],
+          ],
+      ]),
+    );
+    final id = await journal!.sha256(
+      jsonEncode([
+        'velora.saved-recipe.id.v1',
+        _session.projectId,
+        _session.workspace.cafeId,
+        digest,
+      ]),
+    );
+    return (id, digest);
+  }
+
   Future<SavedRecipe> get(String recipeId) async {
     final key = ('saved-recipe', recipeId);
     if (_readingCache) {
@@ -516,34 +575,7 @@ class WorkspaceSavedRecipeRepository {
     ];
     if (intent is SavedRecipeSaveIntent) {
       final recipe = SavedRecipeContent.parse(r['recipe']);
-      // Canonical content uses JSON numbers. Normalize integral Dart doubles
-      // before encoding so whole quantities match JSON.stringify.
-      final digest = await journal!.sha256(
-        jsonEncode([
-          'velora.saved-recipe.content.v1',
-          recipe.title,
-          [
-            for (final i in recipe.ingredients)
-              [
-                i.itemId,
-                i.quantity == i.quantity.toInt()
-                    ? i.quantity.toInt()
-                    : i.quantity,
-                i.unit,
-              ],
-          ],
-          recipe.steps,
-          recipe.whyRecommended,
-        ]),
-      );
-      final id = await journal!.sha256(
-        jsonEncode([
-          'velora.saved-recipe.id.v1',
-          _session.projectId,
-          cafe,
-          digest,
-        ]),
-      );
+      final (id, digest) = await _contentIdentity(recipe);
       if (ack.data['recipeId'] != 'recipe_$id' ||
           ack.data['contentDigest'] != digest) {
         throw const FormatException();

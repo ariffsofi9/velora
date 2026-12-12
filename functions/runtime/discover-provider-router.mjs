@@ -3,6 +3,15 @@ import {createWorkerDeepSeekDependencies} from './discover-deepseek-dependencies
 import {createWorkerGeminiDependencies} from './discover-gemini-dependencies.mjs';
 
 // Provider choice remains exclusively trusted server configuration.
+export function createDiscoverGenerationRouter(env, fetcher = globalThis.fetch) {
+  const parallelProviders = [
+    {providerName: 'gemini', ...createWorkerGeminiDependencies(env, fetcher)},
+    {providerName: 'groq', ...createWorkerGroqDependencies(env, fetcher)},
+  ].filter(provider => provider.getSecret());
+  return parallelProviders.length ? {...parallelProviders[0], parallelProviders} : undefined;
+}
+
+// Retained for the legacy sequential integration.
 export function createDiscoverProviderRouter(env, fetcher = globalThis.fetch) {
   const gemini = createWorkerGeminiDependencies(env, fetcher);
   const groq = createWorkerGroqDependencies(env, fetcher);

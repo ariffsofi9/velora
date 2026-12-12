@@ -905,7 +905,7 @@ void main() {
       expect(next.operations, ['list', 'list']);
       expect(find.text('Shared workspace library'), findsOneWidget);
       expect(find.text('Offline latte'), findsOneWidget);
-      await tester.tap(find.text('View recipe: Offline latte'));
+      await tester.tap(find.text('Offline latte'));
       await tester.pumpAndSettle();
       expect(find.text('Offline sample.'), findsOneWidget);
       expect(next.operations, ['list', 'list', 'get']);

@@ -61,3 +61,5 @@ flutter:
     - assets/inventory_catalog/items.json
     - assets/inventory_catalog/attribution.md
     - assets/inventory_catalog/photos/
+    - assets/recipe_catalog/recipes.json
+    - assets/recipe_catalog/photos/banana_bread.jpg

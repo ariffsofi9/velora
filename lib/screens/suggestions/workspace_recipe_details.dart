@@ -1,0 +1,947 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import 'widgets_suggestions/discover_recipe_thumbnail.dart';
+
+import '../../logic/inventory_business_date.dart';
+import '../../logic/inventory_expiry_policy.dart';
+import '../../logic/recipe_stock_preview.dart';
+import '../../models/inventory_item.dart';
+import '../../models/saved_recipe.dart';
+import '../inventory/add_item/widgets_add/add_item_text_field.dart';
+
+class WorkspaceRecipeDetails extends StatefulWidget {
+  const WorkspaceRecipeDetails({
+    super.key,
+    required this.recipe,
+    required this.inventory,
+    required this.access,
+    required this.isCurrent,
+    this.bookmark,
+    this.metadata,
+  });
+
+  final SavedRecipeContent recipe;
+  final ValueListenable<Map<String, InventoryItem>?> inventory;
+  final ValueListenable<bool> access;
+  final bool Function() isCurrent;
+  final Widget? bookmark;
+  final Widget? metadata;
+
+  @override
+  State<WorkspaceRecipeDetails> createState() => _WorkspaceRecipeDetailsState();
+}
+
+class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
+  int _portions = 1;
+  bool _ingredientsExpanded = false;
+  static const int _visibleIngredientLimit = 3;
+  late final Listenable _changes = Listenable.merge([
+    widget.inventory,
+    widget.access,
+  ]);
+
+  late Future<String?> _recipePhoto = DiscoverRecipePhotoCatalog.resolve(
+    widget.recipe.title,
+  );
+
+  @override
+  void didUpdateWidget(covariant WorkspaceRecipeDetails oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.recipe != widget.recipe) {
+      _ingredientsExpanded = false;
+    }
+
+    if (oldWidget.recipe.title != widget.recipe.title) {
+      _recipePhoto = DiscoverRecipePhotoCatalog.resolve(widget.recipe.title);
+    }
+  }
+
+  Widget _recipeHero(BuildContext context, bool ms) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    Widget fallback() => ColoredBox(
+      color: colors.surfaceContainerLow,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.restaurant_menu_outlined,
+              size: 32,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              ms ? 'Tiada gambar resipi' : 'No recipe photo',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: FutureBuilder<String?>(
+          future: _recipePhoto,
+          builder: (context, snapshot) {
+            final asset = snapshot.data;
+
+            if (snapshot.connectionState != ConnectionState.done ||
+                snapshot.hasError ||
+                asset == null) {
+              return fallback();
+            }
+
+            return Image.asset(
+              asset,
+              fit: BoxFit.cover,
+              width: double.infinity,
+              semanticLabel: ms
+                  ? 'Gambar rujukan ${widget.recipe.title}'
+                  : 'Reference photo of ${widget.recipe.title}',
+              frameBuilder: (context, child, frame, synchronous) {
+                return synchronous || frame != null ? child : fallback();
+              },
+              errorBuilder: (_, _, _) => fallback(),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  String _label(RecipeAvailability status, bool ms) => switch (status) {
+    RecipeAvailability.available => ms ? 'Tersedia' : 'Available',
+    RecipeAvailability.missing => ms ? 'Bahan tiada' : 'Unavailable',
+    RecipeAvailability.insufficient =>
+      ms ? 'Stok tidak mencukupi' : 'Insufficient stock',
+    RecipeAvailability.expired => ms ? 'Telah luput' : 'Expired',
+    RecipeAvailability.unsupported => ms ? 'Semak kuantiti' : 'Check quantity',
+    RecipeAvailability.unknown =>
+      ms ? 'Stok belum disahkan' : 'Stock unverified',
+  };
+
+  TextStyle? _sectionStyle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
+
+  TextStyle? _bodyStyle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.bodyMedium?.copyWith(fontSize: 13, height: 1.45);
+
+  Color _statusColor(BuildContext context, RecipeAvailability status) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+
+    return switch (status) {
+      RecipeAvailability.available =>
+        dark ? const Color(0xFF86C99A) : const Color(0xFF287744),
+      RecipeAvailability.expired => theme.colorScheme.error,
+      RecipeAvailability.insufficient ||
+      RecipeAvailability.unsupported ||
+      RecipeAvailability.missing => theme.colorScheme.error,
+      RecipeAvailability.unknown => theme.colorScheme.onSurfaceVariant,
+    };
+  }
+
+  Widget _statusLine(
+    BuildContext context, {
+    required IconData icon,
+    required String text,
+    required Color color,
+  }) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, size: 16, color: color),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          text,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontSize: 12,
+            height: 1.4,
+            color: color,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _divider() => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 8),
+    child: Divider(height: 1),
+  );
+
+  Widget _stepper(bool ms, [VoidCallback? updateSheet]) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    Widget control({
+      required IconData icon,
+      required String tooltip,
+      required VoidCallback? onPressed,
+    }) => IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      padding: EdgeInsets.zero,
+      icon: Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: onPressed == null ? colors.outlineVariant : colors.outline,
+          ),
+        ),
+        child: Icon(icon, size: 16),
+      ),
+    );
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        control(
+          icon: Icons.remove,
+          tooltip: ms ? 'Kurangkan hidangan' : 'Decrease portions',
+          onPressed: _portions <= 1
+              ? null
+              : () {
+                  setState(() => _portions--);
+                  updateSheet?.call();
+                },
+        ),
+        Flexible(
+          child: Text(
+            ms
+                ? '$_portions hidangan'
+                : '$_portions ${_portions == 1 ? 'portion' : 'portions'}',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        control(
+          icon: Icons.add,
+          tooltip: ms ? 'Tambah hidangan' : 'Increase portions',
+          onPressed: _portions >= 20
+              ? null
+              : () {
+                  setState(() => _portions++);
+                  updateSheet?.call();
+                },
+        ),
+      ],
+    );
+  }
+
+  Widget _ingredientsHeader(bool ms) {
+    final count =
+        widget.recipe.ingredients.length +
+        widget.recipe.missingIngredients.length;
+
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            ms ? 'Bahan-bahan' : 'Ingredients',
+            style: _sectionStyle(context),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          ms ? '$count bahan' : '$count items',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _ingredientsToggle(bool ms, int count) {
+    final theme = Theme.of(context);
+
+    final label = _ingredientsExpanded
+        ? (ms ? 'Tunjuk kurang' : 'Show less')
+        : (ms ? 'Lihat semua $count bahan' : 'View all $count ingredients');
+
+    return Semantics(
+      expanded: _ingredientsExpanded,
+      child: TextButton(
+        key: const ValueKey('recipe-ingredients-toggle'),
+        onPressed: () {
+          setState(() {
+            _ingredientsExpanded = !_ingredientsExpanded;
+          });
+        },
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          foregroundColor: theme.colorScheme.primary,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Flexible(
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            AnimatedRotation(
+              turns: _ingredientsExpanded ? 0.5 : 0,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 200),
+              child: const Icon(Icons.keyboard_arrow_down, size: 20),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _ingredientRows(bool ms, {required bool review, int? limit}) {
+    final now = DateTime.now();
+    final ingredients = widget.recipe.ingredients;
+    final visible = review || limit == null
+        ? ingredients
+        : ingredients.take(limit);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final ingredient in visible)
+          Builder(
+            builder: (context) {
+              final theme = Theme.of(context);
+              final colors = theme.colorScheme;
+              final row = checkRecipeStock(
+                ingredient,
+                widget.inventory.value,
+                now,
+                portions: review ? _portions : 1,
+              );
+
+              final available = row.status == RecipeAvailability.available;
+              final statusColor = _statusColor(context, row.status);
+              final name =
+                  row.item?.name ?? (ms ? 'Bahan tiada' : 'Unavailable');
+
+              final details = [
+                _label(row.status, ms),
+                if (row.item case final item?)
+                  '${item.quantity} ${item.unit} ${ms ? 'dalam stok' : 'in stock'}',
+                if (row.shortage case final shortage?)
+                  '${ms ? 'Kekurangan' : 'Shortage'} $shortage',
+                if (review && row.remaining != null)
+                  '${ms ? 'Baki' : 'Remaining'} ${row.remaining}',
+              ];
+
+              final quantity = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      row.required,
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    available ? Icons.check_circle_outline : Icons.info_outline,
+                    color: statusColor,
+                    size: 16,
+                  ),
+                ],
+              );
+
+              return Column(
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 60),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final compact =
+                              constraints.maxWidth < 300 ||
+                              MediaQuery.textScalerOf(context).scale(13) > 18;
+
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: SizedBox.square(
+                                  dimension: 40,
+                                  child: InventoryItemPhoto(
+                                    reference: row.item?.imageUrl ?? '',
+                                    fallback: Icon(
+                                      Icons.kitchen_outlined,
+                                      size: 20,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      name,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      details.first,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            fontSize: 11,
+                                            height: 1.35,
+                                            color: statusColor,
+                                          ),
+                                    ),
+                                    for (final detail in details.skip(1))
+                                      Text(
+                                        detail,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              fontSize: 11,
+                                              height: 1.35,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    if (compact) ...[
+                                      const SizedBox(height: 6),
+                                      quantity,
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (!compact) ...[
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  flex: 0,
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: constraints.maxWidth * .33,
+                                    ),
+                                    child: quantity,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                ],
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _instruction(BuildContext context, int index, String step, bool ms) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: colors.primary.withValues(alpha: 0.10),
+            ),
+            child: Text(
+              '${index + 1}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(step, style: _bodyStyle(context)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _review(bool ms) async {
+    if (!mounted || !widget.access.value || !widget.isCurrent()) {
+      return;
+    }
+
+    _portions = 1;
+    var expanded = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => ListenableBuilder(
+          listenable: _changes,
+          builder: (context, _) {
+            final current =
+                mounted && widget.access.value && widget.isCurrent();
+
+            final theme = Theme.of(context);
+
+            final rows = current
+                ? widget.recipe.ingredients
+                      .map(
+                        (ingredient) => checkRecipeStock(
+                          ingredient,
+                          widget.inventory.value,
+                          DateTime.now(),
+                          portions: _portions,
+                        ),
+                      )
+                      .toList()
+                : null;
+
+            final ready =
+                current &&
+                widget.recipe.ingredients.isNotEmpty &&
+                widget.recipe.missingIngredients.isEmpty &&
+                rows?.every(
+                      (row) => row.status == RecipeAvailability.available,
+                    ) ==
+                    true;
+
+            final statusColor = _statusColor(
+              context,
+              ready
+                  ? RecipeAvailability.available
+                  : widget.inventory.value == null
+                  ? RecipeAvailability.unknown
+                  : RecipeAvailability.insufficient,
+            );
+
+            return SafeArea(
+              child: Center(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 600,
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                ms ? 'Masak Sekarang' : 'Cook Now',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            CloseButton(
+                              onPressed: () => Navigator.pop(context),
+                            ),
+                          ],
+                        ),
+                        if (!current)
+                          Text(
+                            ms
+                                ? 'Akses ruang kerja telah berubah.'
+                                : 'Workspace access has changed.',
+                          )
+                        else ...[
+                          Text(widget.recipe.title, style: _bodyStyle(context)),
+                          const SizedBox(height: 16),
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                ms ? 'Kuantiti resipi' : 'Recipe quantity',
+                                style: _sectionStyle(context),
+                              ),
+                              _stepper(ms, () => setSheetState(() {})),
+                            ],
+                          ),
+                          const Divider(),
+                          const SizedBox(height: 8),
+                          _statusLine(
+                            context,
+                            icon: ready
+                                ? Icons.check_circle_outline
+                                : Icons.info_outline,
+                            text: ready
+                                ? (ms ? 'Stok mencukupi' : 'Sufficient stock')
+                                : widget.inventory.value == null
+                                ? _label(RecipeAvailability.unknown, ms)
+                                : (ms ? 'Semak bahan' : 'Check ingredients'),
+                            color: statusColor,
+                          ),
+                          const SizedBox(height: 8),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () =>
+                                setSheetState(() => expanded = !expanded),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      ms
+                                          ? 'Lihat potongan stok'
+                                          : 'View deduction',
+                                      style: _sectionStyle(context),
+                                    ),
+                                  ),
+                                  Icon(
+                                    expanded
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    size: 20,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (expanded || !ready)
+                            _ingredientRows(ms, review: true),
+                          const SizedBox(height: 12),
+                          Text(
+                            ms
+                                ? 'Potongan stok untuk resipi belum tersedia.'
+                                : 'Stock deduction for recipes is currently unavailable.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton(
+                            onPressed: null,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            child: Text(
+                              ms
+                                  ? 'Sahkan dan Tolak Stok'
+                                  : 'Confirm & Deduct Stock',
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    if (mounted) {
+      setState(() => _portions = 1);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final theme = Theme.of(context);
+    return ListenableBuilder(
+      listenable: _changes,
+      builder: (context, _) {
+        final current = widget.access.value && widget.isCurrent();
+        final now = DateTime.now();
+        final declared = current && widget.recipe.missingIngredients.isNotEmpty
+            ? previewRecipeAvailability(
+                widget.recipe,
+                widget.inventory.value,
+                now,
+                portions: 1,
+              ).declaredIngredients
+            : const <String, RecipeAvailability>{};
+        final rows = current
+            ? widget.recipe.ingredients
+                  .map(
+                    (i) => checkRecipeStock(
+                      i,
+                      widget.inventory.value,
+                      now,
+                      portions: 1,
+                    ),
+                  )
+                  .toList()
+            : null;
+        final ready =
+            declared.values.every(
+              (status) => status == RecipeAvailability.available,
+            ) &&
+            rows?.every((r) => r.status == RecipeAvailability.available) ==
+                true;
+        final nearExpiry =
+            rows?.any(
+              (r) =>
+                  r.status == RecipeAvailability.available &&
+                  InventoryBusinessDate.daysUntil(r.item!.expiryDate, now) <=
+                      InventoryExpiryPolicy.nearExpiryDays,
+            ) ==
+            true;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(
+              ms ? 'Butiran Resipi' : 'Recipe Details',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            actions: [if (current && widget.bookmark != null) widget.bookmark!],
+          ),
+          body: !current
+              ? Center(
+                  child: Text(
+                    ms
+                        ? 'Akses ruang kerja telah berubah.'
+                        : 'This recipe is no longer available because workspace access changed.',
+                  ),
+                )
+              : Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        MediaQuery.sizeOf(context).width < 375 ? 12 : 16,
+                        12,
+                        MediaQuery.sizeOf(context).width < 375 ? 12 : 16,
+                        24 + MediaQuery.paddingOf(context).bottom,
+                      ),
+                      children: [
+                        _recipeHero(context, ms),
+                        const SizedBox(height: 16),
+                        Text(
+                          widget.recipe.title,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          widget.recipe.whyRecommended,
+                          style: _bodyStyle(context)?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (widget.metadata != null) ...[
+                          const SizedBox(height: 8),
+                          widget.metadata!,
+                        ],
+                        const SizedBox(height: 12),
+                        _statusLine(
+                          context,
+                          icon: ready
+                              ? Icons.check_circle_outline
+                              : Icons.info_outline,
+                          text: ready
+                              ? (ms ? 'Sedia untuk dimasak' : 'Ready to make')
+                              : widget.inventory.value == null
+                              ? _label(RecipeAvailability.unknown, ms)
+                              : (ms ? 'Semak bahan' : 'Check ingredients'),
+                          color: _statusColor(
+                            context,
+                            ready
+                                ? RecipeAvailability.available
+                                : RecipeAvailability.unknown,
+                          ),
+                        ),
+                        if (nearExpiry) ...[
+                          const SizedBox(height: 8),
+                          _statusLine(
+                            context,
+                            icon: Icons.schedule_outlined,
+                            text: ms
+                                ? 'Menggunakan bahan yang hampir luput'
+                                : 'Uses ingredients nearing expiry',
+                            color: theme.brightness == Brightness.dark
+                                ? const Color(0xFFF0C078)
+                                : const Color(0xFF956118),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        _divider(),
+                        _ingredientsHeader(ms),
+                        const SizedBox(height: 4),
+                        AnimatedSize(
+                          key: const ValueKey('recipe-ingredients-list'),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          curve: Curves.easeInOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _ingredientRows(
+                                ms,
+                                review: false,
+                                limit: _ingredientsExpanded
+                                    ? null
+                                    : _visibleIngredientLimit,
+                              ),
+                              for (final item
+                                  in widget.recipe.missingIngredients.take(
+                                    _ingredientsExpanded
+                                        ? widget
+                                              .recipe
+                                              .missingIngredients
+                                              .length
+                                        : (_visibleIngredientLimit -
+                                                  widget
+                                                      .recipe
+                                                      .ingredients
+                                                      .length)
+                                              .clamp(0, _visibleIngredientLimit)
+                                              .toInt(),
+                                  ))
+                                ListTile(
+                                  dense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  title: Text(item.name),
+                                  subtitle: Text(
+                                    declared[item.name] ==
+                                            RecipeAvailability.missing
+                                        ? (ms
+                                              ? 'Bahan tiada'
+                                              : 'Missing ingredient')
+                                        : _label(declared[item.name]!, ms),
+                                  ),
+                                  trailing: Text(
+                                    '${item.quantity} ${item.unit}',
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (widget.recipe.ingredients.length +
+                                widget.recipe.missingIngredients.length >
+                            _visibleIngredientLimit)
+                          _ingredientsToggle(
+                            ms,
+                            widget.recipe.ingredients.length +
+                                widget.recipe.missingIngredients.length,
+                          ),
+                        const SizedBox(height: 16),
+                        Text(
+                          ms ? 'Cara Penyediaan' : 'Instructions',
+                          style: _sectionStyle(context),
+                        ),
+                        const SizedBox(height: 12),
+                        for (final (index, step) in widget.recipe.steps.indexed)
+                          _instruction(context, index, step, ms),
+                        const SizedBox(height: 4),
+                        FilledButton(
+                          onPressed: widget.recipe.missingIngredients.isNotEmpty
+                              ? null
+                              : () {
+                                  if (!mounted ||
+                                      !widget.access.value ||
+                                      !widget.isCurrent()) {
+                                    return;
+                                  }
+                                  _review(ms);
+                                },
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+
+                          child: Text(
+                            ms ? 'Masak Sekarang' : 'Cook Now',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          ms
+                              ? 'Semak potongan bahan sebelum mengesahkan.'
+                              : 'Review ingredient deductions before confirming.',
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            height: 1.4,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}

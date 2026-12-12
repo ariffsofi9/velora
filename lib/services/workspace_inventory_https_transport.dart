@@ -381,6 +381,14 @@ class WorkspaceInventoryTransport
         );
       }
       final sdk = _firestore;
+      if (sdk == null &&
+          observation &&
+          data['operation'] == 'recipe-stock-out') {
+        throw const InventoryHttpsFailure(
+          'recovery-unavailable',
+          outcomeUnknown: true,
+        );
+      }
       http.Request? request;
       if (sdk != null) {
         try {
@@ -964,6 +972,45 @@ class WorkspaceInventoryTransport
         _ => WorkspaceInventoryStockFailure.unavailable,
       }, e);
     }
+  }
+
+  /// Internal Cook Now entry point. The UI must remain disabled until the
+  /// repository transaction is qualified against the intended Rules.
+  Future<Map<String, Object>> deductRecipe({
+    required String operationId,
+    required List<Map<String, Object>> ingredients,
+  }) async {
+    _requirePolicy();
+    if (_firestore?.recipeStockOutEnabled != true ||
+        !isGuarded ||
+        journal == null) {
+      throw const InventoryHttpsFailure('unavailable', outcomeUnknown: false);
+    }
+    final String encoded;
+    try {
+      if (!RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(operationId)) {
+        throw const FormatException('Invalid recipe operation ID.');
+      }
+      encoded = encodeRecipeStockItems(ingredients);
+    } on Exception {
+      throw const InventoryHttpsFailure(
+        'invalid-argument',
+        outcomeUnknown: false,
+      );
+    }
+    final request = <String, Object>{
+      'idempotencyKey': operationId,
+      'ingredients': encoded,
+    };
+    return _call(
+      request,
+      '/inventory/recipe-stock-out',
+      request,
+      (data) => validateMutationAcknowledgement('recipe-stock-out', {
+        ...request,
+        'expectedCafeId': data['cafeId'] as String,
+      }, data),
+    );
   }
 
   @override

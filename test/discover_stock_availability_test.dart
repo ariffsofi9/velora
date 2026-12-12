@@ -1,0 +1,271 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:velora/models/inventory_item.dart';
+import 'package:velora/models/saved_recipe.dart';
+import 'package:velora/logic/recipe_stock_preview.dart';
+
+void main() {
+  final now = DateTime.utc(2026, 12, 11);
+
+  InventoryItem stock(int quantity, String unit, {bool expired = false}) {
+    return InventoryItem(
+      id: 'ingredient-1',
+      name: 'Test ingredient',
+      category: 'Other',
+      quantity: quantity,
+      unit: unit,
+      imageUrl: '',
+      expiryDate: now.add(Duration(days: expired ? -2 : 7)),
+      createdAt: now,
+    );
+  }
+
+  SavedRecipeIngredient ingredient(num quantity, String unit) {
+    return SavedRecipeContent.parse({
+      'title': 'Test recipe',
+      'steps': ['Prepare and cook the ingredient.'],
+      'whyRecommended': 'Uses available ingredients.',
+      'ingredients': [
+        {'itemId': 'ingredient-1', 'quantity': quantity, 'unit': unit},
+      ],
+    }).ingredients.single;
+  }
+
+  test(
+    'Declared ingredients resolve only against a unique valid exact name',
+    () {
+      final input = SavedRecipeContent.parse({
+        'title': 'Test recipe',
+        'steps': ['Cook.'],
+        'whyRecommended': 'Uses stock.',
+        'ingredients': [ingredient(1, 'pcs').toJson()],
+        'missingIngredients': [
+          {'name': 'Ginger Root', 'quantity': 0.2, 'unit': 'kg'},
+          {'name': 'Oil', 'quantity': 100, 'unit': 'ml'},
+        ],
+      });
+      final original = input.toJson();
+      InventoryItem item(
+        String id,
+        String name,
+        int quantity,
+        String unit, {
+        DateTime? expiry,
+      }) => InventoryItem(
+        id: id,
+        name: name,
+        category: 'Other',
+        quantity: quantity,
+        unit: unit,
+        imageUrl: '',
+        expiryDate: expiry ?? now.add(const Duration(days: 1)),
+        createdAt: now,
+      );
+
+      final known = stock(2, 'pcs');
+      final ginger = item('ginger', 'GINGER  Root', 500, 'g');
+      final oil = item('oil', 'Oil', 1, 'L');
+      final available = {known.id: known, ginger.id: ginger, oil.id: oil};
+      final complete = previewRecipeAvailability(input, available, now);
+      expect(complete.issues, isEmpty);
+      expect(
+        complete.declaredIngredients.values,
+        everyElement(RecipeAvailability.available),
+      );
+      expect(complete.nearExpiry, isTrue);
+      expect(input.toJson(), original);
+
+      final cases = [
+        (
+          item('ginger', 'Fresh Ginger Root', 500, 'g'),
+          RecipeAvailability.missing,
+        ),
+        (
+          item('ginger', 'Ginger Root', 199, 'g'),
+          RecipeAvailability.insufficient,
+        ),
+        (
+          item('ginger', 'Ginger Root', 500, 'ml'),
+          RecipeAvailability.unsupported,
+        ),
+        (
+          item(
+            'ginger',
+            'Ginger Root',
+            500,
+            'g',
+            expiry: now.subtract(const Duration(days: 1)),
+          ),
+          RecipeAvailability.expired,
+        ),
+        (
+          item(
+            'ginger',
+            'Ginger Root',
+            500,
+            'g',
+            expiry: now.add(const Duration(hours: 1)),
+          ),
+          RecipeAvailability.unsupported,
+        ),
+      ];
+      for (final (replacement, expected) in cases) {
+        expect(
+          previewRecipeAvailability(input, {
+            ...available,
+            ginger.id: replacement,
+          }, now).declaredIngredients['Ginger Root'],
+          expected,
+        );
+      }
+      final duplicate = item('other-ginger', 'Ginger Root', 500, 'g');
+      expect(
+        previewRecipeAvailability(input, {
+          ...available,
+          duplicate.id: duplicate,
+        }, now).declaredIngredients['Ginger Root'],
+        RecipeAvailability.missing,
+      );
+      final reserved = item(known.id, 'Ginger Root', 500, 'g');
+      expect(
+        previewRecipeAvailability(input, {
+          known.id: reserved,
+        }, now).declaredIngredients['Ginger Root'],
+        RecipeAvailability.missing,
+      );
+      expect(previewRecipeAvailability(input, null, now).issues, {
+        RecipeAvailability.unknown,
+      });
+    },
+  );
+
+  group('Discover exact stock availability', () {
+    final cases = [
+      (2, 'kg', 0.2, 'kg', '1.8 kg'),
+      (3, 'kg', 300, 'g', '2.7 kg'),
+      (2, 'L', 250, 'ml', '1.75 L'),
+      (500, 'g', 0.1, 'kg', '400 g'),
+      (500, 'ml', 0.2, 'L', '300 ml'),
+      (30, 'pcs', 3, 'pcs', '27 pcs'),
+      (1, 'kg', 1000, 'g', '0 kg'),
+      (1, 'L', 1000, 'ml', '0 L'),
+    ];
+
+    for (final entry in cases) {
+      test('${entry.$1} ${entry.$2} minus '
+          '${entry.$3} ${entry.$4}', () {
+        final item = stock(entry.$1, entry.$2);
+
+        final row = checkRecipeStock(
+          ingredient(entry.$3, entry.$4),
+          {item.id: item},
+          now,
+          availabilityOnly: true,
+        );
+
+        expect(row.status, RecipeAvailability.available);
+        expect(row.remaining, entry.$5);
+      });
+    }
+
+    test('Insufficient stock remains insufficient', () {
+      final item = stock(100, 'g');
+
+      final row = checkRecipeStock(
+        ingredient(0.2, 'kg'),
+        {item.id: item},
+        now,
+        availabilityOnly: true,
+      );
+
+      expect(row.status, RecipeAvailability.insufficient);
+      expect(row.shortage, '0.1 kg');
+    });
+
+    test('Expired stock cannot become available', () {
+      final item = stock(2, 'kg', expired: true);
+
+      final row = checkRecipeStock(
+        ingredient(0.2, 'kg'),
+        {item.id: item},
+        now,
+        availabilityOnly: true,
+      );
+
+      expect(row.status, RecipeAvailability.expired);
+    });
+
+    test('Missing inventory identity stays missing', () {
+      final row = checkRecipeStock(
+        ingredient(1, 'pcs'),
+        {},
+        now,
+        availabilityOnly: true,
+      );
+
+      expect(row.status, RecipeAvailability.missing);
+    });
+
+    test('Unknown inventory stays unknown', () {
+      final row = checkRecipeStock(
+        ingredient(1, 'pcs'),
+        null,
+        now,
+        availabilityOnly: true,
+      );
+
+      expect(row.status, RecipeAvailability.unknown);
+    });
+
+    test('Incompatible mass and volume remain unsupported', () {
+      final item = stock(2, 'kg');
+
+      final row = checkRecipeStock(
+        ingredient(250, 'ml'),
+        {item.id: item},
+        now,
+        availabilityOnly: true,
+      );
+
+      expect(row.status, RecipeAvailability.unsupported);
+    });
+
+    test('Strict existing deduction guard remains unchanged', () {
+      final item = stock(2, 'kg');
+
+      final row = checkRecipeStock(ingredient(0.2, 'kg'), {item.id: item}, now);
+
+      expect(row.status, RecipeAvailability.unsupported);
+    });
+
+    test('Multiple portions use exact quantities', () {
+      final item = stock(2, 'kg');
+
+      final row = checkRecipeStock(
+        ingredient(0.2, 'kg'),
+        {item.id: item},
+        now,
+        portions: 3,
+        availabilityOnly: true,
+      );
+
+      expect(row.status, RecipeAvailability.available);
+      expect(row.required, '0.6 kg');
+      expect(row.remaining, '1.4 kg');
+    });
+
+    test('Multiple portions detect insufficient stock', () {
+      final item = stock(500, 'g');
+
+      final row = checkRecipeStock(
+        ingredient(0.2, 'kg'),
+        {item.id: item},
+        now,
+        portions: 3,
+        availabilityOnly: true,
+      );
+
+      expect(row.status, RecipeAvailability.insufficient);
+      expect(row.shortage, '0.1 kg');
+    });
+  });
+}

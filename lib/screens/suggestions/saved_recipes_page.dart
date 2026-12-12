@@ -10,6 +10,7 @@ import '../../logic/inventory_expiry_policy.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart'
     hide SavedRecipesPage;
+import 'workspace_recipe_details.dart';
 
 const _expired = 'Workspace access changed. Reopen Saved Recipes.';
 
@@ -25,10 +26,14 @@ String _localDate(BuildContext context, Object? value) {
 class SavedRecipesPage extends StatefulWidget {
   final WorkspaceSavedRecipeRepository repository;
   final WorkspaceInventoryRepository? inventoryRepository;
+  final bool compact;
+  final ValueChanged<String>? onArchived;
   const SavedRecipesPage({
     super.key,
     required this.repository,
     this.inventoryRepository,
+    this.compact = false,
+    this.onArchived,
   });
   @override
   State<SavedRecipesPage> createState() => _SavedRecipesPageState();
@@ -133,6 +138,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   @override
   WorkspaceSavedRecipeRepository get repository => widget.repository;
   String _mode = 'active';
+  String _query = '';
   List<SavedRecipeSummary> _items = [];
   SessionSavedRecipeCursor? _cursor;
   bool _loading = false;
@@ -250,9 +256,13 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
             repository: source,
             recipeId: item.recipeId,
             inventoryRepository: widget.inventoryRepository,
+            compact: widget.compact,
             access: access,
             parentCurrent: parentCurrent,
-            onChanged: () {
+            onChanged: (archived) {
+              if (archived && parentCurrent()) {
+                widget.onArchived?.call(item.recipeId);
+              }
               if (parentCurrent()) _load();
             },
           ),
@@ -264,10 +274,105 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
     }
   }
 
+  Future<void> _remove(SavedRecipeSummary item) async {
+    final activeSession = session;
+    final source = repository;
+    if (_pending ||
+        _loading ||
+        activeSession == null ||
+        !ensureCurrent() ||
+        !activeSession.workspace.isOwner ||
+        !source.canMutate) {
+      return;
+    }
+    final epoch = revision;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(ms ? 'Alih keluar resipi?' : 'Remove saved recipe?'),
+        content: Text(item.title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(ms ? 'Batal' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(ms ? 'Alih keluar' : 'Remove'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        confirmed != true ||
+        !accepts(epoch) ||
+        _pending ||
+        !identical(source, repository) ||
+        !source.canMutate) {
+      return;
+    }
+    setState(() => _pending = true);
+    try {
+      await source.lifecycle(
+        SavedRecipeLifecycleIntent(
+          expectedCafeId: activeSession.workspace.cafeId,
+          expectedMembershipGeneration:
+              activeSession.workspace.membershipGeneration,
+          idempotencyKey: newSavedRecipeKey(),
+          recipeId: item.recipeId,
+          expectedVersion: item.version,
+          action: 'archive',
+        ),
+      );
+      if (accepts(epoch)) {
+        widget.onArchived?.call(item.recipeId);
+        await _load();
+      }
+    } catch (error) {
+      if (!accepts(epoch) || rejectAccess(error)) return;
+      setState(() {
+        _pending = error is SavedRecipeException && error.outcomeUnknown;
+        _error = _pending
+            ? 'Confirmation pending. Check the result before retrying.'
+            : 'Saved recipe could not be removed.';
+      });
+    }
+  }
+
+  Widget _compactRow(SavedRecipeSummary item) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: const Icon(Icons.restaurant_menu_outlined),
+    title: Text(item.title),
+    onTap: () => _open(item),
+    trailing:
+        session?.workspace.isOwner == true && repository.canMutate && !_pending
+        ? PopupMenuButton<String>(
+            onSelected: (_) => _remove(item),
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'remove',
+                child: Text(
+                  Localizations.localeOf(context).languageCode == 'ms'
+                      ? 'Alih keluar'
+                      : 'Remove',
+                ),
+              ),
+            ],
+          )
+        : null,
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Theme.of(context).colorScheme.surface,
-    appBar: AppBar(title: const Text('Saved Recipes')),
+    appBar: AppBar(
+      title: Text(
+        widget.compact && Localizations.localeOf(context).languageCode == 'ms'
+            ? 'Resipi Disimpan'
+            : 'Saved Recipes',
+      ),
+    ),
     body: !current
         ? const _Message(_expired)
         : Center(
@@ -276,7 +381,35 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
               child: ListView(
                 padding: const EdgeInsets.all(AppSpacing.lg),
                 children: [
-                  const Text('Shared workspace library'),
+                  Text(
+                    widget.compact &&
+                            Localizations.localeOf(context).languageCode == 'ms'
+                        ? 'Koleksi resipi ruang kerja'
+                        : 'Shared workspace library',
+                  ),
+                  if (widget.compact) ...[
+                    if (session?.workspace.limitedOffline == true)
+                      const Text('Offline · cached recipes'),
+                    const SizedBox(height: 12),
+                    TextField(
+                      key: const ValueKey('saved-recipe-search'),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search),
+                        labelText:
+                            Localizations.localeOf(context).languageCode == 'ms'
+                            ? 'Cari resipi'
+                            : 'Search recipes',
+                      ),
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim().toLowerCase()),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _cursor == null
+                          ? '${_items.length} saved recipes'
+                          : '${_items.length} saved recipes loaded',
+                    ),
+                  ],
                   if (_pending) ...[
                     Semantics(
                       liveRegion: true,
@@ -290,33 +423,36 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final mode in ['active', 'archived', 'all'])
-                        ChoiceChip(
-                          key: ValueKey('saved-filter-$mode'),
-                          label: Text(
-                            '${mode[0].toUpperCase()}${mode.substring(1)}',
+                  if (!widget.compact)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final mode in ['active', 'archived', 'all'])
+                          ChoiceChip(
+                            key: ValueKey('saved-filter-$mode'),
+                            label: Text(
+                              '${mode[0].toUpperCase()}${mode.substring(1)}',
+                            ),
+                            selected: mode == _mode,
+                            selectedColor: Theme.of(
+                              context,
+                            ).colorScheme.primary,
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                            checkmarkColor: Theme.of(
+                              context,
+                            ).colorScheme.onPrimary,
+                            labelStyle: TextStyle(
+                              color: mode == _mode
+                                  ? Theme.of(context).colorScheme.onPrimary
+                                  : Theme.of(context).colorScheme.onSurface,
+                            ),
+                            onSelected: (_) => _filter(mode),
                           ),
-                          selected: mode == _mode,
-                          selectedColor: Theme.of(context).colorScheme.primary,
-                          backgroundColor: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          checkmarkColor: Theme.of(
-                            context,
-                          ).colorScheme.onPrimary,
-                          labelStyle: TextStyle(
-                            color: mode == _mode
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : Theme.of(context).colorScheme.onSurface,
-                          ),
-                          onSelected: (_) => _filter(mode),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
                   const SizedBox(height: 16),
                   if (_loading && _items.isEmpty)
                     const LoadingSkeleton(
@@ -330,35 +466,47 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                       'archived' => 'No archived saved recipes.',
                       _ => 'No saved recipes yet.',
                     }),
+                  if (widget.compact &&
+                      _items.isNotEmpty &&
+                      _items.every(
+                        (i) => !i.title.toLowerCase().contains(_query),
+                      ))
+                    const Text('No matching recipes in the loaded list.'),
                   for (final item in _items)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              item.title,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            Text(item.isArchived ? 'Archived' : 'Active'),
-                            _Provenance(item.provenance),
-                            Text(
-                              'Updated: ${_localDate(context, item.updatedAt)}',
-                            ),
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              onPressed: () => _open(item),
-                              child: Text(
-                                'View recipe: ${item.title}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                    if (widget.compact)
+                      if (item.title.toLowerCase().contains(_query))
+                        _compactRow(item)
+                      else
+                        const SizedBox.shrink()
+                    else
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                style: Theme.of(context).textTheme.titleLarge,
                               ),
-                            ),
-                          ],
+                              Text(item.isArchived ? 'Archived' : 'Active'),
+                              _Provenance(item.provenance),
+                              Text(
+                                'Updated: ${_localDate(context, item.updatedAt)}',
+                              ),
+                              const SizedBox(height: 8),
+                              OutlinedButton(
+                                onPressed: () => _open(item),
+                                child: Text(
+                                  'View recipe: ${item.title}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
                   if (_error != null) ...[
                     Semantics(liveRegion: true, child: Text(_error!)),
                     OutlinedButton(
@@ -385,12 +533,13 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
 }
 
 class _SavedRecipeDetailsPage extends StatefulWidget {
-  final VoidCallback onChanged;
+  final ValueChanged<bool> onChanged;
   final WorkspaceSavedRecipeRepository repository;
   final String recipeId;
   final WorkspaceInventoryRepository? inventoryRepository;
   final ValueNotifier<bool> access;
   final bool Function() parentCurrent;
+  final bool compact;
   const _SavedRecipeDetailsPage({
     required this.repository,
     required this.recipeId,
@@ -398,6 +547,7 @@ class _SavedRecipeDetailsPage extends StatefulWidget {
     required this.access,
     required this.parentCurrent,
     required this.onChanged,
+    required this.compact,
   });
   @override
   State<_SavedRecipeDetailsPage> createState() => _SavedRecipeDetailsState();
@@ -406,6 +556,8 @@ class _SavedRecipeDetailsPage extends StatefulWidget {
 class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
   bool _changing = false;
   Map<String, InventoryItem>? _currentInventory;
+  final _inventoryView = ValueNotifier<Map<String, InventoryItem>?>(null);
+  StreamSubscription<List<InventoryItem>>? _inventoryChanges;
 
   Widget _ingredientRow(SavedRecipeIngredient ingredient) {
     final item = _currentInventory?[ingredient.itemId];
@@ -456,7 +608,7 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
         ),
       );
       if (!accepts(epoch)) return;
-      widget.onChanged();
+      widget.onChanged(!item.isArchived);
       await _load();
     } catch (e) {
       if (!accepts(epoch) || rejectAccess(e)) return;
@@ -499,6 +651,8 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
   @override
   void dispose() {
     widget.access.removeListener(_parentChanged);
+    unawaited(_inventoryChanges?.cancel());
+    _inventoryView.dispose();
     super.dispose();
   }
 
@@ -535,6 +689,22 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
 
       if (!accepts(requestRevision)) return;
       _currentInventory = checkedInventory;
+      _inventoryView.value = checkedInventory;
+      if (widget.compact &&
+          inventory != null &&
+          identical(inventory.session, session?.workspace)) {
+        unawaited(_inventoryChanges?.cancel());
+        _inventoryChanges = inventory.watchItems().listen(
+          (items) {
+            if (accepts(requestRevision)) {
+              _inventoryView.value = {for (final i in items) i.id: i};
+            }
+          },
+          onError: (Object _) {
+            if (accepts(requestRevision)) _inventoryView.value = null;
+          },
+        );
+      }
       _item = item;
       _loading = false;
       refresh();
@@ -554,6 +724,54 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final item = _item;
+    if (widget.compact && current && item != null && !_loading) {
+      return WorkspaceRecipeDetails(
+        recipe: item.recipe,
+        inventory: _inventoryView,
+        access: widget.access,
+        isCurrent: () => mounted && current,
+        metadata: _error == null ? null : Text(_error!),
+        bookmark: IconButton(
+          tooltip: item.isArchived ? 'Restore recipe' : 'Remove saved recipe',
+          icon: Icon(item.isArchived ? Icons.bookmark_outline : Icons.bookmark),
+          onPressed:
+              _changing ||
+                  session?.workspace.isOwner != true ||
+                  !repository.canMutate
+              ? null
+              : () async {
+                  final confirmed = await showDialog<bool>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: Text(
+                        item.isArchived
+                            ? 'Restore recipe?'
+                            : 'Remove saved recipe?',
+                      ),
+                      content: Text(item.recipe.title),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context, false),
+                          child: const Text('Cancel'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(context, true),
+                          child: const Text('Confirm'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (mounted &&
+                      current &&
+                      confirmed == true &&
+                      identical(item, _item) &&
+                      repository.canMutate) {
+                    await _change(item);
+                  }
+                },
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(title: const Text('Saved Recipe Details')),

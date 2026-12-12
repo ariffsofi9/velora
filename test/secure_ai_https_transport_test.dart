@@ -196,6 +196,40 @@ class _InputProbe extends MapBase<String, Object> {
 
 void main() {
   test(
+    'manual Generate recovers a lost REAL response without a second issue or generation',
+    () async {
+      final f = _Fixture(real: true);
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => f.w,
+        transport: f.transport,
+      );
+      f.client.handle = (request) async => switch (request.url.path) {
+        '/ai/issue' => response(f.issued()),
+        '/ai/status' => response(generation()),
+        _ => throw http.ClientException('connection lost'),
+      };
+      await expectLater(
+        service.generate(),
+        throwsA(
+          isA<SecureAiException>().having(
+            (error) => error.failure,
+            'failure',
+            SecureAiFailure.outcomeUnknown,
+          ),
+        ),
+      );
+      final recovered = await service.generate();
+      expect(recovered.ticketId, ticketId);
+      expect(recovered.recipes, isNotEmpty);
+      expect(f.client.calls.map((r) => r.url.path), [
+        '/ai/issue',
+        '/ai/generate',
+        '/ai/status',
+      ]);
+    },
+  );
+  test(
     'REAL manual recovery after cooldown',
     () async {
       final f = _Fixture(real: true);
@@ -243,6 +277,30 @@ void main() {
     },
     timeout: Timeout(const Duration(minutes: 5)),
   );
+  for (final (status, code, uncertain) in [
+    (422, 'data-loss', false),
+    (424, 'provider-rejected', false),
+    (504, 'provider-timeout', true),
+  ]) {
+    test(
+      'REAL generation recognizes settled provider outcome $status',
+      () async {
+        final f = _Fixture(real: true);
+        await f.issue();
+        f.client.handle = (_) async =>
+            response({'error': code}, status: status);
+        await expectLater(
+          f.generate(),
+          throwsA(failure(code: code, unknown: uncertain)),
+        );
+        expect(f.client.calls.length, 2);
+        if (uncertain) {
+          await expectLater(f.issue(), throwsA(failure(unknown: true)));
+          expect(f.client.calls.length, 2);
+        }
+      },
+    );
+  }
   for (final reason in [
     null,
     'workspace-busy',

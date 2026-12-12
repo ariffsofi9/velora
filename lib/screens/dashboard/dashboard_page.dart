@@ -153,6 +153,12 @@ class _DashboardPageState extends State<DashboardPage> {
                 if (!didPop && navigator.mounted) navigator.pop();
               },
               child: SuggestionsPage.discover(
+                onInventoryTap: widget.onInventoryTap == null
+                    ? null
+                    : () {
+                        navigator.pop();
+                        widget.onInventoryTap!();
+                      },
                 aiService: widget.aiService,
                 workspaceSession: session,
                 repository: inventory,

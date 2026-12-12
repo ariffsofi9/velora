@@ -1,24 +1,48 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'recipe_suggestions_content.dart';
+import 'discover_recipe_thumbnail.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../models/inventory_item.dart';
+import '../../../logic/recipe_stock_preview.dart';
 import '../../../models/saved_recipe.dart';
 import '../../../repositories/workspace_saved_recipe_repository.dart';
 import '../../../services/secure_ai_service.dart';
 import '../../../services/workspace_session.dart';
+import '../workspace_recipe_details.dart';
+
+typedef _DiscoverBookmark = ({String id, int version});
+
+typedef _DiscoverPreview = ({
+  SecureAiResult result,
+  Map<String, InventoryItem>? inventory,
+  int requested,
+  bool restoredFromDisk,
+  Map<SecureAiRecipe, _DiscoverBookmark> bookmarks,
+});
 
 class SecureAiSuggestions extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
   final SecureAiService service;
   final Map<String, InventoryItem>? ingredients;
+  final bool? hasEligibleIngredients;
   final WorkspaceSavedRecipeRepository? savedRecipes;
+  final bool canonical;
+  final Widget? ingredientsSection;
+  final ValueNotifier<String?>? archivedRecipe;
   const SecureAiSuggestions({
     super.key,
     required this.workspaceSession,
     required this.service,
     this.ingredients,
+    this.hasEligibleIngredients,
     this.savedRecipes,
+    this.canonical = false,
+    this.ingredientsSection,
+    this.archivedRecipe,
   });
   @override
   State<SecureAiSuggestions> createState() => _SecureAiSuggestionsState();
@@ -26,10 +50,143 @@ class SecureAiSuggestions extends StatefulWidget {
 
 class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   bool _loading = false;
+  int _recipeCount = 3;
+  int? _resultRequested;
+  bool _cancelled = false;
   int _revision = 0;
+  int _restoreEpoch = 0;
+  bool _lookupRestoredBookmarks = false;
+  bool _restoredFromDisk = false;
   SecureAiResult? _result;
+  Map<String, InventoryItem>? _resultInventory;
   String? _message;
   final _openDetails = <ValueNotifier<bool>>{};
+  final _inventoryViews = <ValueNotifier<Map<String, InventoryItem>?>>{};
+  final _resultsAnchor = GlobalKey();
+  static const _cacheKey = 'discover-recipe-results';
+  static const _previewCacheKey = 'discover-recipe-preview';
+
+  bool get _canGenerate =>
+      _saving == null &&
+      (widget.hasEligibleIngredients ?? widget.ingredients?.isEmpty != true);
+
+  void _restoreResult() {
+    final session = widget.workspaceSession;
+    final service = widget.service;
+    final epoch = ++_restoreEpoch;
+    _lookupRestoredBookmarks = false;
+    _restoredFromDisk = false;
+    if (widget.canonical && session != null && service.canReadCached(session)) {
+      final cached = session.cached<_DiscoverPreview>(_previewCacheKey);
+      _result = cached?.result ?? session.cached<SecureAiResult>(_cacheKey);
+      _resultInventory = cached?.inventory;
+      _resultRequested = cached?.requested;
+      if (cached != null) {
+        _saved.addAll(cached.bookmarks);
+        _restoredFromDisk = cached.restoredFromDisk;
+        _lookupRestoredBookmarks = _restoredFromDisk;
+        _reconcileRestoredBookmarks();
+      }
+      if (_result == null) {
+        unawaited(_restorePersistent(service, session, epoch));
+      }
+    }
+  }
+
+  Future<void> _restorePersistent(
+    SecureAiService service,
+    WorkspaceSession session,
+    int epoch,
+  ) async {
+    final cached = await service.restoreCached(session);
+    if (!mounted ||
+        epoch != _restoreEpoch ||
+        _result != null ||
+        cached == null ||
+        !service.canReadCached(session)) {
+      return;
+    }
+    setState(() {
+      _result = cached.result;
+      _resultRequested = cached.requested;
+      if (!_loading) _recipeCount = cached.requested;
+      _restoredFromDisk = true;
+      _lookupRestoredBookmarks = true;
+      _rememberResult();
+    });
+    _reconcileRestoredBookmarks();
+  }
+
+  void _reconcileRestoredBookmarks() {
+    final result = _result;
+    final session = widget.workspaceSession;
+    final repo = widget.savedRecipes;
+    if (!_lookupRestoredBookmarks ||
+        result == null ||
+        session?.isActive != true ||
+        repo?.canMutate != true ||
+        !identical(repo!.currentSession()?.workspace, session)) {
+      return;
+    }
+    _lookupRestoredBookmarks = false;
+    final archiveSignal = widget.archivedRecipe?.value;
+    for (final recipe in result.recipes) {
+      unawaited(() async {
+        try {
+          final saved = await repo.findActiveContent(_content(recipe));
+          if (!mounted ||
+              !identical(_result, result) ||
+              !identical(widget.savedRecipes, repo) ||
+              !identical(widget.workspaceSession, session) ||
+              session?.isActive != true ||
+              widget.archivedRecipe?.value != archiveSignal ||
+              _saving == recipe) {
+            return;
+          }
+          setState(() {
+            if (saved == null) {
+              _saved.remove(recipe);
+            } else {
+              _saved[recipe] = (id: saved.recipeId, version: saved.version);
+            }
+            _rememberResult();
+          });
+        } on Exception {
+          // Bookmarks remain independent when the library is unavailable.
+        }
+      }());
+    }
+  }
+
+  void _rememberResult() {
+    final session = widget.workspaceSession;
+    final result = _result;
+    if (!widget.canonical ||
+        session?.isActive != true ||
+        !identical(widget.service.currentSession(), session) ||
+        result == null) {
+      return;
+    }
+    final _DiscoverPreview cached = (
+      result: result,
+      inventory: _resultInventory,
+      requested: _resultRequested ?? result.recipes.length,
+      restoredFromDisk: _restoredFromDisk,
+      bookmarks: Map.unmodifiable(_saved),
+    );
+    session!.remember(_previewCacheKey, cached);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.archivedRecipe?.addListener(_recipeArchived);
+    widget.workspaceSession?.addListener(_reconcileRestoredBookmarks);
+    _restoreResult();
+  }
+
+  SavedRecipeContent _content(SecureAiRecipe recipe) =>
+      SavedRecipeContent.parse(recipe.toRecipeJson());
 
   bool _matchesInventory(SecureAiResult result) {
     final available = widget.ingredients;
@@ -44,18 +201,111 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     );
   }
 
+  bool _inventoryHasChanged(SecureAiResult result) {
+    final before = _resultInventory;
+    final current = widget.ingredients;
+    if (before == null || current == null) return false;
+    return result.recipes.any((recipe) {
+      final content = _content(recipe);
+      return !mapEquals(
+        recipeInventoryState(content, before),
+        recipeInventoryState(content, current),
+      );
+    });
+  }
+
   static const _inventoryChanged =
       'Available ingredients changed. Request new suggestions.';
 
   SecureAiRecipe? _saving;
-  final _saved = <SecureAiRecipe>{};
+  final _saved = <SecureAiRecipe, _DiscoverBookmark>{};
+
+  void _recipeArchived() {
+    final id = widget.archivedRecipe?.value;
+    if (id != null && _saved.values.any((ack) => ack.id == id)) {
+      setState(() {
+        _saved.removeWhere((_, ack) => ack.id == id);
+        _rememberResult();
+      });
+    }
+  }
+
+  Future<void> _removeBookmark(SecureAiRecipe recipe) async {
+    if (!mounted) return;
+    final ack = _saved[recipe],
+        repo = widget.savedRecipes,
+        session = widget.workspaceSession;
+    final revision = _revision;
+    if (ack == null ||
+        repo == null ||
+        repo.canMutate != true ||
+        session?.isOwner != true ||
+        session?.isActive != true ||
+        _saving != null ||
+        !identical(repo.currentSession()?.workspace, session)) {
+      return;
+    }
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    setState(() => _saving = recipe);
+    String? message;
+    var removed = false;
+    try {
+      await repo.lifecycle(
+        SavedRecipeLifecycleIntent(
+          expectedCafeId: session!.cafeId,
+          expectedMembershipGeneration: session.membershipGeneration,
+          idempotencyKey: newSavedRecipeKey(),
+          recipeId: ack.id,
+          expectedVersion: ack.version,
+          action: 'archive',
+        ),
+      );
+      removed = true;
+      message = ms
+          ? 'Resipi dikeluarkan daripada senarai simpanan.'
+          : 'Removed from Saved Recipes.';
+    } on SavedRecipeException catch (error) {
+      message = error.outcomeUnknown
+          ? _pendingConfirmation(ms)
+          : _removeFailure(ms);
+    } catch (_) {
+      message = _removeFailure(ms);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = null;
+          if (revision == _revision &&
+              identical(repo, widget.savedRecipes) &&
+              identical(repo.currentSession()?.workspace, session) &&
+              session?.isActive == true) {
+            if (removed) {
+              _saved.remove(recipe);
+              _rememberResult();
+            }
+            _message = message;
+          }
+        });
+      }
+    }
+  }
+
+  String _pendingConfirmation(bool ms) => ms
+      ? 'Menunggu pengesahan. Semak Resipi Disimpan.'
+      : 'Confirmation pending. Open Saved Recipes to check.';
+
+  String _removeFailure(bool ms) =>
+      ms ? 'Resipi tidak dapat dikeluarkan.' : 'Recipe could not be removed.';
+
   Future<void> _save(SecureAiRecipe recipe) async {
+    if (!mounted) return;
     final repo = widget.savedRecipes,
         result = _result,
         session = widget.workspaceSession;
     final revision = _revision;
+    final service = widget.service;
     if (_saving != null ||
-        _saved.contains(recipe) ||
+        _loading ||
+        _saved.containsKey(recipe) ||
         repo?.canMutate != true ||
         result == null ||
         result.isDemo ||
@@ -63,57 +313,90 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         session == null ||
         !session.isActive ||
         !identical(repo!.currentSession()?.workspace, session) ||
-        !_matchesInventory(result)) {
+        !identical(service.currentSession(), session) ||
+        (!widget.canonical && !_matchesInventory(result))) {
       return;
     }
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     setState(() => _saving = recipe);
     String message;
-    var confirmed = false;
+    SavedRecipeAcknowledgement? confirmed;
     try {
-      final ack = await repo.save(
+      var ack = await repo.save(
         SavedRecipeSaveIntent(
           expectedCafeId: session.cafeId,
           expectedMembershipGeneration: session.membershipGeneration,
           idempotencyKey: newSavedRecipeKey(),
-          recipe: SavedRecipeContent.parse({
-            'title': recipe.title,
-            'steps': recipe.steps,
-            'whyRecommended': recipe.whyRecommended,
-            'ingredients': [
-              for (final i in recipe.ingredients)
-                {'itemId': i.itemId, 'unit': i.unit, 'quantity': i.quantity},
-            ],
-          }),
+          recipe: _content(recipe),
           attribution: SavedRecipeAttribution.parse({
             'kind': 'claimed-ai',
-            'provider': result.provider,
+            'provider': recipe.provider ?? result.provider,
             'ticketId': result.ticketId,
           }),
         ),
       );
-      confirmed = true;
+      if (widget.canonical &&
+          ack.data['isArchived'] == true &&
+          mounted &&
+          revision == _revision &&
+          session.isOwner &&
+          session.isActive &&
+          identical(service, widget.service) &&
+          identical(service.currentSession(), session) &&
+          identical(repo, widget.savedRecipes) &&
+          identical(repo.currentSession()?.workspace, session) &&
+          repo.canMutate) {
+        ack = await repo.lifecycle(
+          SavedRecipeLifecycleIntent(
+            expectedCafeId: session.cafeId,
+            expectedMembershipGeneration: session.membershipGeneration,
+            idempotencyKey: newSavedRecipeKey(),
+            recipeId: ack.data['recipeId'] as String,
+            expectedVersion: ack.version,
+            action: 'restore',
+          ),
+        );
+      }
+      if (ack.data['isArchived'] != true) confirmed = ack;
       message = ack.data['isArchived'] == true
-          ? 'Already in archived recipes.'
-          : 'Saved to the workspace library.';
+          ? (ms
+                ? 'Resipi ini sudah diarkibkan.'
+                : 'Already in archived recipes.')
+          : (ms
+                ? 'Disimpan dalam pustaka ruang kerja.'
+                : 'Saved to the workspace library.');
     } on SavedRecipeException catch (e) {
       message = e.outcomeUnknown
-          ? 'Confirmation pending. Open Saved Recipes to check.'
+          ? _pendingConfirmation(ms)
           : e.failure == SavedRecipeFailure.permission
-          ? 'Permission denied.'
-          : 'Recipe could not be saved.';
+          ? (ms ? 'Akses ditolak.' : 'Permission denied.')
+          : (ms
+                ? 'Resipi tidak dapat disimpan.'
+                : 'Recipe could not be saved.');
     } catch (_) {
-      message =
-          'Recipe could not be saved. Check Saved Recipes before retrying.';
+      message = ms
+          ? 'Resipi tidak dapat disimpan. Semak Resipi Disimpan sebelum mencuba lagi.'
+          : 'Recipe could not be saved. Check Saved Recipes before retrying.';
     }
     if (!mounted) return;
     setState(() {
-      _saving = null;
+      if (revision == _revision && identical(_saving, recipe)) {
+        _saving = null;
+      }
       if (revision == _revision &&
+          identical(service, widget.service) &&
+          identical(service.currentSession(), session) &&
           identical(repo, widget.savedRecipes) &&
           identical(repo.currentSession()?.workspace, session) &&
           session.isActive) {
         _message = message;
-        if (confirmed) _saved.add(recipe);
+        if (confirmed != null) {
+          _saved[recipe] = (
+            id: confirmed.data['recipeId'] as String,
+            version: confirmed.version,
+          );
+          _rememberResult();
+        }
       }
     });
   }
@@ -143,37 +426,109 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     bool current() =>
         mounted &&
         revision == _revision &&
-        session?.isActive == true &&
+        (widget.canonical
+            ? session != null && service.canReadCached(session)
+            : session?.isActive == true) &&
         identical(widget.workspaceSession, session) &&
         identical(widget.service, service) &&
-        identical(service.currentSession(), session) &&
+        (widget.canonical || identical(service.currentSession(), session)) &&
         identical(_result, result) &&
         result != null &&
-        _matchesInventory(result);
+        (widget.canonical || _matchesInventory(result));
     if (result == null || !result.recipes.contains(recipe) || !current()) {
       return;
     }
     final access = ValueNotifier(true);
+    final inventory = ValueNotifier(widget.ingredients);
     _openDetails.add(access);
+    if (widget.canonical) _inventoryViews.add(inventory);
     try {
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) => RecipePresentationDetails(
-            recipe: RecipePresentation.fromSecure(
-              recipe,
-              isDemo: result.isDemo,
-              ingredientNames: widget.ingredients?.map(
-                (id, item) => MapEntry(id, item.name),
-              ),
-            ),
-            isDemo: false,
-            access: access,
-            isCurrent: current,
-          ),
+          builder: (_) => widget.canonical
+              ? WorkspaceRecipeDetails(
+                  recipe: _content(recipe),
+                  inventory: inventory,
+                  access: access,
+                  isCurrent: current,
+                  bookmark: widget.savedRecipes?.canMutate == true
+                      ? StatefulBuilder(
+                          builder: (context, refresh) => IconButton(
+                            tooltip: _saved.containsKey(recipe)
+                                ? 'Remove saved recipe'
+                                : 'Save Recipe',
+                            onPressed:
+                                _saved.containsKey(recipe) &&
+                                    session?.isOwner != true
+                                ? null
+                                : () async {
+                                    if (!current()) return;
+                                    if (_saved.containsKey(recipe)) {
+                                      final confirmed = await showDialog<bool>(
+                                        context: context,
+                                        builder: (context) => AlertDialog(
+                                          title: const Text(
+                                            'Remove saved recipe?',
+                                          ),
+                                          content: Text(recipe.title),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, false),
+                                              child: const Text('Cancel'),
+                                            ),
+                                            FilledButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, true),
+                                              child: const Text('Remove'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (confirmed == true && current()) {
+                                        await _removeBookmark(recipe);
+                                      }
+                                    } else {
+                                      await _save(recipe);
+                                    }
+                                    if (context.mounted && current()) {
+                                      refresh(() {});
+                                      if (_message case final message?) {
+                                        ScaffoldMessenger.maybeOf(
+                                          context,
+                                        )?.showSnackBar(
+                                          SnackBar(content: Text(message)),
+                                        );
+                                      }
+                                    }
+                                  },
+                            icon: Icon(
+                              _saved.containsKey(recipe)
+                                  ? Icons.bookmark
+                                  : Icons.bookmark_outline,
+                            ),
+                          ),
+                        )
+                      : null,
+                )
+              : RecipePresentationDetails(
+                  recipe: RecipePresentation.fromSecure(
+                    recipe,
+                    isDemo: result.isDemo,
+                    ingredientNames: widget.ingredients?.map(
+                      (id, item) => MapEntry(id, item.name),
+                    ),
+                  ),
+                  isDemo: false,
+                  access: access,
+                  isCurrent: current,
+                ),
         ),
       );
     } finally {
       _openDetails.remove(access);
+      _inventoryViews.remove(inventory);
+      inventory.dispose();
       access.dispose();
     }
   }
@@ -181,13 +536,35 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   @override
   void didUpdateWidget(covariant SecureAiSuggestions oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.workspaceSession, widget.workspaceSession)) {
+      oldWidget.workspaceSession?.removeListener(_reconcileRestoredBookmarks);
+      widget.workspaceSession?.addListener(_reconcileRestoredBookmarks);
+    }
+    if (!identical(oldWidget.archivedRecipe, widget.archivedRecipe)) {
+      oldWidget.archivedRecipe?.removeListener(_recipeArchived);
+      widget.archivedRecipe?.addListener(_recipeArchived);
+    }
     if (oldWidget.workspaceSession != widget.workspaceSession ||
         oldWidget.service != widget.service) {
       _revision++;
       _invalidateDetails();
       _loading = false;
+      _cancelled = false;
+      _saving = null;
       _result = null;
+      _resultInventory = null;
+      _resultRequested = null;
+      _saved.clear();
       _message = null;
+      _restoreResult();
+    } else if (widget.canonical) {
+      _reconcileRestoredBookmarks();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        for (final view in _inventoryViews.toList()) {
+          view.value = widget.ingredients;
+        }
+      });
     } else if (_result case final result? when !_matchesInventory(result)) {
       _revision++;
       _invalidateDetails();
@@ -198,78 +575,144 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
 
   @override
   void dispose() {
+    widget.archivedRecipe?.removeListener(_recipeArchived);
+    widget.workspaceSession?.removeListener(_reconcileRestoredBookmarks);
     _revision++;
     _invalidateDetails();
     super.dispose();
   }
 
   Future<void> _generate() async {
-    if (_loading || widget.ingredients?.isEmpty == true) return;
+    if (_loading || !_canGenerate) return;
     final revision = ++_revision;
-    _saved.clear();
-    _invalidateDetails();
     final session = widget.workspaceSession;
     if (session == null ||
         !session.isActive ||
         !identical(widget.service.currentSession(), session)) {
       return;
     }
+    _invalidateDetails();
     setState(() {
       _loading = true;
+      _cancelled = false;
       _message = null;
-      _result = null;
+      if (!widget.canonical) {
+        _saved.clear();
+        _result = null;
+      }
     });
     try {
-      final result = await widget.service.generate();
+      final requested = widget.canonical ? _recipeCount : 1;
+      final result = await widget.service.generate(maxRecipes: requested);
       if (!mounted ||
           revision != _revision ||
+          _cancelled ||
           !session.isActive ||
           !identical(widget.service.currentSession(), session)) {
         return;
       }
       setState(() {
-        if (_matchesInventory(result)) {
+        if (widget.canonical || _matchesInventory(result)) {
+          _saved.clear();
           _result = result;
+          if (widget.canonical) {
+            final stock = widget.ingredients;
+            _resultInventory = stock == null ? null : Map.unmodifiable(stock);
+            _resultRequested = requested;
+            _lookupRestoredBookmarks = false;
+            _restoredFromDisk = false;
+            _rememberResult();
+            unawaited(
+              widget.service.cacheSuccessfulResult(session, result, requested),
+            );
+          }
         } else {
           _message = _inventoryChanged;
         }
       });
+      if (widget.canonical) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || revision != _revision) return;
+          final anchor = _resultsAnchor.currentContext;
+          if (anchor != null) {
+            Scrollable.ensureVisible(
+              anchor,
+              duration: const Duration(milliseconds: 200),
+            );
+          }
+        });
+      }
     } on SecureAiException catch (error) {
       if (!mounted ||
           revision != _revision ||
+          _cancelled ||
           !session.isActive ||
           !identical(widget.service.currentSession(), session)) {
         return;
       }
       setState(() {
+        final ms = Localizations.localeOf(context).languageCode == 'ms';
         _message = switch (error.failure) {
           SecureAiFailure.signInRequired =>
-            'Sign in again to use AI suggestions.',
+            ms
+                ? 'Log masuk semula untuk menggunakan cadangan AI.'
+                : 'Sign in again to use AI suggestions.',
           SecureAiFailure.emailUnverified =>
-            'Verify your email before requesting AI suggestions.',
+            ms
+                ? 'Sahkan e-mel sebelum meminta cadangan AI.'
+                : 'Verify your email before requesting AI suggestions.',
           SecureAiFailure.accountDisabled =>
-            'AI access is unavailable for this account.',
+            ms
+                ? 'Akses AI tidak tersedia untuk akaun ini.'
+                : 'AI access is unavailable for this account.',
           SecureAiFailure.ticketExpired =>
-            'This AI ticket expired. No automatic replacement was issued.',
+            ms
+                ? 'Tiket AI ini telah tamat tempoh. Tiada penggantian automatik dibuat.'
+                : 'This AI ticket expired. No automatic replacement was issued.',
           SecureAiFailure.replayed =>
-            'This AI ticket was already used. Results cannot be retrieved.',
+            ms
+                ? 'Tiket AI ini sudah digunakan. Hasil tidak dapat diperoleh.'
+                : 'This AI ticket was already used. Results cannot be retrieved.',
           SecureAiFailure.invalidRequest =>
-            'The AI request is invalid. No automatic retry was made.',
+            ms
+                ? 'Permintaan AI tidak sah. Tiada percubaan semula automatik.'
+                : 'The AI request is invalid. No automatic retry was made.',
           SecureAiFailure.workspaceBusy =>
-            'Workspace AI is busy or paused. Inventory remains available.',
+            ms
+                ? 'AI ruang kerja sedang sibuk atau dijeda. Inventori masih tersedia.'
+                : 'Workspace AI is busy or paused. Inventory remains available.',
           SecureAiFailure.outcomeUnknown =>
-            'AI request outcome is unknown. No automatic retry was made.',
+            ms
+                ? 'Hasil permintaan AI belum diketahui. Tiada percubaan semula automatik.'
+                : 'AI request outcome is unknown. No automatic retry was made.',
           SecureAiFailure.inventoryLimit =>
-            'AI supports up to 100 inventory records. Inventory remains available.',
+            ms
+                ? 'AI menyokong sehingga 100 rekod inventori. Inventori masih tersedia.'
+                : 'AI supports up to 100 inventory records. Inventory remains available.',
           SecureAiFailure.quota =>
-            'AI request limit reached. Inventory remains available.',
+            ms
+                ? 'Had permintaan AI dicapai. Inventori masih tersedia.'
+                : 'AI request limit reached. Inventory remains available.',
           SecureAiFailure.timeout =>
-            'AI response timed out. No automatic retry was made.',
+            ms
+                ? 'Respons AI tamat masa. Tiada percubaan semula automatik.'
+                : 'AI response timed out. No automatic retry was made.',
+          SecureAiFailure.providerRejected =>
+            ms
+                ? 'Permintaan resipi ditolak oleh penyedia AI.'
+                : 'The AI provider declined the recipe request.',
           SecureAiFailure.workspaceChanged || SecureAiFailure.denied =>
-            'Workspace access changed. Reopen suggestions.',
+            ms
+                ? 'Akses ruang kerja telah berubah. Buka semula cadangan.'
+                : 'Workspace access changed. Reopen suggestions.',
           SecureAiFailure.invalidResponse =>
-            'AI returned an invalid response. No suggestions were displayed.',
-          _ => 'AI suggestions are unavailable. Inventory remains available.',
+            ms
+                ? 'AI mengembalikan respons yang tidak sah.'
+                : 'AI returned an invalid response. No suggestions were displayed.',
+          _ =>
+            ms
+                ? 'Cadangan AI tidak tersedia. Inventori masih tersedia.'
+                : 'AI suggestions are unavailable. Inventory remains available.',
         };
       });
     } finally {
@@ -281,106 +724,573 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
 
   @override
   Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final active =
         (widget.workspaceSession?.isActive ?? false) &&
         identical(widget.service.currentSession(), widget.workspaceSession);
-    if (!active) _invalidateDetails();
+    final session = widget.workspaceSession;
+    final canRead =
+        active ||
+        (widget.canonical &&
+            session != null &&
+            widget.service.canReadCached(session));
+    if (!canRead) _invalidateDetails();
+    final changed =
+        _result != null &&
+        (widget.canonical
+            ? _inventoryHasChanged(_result!)
+            : !_matchesInventory(_result!));
+    final generation = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.canonical)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 32,
+                height: 32,
+                child: Image.asset(
+                  Theme.of(context).brightness == Brightness.dark
+                      ? 'assets/images/brand/symbol-dark.png'
+                      : 'assets/images/brand/symbol-light.png',
+                  key: const ValueKey('discover-brand-symbol'),
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ms ? 'Apa yang boleh dimasak?' : 'What can you make?',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.service.available
+                          ? (ms
+                                ? 'Cari resipi menggunakan bahan yang tersedia.'
+                                : 'Find recipes using your available ingredients.')
+                          : (ms
+                                ? 'Cadangan resipi tidak tersedia.'
+                                : 'Recipe suggestions are unavailable.'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 12,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          )
+        else ...[
+          Text(
+            widget.ingredients == null
+                ? 'Recipes for your café'
+                : ms
+                ? 'Apa yang boleh dimasak?'
+                : 'What can you make?',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontSize: 16),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            widget.service.isDemo
+                ? 'Mock demo only. No AI provider is called.'
+                : widget.service.available
+                ? widget.canonical
+                      ? (ms
+                            ? 'Cari resipi menggunakan bahan yang tersedia.'
+                            : 'Find recipes using your available ingredients.')
+                      : 'Discover recipes using ingredients available in your inventory.'
+                : 'AI suggestions are unavailable until secure service integration is approved.',
+          ),
+        ],
+        SizedBox(height: widget.canonical ? 8 : AppSpacing.md),
+        if (widget.canonical) ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  ms ? 'Bilangan resipi' : 'Number of recipes',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+                ),
+              ),
+              for (final count in [1, 2, 3])
+                Semantics(
+                  selected: count == _recipeCount,
+                  label: ms ? '$count resipi' : '$count recipes',
+                  child: TextButton(
+                    key: ValueKey('discover-recipe-count-$count'),
+                    onPressed: _loading
+                        ? null
+                        : () => setState(() => _recipeCount = count),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      backgroundColor: count == _recipeCount
+                          ? Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest
+                          : Colors.transparent,
+                      disabledBackgroundColor: count == _recipeCount
+                          ? Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest
+                          : Colors.transparent,
+                      fixedSize: const Size.square(36),
+                      minimumSize: const Size.square(36),
+                      padding: EdgeInsets.zero,
+                      shape: const CircleBorder(),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    child: ExcludeSemantics(child: Text('$count')),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+        ],
+
+        if (widget.canonical)
+          Align(
+            alignment: Alignment.center,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(),
+              child: FractionallySizedBox(
+                widthFactor: 0.9,
+                child: FilledButton(
+                  key: const ValueKey('discover-generate-recipes'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor:
+                        Theme.of(context).brightness == Brightness.light
+                        ? AppBrandColors.cinnamon
+                        : null,
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.sm,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                    ),
+                  ),
+                  onPressed:
+                      active &&
+                          widget.service.available &&
+                          !_loading &&
+                          _canGenerate
+                      ? _generate
+                      : null,
+                  child: Text(
+                    _loading
+                        ? (ms
+                              ? 'Cadangan sedang dimuatkan…'
+                              : 'Loading suggestions…')
+                        : ms
+                        ? 'Jana $_recipeCount Resipi'
+                        : _recipeCount == 1
+                        ? 'Generate 1 Recipe'
+                        : 'Generate $_recipeCount Recipes',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          FilledButton(
+            onPressed:
+                active && widget.service.available && !_loading && _canGenerate
+                ? _generate
+                : null,
+            child: Text(
+              _loading
+                  ? 'Loading suggestions…'
+                  : ms
+                  ? 'Jana Resipi'
+                  : 'Generate Recipes',
+            ),
+          ),
+      ],
+    );
+
+    final panel = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.canonical)
+          KeyedSubtree(
+            key: const ValueKey('discover-generation-panel'),
+            child: generation,
+          )
+        else
+          generation,
+        if (widget.canonical && widget.ingredientsSection != null) ...[
+          const SizedBox(height: 24),
+          widget.ingredientsSection!,
+          const SizedBox(height: 24),
+        ],
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(AppSpacing.md),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+        if (widget.canonical && _loading && !_cancelled)
+          TextButton(
+            onPressed: () => setState(() {
+              _cancelled = true;
+              _message = ms
+                  ? 'Paparan hasil dibatalkan.'
+                  : 'Results cancelled. The request may still finish.';
+            }),
+            child: Text(ms ? 'Batal' : 'Cancel'),
+          ),
+        if (widget.canonical && !active && canRead)
+          Text(
+            ms
+                ? 'Luar talian · resipi tersimpan sementara'
+                : 'Offline · cached recipes',
+          ),
+        if (widget.canonical && changed && canRead)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              ms
+                  ? 'Inventori berubah. Ketersediaan bahan dikemas kini.'
+                  : 'Inventory changed. Ingredient availability updated.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontSize: 11),
+            ),
+          ),
+        if (_message != null)
+          Semantics(
+            liveRegion: true,
+            child: widget.canonical
+                ? Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Text(
+                      _message!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  )
+                : Text(_message!),
+          ),
+        if (canRead && _result != null && (widget.canonical || !changed)) ...[
+          widget.canonical && !_result!.isDemo
+              ? Padding(
+                  key: _resultsAnchor,
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    ms ? 'Cadangan AI' : 'AI Suggestions',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              : Text(
+                  _result!.isDemo
+                      ? 'Demo suggestions — sample data'
+                      : 'AI suggestions',
+                  key: _resultsAnchor,
+                ),
+          if (_result!.recipes.isEmpty)
+            Text(
+              ms
+                  ? 'Tiada cadangan untuk inventori yang layak.'
+                  : 'No suggestions for eligible inventory.',
+            )
+          else if (widget.canonical &&
+              _resultRequested != null &&
+              _result!.recipes.length < _resultRequested!)
+            Text(
+              ms
+                  ? '${_result!.recipes.length} daripada $_resultRequested resipi tersedia.'
+                  : '${_result!.recipes.length} of $_resultRequested requested recipes available.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          if (widget.canonical && !_result!.isDemo)
+            for (final recipe in _result!.recipes) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Builder(
+                builder: (context) {
+                  final theme = Theme.of(context);
+                  final colors = theme.colorScheme;
+                  final availability = previewRecipeAvailability(
+                    _content(recipe),
+                    widget.ingredients,
+                    DateTime.now(),
+                  );
+                  final unresolvedNames = [
+                    for (final entry
+                        in availability.declaredIngredients.entries)
+                      if (entry.value != RecipeAvailability.available)
+                        entry.key,
+                  ];
+                  final ready =
+                      availability.issues.isEmpty && unresolvedNames.isEmpty;
+                  final nearExpiry = availability.nearExpiry;
+
+                  final names = recipe.ingredients
+                      .take(2)
+                      .map(
+                        (ingredient) =>
+                            widget.ingredients?[ingredient.itemId]?.name ??
+                            (ms ? 'Bahan' : 'Ingredient'),
+                      )
+                      .join(', ');
+
+                  final remaining = recipe.ingredients.length - 2;
+
+                  final ingredientPreview = remaining > 0
+                      ? '$names +$remaining ${ms ? 'lagi' : 'more'}'
+                      : names;
+                  final preview = unresolvedNames.isEmpty
+                      ? ingredientPreview
+                      : unresolvedNames.join(', ');
+
+                  final dark = theme.brightness == Brightness.dark;
+
+                  final statusColor = ready && !nearExpiry
+                      ? (dark
+                            ? const Color(0xFF86C99A)
+                            : const Color(0xFF287744))
+                      : (dark
+                            ? const Color(0xFFF0C078)
+                            : const Color(0xFF956118));
+
+                  final missingCount = unresolvedNames.length;
+                  final issues = availability.issues;
+                  final status = issues.contains(RecipeAvailability.unknown)
+                      ? (ms
+                            ? 'Inventori tidak tersedia'
+                            : 'Inventory unavailable')
+                      : issues.contains(RecipeAvailability.expired)
+                      ? (ms ? 'Bahan telah luput' : 'Expired ingredients')
+                      : issues.contains(RecipeAvailability.unsupported)
+                      ? (ms
+                            ? 'Kuantiti atau unit tidak disokong'
+                            : 'Unsupported quantity or unit')
+                      : issues.contains(RecipeAvailability.insufficient)
+                      ? (ms ? 'Stok tidak mencukupi' : 'Insufficient stock')
+                      : missingCount > 0
+                      ? (ms
+                            ? '$missingCount bahan tiada'
+                            : missingCount == 1
+                            ? '1 missing ingredient'
+                            : '$missingCount missing ingredients')
+                      : !ready
+                      ? (ms ? 'Stok tiada' : 'Ingredient unavailable')
+                      : nearExpiry
+                      ? (ms ? 'Bahan hampir luput' : 'Use before expiry')
+                      : (ms ? 'Sedia untuk dimasak' : 'Ready to make');
+
+                  return Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadius.control),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.control),
+                      onTap: () => _openRecipe(recipe),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 80),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              DiscoverRecipeThumbnail(
+                                title: recipe.title,
+                                ms: ms,
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      recipe.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                            height: 1.35,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      status,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            fontSize: 12,
+                                            color: statusColor,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                    ),
+                                    if (preview.isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        preview,
+                                        key: const ValueKey(
+                                          'discover-generated-recipe-preview',
+                                        ),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              fontSize: 12,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              if (widget.savedRecipes?.canMutate == true)
+                                IconButton(
+                                  key: ValueKey(
+                                    'discover-quick-save-${recipe.title}',
+                                  ),
+                                  tooltip: _saved.containsKey(recipe)
+                                      ? (ms ? 'Disimpan' : 'Saved')
+                                      : (ms ? 'Simpan Resipi' : 'Save Recipe'),
+                                  visualDensity: VisualDensity.standard,
+                                  iconSize: 22,
+                                  onPressed:
+                                      widget.workspaceSession?.isActive ==
+                                              true &&
+                                          !_loading &&
+                                          _saving == null &&
+                                          !_saved.containsKey(recipe)
+                                      ? () => _save(recipe)
+                                      : null,
+                                  icon: identical(_saving, recipe)
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Icon(
+                                          _saved.containsKey(recipe)
+                                              ? Icons.bookmark_rounded
+                                              : Icons.bookmark_border_rounded,
+                                          color: _saved.containsKey(recipe)
+                                              ? Theme.of(
+                                                  context,
+                                                ).colorScheme.primary
+                                              : null,
+                                        ),
+                                )
+                              else
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 18,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1, thickness: 0.5),
+            ]
+          else
+            for (final recipe in _result!.recipes) ...[
+              const SizedBox(height: AppSpacing.md),
+              const Divider(),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                recipe.title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              if (widget.canonical)
+                Text(
+                  previewRecipeAvailability(
+                        _content(recipe),
+                        widget.ingredients,
+                        DateTime.now(),
+                      ).issues.isEmpty
+                      ? (ms ? 'Sedia untuk dimasak' : 'Ready to make')
+                      : (ms ? 'Semak bahan' : 'Check ingredients'),
+                ),
+              if (widget.canonical &&
+                  previewRecipeAvailability(
+                    _content(recipe),
+                    widget.ingredients,
+                    DateTime.now(),
+                  ).nearExpiry)
+                Text(
+                  ms
+                      ? 'Menggunakan bahan yang hampir luput'
+                      : 'Uses ingredients nearing expiry',
+                ),
+              for (final ingredient in recipe.ingredients)
+                Text(
+                  '${widget.ingredients?[ingredient.itemId]?.name ?? ingredient.itemId}: '
+                  '${ingredient.quantityLabel} ${ingredient.unit}',
+                ),
+              if (_result!.isDemo)
+                for (final step in recipe.steps) Text(step),
+              Text(
+                recipe.whyRecommended,
+                maxLines: _result!.isDemo ? null : 3,
+                overflow: _result!.isDemo
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              if (widget.savedRecipes?.canMutate == true && !_result!.isDemo)
+                OutlinedButton(
+                  onPressed: _saving == null && !_saved.containsKey(recipe)
+                      ? () => _save(recipe)
+                      : null,
+                  child: Text(
+                    identical(_saving, recipe)
+                        ? 'Saving…'
+                        : _saved.containsKey(recipe)
+                        ? 'Saved'
+                        : 'Save Recipe',
+                  ),
+                ),
+              TextButton.icon(
+                onPressed: () => _openRecipe(recipe),
+                icon: const Icon(Icons.open_in_new_rounded),
+                label: const Text('View recipe'),
+              ),
+            ],
+        ],
+      ],
+    );
+    if (widget.canonical) return panel;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              widget.ingredients == null
-                  ? 'Recipes for your café'
-                  : 'AI recipe suggestions',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontSize: 16),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              widget.service.isDemo
-                  ? 'Mock demo only. No AI provider is called.'
-                  : widget.service.available
-                  ? 'Discover recipes using ingredients available in your inventory.'
-                  : 'AI suggestions are unavailable until secure service integration is approved.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            FilledButton(
-              onPressed:
-                  active &&
-                      widget.service.available &&
-                      !_loading &&
-                      widget.ingredients?.isEmpty != true
-                  ? _generate
-                  : null,
-              child: Text(
-                _loading ? 'Loading suggestions…' : 'Generate Recipes',
-              ),
-            ),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.all(AppSpacing.md),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            if (_message != null)
-              Semantics(liveRegion: true, child: Text(_message!)),
-            if (active && _result != null && _matchesInventory(_result!)) ...[
-              Text(
-                _result!.isDemo
-                    ? 'Demo suggestions — sample data'
-                    : 'AI suggestions',
-              ),
-              if (_result!.recipes.isEmpty)
-                const Text('No suggestions for eligible inventory.'),
-              for (final recipe in _result!.recipes) ...[
-                const SizedBox(height: AppSpacing.md),
-                const Divider(),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  recipe.title,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                for (final ingredient in recipe.ingredients)
-                  Text(
-                    '${widget.ingredients?[ingredient.itemId]?.name ?? ingredient.itemId}: '
-                    '${ingredient.quantityLabel} ${ingredient.unit}',
-                  ),
-                if (_result!.isDemo)
-                  for (final step in recipe.steps) Text(step),
-                Text(
-                  recipe.whyRecommended,
-                  maxLines: _result!.isDemo ? null : 3,
-                  overflow: _result!.isDemo
-                      ? TextOverflow.visible
-                      : TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                if (widget.savedRecipes?.canMutate == true && !_result!.isDemo)
-                  OutlinedButton(
-                    onPressed: _saving == null && !_saved.contains(recipe)
-                        ? () => _save(recipe)
-                        : null,
-                    child: Text(
-                      identical(_saving, recipe)
-                          ? 'Saving…'
-                          : _saved.contains(recipe)
-                          ? 'Saved'
-                          : 'Save Recipe',
-                    ),
-                  ),
-                TextButton.icon(
-                  onPressed: () => _openRecipe(recipe),
-                  icon: const Icon(Icons.open_in_new_rounded),
-                  label: const Text('View recipe'),
-                ),
-              ],
-            ],
-          ],
-        ),
+        child: panel,
       ),
     );
   }

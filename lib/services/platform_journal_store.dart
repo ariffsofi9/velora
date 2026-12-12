@@ -191,7 +191,13 @@ class PlatformJournalStore {
         raw.length != 4 ||
         raw.any((v) => v is! String) ||
         jsonEncode(raw) != key ||
-        !['create', 'update', 'adjust-stock', 'lifecycle'].contains(raw[2]) ||
+        ![
+          'create',
+          'update',
+          'adjust-stock',
+          'lifecycle',
+          'recipe-stock-out',
+        ].contains(raw[2]) ||
         !_id(raw[3])) {
       _bad();
     }
@@ -526,9 +532,9 @@ class _Mutations implements MutationJournalPersistence {
             if (previous['expectedCafeId'] != request['expectedCafeId']) {
               continue;
             }
-            final previousItem = previous['itemId'] as String?;
-            final nextItem = request['itemId'] as String?;
-            if (previousItem == null && nextItem == null) {
+            final previousItems = mutationAffectedItems(previous);
+            final nextItems = mutationAffectedItems(request);
+            if (previousItems.isEmpty && nextItems.isEmpty) {
               String normalizedName(Map value) => (value['name'] as String)
                   .trim()
                   .replaceAll(RegExp(r'\s+'), ' ')
@@ -536,14 +542,15 @@ class _Mutations implements MutationJournalPersistence {
               if (normalizedName(previous) == normalizedName(request)) {
                 return _MutationWrite.overlap;
               }
-            } else if (previousItem == nextItem) {
+            } else if (previousItems.any(nextItems.contains)) {
               return _MutationWrite.overlap;
-            } else if (previousItem == null || nextItem == null) {
-              final create = previousItem == null ? previous : request;
+            } else if (previousItems.isEmpty || nextItems.isEmpty) {
+              final create = previousItems.isEmpty ? previous : request;
               final digest = await store.sha256(
                 '${address.uid}\u0000${create['expectedCafeId']}\u0000${create['idempotencyKey']}',
               );
-              if ((previousItem ?? nextItem) == 'item_$digest') {
+              if (previousItems.contains('item_$digest') ||
+                  nextItems.contains('item_$digest')) {
                 return _MutationWrite.overlap;
               }
             }

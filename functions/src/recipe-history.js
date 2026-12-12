@@ -4,6 +4,8 @@ const {createHash} = require('node:crypto');
 
 const MAX_RECIPES = 50;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const historyId = (ticketId, index) => createHash('sha256')
+  .update(`${ticketId}:${index}`).digest('hex');
 
 function activeEntries(entries, now) {
   if (!Array.isArray(entries)) {
@@ -26,12 +28,16 @@ function appendHistory({
   previous = [],
   recipes,
   provider,
+  recipeProviders,
   ticketId,
   now,
 }) {
   if (!Number.isSafeInteger(now) || now < 0 ||
       !Array.isArray(recipes) || recipes.length > 3 ||
-      !['gemini', 'groq', 'deepseek'].includes(provider) ||
+      !(provider === 'mixed' ? Array.isArray(recipeProviders) &&
+        recipeProviders.length === recipes.length && new Set(recipeProviders).size === 2 &&
+        recipeProviders.every(p => ['groq','gemini'].includes(p)) :
+        ['gemini', 'groq', 'deepseek'].includes(provider) && recipeProviders === undefined) ||
       !/^[a-f0-9]{64}$/.test(ticketId)) {
     throw Error('Invalid history input');
   }
@@ -39,11 +45,9 @@ function appendHistory({
   const current = activeEntries(previous, now);
 
   const incoming = recipes.map((recipe, index) => ({
-    id: createHash('sha256')
-      .update(`${ticketId}:${index}`)
-      .digest('hex'),
+    id: historyId(ticketId, index),
     generatedAt: now,
-    provider,
+    provider: recipeProviders?.[index] ?? provider,
     recipe,
   }));
 
@@ -64,13 +68,15 @@ async function persistHistory(tx, {
   cafeId,
   recipes,
   provider,
+  recipeProviders,
+  previousHistory,
   ticketId,
   now,
 }) {
   if (recipes.length === 0) return;
 
   const path = `cafes/${cafeId}/recipe_history/current`;
-  const previous = await tx.get(path);
+  const previous = previousHistory === undefined ? await tx.get(path) : previousHistory;
 
   if (previous !== null && previous !== undefined &&
       (previous.schemaVersion !== 1 ||
@@ -83,9 +89,18 @@ async function persistHistory(tx, {
     previous: previous?.entries ?? [],
     recipes,
     provider,
+    recipeProviders,
     ticketId,
     now,
   });
+
+  // A bounded history can evict rows at the timestamp tie boundary.
+  // Only publish a result receipt if every new row will actually be stored.
+  if (previousHistory !== undefined && recipes.some((recipe, index) => {
+    const entry = entries.find(row => row.id === historyId(ticketId, index));
+    return !entry || entry.generatedAt !== now || entry.provider !== (recipeProviders?.[index] ?? provider) ||
+      JSON.stringify(entry.recipe) !== JSON.stringify(recipe);
+  })) throw Error('Incomplete generation history');
 
   const document = {
     schemaVersion: 1,
@@ -107,6 +122,7 @@ async function persistHistory(tx, {
 }
 
 module.exports = {
+  historyId,
   MAX_RECIPES,
   RETENTION_MS,
   activeEntries,

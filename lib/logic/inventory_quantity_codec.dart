@@ -2,6 +2,72 @@ import '../models/inventory_item.dart';
 import 'inventory_batch_policy.dart';
 
 class InventoryQuantityCodec {
+  /// Calculates exact recipe deduction without persisting inventory.
+  /// Existing records retain their storage unit whenever possible.
+  static ({
+    int quantity,
+    String unit,
+    int deductedBase,
+    int previousBase,
+    int remainingBase,
+  })
+  planRecipeDeduction({
+    required int stockQuantity,
+    required String stockUnit,
+    required String requiredQuantity,
+    required String requiredUnit,
+    int portions = 1,
+  }) {
+    if (portions < 1 || portions > 20) {
+      throw const FormatException('Invalid recipe quantity.');
+    }
+
+    if (baseUnit(stockUnit) != baseUnit(requiredUnit)) {
+      throw const FormatException('Incompatible inventory units.');
+    }
+
+    final available = fromLegacyQuantity(stockQuantity, stockUnit);
+
+    final required = parse(requiredQuantity, requiredUnit);
+
+    if (required <= 0 || required > InventoryBatch.maxQuantity ~/ portions) {
+      throw const FormatException('Invalid recipe deduction quantity.');
+    }
+
+    final deduction = required * portions;
+
+    if (deduction > available) {
+      throw const FormatException('Insufficient stock.');
+    }
+
+    final remaining = available - deduction;
+    final factor = scale(stockUnit);
+
+    if (remaining % factor == 0) {
+      return (
+        quantity: remaining ~/ factor,
+        unit: stockUnit,
+        deductedBase: deduction,
+        previousBase: available,
+        remainingBase: remaining,
+      );
+    }
+
+    final storageUnit = switch (stockUnit) {
+      'kg' => 'g',
+      'L' => 'ml',
+      _ => throw const FormatException('Unsupported fractional stock.'),
+    };
+
+    return (
+      quantity: remaining,
+      unit: storageUnit,
+      deductedBase: deduction,
+      previousBase: available,
+      remainingBase: remaining,
+    );
+  }
+
   /// Normalize new fractional stock without changing legacy records.
   /// Integer quantities retain their original storage unit.
   static ({int quantity, String unit}) normalizeNewQuantity(

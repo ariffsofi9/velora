@@ -248,6 +248,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
     final restOrigin =
         !kIsWeb || isApprovedWorkspaceBrowserOrigin(Uri.base.origin);
+    final recipeFrontend = workspaceRecipeFrontend(
+      isWeb: kIsWeb,
+      origin: kIsWeb ? Uri.base.origin : '',
+    );
     if (!direct && !restOrigin) {
       _inventoryUnavailableMessage =
           'Open Velora on its approved web address or use the REAL Android app to change inventory.';
@@ -290,9 +294,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       currentSession: currentSession,
     );
     final store = realInventoryJournal(workspace, directFirestore: direct);
-    if (restOrigin &&
-        const bool.fromEnvironment('VELORA_SAVED_RECIPES') &&
-        currentSession() != null) {
+    if (recipeFrontend.savedRecipes && currentSession() != null) {
       final savedSession = SavedRecipeSession(
         projectId: project,
         uid: session.uid,
@@ -358,8 +360,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _inventoryUnavailableMessage =
           'Inventory changes require durable storage on a supported device or browser.';
     }
-    if (!restOrigin ||
-        direct && !const bool.fromEnvironment('VELORA_DISCOVER_AI')) {
+    if (!recipeFrontend.discover) {
       return;
     }
     final aiSession = SecureAiHttpsSession(
@@ -383,14 +384,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           identical(captured, aiSession) && currentSession() != null
           ? tokenProvider.call(session, forceRefresh: false)
           : null,
-      enabled: const bool.fromEnvironment('VELORA_DISCOVER_AI'),
-      timeout: const Duration(seconds: 30),
+      enabled: recipeFrontend.discover,
+      timeout: const Duration(seconds: 45),
     );
     _recipeService = SecureAiService(
       pilotPolicy: policy,
       currentSession: () => currentSession()?.workspace,
+      cacheProjectId: project,
+      currentCacheSession: () =>
+          _realInventoryRevision == session.revision &&
+              workspace.canReadCached &&
+              auth.currentUser?.uid == workspace.uid &&
+              auth.currentUser?.emailVerified == true
+          ? workspace
+          : null,
       transport: recipeTransport,
-      timeout: const Duration(seconds: 40),
+      timeout: const Duration(seconds: 55),
     );
   }
 
@@ -570,6 +579,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       const SizedBox(),
       SuggestionsPage.discover(
+        onInventoryTap: () => _changePage(1),
         aiService: _recipeService,
         workspaceSession: widget.workspaceSession,
         repository: _inventoryRepository,

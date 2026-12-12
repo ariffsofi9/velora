@@ -32,6 +32,7 @@ bool _int(Object? value, [int min = 0]) =>
     value is int && value >= min && value <= _safe;
 Never _bad() => throw const MutationRecoveryFailure();
 const _fields = <String, List<String>>{
+  'recipe-stock-out': ['idempotencyKey', 'ingredients'],
   'create': [
     'idempotencyKey',
     'name',
@@ -62,6 +63,57 @@ const _fields = <String, List<String>>{
   'lifecycle': ['idempotencyKey', 'itemId', 'expectedVersion', 'action'],
 };
 
+/// The recipe plan is encoded as a canonical string so journal requests retain
+/// the immutable scalar representation used by existing operation envelopes.
+String encodeRecipeStockItems(List<Map<String, Object>> items) {
+  final encoded = jsonEncode([
+    for (final item in items)
+      {for (final key in (item.keys.toList()..sort())) key: item[key]},
+  ]);
+  recipeStockOutItems({'ingredients': encoded});
+  return encoded;
+}
+
+List<Map<String, Object>> recipeStockOutItems(Map request) {
+  final value = request['ingredients'];
+  if (value is! String || value.length > 3600) _bad();
+  final raw = jsonDecode(value);
+  if (raw is! List || raw.isEmpty || raw.length > 10) _bad();
+  final ids = <Object?>{};
+  final result = <Map<String, Object>>[];
+  for (final item in raw) {
+    if (item is! Map ||
+        item.length != 4 ||
+        !_id(item['itemId']) ||
+        !ids.add(item['itemId']) ||
+        !_int(item['expectedVersion'], 1) ||
+        !_int(item['quantity'], 1) ||
+        !['kg', 'g', 'L', 'ml', 'pcs'].contains(item['unit'])) {
+      _bad();
+    }
+    result.add(
+      Map.unmodifiable({
+        'expectedVersion': item['expectedVersion'] as int,
+        'itemId': item['itemId'] as String,
+        'quantity': item['quantity'] as int,
+        'unit': item['unit'] as String,
+      }),
+    );
+  }
+  if (jsonEncode(result) != value) _bad();
+  return List.unmodifiable(result);
+}
+
+Set<String> mutationAffectedItems(Map request) {
+  if (request.containsKey('ingredients')) {
+    return {
+      for (final item in recipeStockOutItems(request)) item['itemId'] as String,
+    };
+  }
+  final id = request['itemId'];
+  return {if (id is String) id};
+}
+
 /// This canonical JSON is a CLIENT journal integrity binding, not the server's
 /// differently normalized receipt digest. The server recomputes its own digest
 /// from the exact original request during explicit observation.
@@ -88,7 +140,9 @@ String mutationJournalCanonicalJson(
   }
   final required = fields.where((key) => key != 'reason');
   if (required.any((key) => !request.containsKey(key))) _bad();
-  if (operation != 'create' &&
+  if (operation == 'recipe-stock-out') {
+    recipeStockOutItems(request);
+  } else if (operation != 'create' &&
       (!_id(request['itemId']) || !_int(request['expectedVersion'], 1))) {
     _bad();
   }
@@ -131,6 +185,38 @@ Map<String, Object> validateMutationAcknowledgement(
     _bad();
   }
   final data = Map<String, Object>.from(raw);
+  if (operation == 'recipe-stock-out') {
+    final results = data['results'];
+    final items = recipeStockOutItems(request);
+    if (data.length != 4 ||
+        data['operationId'] != request['idempotencyKey'] ||
+        data['adjusted'] is! bool ||
+        (historical && data['adjusted'] != true) ||
+        results is! List ||
+        results.length != items.length) {
+      _bad();
+    }
+    final verified = <Map<String, Object>>[];
+    for (var index = 0; index < items.length; index++) {
+      final result = results[index];
+      final item = items[index];
+      if (result is! Map ||
+          result.length != 5 ||
+          result['itemId'] != item['itemId'] ||
+          result['quantity'] != item['quantity'] ||
+          !_int(result['quantity'], 1) ||
+          result['unit'] != item['unit'] ||
+          result['version'] != (item['expectedVersion'] as int) + 1 ||
+          !_int(result['version'], 1) ||
+          !_int(result['resultingQuantity'])) {
+        _bad();
+      }
+      verified.add(
+        Map<String, Object>.unmodifiable(result.cast<String, Object>()),
+      );
+    }
+    return Map.unmodifiable({...data, 'results': List.unmodifiable(verified)});
+  }
   final expectedKeys = switch (operation) {
     'create' => ['cafeId', 'itemId', 'created'],
     'update' => ['cafeId', 'itemId', 'updated', 'version'],

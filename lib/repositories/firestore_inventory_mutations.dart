@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import '../logic/inventory_business_date.dart';
+import '../logic/inventory_quantity_codec.dart';
 import '../models/inventory_item.dart';
 import '../services/mutation_recovery_service.dart';
 import '../services/workspace_session.dart';
@@ -44,6 +46,51 @@ class _SdkTransaction implements InventoryTransaction {
   @override
   void update(String path, InventoryRow changes) =>
       tx!.update(db.doc(path), changes);
+}
+
+class _RecipeTransactionBuffer implements InventoryTransaction {
+  final InventoryTransaction delegate;
+  final _writes = <void Function()>[];
+  final _paths = <String>{};
+
+  _RecipeTransactionBuffer(this.delegate);
+
+  @override
+  Future<InventoryRow?> read(String path) async {
+    if (_paths.contains(path)) {
+      throw const DirectInventoryFailure('invalid-argument');
+    }
+    return delegate.read(path);
+  }
+
+  void _stage(
+    String path,
+    InventoryRow value,
+    void Function(String, InventoryRow) writer,
+  ) {
+    if (!_paths.add(path)) {
+      throw const DirectInventoryFailure('invalid-argument');
+    }
+
+    final snapshot = Map<String, dynamic>.of(value);
+    _writes.add(() => writer(path, snapshot));
+  }
+
+  @override
+  void set(String path, InventoryRow value) {
+    _stage(path, value, delegate.set);
+  }
+
+  @override
+  void update(String path, InventoryRow changes) {
+    _stage(path, changes, delegate.update);
+  }
+
+  void flush() {
+    for (final write in _writes) {
+      write();
+    }
+  }
 }
 
 class DirectInventoryFailure implements Exception {
@@ -115,11 +162,13 @@ class FirestoreInventoryMutations {
   final InventoryAtomic? readOnly;
   final FutureOr<String> Function(String) sha256;
   final Future<void> Function(WorkspaceSession) checkServer;
+  final bool recipeStockOutEnabled;
   FirestoreInventoryMutations({
     required this.atomic,
     required this.sha256,
     required this.checkServer,
     this.readOnly,
+    this.recipeStockOutEnabled = false,
   });
 
   factory FirestoreInventoryMutations.sdk(
@@ -170,8 +219,24 @@ class FirestoreInventoryMutations {
     WorkspaceSession session,
     void Function() check, {
     bool observe = false,
+    String? recipeDeductionUnit,
+    bool validateRecipePlan = false,
+    Timestamp? recipeReceiptTime,
   }) async {
+    if (operation == 'recipe-stock-out') {
+      if (!observe && !recipeStockOutEnabled) {
+        throw const DirectInventoryFailure('unavailable');
+      }
+      return _executeRecipeOperation(request, session, check, observe: observe);
+    }
     mutationJournalCanonicalJson(operation, request);
+
+    if (recipeDeductionUnit != null &&
+        (operation != 'adjust-stock' ||
+            request['direction'] != 'out' ||
+            !_units.contains(recipeDeductionUnit))) {
+      _invalid();
+    }
     final key = request['idempotencyKey'] as String;
     if (!RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(key) ||
         request['expectedCafeId'] != session.cafeId ||
@@ -253,6 +318,18 @@ class FirestoreInventoryMutations {
             movement,
             reason,
           );
+          if (recipeDeductionUnit != null &&
+              receipt != null &&
+              (receipt['unit'] != recipeDeductionUnit ||
+                  (recipeReceiptTime != null &&
+                      receipt['createdAt'] != recipeReceiptTime))) {
+            throw const DirectInventoryFailure(
+              'already-exists',
+              uncertain: true,
+              reason: 'recipe-unit-mismatch',
+            );
+          }
+
           if (observe) {
             return result == null
                 ? {'state': 'unknown'}
@@ -357,12 +434,50 @@ class FirestoreInventoryMutations {
           final amount = request['quantity'] as int;
           final incoming = request['direction'] == 'in';
           final delta = incoming ? amount : -amount;
-          final quantity = parsed.quantity + delta;
+          final movementUnit = recipeDeductionUnit ?? parsed.unit;
+          final factor = switch ((parsed.unit, movementUnit)) {
+            ('kg', 'g') || ('L', 'ml') => 1000,
+            _ when parsed.unit == movementUnit => 1,
+            _ => 0,
+          };
+
+          if (factor == 0 || parsed.quantity > _safe ~/ factor) {
+            _invalid();
+          }
+
+          final previousQuantity = parsed.quantity * factor;
+          var quantity = previousQuantity + delta;
           if (quantity < 0) {
             throw const DirectInventoryFailure(
               'failed-precondition',
               reason: 'insufficient-stock',
             );
+          }
+          if (validateRecipePlan) {
+            if (InventoryBusinessDate.isExpired(
+              parsed.expiryDate,
+              DateTime.now(),
+            )) {
+              throw const DirectInventoryFailure(
+                'failed-precondition',
+                reason: 'ingredient-expired',
+              );
+            }
+            try {
+              final plan = InventoryQuantityCodec.planRecipeDeduction(
+                stockQuantity: parsed.quantity,
+                stockUnit: parsed.unit,
+                requiredQuantity: amount.toString(),
+                requiredUnit: movementUnit,
+              );
+              if (plan.unit != movementUnit) _invalid();
+              quantity = plan.quantity;
+            } on FormatException {
+              throw const DirectInventoryFailure(
+                'failed-precondition',
+                reason: 'ingredient-quantity-unavailable',
+              );
+            }
           }
           if (!_bounded(quantity)) {
             throw const DirectInventoryFailure('out-of-range');
@@ -372,14 +487,15 @@ class FirestoreInventoryMutations {
             'resultVersion': next,
             'direction': request['direction'],
             'quantity': amount,
-            'unit': parsed.unit,
-            'previousQuantity': parsed.quantity,
+            'unit': movementUnit,
+            'previousQuantity': previousQuantity,
             'resultingQuantity': quantity,
             'reason': reason,
           };
           tx.update(itemPath, {
             ...changes,
             'quantity': quantity,
+            if (movementUnit != parsed.unit) 'unit': movementUnit,
             'lastStockRequestHash': hash,
           });
           tx.set(movementPath!, {
@@ -443,6 +559,331 @@ class FirestoreInventoryMutations {
       ].contains(e.code);
       throw DirectInventoryFailure(e.code, uncertain: !definite, reason: phase);
     }
+  }
+
+  Future<InventoryRow> _executeRecipeOperation(
+    Map<String, Object> request,
+    WorkspaceSession session,
+    void Function() check, {
+    required bool observe,
+  }) async {
+    final snapshot = Map<String, Object>.unmodifiable(request);
+    final payload = mutationJournalCanonicalJson('recipe-stock-out', snapshot);
+    final operationId = snapshot['idempotencyKey'] as String;
+    if (snapshot['expectedCafeId'] != session.cafeId ||
+        snapshot['expectedMembershipGeneration'] !=
+            session.membershipGeneration ||
+        !RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(operationId)) {
+      _invalid();
+    }
+    final items = recipeStockOutItems(snapshot);
+    final operationHash = await sha256(
+      'recipe-stock-out.v1\u0000${session.uid}\u0000${session.cafeId}\u0000$operationId',
+    );
+    final payloadHash = await sha256(payload);
+    final ingredientBinding = <String, Map<String, Object?>>{
+      for (final item in items)
+        item['itemId'] as String: {
+          'quantity': item['quantity'],
+          'unit': item['unit'],
+          'expectedVersion': item['expectedVersion'],
+        },
+    };
+    final receiptPath =
+        'cafes/${session.cafeId}/recipe_stock_receipts/$operationHash';
+    final binding = {
+      'schemaVersion': 1,
+      'operationId': operationId,
+      'cafeId': session.cafeId,
+      'actorUid': session.uid,
+      'generation': session.membershipGeneration,
+      'payloadHash': payloadHash,
+    };
+
+    check();
+    try {
+      return await (observe ? readOnly ?? atomic : atomic)((transaction) async {
+        await _checkRecipeAuthority(transaction, session);
+        check();
+        final receipt = await transaction.read(receiptPath);
+        final receiptTime = receipt?['createdAt'];
+        var validReceiptShape = true;
+        if (receipt != null) {
+          final legacyShape =
+              receipt.length == binding.length + 1 &&
+              !receipt.containsKey('ingredientCount') &&
+              !receipt.containsKey('ingredients');
+
+          final storedIngredients = receipt['ingredients'];
+
+          final extendedShape =
+              receipt.length == binding.length + 3 &&
+              receipt['ingredientCount'] is int &&
+              receipt['ingredientCount'] == items.length &&
+              storedIngredients is Map &&
+              storedIngredients.length == ingredientBinding.length &&
+              ingredientBinding.entries.every((entry) {
+                final stored = storedIngredients[entry.key];
+                return stored is Map &&
+                    stored.length == entry.value.length &&
+                    stored['quantity'] is int &&
+                    stored['expectedVersion'] is int &&
+                    entry.value.entries.every(
+                      (field) => stored[field.key] == field.value,
+                    );
+              });
+
+          validReceiptShape = legacyShape || extendedShape;
+        }
+        if (receipt != null &&
+            (!validReceiptShape ||
+                binding.entries.any(
+                  (entry) => receipt[entry.key] != entry.value,
+                ) ||
+                receiptTime is! Timestamp)) {
+          throw const DirectInventoryFailure(
+            'already-exists',
+            uncertain: true,
+            reason: 'recipe-receipt-conflict',
+          );
+        }
+        if (observe && receipt == null) return {'state': 'unknown'};
+        final buffer = _RecipeTransactionBuffer(transaction);
+        final writer = FirestoreInventoryMutations(
+          atomic: (body) => body(buffer),
+          sha256: sha256,
+          checkServer: checkServer,
+        );
+        final results = <Map<String, Object>>[];
+        for (final item in items) {
+          final childKey = await sha256(
+            '$operationHash\u0000${item['itemId']}',
+          );
+          final result = await writer.execute(
+            'adjust-stock',
+            {
+              ...session.mutationData,
+              'idempotencyKey': childKey,
+              'itemId': item['itemId']!,
+              'expectedVersion': item['expectedVersion']!,
+              'direction': 'out',
+              'quantity': item['quantity']!,
+              'reason': 'Recipe stock-out $payloadHash',
+            },
+            session,
+            check,
+            observe: receipt != null,
+            recipeDeductionUnit: item['unit'] as String,
+            validateRecipePlan: true,
+            recipeReceiptTime: receiptTime as Timestamp?,
+          );
+          if (receipt == null && result['adjusted'] != true) {
+            throw const DirectInventoryFailure(
+              'already-exists',
+              uncertain: true,
+              reason: 'orphan-recipe-receipt',
+            );
+          }
+          if (receipt != null && result['state'] != 'committed') {
+            if (observe) return {'state': 'unknown'};
+            throw const DirectInventoryFailure(
+              'already-exists',
+              uncertain: true,
+              reason: 'mixed-recipe-receipts',
+            );
+          }
+          final stock = receipt == null ? result : result['result'] as Map;
+          results.add({
+            'itemId': stock['itemId'] as String,
+            'quantity': stock['quantity'] as int,
+            'version': stock['version'] as int,
+            'resultingQuantity': stock['resultingQuantity'] as int,
+            'unit': item['unit']!,
+          });
+        }
+        check();
+        final result =
+            validateMutationAcknowledgement('recipe-stock-out', snapshot, {
+              'cafeId': session.cafeId,
+              'operationId': operationId,
+              'adjusted': receipt == null || observe,
+              'results': results,
+            });
+        if (observe) return {'state': 'committed', 'result': result};
+        if (receipt == null) {
+          buffer.set(receiptPath, {
+            ...binding,
+            'createdAt': FieldValue.serverTimestamp(),
+            'ingredientCount': items.length,
+            'ingredients': ingredientBinding,
+          });
+          buffer.flush();
+        }
+        return Map<String, dynamic>.of(result);
+      });
+    } on FirebaseException catch (error) {
+      throw DirectInventoryFailure(
+        error.code,
+        uncertain: ![
+          'permission-denied',
+          'unauthenticated',
+          'invalid-argument',
+          'aborted',
+        ].contains(error.code),
+        reason: 'recipe-transaction',
+      );
+    }
+  }
+
+  Future<void> _checkRecipeAuthority(
+    InventoryTransaction tx,
+    WorkspaceSession session,
+  ) async {
+    final cafe = await tx.read('cafes/${session.cafeId}');
+    if (!session.isActive ||
+        cafe?['status'] != 'active' ||
+        cafe?['schemaVersion'] != 1 ||
+        cafe?['ownerUid'] != session.ownerUid) {
+      throw const DirectInventoryFailure('permission-denied');
+    }
+    Future<bool> authorized(String uid, String role, int? expected) async {
+      final mapping = await tx.read('user_cafe_memberships/$uid');
+      final member = await tx.read('cafes/${session.cafeId}/members/$uid');
+      bool linked(InventoryRow? entry) =>
+          entry?['schemaVersion'] == 1 &&
+          entry?['status'] == 'active' &&
+          entry?['uid'] == uid &&
+          entry?['cafeId'] == session.cafeId;
+      final generation = mapping?['membershipGeneration'];
+      return linked(mapping) &&
+          linked(member) &&
+          member?['role'] == role &&
+          mapping!.containsKey('membershipGeneration') ==
+              member!.containsKey('membershipGeneration') &&
+          generation == member['membershipGeneration'] &&
+          (!mapping.containsKey('membershipGeneration') ||
+              _bounded(generation)) &&
+          (expected == null || (generation ?? 0) == expected);
+    }
+
+    if ((session.uid == session.ownerUid) != session.isOwner ||
+        !await authorized(
+          session.uid,
+          session.role.name,
+          session.membershipGeneration,
+        ) ||
+        (!session.isOwner &&
+            !await authorized(session.ownerUid, 'owner', null))) {
+      throw const DirectInventoryFailure('permission-denied');
+    }
+  }
+
+  /// Atomically executes existing integer stock-out requests.
+  ///
+  /// This is a repository primitive, not a public Cook Now dispatch
+  /// path. Durable recipe-level recovery and authorization wiring
+  /// must be completed before exposing it to the application.
+  Future<InventoryRow> executeRecipeStockOut(
+    List<Map<String, Object>> requests,
+    WorkspaceSession session,
+    void Function() check, {
+    Map<String, String> deductionUnits = const {},
+  }) async {
+    final units = Map<String, String>.unmodifiable(deductionUnits);
+    final requestedIds = requests.map((r) => r['itemId']).toSet();
+
+    if (units.keys.any((id) => !requestedIds.contains(id)) ||
+        units.values.any((unit) => !_units.contains(unit))) {
+      _invalid();
+    }
+    if (requests.isEmpty || requests.length > 10) {
+      _invalid();
+    }
+
+    final snapshots = requests
+        .map((request) => Map<String, Object>.unmodifiable(request))
+        .toList(growable: false);
+
+    final itemIds = <String>{};
+    final keys = <String>{};
+
+    for (final request in snapshots) {
+      mutationJournalCanonicalJson('adjust-stock', request);
+
+      if (request['direction'] != 'out' ||
+          request['expectedCafeId'] != session.cafeId ||
+          request['expectedMembershipGeneration'] !=
+              session.membershipGeneration ||
+          !itemIds.add(request['itemId'] as String) ||
+          !keys.add(request['idempotencyKey'] as String)) {
+        _invalid();
+      }
+    }
+
+    check();
+
+    if (!session.isActive) {
+      throw const DirectInventoryFailure('permission-denied');
+    }
+
+    await checkServer(session);
+    check();
+
+    return atomic((transaction) async {
+      check();
+
+      final buffered = _RecipeTransactionBuffer(transaction);
+
+      final existingWriter = FirestoreInventoryMutations(
+        atomic: (body) => body(buffered),
+        sha256: sha256,
+        checkServer: checkServer,
+      );
+
+      final results = <InventoryRow>[];
+
+      for (final request in snapshots) {
+        check();
+
+        final result = await existingWriter.execute(
+          'adjust-stock',
+          request,
+          session,
+          check,
+          recipeDeductionUnit: units[request['itemId']],
+        );
+
+        results.add(result);
+      }
+
+      final newlyAdjusted = results
+          .where((result) => result['adjusted'] == true)
+          .length;
+
+      // A mixed receipt state must never apply only the missing items.
+      if (newlyAdjusted != 0 && newlyAdjusted != snapshots.length) {
+        throw const DirectInventoryFailure(
+          'failed-precondition',
+          uncertain: true,
+          reason: 'mixed-recipe-receipts',
+        );
+      }
+
+      check();
+
+      if (!session.isActive) {
+        throw const DirectInventoryFailure('permission-denied');
+      }
+
+      buffered.flush();
+
+      return {
+        'cafeId': session.cafeId,
+        'adjusted': newlyAdjusted == snapshots.length,
+        'itemCount': snapshots.length,
+        'results': results,
+      };
+    });
   }
 
   InventoryRow? _observed(

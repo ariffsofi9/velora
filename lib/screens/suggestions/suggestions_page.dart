@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../logic/suggestion_helper.dart';
+import '../../logic/inventory_business_date.dart';
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart' as saved;
@@ -17,12 +18,14 @@ import '../../widgets/suggestions/suggestion_sections.dart';
 import 'restock_suggestion_service.dart';
 import 'widgets_suggestions/recipe_suggestions_content.dart';
 import 'saved_recipes_page.dart' as saved_ui;
+import '../inventory/add_item/widgets_add/add_item_text_field.dart';
 
 class SuggestionsPage extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
   final WorkspaceInventoryRepository? repository;
   final saved.WorkspaceSavedRecipeRepository? savedRecipesRepository;
   final SecureAiService? aiService;
+  final VoidCallback? onInventoryTap;
   final bool _discover;
 
   const SuggestionsPage({
@@ -31,6 +34,7 @@ class SuggestionsPage extends StatefulWidget {
     this.repository,
     this.savedRecipesRepository,
     this.aiService,
+    this.onInventoryTap,
   }) : _discover = false;
 
   const SuggestionsPage.discover({
@@ -39,6 +43,7 @@ class SuggestionsPage extends StatefulWidget {
     this.repository,
     this.savedRecipesRepository,
     this.aiService,
+    this.onInventoryTap,
   }) : _discover = true;
 
   @override
@@ -55,6 +60,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
   saved.SavedRecipeSession? _savedRecipesSession;
   MaterialPageRoute<void>? _savedRecipesRoute;
   bool _openingSavedRecipes = false, _savedRecipesInvalidated = false;
+  final _archivedRecipe = ValueNotifier<String?>(null);
 
   @override
   void initState() {
@@ -153,7 +159,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
     }
   }
 
-  Future<void> _openSavedRecipes({bool history = false}) async {
+  Future<void> _openSavedRecipes() async {
     if (_openingSavedRecipes) return;
     final repository = _savedRecipesRepository;
     final session = _savedRecipesSession;
@@ -166,15 +172,17 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
     setState(() => _openingSavedRecipes = true);
     late final MaterialPageRoute<void> route;
     route = MaterialPageRoute<void>(
-      builder: (_) => history
-          ? saved_ui.RecipeHistoryPage(
-              repository: repository,
-              inventoryRepository: _repository,
-            )
-          : saved_ui.SavedRecipesPage(
-              repository: repository,
-              inventoryRepository: _repository,
-            ),
+      builder: (_) => saved_ui.SavedRecipesPage(
+        repository: repository,
+        inventoryRepository: _repository,
+        compact: widget._discover,
+        onArchived: (id) {
+          if (_savedRecipesCurrent(repository, session)) {
+            _archivedRecipe.value = id;
+            _archivedRecipe.value = null;
+          }
+        },
+      ),
     );
     _savedRecipesRoute = route;
     try {
@@ -208,6 +216,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
   @override
   void dispose() {
     unawaited(_savedRecipesSubscription?.cancel());
+    _archivedRecipe.dispose();
     super.dispose();
   }
 
@@ -218,6 +227,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     final itemsStream = _itemsStream;
     final compactLibraryAction =
         MediaQuery.sizeOf(context).width <
@@ -227,30 +237,34 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
       onPressed: _savedRecipesAvailable && !_openingSavedRecipes
           ? () => _openSavedRecipes()
           : null,
-      child: compactLibraryAction
-          ? const Tooltip(
-              message: 'Saved Recipes',
+      child: widget._discover
+          ? Tooltip(
+              message: ms ? 'Resipi Disimpan' : 'Saved Recipes',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.bookmark_outline, size: 20),
+                  const SizedBox(width: AppSpacing.xs),
+                  Text(ms ? 'Disimpan' : 'Saved'),
+                ],
+              ),
+            )
+          : compactLibraryAction
+          ? Tooltip(
+              message: ms ? 'Resipi Disimpan' : 'Saved Recipes',
               excludeFromSemantics: true,
               child: Icon(
                 Icons.bookmark_outline,
-                semanticLabel: 'Saved Recipes',
+                semanticLabel: ms ? 'Resipi Disimpan' : 'Saved Recipes',
               ),
             )
           : const Text('Saved Recipes'),
     );
-    final historyAction = IconButton(
-      key: const ValueKey('discover-recipe-history'),
-      tooltip: 'Recipe History',
-      icon: const Icon(Icons.history_rounded),
-      onPressed: _savedRecipesAvailable && !_openingSavedRecipes
-          ? () => _openSavedRecipes(history: true)
-          : null,
-    );
     if (!_verified || itemsStream == null) {
       return Scaffold(
         appBar: AppBar(
-          title: const Text('Discover'),
-          actions: [if (widget._discover) historyAction, savedRecipesAction],
+          title: Text(widget._discover && ms ? 'Teroka' : 'Discover'),
+          actions: [savedRecipesAction],
         ),
         body: SafeArea(
           child: Center(
@@ -258,7 +272,9 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
               padding: const EdgeInsets.all(24),
               child: Text(
                 widget._discover
-                    ? 'Discover is unavailable because workspace access was not verified.'
+                    ? (ms
+                          ? 'Teroka tidak tersedia kerana akses ruang kerja belum disahkan.'
+                          : 'Discover is unavailable because workspace access was not verified.')
                     : 'AI Insights is unavailable because workspace access was not verified.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
@@ -271,16 +287,52 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
       );
     }
     return Scaffold(
+      backgroundColor:
+          widget._discover && Theme.of(context).brightness == Brightness.light
+          ? Colors.white
+          : null,
       appBar: AppBar(
-        title: const Text('Discover'),
-        actions: [if (widget._discover) historyAction, savedRecipesAction],
+        title: Text(
+          widget._discover &&
+                  Localizations.localeOf(context).languageCode == 'ms'
+              ? 'Teroka'
+              : 'Discover',
+        ),
+        actions: [savedRecipesAction],
       ),
       body: SafeArea(
         child: StreamBuilder<List<InventoryItem>>(
           stream: itemsStream,
           builder: (context, snapshot) {
             if (!_verified) {
-              return const Center(child: Text('Workspace access unavailable.'));
+              return Center(
+                child: Text(
+                  widget._discover && ms
+                      ? 'Akses ruang kerja tidak tersedia.'
+                      : 'Workspace access unavailable.',
+                ),
+              );
+            }
+            final discoverWithResults =
+                widget._discover &&
+                widget.aiService != null &&
+                !widget.aiService!.isDemo;
+            if (discoverWithResults) {
+              final waiting =
+                  snapshot.connectionState == ConnectionState.waiting;
+              return Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
+                    child: _buildDiscover(
+                      snapshot.hasError || waiting ? null : snapshot.data,
+                      inventoryLoading: waiting,
+                    ),
+                  ),
+                ),
+              );
             }
             if (snapshot.hasError &&
                 snapshot.connectionState != ConnectionState.waiting) {
@@ -324,7 +376,10 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
               items,
             );
 
-            return Center(
+            return Align(
+              alignment: widget._discover
+                  ? Alignment.topCenter
+                  : Alignment.center,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
                 child: SingleChildScrollView(
@@ -353,31 +408,38 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                             workspaceSession: widget.workspaceSession,
                           ),
                       ],
-                      const SizedBox(height: AppSpacing.xl),
-                      const SuggestionSectionTitle(title: 'Inventory Insights'),
-                      const SizedBox(height: AppSpacing.lg),
-                      const SuggestionSectionTitle(title: 'Near Expiry Items'),
-                      const SizedBox(height: 12),
-                      NearExpirySection(
-                        nearExpiry: nearExpiry,
-                        daysLeftText: _helper.daysLeftText,
-                      ),
-                      if (restockSuggestions.isNotEmpty) ...[
-                        const SizedBox(height: 26),
+                      if (!widget._discover) ...[
+                        const SizedBox(height: AppSpacing.xl),
                         const SuggestionSectionTitle(
-                          title: 'Smart Restock Suggestions',
+                          title: 'Inventory Insights',
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const SuggestionSectionTitle(
+                          title: 'Near Expiry Items',
                         ),
                         const SizedBox(height: 12),
-                        ...restockSuggestions.map(
-                          (suggestion) =>
-                              LocalRestockReminder(suggestion: suggestion),
+                        NearExpirySection(
+                          nearExpiry: nearExpiry,
+                          daysLeftText: _helper.daysLeftText,
                         ),
+                        if (restockSuggestions.isNotEmpty) ...[
+                          const SizedBox(height: 26),
+                          const SuggestionSectionTitle(
+                            title: 'Smart Restock Suggestions',
+                          ),
+                          const SizedBox(height: 12),
+                          ...restockSuggestions.map(
+                            (suggestion) =>
+                                LocalRestockReminder(suggestion: suggestion),
+                          ),
+                        ],
+                        const SizedBox(height: 26),
+                        if (items.isEmpty)
+                          const EmptyCard(
+                            text:
+                                'Add inventory items first to get AI insights.',
+                          ),
                       ],
-                      const SizedBox(height: 26),
-                      if (items.isEmpty)
-                        const EmptyCard(
-                          text: 'Add inventory items first to get AI insights.',
-                        ),
                     ],
                   ),
                 ),
@@ -389,98 +451,213 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
     );
   }
 
-  Widget _buildDiscover(List<InventoryItem> items) {
-    final malaysiaNow = DateTime.now().toUtc().add(const Duration(hours: 8));
-    final today = DateTime.utc(
-      malaysiaNow.year,
-      malaysiaNow.month,
-      malaysiaNow.day,
-    );
+  Widget _buildDiscover(
+    List<InventoryItem>? inventory, {
+    bool inventoryLoading = false,
+  }) {
+    final items = inventory ?? const <InventoryItem>[];
+    final now = DateTime.now();
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final stock = {for (final item in items) item.id: item};
     final ingredients = {
       for (final item in items)
         if (item.lifecycleState == InventoryLifecycleState.active &&
             item.quantity > 0 &&
-            !item.expiryDate.toUtc().isBefore(today))
+            !InventoryBusinessDate.isExpired(item.expiryDate, now))
           item.id: item,
     };
+
     final service = widget.aiService;
+
+    final ingredientsSection = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 20),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                ms ? 'Bahan Tersedia' : 'Available Ingredients',
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            if (inventory != null && widget.onInventoryTap != null)
+              Flexible(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: widget.onInventoryTap,
+                    child: Text(
+                      ms
+                          ? 'Lihat semua (${ingredients.length})'
+                          : 'View all (${ingredients.length})',
+                      textAlign: TextAlign.end,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(fontSize: 12),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (inventoryLoading)
+          Center(
+            child: CircularProgressIndicator(
+              semanticsLabel: ms
+                  ? 'Inventori sedang dimuatkan'
+                  : 'Loading inventory',
+            ),
+          )
+        else if (inventory == null) ...[
+          Text(
+            ms
+                ? 'Inventori tidak tersedia. Semak sambungan dan cuba lagi.'
+                : 'Inventory is unavailable. Check your connection and try again.',
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              key: const ValueKey('discover-inventory-retry'),
+              onPressed: _retryInventory,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(ms ? 'Cuba lagi' : 'Retry'),
+            ),
+          ),
+        ] else if (ingredients.isEmpty)
+          EmptyCard(
+            text: ms
+                ? 'Tiada bahan dalam stok yang belum luput.'
+                : 'No in-stock, unexpired ingredients.',
+          )
+        else ...[
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final colors = Theme.of(context).colorScheme;
+              final text = Theme.of(context).textTheme;
+              final tileWidth = ((constraints.maxWidth - 24) / 4)
+                  .clamp(72.0, 88.0)
+                  .toDouble();
+
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final item in ingredients.values.take(10))
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          end: AppSpacing.sm,
+                        ),
+                        child: SizedBox(
+                          width: tileWidth,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 64,
+                                height: 64,
+                                padding: const EdgeInsets.all(AppSpacing.xs),
+                                decoration: BoxDecoration(
+                                  color: colors.surface,
+                                  borderRadius: BorderRadius.circular(
+                                    AppRadius.control,
+                                  ),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: InventoryItemPhoto(
+                                    reference: item.imageUrl,
+                                    fallback: Icon(
+                                      inventoryCategoryIcon(item.category),
+                                      size: 28,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                item.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: text.bodyMedium?.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(
+                                '${item.quantity} ${item.unit}',
+                                textAlign: TextAlign.center,
+                                style: text.bodySmall?.copyWith(
+                                  fontSize: 11,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SuggestionSectionTitle(title: 'Recipe discovery'),
-        if (widget.workspaceSession?.workspaceCategory case final category?)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              '$category workspace',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Make more of what you have.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
         if (service != null && !service.isDemo)
           SecureAiSuggestions(
+            canonical: true,
+            ingredientsSection: ingredientsSection,
+            archivedRecipe: _archivedRecipe,
             workspaceSession: widget.workspaceSession,
             service: service,
-            ingredients: ingredients,
+            ingredients: inventory == null ? null : stock,
+            hasEligibleIngredients: ingredients.isNotEmpty,
             savedRecipes: _savedRecipesAvailable
                 ? _savedRecipesRepository
                 : null,
           )
-        else
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SuggestionSectionTitle(title: 'AI recipe suggestions'),
-                  SizedBox(height: AppSpacing.sm),
-                  Text('Recipe generation is currently unavailable.'),
-                ],
-              ),
-            ),
-          ),
-        const SizedBox(height: AppSpacing.lg),
-        const SuggestionSectionTitle(title: 'Available ingredients'),
-        const SizedBox(height: AppSpacing.sm),
-        if (ingredients.isEmpty)
-          const EmptyCard(text: 'No in-stock, unexpired ingredients.')
         else ...[
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.sm,
-            children: [
-              for (final item in ingredients.values.take(5))
-                Chip(
-                  visualDensity: VisualDensity.compact,
-                  backgroundColor: Theme.of(
-                    context,
-                  ).colorScheme.surfaceContainerHighest,
-                  label: Text(
-                    '${item.name} · ${item.quantity} ${item.unit}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-            ],
+          SuggestionSectionTitle(
+            title: ms ? 'Apa yang boleh dimasak?' : 'What can you make?',
           ),
-          if (ingredients.length > 5)
-            Text('+${ingredients.length - 5} more in Inventory'),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            ms
+                ? 'Cari resipi menggunakan bahan yang tersedia.'
+                : 'Find recipes using your available ingredients.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          FilledButton(
+            onPressed: null,
+            child: Text(ms ? 'Jana Resipi' : 'Generate Recipes'),
+          ),
+          Text(
+            ms
+                ? 'Penjanaan resipi tidak tersedia.'
+                : 'Recipe generation is currently unavailable.',
+          ),
         ],
+
+        if (service == null || service.isDemo) ingredientsSection,
         if (!_savedRecipesAvailable) ...[
           const SizedBox(height: AppSpacing.lg),
-          const Text('Shared Saved Recipes are currently unavailable.'),
+          Text(
+            ms
+                ? 'Resipi Simpanan Bersama tidak tersedia buat masa ini.'
+                : 'Shared Saved Recipes are currently unavailable.',
+          ),
         ],
       ],
     );

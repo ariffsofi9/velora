@@ -6,6 +6,22 @@ export const GEMINI_GENERATE_URL =
   `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const unavailable = () => Error('Recipe provider unavailable');
+const string = {type: 'STRING'};
+const object = (properties, optional = []) => ({
+  type: 'OBJECT', properties,
+  required: Object.keys(properties).filter(key => !optional.includes(key)),
+});
+const array = items => ({type: 'ARRAY', items});
+const recipeSchema = object({recipes: array(object({
+  title: string,
+  ingredients: array(object({itemId: string, quantity: {type: 'NUMBER'}, unit: string})),
+  steps: array(string),
+  whyRecommended: string,
+  missingIngredients: {
+    ...array(object({name: string, quantity: {type: 'NUMBER'}, unit: string})),
+    maxItems: 2,
+  },
+}, ['missingIngredients']))});
 
 const record = value =>
   value !== null &&
@@ -52,6 +68,7 @@ export function createWorkerGeminiDependencies(
       throw unavailable();
     }
 
+    let receivedBody = false;
     try {
       const payload = JSON.parse(body);
 
@@ -104,6 +121,7 @@ export function createWorkerGeminiDependencies(
           temperature: 0.2,
           maxOutputTokens: 2048,
           responseMimeType: 'application/json',
+          responseSchema: recipeSchema,
         },
       });
 
@@ -168,6 +186,7 @@ export function createWorkerGeminiDependencies(
       }
 
       const raw = Buffer.concat(chunks).toString('utf8');
+      receivedBody = true;
 
       if (raw.includes(key)) throw unavailable();
 
@@ -228,6 +247,7 @@ export function createWorkerGeminiDependencies(
         }],
       });
     } catch (_) {
+      if (receivedBody && !signal.aborted) throw new groq.ProviderOutputError();
       throw unavailable();
     }
   };

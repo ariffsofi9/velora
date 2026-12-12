@@ -1,5 +1,7 @@
 'use strict';
 
+const {parseMissingIngredients} = require('./recipe-missing-ingredients');
+
 const {createHash} = require('node:crypto');
 const {mutationEpisode} = require('./mutation-episode');
 
@@ -47,7 +49,8 @@ function boundedJson(value, max, code = 'invalid-argument') {
   } catch { fail(code); }
 }
 function parseRecipe(value) {
-  fields(value, ['title', 'ingredients', 'steps', 'whyRecommended']);
+  fields(value, ['title', 'ingredients', 'steps', 'whyRecommended',
+    ...(value && Object.hasOwn(value, 'missingIngredients') ? ['missingIngredients'] : [])]);
   array(value.ingredients, 10); array(value.steps, 8);
   const seen = new Set();
   const result = {
@@ -64,6 +67,12 @@ function parseRecipe(value) {
     steps: value.steps.map(s => text(s, 300)),
     whyRecommended: text(value.whyRecommended, 300),
   };
+  if (Object.hasOwn(value, 'missingIngredients')) {
+    const missing = parseMissingIngredients(value.missingIngredients,
+      () => fail('invalid-argument'));
+    if (result.ingredients.length + missing.length > 10) fail('invalid-argument');
+    if (missing.length) result.missingIngredients = missing;
+  }
   boundedJson(result, 16384);
   return result;
 }
@@ -78,8 +87,12 @@ function parseAttribution(value) {
 const hash = s => createHash('sha256').update(s, 'utf8').digest('hex');
 function canonicalContent(value) {
   const r = parseRecipe(value);
-  return JSON.stringify(['velora.saved-recipe.content.v1', r.title,
-    r.ingredients.map(i => [i.itemId, i.quantity, i.unit]), r.steps, r.whyRecommended]);
+  const content = ['velora.saved-recipe.content.v1', r.title,
+    r.ingredients.map(i => [i.itemId, i.quantity, i.unit]), r.steps, r.whyRecommended];
+  if (r.missingIngredients?.length) {
+    content.push(r.missingIngredients.map(i => [i.name, i.quantity, i.unit]));
+  }
+  return JSON.stringify(content);
 }
 function identity(projectId, cafeId, value) {
   if (!validId(projectId) || !validId(cafeId)) fail('invalid-argument');

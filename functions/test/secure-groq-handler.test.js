@@ -35,6 +35,9 @@ function fixture(options = {}) {
     getSecret: () => secret, timeoutMs: options.timeoutMs ?? 15000,
     historyEnabled: options.historyEnabled ?? false,
     providerName: options.providerName,
+    parallelProviders: options.parallelProviders,
+    choose: options.choose,
+    diagnose: options.diagnose,
     fallback: options.fallback,
     transport: async (...args) => { calls++; return provider(...args); }});
   const issue = (data = {}, uid = 'a-staff-0') => handler({auth: auth(uid), data: {operation: 'issue', ...expected, ...data}});
@@ -43,6 +46,163 @@ function fixture(options = {}) {
   return {store, q, handler, issue, generate, auth, accounts, advance: ms => { time += ms; },
     provider: fn => { provider = fn; }, secret: value => { secret = value; }, calls: () => calls};
 }
+for (const [max, coin, counts] of [[1, 0, [1, 0]], [1, 1, [0, 1]], [2, 0, [1, 1]],
+  [3, 0, [2, 1]], [3, 1, [1, 2]]]) {
+  test(`parallel allocation ${max}/${coin} starts both legs before either resolves`, async () => {
+    const seen = [0, 0], releases = [];
+    const providers = ['gemini', 'groq'].map((providerName, i) => ({
+      providerName, getSecret: () => 'synthetic-' + providerName,
+      transport: async (_, req) => {
+        const input = JSON.parse(JSON.parse(req.body).messages[1].content);
+        seen[i] = input.maxRecipes;
+        await new Promise(resolve => {
+          releases.push(resolve);
+          if (releases.length === counts.filter(Boolean).length) releases.forEach(release => release());
+        });
+        return response(Array.from({length: input.maxRecipes}, (_, j) => ({...recipe, title: providerName + j})));
+      },
+    }));
+    const f = fixture({providerName: 'gemini', historyEnabled: true, parallelProviders: providers, choose: () => coin});
+    const {ticketId} = await f.issue({maxRecipes: max});
+    const result = await f.generate(ticketId, {maxRecipes: max});
+    assert.deepEqual(seen, counts);
+    assert.equal(result.recipes.length, max);
+    assert.equal(result.provider, max > 1 ? 'mixed' : providers[coin].providerName);
+    if (max > 1) assert.deepEqual(result.recipeProviders, result.recipes.map(r => r.title.slice(0,-1)));
+    assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, counts.filter(Boolean).length);
+  });
+}
+function parallelFixture(behaviors, options = {}) {
+  const inputs = [], diagnostics = [];
+  const parallelProviders = Object.entries(behaviors).map(([providerName, run]) => ({
+    providerName, getSecret: () => 'synthetic-' + providerName,
+    transport: async (_, request) => {
+      const input = JSON.parse(JSON.parse(request.body).messages[1].content);
+      inputs.push({providerName, input});
+      return run(input);
+    },
+  }));
+  const f = fixture({historyEnabled: true, providerName: parallelProviders[0].providerName,
+    parallelProviders, choose: () => 0, diagnose: (...value) => diagnostics.push(value), ...options});
+  return {...f, inputs, diagnostics, status: (ticketId, maxRecipes) => f.handler({
+    auth: f.auth('a-staff-0'), data: {...expected, operation: 'status', ticketId, maxRecipes},
+  })};
+}
+const historyPath = 'cafes/a/recipe_history/current';
+for (const [category, ingredient] of [
+  ['ingredient-id', {itemId: 'Ingredient'}], ['ingredient-unit', {unit: 'g'}],
+  ['insufficient-stock', {quantity: 11}], ['fractional-pcs', {quantity: 0.5}],
+]) test('partial mixed history survives independent rejection: ' + category, async () => {
+  const invalid = {...recipe, ingredients: [{...recipe.ingredients[0], ...ingredient}]};
+  const f = parallelFixture({gemini: () => response([invalid, recipe]),
+    groq: () => response([{...recipe, title: 'Second dish'}])});
+  const {ticketId} = await f.issue({maxRecipes: 3});
+  const result = await f.generate(ticketId, {maxRecipes: 3});
+  assert.deepEqual(result.recipeProviders, ['gemini', 'groq']);
+  assert.deepEqual(f.diagnostics, [['recipe-validation', category]]);
+  const history = f.store.docs.get(historyPath);
+  assert.deepEqual(Object.fromEntries(history.entries.map(e => [e.recipe.title, e.provider])),
+    {'Simple dish': 'gemini', 'Second dish': 'groq'});
+  const previous = structuredClone([...f.store.docs]);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await f.status(ticketId, 3), result);
+  assert.deepEqual([...f.store.docs], previous);
+  f.store.put(historyPath, {...history, entries: history.entries.slice(1)});
+  assert.deepEqual(await f.status(ticketId, 3), {status: 'unavailable'});
+  assert.equal(f.inputs.length, 2);
+});
+for (const [name, failLeg, state] of [
+  ['malformed envelope', () => Response.json({}), 'completed'],
+  ['explicit rejection', () => new Response(null, {status: 429}), 'completed'],
+  ['timeout', () => new Promise(() => {}), 'quarantined'],
+]) test('one valid provider and ' + name + ' return a recoverable result', async () => {
+  const f = parallelFixture({gemini: failLeg, groq: () => response()}, {timeoutMs: 100});
+  const {ticketId} = await f.issue({maxRecipes: 2});
+  const result = await f.generate(ticketId, {maxRecipes: 2});
+  assert.equal(result.provider, 'groq');
+  assert.equal(result.recipes.length, 1);
+  assert.equal(f.store.docs.get('ai_generation_tickets/' + ticketId).state, state);
+  assert.equal(Boolean(f.store.docs.get('ai_usage_workspaces/a').lock), state === 'quarantined');
+  assert.deepEqual(await f.status(ticketId, 2), result);
+  assert.equal(f.inputs.length, 2);
+});
+for (const [name, run, errorCode, state] of [
+  ['malformed', () => Response.json({}), 'data-loss', 'completed'],
+  ['rejected', () => new Response(null, {status: 429}), 'provider-rejected', 'completed'],
+  ['timeout', () => new Promise(() => {}), 'provider-timeout', 'quarantined'],
+  ['unknown', () => {throw Error('private diagnostic');}, 'unavailable', 'quarantined'],
+]) test('both provider responses ' + name + ' cannot publish history', async () => {
+  const f = parallelFixture({gemini: run, groq: run}, {timeoutMs: 100});
+  const {ticketId} = await f.issue({maxRecipes: 2});
+  await assert.rejects(f.generate(ticketId, {maxRecipes: 2}), code(errorCode));
+  assert.deepEqual(await f.status(ticketId, 2), {status: 'unavailable'});
+  assert.equal(f.store.docs.has(historyPath), false);
+  assert.equal(f.store.docs.get('ai_generation_tickets/' + ticketId).state, state);
+  assert.equal(f.inputs.length, 2);
+});
+test('valid empty generation is recoverable with no history rows', async () => {
+  const f = parallelFixture({gemini: () => response([]), groq: () => response([])});
+  const {ticketId} = await f.issue({maxRecipes: 3});
+  const result = await f.generate(ticketId, {maxRecipes: 3});
+  assert.equal(result.status, 'no_suggestions');
+  assert.deepEqual(await f.status(ticketId, 3), result);
+  assert.equal(f.store.docs.has(historyPath), false);
+});
+test('eligible stock is expiry-ranked before the 20-item limit; dishes ranked and deduplicated', async () => {
+  const dish = (title, itemId) => ({...recipe, title, ingredients: [{itemId, quantity: 1, unit: 'pcs'}]});
+  const f = parallelFixture({gemini: () => response([dish('Later dish', 'i2'), dish('Same Dish', 'i2')]),
+    groq: () => response([dish('same dish', 'i1')])});
+  const item = f.store.docs.get('cafes/a/inventory/item-1');
+  for (let i = 1; i <= 23; i++) f.store.put('cafes/a/inventory/z' + i, {...item, name: 'Stock ' + i,
+    expiryDate: new Date(i === 23 ? '2026-11-06' : '2026-12-20')});
+  for (const [id, change] of Object.entries({old: {expiryDate: new Date('2026-11-05')},
+    archived: {lifecycleState: 'archived'}, zero: {quantity: 0}})) {
+    f.store.put('cafes/a/inventory/' + id, {...item, name: id, ...change});
+  }
+  f.store.put('cafes/a', {...f.store.docs.get('cafes/a'), businessType: 'Bakery'});
+  const inventory = () => [...f.store.docs].filter(([path]) => path.includes('/inventory/'));
+  const previous = structuredClone(inventory());
+  const {ticketId} = await f.issue({maxRecipes: 3});
+  const result = await f.generate(ticketId, {maxRecipes: 3});
+  assert.deepEqual(result.inventorySelection, {eligibleCount: 24, usedCount: 20});
+  assert.deepEqual(result.recipes.map(r => r.title), ['same dish', 'Later dish']);
+  assert.deepEqual(result.recipeProviders, ['groq','gemini']);
+  assert.deepEqual(f.inputs[0].input.inventory, f.inputs[1].input.inventory);
+  const input = f.inputs[0].input;
+  assert.equal(input.businessType, 'Bakery');
+  assert.equal(input.inventory[0].name, 'Stock 23');
+  assert.equal(input.inventory[0].expiryDate, '2026-11-06');
+  assert.ok(input.inventory.every(i => !['old','archived','zero'].includes(i.name)));
+  assert.deepEqual(await f.status(ticketId, 3), result);
+  assert.deepEqual(inventory(), previous);
+});
+test('single eligible provider receives entire allocation without fallback', async () => {
+  const f = parallelFixture({groq: input => response(Array.from({length: input.maxRecipes},
+    (_, i) => ({...recipe, title: 'Dish ' + i})))});
+  const {ticketId} = await f.issue({maxRecipes: 3});
+  const result = await f.generate(ticketId, {maxRecipes: 3});
+  assert.deepEqual(f.inputs.map(r => r.input.maxRecipes), [3]);
+  assert.equal(result.provider, 'groq');
+  assert.equal(result.recipes.length, 3);
+});
+for (const mode of ['revoked','stock','quota']) test('parallel result respects ' + mode, async () => {
+  const f = parallelFixture({gemini: () => {
+    if (mode === 'revoked') f.accounts.get('a-staff-0').disabled = true;
+    if (mode === 'stock') {
+      const path = 'cafes/a/inventory/item-1';
+      f.store.put(path, {...f.store.docs.get(path), quantity: 4});
+    }
+    return response();
+  }, groq: () => response()});
+  const {ticketId} = await f.issue({maxRecipes: 2});
+  if (mode === 'quota') {
+    const path = 'ai_usage_users/a-staff-0';
+    f.store.put(path, {...f.store.docs.get(path), admitted: 9});
+  }
+  await assert.rejects(f.generate(ticketId, {maxRecipes: 2}),
+    code({revoked: 'unauthenticated', stock: 'aborted', quota: 'resource-exhausted'}[mode]));
+  assert.equal(f.inputs.length, mode === 'quota' ? 0 : 2);
+  assert.equal(f.store.docs.has(historyPath), false);
+});
 test('bound issuance and successful fresh response use opaque IDs, no persisted result', async () => {
   const f = fixture(); let request;
   f.provider(async (url, options) => { request = {url, ...options}; return response(); });
@@ -291,6 +451,31 @@ test('DeepSeek-only mode retains actual provider identity', async () => {
   assert.equal(f.calls(), 1);
 });
 
+test('delayed Gemini completion with thought and split text yields one canonical result', async () => {
+  const {createDiscoverProviderRouter} = await import('../runtime/discover-provider-router.mjs');
+  const env = {VELORA_GEMINI_API_KEY: 'synthetic-gemini-placeholder', VELORA_GROQ_API_KEY: 'synthetic-groq-placeholder'};
+  let sends = 0;
+  const router = createDiscoverProviderRouter(env, async (url, options) => {
+    sends++;
+    assert.equal(new URL(url).hostname, 'generativelanguage.googleapis.com');
+    assert.ok(JSON.parse(options.body).generationConfig.responseSchema);
+    await new Promise(resolve => setTimeout(resolve, 25));
+    const text = JSON.stringify({recipes: [recipe]});
+    return Response.json({candidates: [{finishReason: 'STOP', content: {parts: [
+      {thought: true, text: 'provider-only'}, {text: text.slice(0, 20)}, {text: text.slice(20)},
+    ]}}]});
+  });
+  const f = fixture({...router, timeoutMs: 1000});
+  f.secret(router.getSecret());
+  f.provider(router.transport);
+  const {ticketId} = await f.issue();
+  const result = await f.generate(ticketId);
+  assert.equal(result.provider, 'gemini');
+  assert.deepEqual(result.recipes, [{...recipe, ingredients: [{itemId: 'item-1', quantity: 1, unit: 'pcs'}]}]);
+  assert.equal(sends, 1);
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 1);
+});
+
 test('Explicit Groq 429 permits one fallback and one quota charge', async () => {
   let fallbackCalls = 0;
 
@@ -526,7 +711,11 @@ for (const businessType of [
     assert.equal(context.businessType, businessType);
     assert.ok(context.inventory.length > 0);
     assert.equal(context.inventory[0].id, 'i1');
-    assert.match(requestBody.messages[0].content, /Never add unlisted ingredients/);
+    assert.match(requestBody.messages[0].content, /Never add unlisted inventory IDs/);
+    assert.match(requestBody.messages[0].content, /at most two additional ingredients in missingIngredients/);
+    assert.match(requestBody.messages[0].content, /Do not assign inventory IDs to missing ingredients/);
+    assert.match(requestBody.messages[0].content, /Every edible ingredient mentioned in the steps must appear in ingredients or missingIngredients/);
+    assert.match(requestBody.messages[0].content, /Never recommend using expired ingredients/);
     assert.match(requestBody.messages[0].content, /74 degrees Celsius/);
     assert.equal(f.calls(), 1);
   });

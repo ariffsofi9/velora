@@ -49,7 +49,7 @@ SecureAiHttpsException _error(
 }) => SecureAiHttpsException(
   code,
   outcomeUnknown: unknown,
-  reason: unknown ? 'outcome-unknown' : reason,
+  reason: unknown && code != 'provider-timeout' ? 'outcome-unknown' : reason,
 );
 bool _integer(Object? n) => n is int && n >= 0 && n <= 9007199254740991;
 bool _id(Object? s) =>
@@ -72,6 +72,7 @@ class _Scope {
   final tickets = <String, _Ticket>{};
   bool busy = false, uncertain = false;
   final recoveryClock = Stopwatch();
+  String? uncertainTicket;
 }
 
 final _scopes = Expando<_Scope>('secure AI transport evidence');
@@ -83,7 +84,8 @@ final _scopes = Expando<_Scope>('secure AI transport evidence');
 /// are not durable recovery. Do not replace this scope to escape uncertainty.
 /// Configure the containing service's timeout above completionBudget so this
 /// adapter can classify uncertainty and finish bounded cleanup first.
-class SecureAiHttpsTransport implements SecureAiTransport {
+class SecureAiHttpsTransport
+    implements SecureAiTransport, SecureAiResultRecovery {
   final AndroidPilotPolicy pilotPolicy;
   bool get _policyAllowed =>
       pilotPolicy.state == AndroidPilotState.normal ||
@@ -137,7 +139,7 @@ class SecureAiHttpsTransport implements SecureAiTransport {
         ).hasMatch(endpoint.host) ||
         endpoint.host.endsWith('.localhost') ||
         timeout <= Duration.zero ||
-        timeout > const Duration(seconds: 30) ||
+        timeout > Duration(seconds: real ? 45 : 30) ||
         cleanupTimeout <= Duration.zero ||
         cleanupTimeout > const Duration(seconds: 5)) {
       throw _error('invalid-configuration');
@@ -176,6 +178,78 @@ class SecureAiHttpsTransport implements SecureAiTransport {
   }
 
   @override
+  Future<SecureAiResult?> recoverPending(
+    WorkspaceSession session,
+    int maxRecipes,
+  ) async {
+    if (!available || projectId != HttpsWorkspaceInventory.realProject) {
+      return null;
+    }
+    final state = _scopes[sessionScope];
+    final id = state?.uncertainTicket;
+    if (state == null || id == null || !state.uncertain) return null;
+    if (state.busy) {
+      throw _error('resource-exhausted', reason: 'workspace-busy');
+    }
+    // Let the existing manual recovery window handle expired or unbound evidence.
+    if (state.recoveryClock.elapsed >= const Duration(seconds: 180)) {
+      return null;
+    }
+    final s = _capture(), ticket = state.tickets[id];
+    if (!identical(s.workspace, session) ||
+        ticket == null ||
+        !ticket.session.matches(s) ||
+        ticket.maxRecipes != maxRecipes) {
+      throw _error('aborted');
+    }
+    state.busy = true;
+    try {
+      final raw = await _call(
+        '/ai/status',
+        {
+          'ticketId': id,
+          'expectedCafeId': session.cafeId,
+          'expectedMembershipGeneration': session.membershipGeneration,
+          'maxRecipes': maxRecipes,
+        },
+        s,
+        onDispatch: () {},
+      );
+      _check(s, false);
+      SecureAiResult? result;
+      if (raw.length != 1 || raw['status'] != 'unavailable') {
+        if (raw.length == 1 && raw['status'] == 'pending') {
+          throw _error('unavailable', unknown: true);
+        }
+        validateSecureAiResponseBytes(raw);
+        result = SecureAiResult.parse(raw, id, maxRecipes, isDemo: false);
+      }
+      state.uncertain = false;
+      state.uncertainTicket = null;
+      state.tickets.remove(id);
+      state.recoveryClock
+        ..stop()
+        ..reset();
+      if (result == null) throw _error('unavailable');
+      return result;
+    } on SecureAiHttpsException catch (e) {
+      if (!state.uncertain ||
+          [
+            'aborted',
+            'unauthenticated',
+            'permission-denied',
+          ].contains(e.code)) {
+        rethrow;
+      }
+      throw _error('unavailable', unknown: true);
+    } catch (_) {
+      throw _error('unavailable', unknown: true);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  @override
   Future<Object?> call(Map<String, Object> input) async {
     if (!_policyAllowed) throw _error('pilot-policy-denied');
     if (!enabled) throw const SecureAiException(SecureAiFailure.unavailable);
@@ -195,6 +269,7 @@ class SecureAiHttpsTransport implements SecureAiTransport {
 
         // A fresh manual issue only. Never replay an old generation.
         state.tickets.clear();
+        state.uncertainTicket = null;
         state.uncertain = false;
         state.recoveryClock.stop();
         state.recoveryClock.reset();
@@ -300,6 +375,9 @@ class SecureAiHttpsTransport implements SecureAiTransport {
           (e is SecureAiHttpsException ? e.outcomeUnknown : dispatched);
       if (owned && unknown) {
         state.uncertain = true;
+        if (input['operation'] == 'generate' && dispatched) {
+          state.uncertainTicket = input['ticketId'] as String;
+        }
         state.recoveryClock
           ..reset()
           ..start();
@@ -424,6 +502,19 @@ class SecureAiHttpsTransport implements SecureAiTransport {
         };
         final code = decoded['error'];
         if (projectId == HttpsWorkspaceInventory.realProject &&
+            path == '/ai/generate' &&
+            decoded.length == 1) {
+          if (response.statusCode == 422 && code == 'data-loss') {
+            throw _error('data-loss', reason: 'invalid-response');
+          }
+          if (response.statusCode == 424 && code == 'provider-rejected') {
+            throw _error('provider-rejected');
+          }
+          if (response.statusCode == 504 && code == 'provider-timeout') {
+            throw _error('provider-timeout', unknown: true);
+          }
+        }
+        if (projectId == HttpsWorkspaceInventory.realProject &&
             response.statusCode == 429 &&
             code == 'resource-exhausted') {
           if (decoded.length == 1) throw _error(code, reason: 'workspace-busy');
@@ -446,6 +537,7 @@ class SecureAiHttpsTransport implements SecureAiTransport {
             reason: switch (code) {
               'already-exists' => 'ticket-replayed',
               'invalid-argument' || 'too-large' => 'invalid-request',
+              'data-loss' => 'invalid-response',
               _ => null,
             },
           );

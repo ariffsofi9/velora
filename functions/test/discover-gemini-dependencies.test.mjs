@@ -58,6 +58,10 @@ test('Gemini translates trusted request and response envelopes', async () => {
 
     assert.equal(sent.generationConfig.responseMimeType, 'application/json');
     assert.equal(sent.generationConfig.maxOutputTokens, 2048);
+    const recipe = sent.generationConfig.responseSchema.properties.recipes.items;
+    assert.deepEqual(recipe.required, ['title', 'ingredients', 'steps', 'whyRecommended']);
+    assert.deepEqual(recipe.properties.ingredients.items.required, ['itemId', 'quantity', 'unit']);
+    assert.equal(recipe.properties.ingredients.items.properties.quantity.type, 'NUMBER');
     assert.equal(sent.systemInstruction.parts[0].text, payload.messages[0].content);
     assert.equal(sent.contents[0].parts[0].text, payload.messages[1].content);
 

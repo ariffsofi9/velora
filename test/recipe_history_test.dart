@@ -82,6 +82,39 @@ void main() {
     expect(result.entries.single.missingIngredients, ['rice']);
   });
 
+  for (final declared in [
+    [
+      {'name': 'Ginger', 'quantity': 25, 'unit': 'g'},
+    ],
+    [
+      {'name': 'Ginger', 'quantity': 25, 'unit': 'g'},
+      {'name': 'Oil', 'quantity': 0.125, 'unit': 'L'},
+    ],
+  ]) {
+    test(
+      'history preserves ${declared.length} declared missing ingredients',
+      () {
+        Map<String, Object?> withAvailability(bool canPrepare) {
+          final input = entry(canPrepare: canPrepare);
+          final recipe = input['recipe']! as Map<String, Object?>;
+          return {
+            ...input,
+            'recipe': {...recipe, 'missingIngredients': declared},
+          };
+        }
+
+        final parsed = parse(history([withAvailability(false)])).entries.single;
+        expect(parsed.canPrepare, isFalse);
+        expect(parsed.missingIngredients, isEmpty);
+        expect(parsed.recipe.toJson()['missingIngredients'], declared);
+        expect(
+          () => parse(history([withAvailability(true)])),
+          throwsFormatException,
+        );
+      },
+    );
+  }
+
   test('rejects inconsistent availability', () {
     expect(
       () => parse(

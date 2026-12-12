@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import 'services/android_pilot_policy.dart';
 import 'services/firebase_startup_config.dart';
+import 'services/real_workspace_origin.dart';
 import 'core/theme/app_theme.dart';
 import 'core/localization/app_language.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -40,6 +41,7 @@ Future<void> main() async {
         if (kIsWeb &&
             options.projectId == AndroidPilotPolicy.approvedProject &&
             configuration.cloudProject == null &&
+            !_isApprovedHostedWebOrigin(Uri.base) &&
             !_isLocalWebDebugOrigin(Uri.base)) {
           throw FirebaseConfigurationException(
             'Launch REAL Firebase with '
@@ -86,6 +88,9 @@ Future<void> main() async {
     ),
   );
 }
+
+bool _isApprovedHostedWebOrigin(Uri uri) =>
+    uri.scheme == 'https' && isApprovedWorkspaceBrowserOrigin(uri.origin);
 
 bool _isLocalWebDebugOrigin(Uri uri) =>
     kDebugMode &&

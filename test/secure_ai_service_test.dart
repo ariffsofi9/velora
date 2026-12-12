@@ -3,6 +3,7 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/secure_ai_service.dart';
 import 'package:velora/services/workspace_session.dart';
@@ -83,6 +84,98 @@ class _ProbeTransport implements SecureAiTransport {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('persistent results are scoped and reject corrupted storage', () async {
+    SharedPreferences.setMockInitialValues({});
+    final original = session('cache-cafe', 7);
+    var current = original;
+    SecureAiService cache([String project = 'velora-73222']) => SecureAiService(
+      pilotPolicy: _normalPolicy,
+      currentSession: () => current,
+      cacheProjectId: project,
+    );
+    final response = result();
+    final first = (response['recipes'] as List).single as Map;
+    response.addAll({
+      'provider': 'mixed',
+      'recipeProviders': ['groq', 'gemini'],
+      'recipes': [
+        first,
+        {
+          ...first,
+          'title': 'Second dish',
+          'missingIngredients': [
+            {'name': 'Oil', 'quantity': 0.125, 'unit': 'L'},
+          ],
+        },
+      ],
+    });
+    final generated = SecureAiResult.parse(response, ticket, 2, isDemo: false);
+    await cache().cacheSuccessfulResult(original, generated, 2);
+    final pending = cache().restoreCached(original);
+    current = session('another-cafe', 7);
+    expect(await pending, isNull);
+    expect(await cache().restoreCached(current), isNull);
+    current = session('cache-cafe', 8);
+    expect(await cache().restoreCached(current), isNull);
+    current = WorkspaceSession.fromVerified(
+      CafeWorkspace(
+        cafeId: 'cache-cafe',
+        uid: 'another-staff',
+        ownerUid: 'owner',
+        role: CafeRole.staff,
+        membershipGeneration: 7,
+      ),
+    );
+    expect(await cache().restoreCached(current), isNull);
+    current = session('cache-cafe', 7);
+    expect(await cache('another-project').restoreCached(current), isNull);
+    final restored = await cache().restoreCached(current);
+    expect(
+      restored?.result.recipes.map((recipe) => recipe.toRecipeJson()).toList(),
+      generated.recipes.map((recipe) => recipe.toRecipeJson()).toList(),
+    );
+    expect(restored?.result.recipes.map((recipe) => recipe.provider), [
+      'groq',
+      'gemini',
+    ]);
+    expect(restored?.requested, 2);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(prefs.getKeys().single, '{broken');
+    expect(await cache().restoreCached(current), isNull);
+    current.invalidate();
+    expect(await cache().restoreCached(current), isNull);
+  });
+  test(
+    'mixed partial results retain per-recipe attribution and reject ambiguous provenance',
+    () {
+      final data = result();
+      final recipe = (data['recipes'] as List).single;
+      data.addAll({
+        'provider': 'mixed',
+        'recipes': [recipe, recipe],
+        'recipeProviders': ['groq', 'gemini'],
+      });
+      final parsed = SecureAiResult.parse(data, ticket, 3, isDemo: false);
+      expect(parsed.recipes.map((recipe) => recipe.provider), [
+        'groq',
+        'gemini',
+      ]);
+      for (final bad in [
+        [],
+        ['gemini'],
+        ['groq', 'groq'],
+        ['gemini', 'deepseek'],
+      ]) {
+        data['recipeProviders'] = bad;
+        expect(
+          () => SecureAiResult.parse(data, ticket, 3, isDemo: false),
+          throwsA(failure(SecureAiFailure.invalidResponse)),
+        );
+      }
+    },
+  );
   test('DeepSeek result preserves actual provider attribution', () {
     final data = result()..['provider'] = 'deepseek';
 
