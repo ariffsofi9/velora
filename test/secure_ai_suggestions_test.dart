@@ -819,7 +819,7 @@ void main() {
     expect(
       tester
           .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Confirm & Deduct Stock'),
+            find.widgetWithText(FilledButton, 'Confirm & Cook'),
           )
           .onPressed,
       isNull,

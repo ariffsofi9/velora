@@ -119,7 +119,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
   }
 
   String _label(RecipeAvailability status, bool ms) => switch (status) {
-    RecipeAvailability.available => ms ? 'Tersedia' : 'Available',
+    RecipeAvailability.available => ms ? 'Sedia digunakan' : 'Ready to use',
     RecipeAvailability.missing => ms ? 'Bahan tiada' : 'Unavailable',
     RecipeAvailability.insufficient =>
       ms ? 'Stok tidak mencukupi' : 'Insufficient stock',
@@ -221,7 +221,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
         ),
         Flexible(
           child: Text(
-            ms
+            updateSheet != null
+                ? '$_portions×'
+                : ms
                 ? '$_portions hidangan'
                 : '$_portions ${_portions == 1 ? 'portion' : 'portions'}',
             textAlign: TextAlign.center,
@@ -317,12 +319,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     );
   }
 
-  Widget _ingredientRows(bool ms, {required bool review, int? limit}) {
+  Widget _ingredientRows(bool ms, {int? limit}) {
     final now = DateTime.now();
     final ingredients = widget.recipe.ingredients;
-    final visible = review || limit == null
-        ? ingredients
-        : ingredients.take(limit);
+    final visible = limit == null ? ingredients : ingredients.take(limit);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -336,7 +336,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 ingredient,
                 widget.inventory.value,
                 now,
-                portions: review ? _portions : 1,
+                portions: 1,
               );
 
               final available = row.status == RecipeAvailability.available;
@@ -350,8 +350,6 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                   '${item.quantity} ${item.unit} ${ms ? 'dalam stok' : 'in stock'}',
                 if (row.shortage case final shortage?)
                   '${ms ? 'Kekurangan' : 'Shortage'} $shortage',
-                if (review && row.remaining != null)
-                  '${ms ? 'Baki' : 'Remaining'} ${row.remaining}',
               ];
 
               final quantity = Row(
@@ -379,9 +377,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
               return Column(
                 children: [
                   ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 60),
+                    constraints: const BoxConstraints(minHeight: 52),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final compact =
@@ -394,18 +392,18 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: SizedBox.square(
-                                  dimension: 40,
+                                  dimension: 36,
                                   child: InventoryItemPhoto(
                                     reference: row.item?.imageUrl ?? '',
                                     fallback: Icon(
                                       Icons.kitchen_outlined,
-                                      size: 20,
+                                      size: 18,
                                       color: colors.onSurfaceVariant,
                                     ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
+                              const SizedBox(width: 8),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -418,13 +416,13 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                             fontWeight: FontWeight.w500,
                                           ),
                                     ),
-                                    const SizedBox(height: 4),
+                                    const SizedBox(height: 2),
                                     Text(
                                       details.first,
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
-                                            fontSize: 11,
-                                            height: 1.35,
+                                            fontSize: 12,
+                                            height: 1.25,
                                             color: statusColor,
                                           ),
                                     ),
@@ -433,13 +431,13 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                         detail,
                                         style: theme.textTheme.bodySmall
                                             ?.copyWith(
-                                              fontSize: 11,
-                                              height: 1.35,
+                                              fontSize: 12,
+                                              height: 1.25,
                                               color: colors.onSurfaceVariant,
                                             ),
                                       ),
                                     if (compact) ...[
-                                      const SizedBox(height: 6),
+                                      const SizedBox(height: 4),
                                       quantity,
                                     ],
                                   ],
@@ -474,35 +472,29 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
 
   Widget _instruction(BuildContext context, int index, String step, bool ms) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
+          SizedBox(
             width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: colors.primary.withValues(alpha: 0.10),
-            ),
             child: Text(
-              '${index + 1}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.primary,
-                fontSize: 12,
+              '${index + 1}.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontSize: 13,
                 fontWeight: FontWeight.w600,
+                height: 1.5,
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(step, style: _bodyStyle(context)),
+            child: Text(
+              step,
+              style: _bodyStyle(context)?.copyWith(height: 1.5),
             ),
           ),
         ],
@@ -516,7 +508,6 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     }
 
     _portions = 1;
-    var expanded = false;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -531,6 +522,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 mounted && widget.access.value && widget.isCurrent();
 
             final theme = Theme.of(context);
+            final colors = theme.colorScheme;
 
             final rows = current
                 ? widget.recipe.ingredients
@@ -554,25 +546,22 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                     ) ==
                     true;
 
-            final statusColor = _statusColor(
-              context,
-              ready
-                  ? RecipeAvailability.available
-                  : widget.inventory.value == null
-                  ? RecipeAvailability.unknown
-                  : RecipeAvailability.insufficient,
+            final small = theme.textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              height: 1.4,
             );
 
             return SafeArea(
+              top: false,
               child: Center(
                 heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxWidth: 600,
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.78,
+                    maxWidth: 520,
+                    maxHeight: MediaQuery.sizeOf(context).height * .82,
                   ),
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -594,17 +583,28 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                           ],
                         ),
                         if (!current)
-                          Text(
-                            ms
-                                ? 'Akses ruang kerja telah berubah.'
-                                : 'Workspace access has changed.',
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              ms
+                                  ? 'Akses ruang kerja telah berubah.'
+                                  : 'Workspace access has changed.',
+                              style: small,
+                            ),
                           )
                         else ...[
-                          Text(widget.recipe.title, style: _bodyStyle(context)),
-                          const SizedBox(height: 16),
+                          Text(
+                            widget.recipe.title,
+                            style: small?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
                             crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
                             children: [
                               Text(
                                 ms ? 'Kuantiti resipi' : 'Recipe quantity',
@@ -613,71 +613,114 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                               _stepper(ms, () => setSheetState(() {})),
                             ],
                           ),
-                          const Divider(),
-                          const SizedBox(height: 8),
-                          _statusLine(
-                            context,
-                            icon: ready
-                                ? Icons.check_circle_outline
-                                : Icons.info_outline,
-                            text: ready
-                                ? (ms ? 'Stok mencukupi' : 'Sufficient stock')
-                                : widget.inventory.value == null
-                                ? _label(RecipeAvailability.unknown, ms)
-                                : (ms ? 'Semak bahan' : 'Check ingredients'),
-                            color: statusColor,
-                          ),
-                          const SizedBox(height: 8),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () =>
-                                setSheetState(() => expanded = !expanded),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      ms
-                                          ? 'Lihat potongan stok'
-                                          : 'View deduction',
-                                      style: _sectionStyle(context),
-                                    ),
-                                  ),
-                                  Icon(
-                                    expanded
-                                        ? Icons.expand_less
-                                        : Icons.expand_more,
-                                    size: 20,
-                                  ),
-                                ],
-                              ),
+                          Text(
+                            ms
+                                ? 'Berapa kali resipi ini ingin disediakan?'
+                                : 'How many times to prepare this recipe?',
+                            style: small?.copyWith(
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
-                          if (expanded || !ready)
-                            _ingredientRows(ms, review: true),
+                          const SizedBox(height: 12),
+                          const Divider(height: 1),
+                          const SizedBox(height: 16),
+                          Text(
+                            ms ? 'Stok untuk ditolak' : 'Stock to deduct',
+                            style: _sectionStyle(context),
+                          ),
+                          const SizedBox(height: 8),
+                          if (rows != null)
+                            for (final entry in rows.indexed)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 7,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      flex: 5,
+                                      child: Text(
+                                        entry.$2.item?.name ??
+                                            (ms
+                                                ? 'Bahan tiada'
+                                                : 'Unavailable'),
+                                        style: small?.copyWith(
+                                          color: colors.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 3,
+                                      child: Text(
+                                        '−${entry.$2.required}',
+                                        textAlign: TextAlign.end,
+                                        style: small?.copyWith(
+                                          color: colors.onSurface,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Tooltip(
+                                      message: _label(entry.$2.status, ms),
+                                      child: Icon(
+                                        entry.$2.status ==
+                                                RecipeAvailability.available
+                                            ? Icons.check_circle_outline
+                                            : Icons.info_outline,
+                                        size: 15,
+                                        color: _statusColor(
+                                          context,
+                                          entry.$2.status,
+                                        ),
+                                        semanticLabel: _label(
+                                          entry.$2.status,
+                                          ms,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          if (!ready) ...[
+                            const SizedBox(height: 8),
+                            _statusLine(
+                              context,
+                              icon: Icons.info_outline,
+                              text: widget.inventory.value == null
+                                  ? _label(RecipeAvailability.unknown, ms)
+                                  : (ms ? 'Semak bahan' : 'Check ingredients'),
+                              color: _statusColor(
+                                context,
+                                widget.inventory.value == null
+                                    ? RecipeAvailability.unknown
+                                    : RecipeAvailability.insufficient,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          const Divider(height: 1),
                           const SizedBox(height: 12),
                           Text(
                             ms
                                 ? 'Potongan stok untuk resipi belum tersedia.'
-                                : 'Stock deduction for recipes is currently unavailable.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                                : 'Stock deduction is currently unavailable.',
+                            style: small?.copyWith(
+                              color: colors.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           FilledButton(
                             onPressed: null,
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 48),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
                             child: Text(
-                              ms
-                                  ? 'Sahkan dan Tolak Stok'
-                                  : 'Confirm & Deduct Stock',
+                              ms ? 'Sahkan dan Masak' : 'Confirm & Cook',
                             ),
                           ),
                         ],
@@ -838,7 +881,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                             children: [
                               _ingredientRows(
                                 ms,
-                                review: false,
+
                                 limit: _ingredientsExpanded
                                     ? null
                                     : _visibleIngredientLimit,
@@ -861,13 +904,18 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                 ListTile(
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
-                                  title: Text(item.name),
+                                  minTileHeight: 52,
+                                  title: Text(
+                                    item.name,
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                                   subtitle: Text(
                                     declared[item.name] ==
                                             RecipeAvailability.missing
-                                        ? (ms
-                                              ? 'Bahan tiada'
-                                              : 'Missing ingredient')
+                                        ? (ms ? 'Bahan tiada' : 'Unavailable')
                                         : _label(declared[item.name]!, ms),
                                   ),
                                   trailing: Text(
