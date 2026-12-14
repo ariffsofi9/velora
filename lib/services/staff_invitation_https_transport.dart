@@ -12,19 +12,25 @@ import 'staff_https_service.dart';
 class InvitationHttpsSession {
   final String uid, projectId;
   final int revision;
+  final int authorityRevision;
   final bool emailVerified;
+  final bool ownerAccess;
   const InvitationHttpsSession({
     required this.uid,
     required this.projectId,
     required this.revision,
+    this.authorityRevision = 0,
     required this.emailVerified,
+    this.ownerAccess = false,
   });
   bool matches(InvitationHttpsSession? other) =>
       other != null &&
       uid == other.uid &&
       projectId == other.projectId &&
       revision == other.revision &&
-      emailVerified == other.emailVerified;
+      authorityRevision == other.authorityRevision &&
+      emailVerified == other.emailVerified &&
+      ownerAccess == other.ownerAccess;
 }
 
 /// Unwired foundation. The composition owner supplies the HTTP client, the current
@@ -122,13 +128,13 @@ class HttpsStaffInvitations implements StaffInvitations {
         StaffInvitationCreation.forSession(sessionScope, session.uid).blocked;
   }
 
-  InvitationHttpsSession _session() {
+  InvitationHttpsSession _session({bool redeeming = false}) {
     final session = currentSession();
     if (session == null ||
         session.uid.isEmpty ||
         session.revision < 0 ||
         session.projectId != projectId ||
-        !session.emailVerified) {
+        (!session.emailVerified && (redeeming || !session.ownerAccess))) {
       throw const StaffInvitationTransportException(
         'unauthenticated',
         outcomeUnknown: false,
@@ -194,21 +200,40 @@ class HttpsStaffInvitations implements StaffInvitations {
         ..body = body;
       check();
       if (pendingOperation != null) {
+        final recovery = journal;
         try {
-          final recovery = journal;
           if (recovery == null) throw const InvitationRecoveryFailure();
           await recovery.prepare(pendingOperation);
         } catch (_) {
-          StaffInvitationCreation.forSession(
-            sessionScope,
-            session.uid,
-          ).requireReconciliation();
+          final previous = await recovery
+              ?.load(projectId, session.uid)
+              .onError((_, _) => null);
+          check();
+          if (previous?.state == 'pending') {
+            StaffInvitationCreation.forSession(
+              sessionScope,
+              session.uid,
+            ).requireReconciliation();
+            throw const StaffInvitationTransportException(
+              'previous-invitation-unconfirmed',
+              outcomeUnknown: false,
+            );
+          }
           throw const StaffInvitationTransportException(
-            'unavailable',
+            'invitation-storage-unavailable',
             outcomeUnknown: false,
           );
         }
-        check();
+        if (!active || changed || !session.matches(currentSession())) {
+          // The journal write finished, but this invocation never sent the request.
+          // Settle only the exact record this invocation prepared.
+          if (projectId == StaffHttpsService.realProject) {
+            await journal!.settleDefiniteResponse(pendingOperation);
+          } else {
+            journal!.recordDefiniteResponse(pendingOperation);
+          }
+          check();
+        }
       }
       onStage?.call(StaffRedeemStage.callableInvocation);
       dispatched = true;
@@ -288,12 +313,12 @@ class HttpsStaffInvitations implements StaffInvitations {
         if (code is String &&
             codes[code] == response.statusCode &&
             decoded.keys.every((key) => key == 'error')) {
+          final reason = response.headers['x-velora-invitation-reason'];
           if (path == '/staff/create' &&
               code == 'failed-precondition' &&
-              response.headers['x-velora-invitation-reason'] ==
-                  'invitation-pending') {
-            throw const StaffInvitationTransportException(
-              'invitation-pending',
+              (reason == 'invitation-pending' || reason == 'self-invitation')) {
+            throw StaffInvitationTransportException(
+              reason!,
               outcomeUnknown: false,
             );
           }
@@ -441,6 +466,7 @@ class HttpsStaffInvitations implements StaffInvitations {
                 'invalid-argument',
                 'failed-precondition',
                 'invitation-pending',
+                'self-invitation',
                 'resource-exhausted',
                 'not-found',
               ].contains(failure.code)) {
@@ -493,7 +519,28 @@ class HttpsStaffInvitations implements StaffInvitations {
         session,
         onStage: (value) => stage = value,
       );
-      return InvitationReceiptObservation.parse(response);
+      final observation = InvitationReceiptObservation.parse(response);
+
+      if (operation.state == 'pending' && observation.state == 'committed') {
+        if (!session.matches(_session())) {
+          throw const InvitationRecoveryFailure();
+        }
+
+        await recovery
+            .settleCommittedObservation(operation, observation)
+            .timeout(timeout);
+
+        if (!session.matches(_session())) {
+          throw const InvitationRecoveryFailure();
+        }
+
+        StaffInvitationCreation.forSession(
+          sessionScope,
+          session.uid,
+        ).acknowledgeCommittedRecovery();
+      }
+
+      return observation;
     } catch (error) {
       throw StaffInvitationFailure.fromError(stage, error);
     }
@@ -538,7 +585,7 @@ class HttpsStaffInvitations implements StaffInvitations {
   Future<void> redeem(String code) async {
     _requirePolicy();
     try {
-      final session = _session();
+      final session = _session(redeeming: true);
       await StaffInvitationAcknowledgement.confirm(
         'joined',
         () => _call('/staff/redeem', {'code': code.trim()}, session),

@@ -33,6 +33,8 @@
         "VELORA_FIREBASE_PROJECT": "velora-73222",
         "VELORA_DISCOVER_AI": "v1",
         "VELORA_SAVED_RECIPES": "v1",
+        "BREVO_SENDER_EMAIL": "velorasmartinventory@gmail.com",
+        "BREVO_SENDER_NAME": "VELORA",
         "VELORA_PUBLIC_ORIGIN": "https://rest-api.velora-smart-inventory.workers.dev",
         "VELORA_ENABLE_LOCAL_FRONTEND": "true",
         "ADMISSION_PROJECT_LIMIT": "8",

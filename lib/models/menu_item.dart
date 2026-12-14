@@ -75,8 +75,10 @@ class MenuItem {
       updatedBy: data['updatedBy'],
     );
   }
-  String get formattedPrice =>
-      'RM ${priceMinor ~/ 100}.${(priceMinor % 100).toString().padLeft(2, '0')}';
+  String get priceAmount =>
+      '${priceMinor ~/ 100}.${(priceMinor % 100).toString().padLeft(2, '0')}';
+
+  String get formattedPrice => 'RM $priceAmount';
 }
 
 class MenuDraft {

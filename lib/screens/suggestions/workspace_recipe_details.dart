@@ -1,6 +1,11 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../inventory/widgets_inventory/catalog_ingredient_text.dart';
+import '../../core/localization/recipe_title.dart';
 import 'widgets_suggestions/discover_recipe_thumbnail.dart';
 
 import '../../logic/inventory_business_date.dart';
@@ -8,6 +13,7 @@ import '../../logic/inventory_expiry_policy.dart';
 import '../../logic/recipe_stock_preview.dart';
 import '../../models/inventory_item.dart';
 import '../../models/saved_recipe.dart';
+import '../../services/workspace_inventory_https_transport.dart';
 import '../inventory/add_item/widgets_add/add_item_text_field.dart';
 
 class WorkspaceRecipeDetails extends StatefulWidget {
@@ -19,6 +25,8 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     required this.isCurrent,
     this.bookmark,
     this.metadata,
+    this.cookNow,
+    this.onCooked,
   });
 
   final SavedRecipeContent recipe;
@@ -27,6 +35,8 @@ class WorkspaceRecipeDetails extends StatefulWidget {
   final bool Function() isCurrent;
   final Widget? bookmark;
   final Widget? metadata;
+  final WorkspaceInventoryTransport? cookNow;
+  final VoidCallback? onCooked;
 
   @override
   State<WorkspaceRecipeDetails> createState() => _WorkspaceRecipeDetailsState();
@@ -35,6 +45,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
 class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
   int _portions = 1;
   bool _ingredientsExpanded = false;
+  bool _cooking = false;
   static const int _visibleIngredientLimit = 3;
   late final Listenable _changes = Listenable.merge([
     widget.inventory,
@@ -94,9 +105,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
           builder: (context, snapshot) {
             final asset = snapshot.data;
 
-            if (snapshot.connectionState != ConnectionState.done ||
-                snapshot.hasError ||
-                asset == null) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const SizedBox.shrink();
+            }
+            if (snapshot.hasError || asset == null) {
               return fallback();
             }
 
@@ -105,10 +117,12 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
               fit: BoxFit.cover,
               width: double.infinity,
               semanticLabel: ms
-                  ? 'Gambar rujukan ${widget.recipe.title}'
-                  : 'Reference photo of ${widget.recipe.title}',
+                  ? 'Gambar rujukan ${recipeTitleForDisplay(widget.recipe.title, 'ms')}'
+                  : 'Reference photo of ${recipeTitleForDisplay(widget.recipe.title, 'en')}',
               frameBuilder: (context, child, frame, synchronous) {
-                return synchronous || frame != null ? child : fallback();
+                return synchronous || frame != null
+                    ? child
+                    : const SizedBox.shrink();
               },
               errorBuilder: (_, _, _) => fallback(),
             );
@@ -341,9 +355,6 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
 
               final available = row.status == RecipeAvailability.available;
               final statusColor = _statusColor(context, row.status);
-              final name =
-                  row.item?.name ?? (ms ? 'Bahan tiada' : 'Unavailable');
-
               final details = [
                 _label(row.status, ms),
                 if (row.item case final item?)
@@ -408,8 +419,11 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      name,
+                                    CatalogIngredientText(
+                                      row.item,
+                                      fallback: ms
+                                          ? 'Bahan tiada'
+                                          : 'Unavailable',
                                       style: theme.textTheme.bodyMedium
                                           ?.copyWith(
                                             fontSize: 13,
@@ -503,14 +517,32 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
   }
 
   Future<void> _review(bool ms) async {
-    if (!mounted || !widget.access.value || !widget.isCurrent()) {
+    if (!mounted || _cooking || !widget.access.value || !widget.isCurrent()) {
       return;
     }
 
     _portions = 1;
+    final recipe = widget.recipe;
+    final transport = widget.cookNow;
+    final enabled = transport?.supportsRecipeStockOut == true;
+    String? operationId;
+    String? submittedPlan;
+    String? feedback;
+    var finished = false;
+    var uncertain = false;
+
+    bool current() =>
+        mounted &&
+        identical(recipe, widget.recipe) &&
+        identical(transport, widget.cookNow) &&
+        widget.access.value &&
+        widget.isCurrent();
 
     await showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
@@ -518,33 +550,123 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
         builder: (context, setSheetState) => ListenableBuilder(
           listenable: _changes,
           builder: (context, _) {
-            final current =
-                mounted && widget.access.value && widget.isCurrent();
+            final hasAccess = current();
+            final now = DateTime.now();
+            final stock = widget.inventory.value;
+            final portions = _portions;
 
             final theme = Theme.of(context);
             final colors = theme.colorScheme;
 
-            final rows = current
+            final rows = hasAccess
                 ? widget.recipe.ingredients
                       .map(
                         (ingredient) => checkRecipeStock(
                           ingredient,
-                          widget.inventory.value,
-                          DateTime.now(),
-                          portions: _portions,
+                          stock,
+                          now,
+                          portions: portions,
+                          allowUnitNormalization: enabled,
                         ),
                       )
                       .toList()
                 : null;
 
             final ready =
-                current &&
+                hasAccess &&
                 widget.recipe.ingredients.isNotEmpty &&
                 widget.recipe.missingIngredients.isEmpty &&
                 rows?.every(
                       (row) => row.status == RecipeAvailability.available,
                     ) ==
                     true;
+
+            final plan = enabled && ready
+                ? recipeStockOutPlan(recipe, stock, now, portions)
+                : null;
+            final planKey = plan == null
+                ? null
+                : jsonEncode([portions, plan.ingredients, plan.requirements]);
+
+            Future<void> confirm() async {
+              if (!current() || _cooking || finished) return;
+              if (!uncertain) {
+                final latest = recipeStockOutPlan(
+                  recipe,
+                  widget.inventory.value,
+                  DateTime.now(),
+                  _portions,
+                );
+                if (latest == null ||
+                    plan == null ||
+                    planKey !=
+                        jsonEncode([
+                          _portions,
+                          latest.ingredients,
+                          latest.requirements,
+                        ])) {
+                  return;
+                }
+                if (submittedPlan != planKey) {
+                  final random = Random.secure();
+                  operationId = List.generate(
+                    16,
+                    (_) =>
+                        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+                  ).join();
+                  submittedPlan = planKey;
+                }
+              }
+              final key = operationId!;
+              setSheetState(() {
+                _cooking = true;
+                feedback = null;
+              });
+              try {
+                if (!uncertain) {
+                  await transport!.deductRecipe(
+                    operationId: key,
+                    ingredients: plan!.ingredients,
+                    portions: portions,
+                    requirements: plan.requirements,
+                  );
+                } else if (await transport!.confirmOperation(
+                      'recipe-stock-out',
+                      key,
+                      allowGuardedObservation: true,
+                    ) ==
+                    null) {
+                  throw const InventoryHttpsFailure(
+                    'unconfirmed',
+                    outcomeUnknown: true,
+                  );
+                }
+                finished = true;
+                uncertain = false;
+                feedback = ms ? 'Stok berjaya dipotong.' : 'Stock deducted.';
+                if (current()) widget.onCooked?.call();
+              } on InventoryHttpsFailure catch (error) {
+                uncertain = error.outcomeUnknown;
+                if (error.code == 'inventory-operation-pending') {
+                  await transport!.recoverPending();
+                  finished = true;
+                }
+                feedback = finished
+                    ? (ms
+                          ? 'Semak perubahan stok terdahulu.'
+                          : 'Review the earlier stock change.')
+                    : uncertain
+                    ? (ms
+                          ? 'Potongan stok belum disahkan.'
+                          : 'Stock deduction is unconfirmed.')
+                    : (ms
+                          ? 'Potongan stok gagal. Semak stok sebelum mencuba lagi.'
+                          : 'Stock deduction failed. Check stock before trying again.');
+              } finally {
+                _cooking = false;
+                if (context.mounted) setSheetState(() {});
+              }
+            }
 
             final small = theme.textTheme.bodySmall?.copyWith(
               fontSize: 12,
@@ -582,7 +704,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                             ),
                           ],
                         ),
-                        if (!current)
+                        if (!hasAccess)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: Text(
@@ -594,7 +716,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                           )
                         else ...[
                           Text(
-                            widget.recipe.title,
+                            recipeTitleForDisplay(
+                              widget.recipe.title,
+                              ms ? 'ms' : 'en',
+                            ),
                             style: small?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -640,11 +765,11 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                   children: [
                                     Expanded(
                                       flex: 5,
-                                      child: Text(
-                                        entry.$2.item?.name ??
-                                            (ms
-                                                ? 'Bahan tiada'
-                                                : 'Unavailable'),
+                                      child: CatalogIngredientText(
+                                        entry.$2.item,
+                                        fallback: ms
+                                            ? 'Bahan tiada'
+                                            : 'Unavailable',
                                         style: small?.copyWith(
                                           color: colors.onSurface,
                                         ),
@@ -703,16 +828,27 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                           const Divider(height: 1),
                           const SizedBox(height: 12),
                           Text(
-                            ms
-                                ? 'Potongan stok untuk resipi belum tersedia.'
-                                : 'Stock deduction is currently unavailable.',
+                            !hasAccess || !enabled
+                                ? (ms
+                                      ? 'Potongan stok untuk resipi belum tersedia.'
+                                      : 'Stock deduction is currently unavailable.')
+                                : feedback ??
+                                      (ms
+                                          ? 'Semak potongan stok sebelum mengesahkan.'
+                                          : 'Review the stock deductions before confirming.'),
                             style: small?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(height: 10),
                           FilledButton(
-                            onPressed: null,
+                            onPressed:
+                                hasAccess &&
+                                    (plan != null || uncertain) &&
+                                    !_cooking &&
+                                    !finished
+                                ? confirm
+                                : null,
                             style: FilledButton.styleFrom(
                               minimumSize: const Size(0, 48),
                               shape: RoundedRectangleBorder(
@@ -720,7 +856,13 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                               ),
                             ),
                             child: Text(
-                              ms ? 'Sahkan dan Masak' : 'Confirm & Cook',
+                              _cooking
+                                  ? (ms ? 'Menyemak…' : 'Checking…')
+                                  : uncertain
+                                  ? (ms ? 'Semak status' : 'Check status')
+                                  : (ms
+                                        ? 'Sahkan dan Masak'
+                                        : 'Confirm & Cook'),
                             ),
                           ),
                         ],
@@ -816,7 +958,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                         _recipeHero(context, ms),
                         const SizedBox(height: 12),
                         Text(
-                          widget.recipe.title,
+                          recipeTitleForDisplay(
+                            widget.recipe.title,
+                            ms ? 'ms' : 'en',
+                          ),
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,

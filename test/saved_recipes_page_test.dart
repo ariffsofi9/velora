@@ -3,6 +3,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:velora/core/localization/app_language.dart';
+import 'package:velora/screens/suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/core/theme/app_tokens.dart';
 import 'package:velora/models/cafe_workspace.dart';
@@ -260,6 +263,57 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  testWidgets(
+    'Saved Recipes searches displayed titles and requests the original recipe ID',
+    (tester) async {
+      final f = Fixture();
+      final saved = record(1);
+      (saved['recipe'] as Map)['title'] = 'Banana Bread';
+      f.ports.hook = (operation, _) async => operation == 'get'
+          ? {'schemaVersion': 1, 'cafeId': 'cafe', 'item': saved}
+          : page([
+              {...summary(1), 'title': 'Banana Bread'},
+              summary(2),
+            ]);
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ms'),
+          supportedLocales: AppLanguage.supportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: SavedRecipesPage(repository: f.repository, compact: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Roti Pisang'), findsOneWidget);
+      expect(find.text('Recipe 2'), findsOneWidget);
+      final row = find.byKey(ValueKey('saved-row-${id(1)}'));
+      expect(
+        tester
+            .widget<DiscoverRecipeThumbnail>(
+              find.descendant(
+                of: row,
+                matching: find.byType(DiscoverRecipeThumbnail),
+              ),
+            )
+            .title,
+        'Banana Bread',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('saved-recipe-search')),
+        'roti pisang',
+      );
+      await tester.pumpAndSettle();
+      expect(row, findsOneWidget);
+      expect(find.text('Recipe 2'), findsNothing);
+      await tester.tap(find.text('Roti Pisang'));
+      await tester.pumpAndSettle();
+      expect(find.text('Butiran Resipi'), findsOneWidget);
+      expect(find.text('Roti Pisang'), findsOneWidget);
+      expect(f.ports.calls.last['request'], containsPair('recipeId', id(1)));
+      expect((saved['recipe'] as Map)['title'], 'Banana Bread');
+    },
+  );
+
   group('Final Option F compact acceptance', () {
     Widget compactApp(Fixture f, {bool dark = false, double scale = 1}) =>
         MaterialApp(
@@ -276,6 +330,49 @@ void main() {
     Finder row(int i) => find.byKey(ValueKey('saved-row-${id(i)}'));
 
     final search = find.byKey(const ValueKey('saved-recipe-search'));
+
+    for (final archived in [false, true]) {
+      testWidgets('Recipe detail confirmation for archived=$archived', (
+        tester,
+      ) async {
+        final writer = LifecyclePort()
+          ..archived = archived
+          ..version = archived ? 2 : 1;
+        final f = Fixture(lifecycle: writer);
+        f.ports.hook = (operation, _) async => operation == 'get'
+            ? {
+                'schemaVersion': 1,
+                'cafeId': 'cafe',
+                'item': record(1, archived: archived),
+              }
+            : page([summary(1)]);
+        await tester.pumpWidget(compactApp(f, dark: archived, scale: 2));
+        await tester.pumpAndSettle();
+        await tester.tap(row(1));
+        await tester.pumpAndSettle();
+        final action = find.byTooltip(
+          archived ? 'Restore recipe' : 'Remove saved recipe',
+        );
+        final heading = find.text(
+          archived ? 'Restore recipe?' : 'Remove saved recipe?',
+        );
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        expect(heading, findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(writer.requests, isEmpty);
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Confirm'));
+        await tester.pumpAndSettle();
+        expect(heading, findsNothing);
+        expect(
+          writer.requests.single['action'],
+          archived ? 'restore' : 'archive',
+        );
+      });
+    }
 
     testWidgets('compact thumbnail retains actual 64dp size', (tester) async {
       final f = Fixture();

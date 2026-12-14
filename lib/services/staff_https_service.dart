@@ -180,14 +180,14 @@ class StaffHttpsService implements PagedTeamMembers {
       projectId: realProject,
       uid: workspace.uid,
       revision: 0,
-      emailVerified: true,
+      emailVerified: auth.currentUser?.emailVerified == true,
       workspace: workspace,
     );
     final tokenSession = InventoryHttpsSession(
       projectId: realProject,
       uid: workspace.uid,
       revision: 0,
-      emailVerified: true,
+      emailVerified: auth.currentUser?.emailVerified == true,
       workspace: workspace,
     );
     StaffHttpsSession? current() {
@@ -197,7 +197,9 @@ class StaffHttpsService implements PagedTeamMembers {
         return null;
       }
       final user = auth.currentUser;
-      return user?.uid == workspace.uid && user?.emailVerified == true
+      return user?.uid == workspace.uid &&
+              (user?.emailVerified == true ||
+                  (workspace.isOwner && !pilotPolicy.isRestricted))
           ? session
           : null;
     }
@@ -215,7 +217,10 @@ class StaffHttpsService implements PagedTeamMembers {
       client: client,
       currentSession: current,
       sessionChanges: () => auth.authStateChanges().map(
-        (user) => user?.uid == workspace.uid && user?.emailVerified == true
+        (user) =>
+            user?.uid == workspace.uid &&
+                (user?.emailVerified == true ||
+                    (workspace.isOwner && !pilotPolicy.isRestricted))
             ? current()
             : null,
       ),
@@ -301,7 +306,8 @@ class StaffHttpsService implements PagedTeamMembers {
         s.projectId != projectId ||
         !_id(s.uid) ||
         !_integer(s.revision) ||
-        !s.emailVerified ||
+        (!s.emailVerified &&
+            !(projectId == realProject && s.workspace.isOwner)) ||
         !s.workspace.isActive ||
         s.uid != s.workspace.uid ||
         !_id(s.workspace.cafeId) ||
@@ -371,10 +377,14 @@ class StaffHttpsService implements PagedTeamMembers {
             !_id(row['uid']) ||
             !seen.add(row['uid'] as String) ||
             !_text(row['name'], 254) ||
-            !_text(row['email'], 254) ||
-            !RegExp(
-              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-            ).hasMatch(row['email'] as String) ||
+            !((_realRoster &&
+                    !w.isOwner &&
+                    row['role'] == 'owner' &&
+                    row['email'] == '') ||
+                (_text(row['email'], 254) &&
+                    RegExp(
+                      r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                    ).hasMatch(row['email'] as String))) ||
             !['owner', 'staff'].contains(row['role']) ||
             (cursor != null && row['role'] == 'owner') ||
             (row['role'] == 'owner') != (row['uid'] == w.ownerUid) ||

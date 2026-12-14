@@ -196,6 +196,9 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
       var query = '';
       final value = await showModalBottomSheet<String>(
         context: context,
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
         useSafeArea: true,
         isScrollControlled: true,
         showDragHandle: true,
@@ -636,8 +639,12 @@ class InventoryCatalog {
     matches.sort((a, b) {
       final rank = a.rank.compareTo(b.rank);
       if (rank != 0) return rank;
-      final aRelevant = a.item.workspaceTypes.contains(knownType);
-      final bRelevant = b.item.workspaceTypes.contains(knownType);
+      final aRelevant = a.item.workspaceTypes.any(
+        (type) => CafeWorkspace.canonicalBusinessType(type) == knownType,
+      );
+      final bRelevant = b.item.workspaceTypes.any(
+        (type) => CafeWorkspace.canonicalBusinessType(type) == knownType,
+      );
       if (aRelevant != bRelevant) return aRelevant ? -1 : 1;
 
       // Preserve broad two-character workspace suggestions.

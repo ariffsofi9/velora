@@ -62,7 +62,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Email unverified'), findsOneWidget);
+    expect(find.text('Email unverified'), findsNothing);
     expect(find.text('Verified'), findsNothing);
   });
 

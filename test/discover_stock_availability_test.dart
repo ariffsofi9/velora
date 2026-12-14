@@ -31,6 +31,48 @@ void main() {
   }
 
   test(
+    'Cook Now only plans verified, sufficient stock and scales exact units',
+    () {
+      final recipe = SavedRecipeContent.parse({
+        'title': 'Test recipe',
+        'steps': ['Cook.'],
+        'whyRecommended': 'Uses stock.',
+        'ingredients': [ingredient(0.125, 'kg').toJson()],
+      });
+      final item = stock(1, 'kg');
+      final inventory = {item.id: item};
+      final plan = recipeStockOutPlan(recipe, inventory, now, 2)!;
+      expect(plan.ingredients, [
+        {'itemId': item.id, 'expectedVersion': 1, 'quantity': 250, 'unit': 'g'},
+      ]);
+      expect(plan.requirements, [
+        {'quantity': '0.125', 'unit': 'kg'},
+      ]);
+      expect(
+        recipeStockOutPlan(
+          recipe,
+          inventory,
+          now,
+          8,
+        )!.ingredients.single['unit'],
+        'kg',
+      );
+      expect(recipeStockOutPlan(recipe, inventory, now, 9), isNull);
+      expect(recipeStockOutPlan(recipe, inventory, now, 21), isNull);
+      expect(recipeStockOutPlan(recipe, null, now, 1), isNull);
+      expect(
+        recipeStockOutPlan(
+          recipe,
+          {item.id: stock(1, 'kg', expired: true)},
+          now,
+          1,
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test(
     'Declared ingredients resolve only against a unique valid exact name',
     () {
       final input = SavedRecipeContent.parse({
@@ -118,13 +160,17 @@ void main() {
         );
       }
       final duplicate = item('other-ginger', 'Ginger Root', 500, 'g');
+      final ambiguous = previewRecipeAvailability(input, {
+        ...available,
+        duplicate.id: duplicate,
+      }, now);
       expect(
-        previewRecipeAvailability(input, {
-          ...available,
-          duplicate.id: duplicate,
-        }, now).declaredIngredients['Ginger Root'],
+        ambiguous.declaredIngredients['Ginger Root'],
         RecipeAvailability.missing,
       );
+      expect(ambiguous.issues, contains(RecipeAvailability.missing));
+      final absent = previewRecipeAvailability(input, {known.id: known}, now);
+      expect(absent.issues, {RecipeAvailability.missing});
       final reserved = item(known.id, 'Ginger Root', 500, 'g');
       expect(
         previewRecipeAvailability(input, {
@@ -235,6 +281,44 @@ void main() {
       final row = checkRecipeStock(ingredient(0.2, 'kg'), {item.id: item}, now);
 
       expect(row.status, RecipeAvailability.unsupported);
+    });
+
+    test(
+      'Preview rejects invalid portions before reporting stock availability',
+      () {
+        final item = stock(25, 'pcs');
+        for (final portions in [-1, 0, 21]) {
+          final row = checkRecipeStock(
+            ingredient(1, 'pcs'),
+            {item.id: item},
+            now,
+            portions: portions,
+            availabilityOnly: true,
+          );
+          expect(row.status, RecipeAvailability.unsupported);
+          expect(row.remaining, isNull);
+        }
+      },
+    );
+
+    test('A stock map key cannot substitute a different item identity', () {
+      final original = stock(2, 'pcs');
+      final other = InventoryItem(
+        id: 'another-id',
+        name: original.name,
+        category: original.category,
+        quantity: original.quantity,
+        unit: original.unit,
+        imageUrl: '',
+        expiryDate: original.expiryDate,
+        createdAt: original.createdAt,
+      );
+      final row = checkRecipeStock(ingredient(1, 'pcs'), {
+        original.id: other,
+      }, now);
+      expect(row.status, RecipeAvailability.missing);
+      expect(row.item, isNull);
+      expect(row.remaining, isNull);
     });
 
     test('Multiple portions use exact quantities', () {

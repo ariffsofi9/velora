@@ -1,6 +1,8 @@
 package com.example.velora
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.Toast
@@ -49,6 +51,31 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.plugins.add(AndroidSqliteJournalPlugin())
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
+            "velora/invitation_sharing").setMethodCallHandler { call, result ->
+            val action = when (call.method) {
+                "email" -> call.argument<String>("uri")?.let {
+                    val uri = Uri.parse(it)
+                    if (uri.scheme == "mailto") Intent(Intent.ACTION_SENDTO, uri) else null
+                }
+                "share" -> Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, call.argument<String>("subject"))
+                    putExtra(Intent.EXTRA_TEXT, call.argument<String>("text"))
+                }, null)
+                else -> { result.notImplemented(); null }
+            }
+            if (action == null) {
+                if (call.method == "email") result.success(false)
+            } else {
+                try {
+                    startActivity(action)
+                    result.success(true)
+                } catch (_: ActivityNotFoundException) {
+                    result.success(false)
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "velora/account_links").setMethodCallHandler { call, result ->
             when (call.method) {

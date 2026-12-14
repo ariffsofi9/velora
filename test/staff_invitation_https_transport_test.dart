@@ -14,6 +14,7 @@ class _JournalStore implements InvitationJournalPersistence {
   bool fail = false;
   bool failWrite = false;
   int writes = 0, reads = 0;
+  void Function()? afterWrite;
   @override
   Future<Object?> read(String projectId, String uid) async {
     reads++;
@@ -32,6 +33,7 @@ class _JournalStore implements InvitationJournalPersistence {
     if (jsonEncode(value) != jsonEncode(expected)) return false;
     value = jsonDecode(jsonEncode(next));
     writes++;
+    afterWrite?.call();
     return true;
   }
 }
@@ -324,12 +326,42 @@ void main() {
     final h = _Harness();
     addTearDown(h.close);
     h.journalStore.failWrite = true;
+    final service = h.service();
     await expectLater(
-      h.service().create('x@example.test', workspace: _workspace),
-      throwsA(_failure(unknown: false)),
+      service.create('x@example.test', workspace: _workspace),
+      throwsA(_failure(unknown: false, code: 'invitation-storage-unavailable')),
     );
     expect(h.calls, 0);
+    expect(service.creationBlocked, false);
+    h.journalStore.failWrite = false;
+    await service.create('x@example.test', workspace: _workspace);
+    expect(h.calls, 1);
   });
+  test(
+    'session change after preparation permits a fresh manual send',
+    () async {
+      final h = _Harness();
+      addTearDown(h.close);
+      final service = h.service();
+      h.journalStore.afterWrite = () {
+        h.session = null;
+        h.events.add(null);
+      };
+      await expectLater(
+        service.create('x@example.test', workspace: _workspace),
+        throwsA(_failure(unknown: false, code: 'session-changed')),
+      );
+      expect(h.calls, 0);
+      expect(service.creationBlocked, false);
+
+      h.journalStore.afterWrite = null;
+      h.session = _session;
+      h.nextRequestId = 'next_request_123456789';
+      await service.create('x@example.test', workspace: _workspace);
+      expect(h.calls, 1);
+      expect(h.requests.single.url.path, '/staff/create');
+    },
+  );
   test(
     'pre-dispatch identity failure cannot settle a retained uncertain request',
     () async {
@@ -345,7 +377,9 @@ void main() {
       h.nextRequestId = 'next_request_123456789';
       await expectLater(
         h.service().create('x@example.test', workspace: _workspace),
-        throwsA(isA<StaffInvitationFailure>()),
+        throwsA(
+          _failure(unknown: false, code: 'previous-invitation-unconfirmed'),
+        ),
       );
       expect(h.calls, 0);
       expect(h.journalStore.value, pending.toJson());
@@ -388,37 +422,46 @@ void main() {
       expect(h.journalStore.value, pending.toJson());
     },
   );
-  test(
-    'unknown followed by committed observation never clears or replays creation',
-    () async {
-      final h = _Harness();
-      addTearDown(h.close);
-      h.journalStore.value = pending.toJson();
-      var reads = 0;
-      h.response = (_) async => _response(
-        reads++ == 0
-            ? {'state': 'unknown'}
-            : {'state': 'committed', 'invitationState': 'pending'},
-      );
-      final service = h.service(scopeOverride: Object());
-      expect((await service.reconcile()).state, 'unknown');
-      expect((await service.reconcile()).state, 'committed');
-      expect(h.journalStore.value, pending.toJson());
-      expect(h.journalStore.writes, 0);
-      expect(service.creationBlocked, true);
-      expect(h.requests.every((r) => r.url.path == '/staff/reconcile'), true);
-      expect(jsonDecode(h.requests.first.body), {
-        'requestId': pending.requestId,
-        'expectedCafeId': 'cafe',
-        'expectedMembershipGeneration': 7,
-      });
-      await expectLater(
-        service.create('x@example.test', workspace: _workspace),
-        throwsA(isA<StaffInvitationFailure>()),
-      );
-      expect(h.calls, 2);
-    },
-  );
+  test('unknown remains blocked; committed settles without replay', () async {
+    final h = _Harness();
+    addTearDown(h.close);
+    h.journalStore.value = pending.toJson();
+    var reads = 0;
+    h.response = (_) async => _response(
+      reads++ == 0
+          ? {'state': 'unknown'}
+          : {'state': 'committed', 'invitationState': 'pending'},
+    );
+    final service = h.service(scopeOverride: Object());
+    expect((await service.reconcile()).state, 'unknown');
+    expect(h.journalStore.value, pending.toJson());
+    expect(h.journalStore.writes, 0);
+    expect(service.creationBlocked, true);
+
+    await expectLater(
+      service.create('x@example.test', workspace: _workspace),
+      throwsA(isA<StaffInvitationFailure>()),
+    );
+    expect(h.calls, 1);
+
+    expect((await service.reconcile()).state, 'committed');
+    expect(h.journalStore.value, {...pending.toJson(), 'state': 'settled'});
+    expect(h.journalStore.writes, 1);
+    expect(service.creationBlocked, false);
+    expect(h.requests.every((r) => r.url.path == '/staff/reconcile'), true);
+    expect(jsonDecode(h.requests.first.body), {
+      'requestId': pending.requestId,
+      'expectedCafeId': 'cafe',
+      'expectedMembershipGeneration': 7,
+    });
+    // Recovery itself must never replay invitation creation.
+    expect(h.calls, 2);
+    expect(h.requests.every((r) => r.url.path == '/staff/reconcile'), true);
+
+    // A reconstructed service must observe the settled journal.
+    final restored = h.service(scopeOverride: Object());
+    expect(restored.creationBlocked, false);
+  });
   for (final patch in [
     <String, Object?>{'version': 99},
     {'uid': 'other'},
@@ -436,6 +479,101 @@ void main() {
       expect(h.calls, 0);
     });
   }
+  test('committed recovery permits one explicit new invitation', () async {
+    final h = _Harness();
+    addTearDown(h.close);
+    h.journalStore.value = pending.toJson();
+
+    h.response = (_) async =>
+        _response({'state': 'committed', 'invitationState': 'pending'});
+
+    final service = h.service();
+
+    await service.reconcile();
+    expect(service.creationBlocked, false);
+    expect(h.calls, 1);
+
+    h.nextRequestId = 'next_request_123456789';
+    h.response = (_) async => _response(_creation);
+
+    await service.create('new@example.test', workspace: _workspace);
+
+    expect(h.calls, 2);
+    expect(h.requests.last.url.path, '/staff/create');
+    expect((h.journalStore.value as Map)['requestId'], h.nextRequestId);
+  });
+
+  test('concurrent recovery cannot overwrite a newer journal', () async {
+    final h = _Harness();
+    addTearDown(h.close);
+    h.journalStore.value = pending.toJson();
+
+    final entered = Completer<void>();
+    final delayed = Completer<http.StreamedResponse>();
+
+    h.response = (_) {
+      entered.complete();
+      return delayed.future;
+    };
+
+    final service = h.service();
+
+    final assertion = expectLater(
+      service.reconcile(),
+      throwsA(isA<StaffInvitationFailure>()),
+    );
+
+    await entered.future;
+
+    final newer = {...pending.toJson(), 'requestId': 'next_request_123456789'};
+
+    h.journalStore.value = newer;
+
+    delayed.complete(
+      _response({'state': 'committed', 'invitationState': 'pending'}),
+    );
+
+    await assertion;
+
+    expect(h.journalStore.value, newer);
+    expect(service.creationBlocked, true);
+    expect(h.calls, 1);
+  });
+
+  test('creation stays blocked while recovery is in flight', () async {
+    final h = _Harness();
+    addTearDown(h.close);
+    h.journalStore.value = pending.toJson();
+
+    final entered = Completer<void>();
+    final delayed = Completer<http.StreamedResponse>();
+
+    h.response = (_) {
+      entered.complete();
+      return delayed.future;
+    };
+
+    final service = h.service();
+    final recovery = service.reconcile();
+
+    await entered.future;
+
+    await expectLater(
+      service.create('new@example.test', workspace: _workspace),
+      throwsA(isA<StaffInvitationFailure>()),
+    );
+
+    expect(h.calls, 1);
+
+    delayed.complete(_response({'state': 'unknown'}));
+
+    await recovery;
+
+    expect(service.creationBlocked, true);
+    expect(h.journalStore.value, pending.toJson());
+    expect(h.calls, 1);
+  });
+
   for (final response in [
     null,
     {'state': 'committed'},

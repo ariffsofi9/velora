@@ -16,6 +16,62 @@ enum RecipeAvailability {
 String recipeIngredientNameKey(String name) =>
     name.trim().toLowerCase().replaceAll(RegExp(r'\s+', unicode: true), ' ');
 
+/// Builds the versioned request for the ingredients displayed in Cook Now.
+({
+  List<Map<String, Object>> ingredients,
+  List<Map<String, String>> requirements,
+})?
+recipeStockOutPlan(
+  SavedRecipeContent recipe,
+  Map<String, InventoryItem>? stock,
+  DateTime now,
+  int portions,
+) {
+  if (stock == null ||
+      recipe.missingIngredients.isNotEmpty ||
+      recipe.ingredients.isEmpty ||
+      recipe.ingredients.length > 10) {
+    return null;
+  }
+  final ingredients = <Map<String, Object>>[];
+  final requirements = <Map<String, String>>[];
+  final ids = <String>{};
+  for (final ingredient in recipe.ingredients) {
+    final row = checkRecipeStock(
+      ingredient,
+      stock,
+      now,
+      portions: portions,
+      allowUnitNormalization: true,
+    );
+    if (row.status != RecipeAvailability.available ||
+        !ids.add(ingredient.itemId)) {
+      return null;
+    }
+    final item = row.item!;
+    if (item.expiryDate !=
+        InventoryBusinessDate.calendarDate(item.expiryDate)) {
+      return null;
+    }
+    final quantity = ingredient.quantity.toString();
+    final plan = InventoryQuantityCodec.planRecipeDeduction(
+      stockQuantity: item.quantity,
+      stockUnit: item.unit,
+      requiredQuantity: quantity,
+      requiredUnit: ingredient.unit,
+      portions: portions,
+    );
+    ingredients.add({
+      'itemId': item.id,
+      'expectedVersion': item.version,
+      'quantity': plan.deductedBase ~/ InventoryQuantityCodec.scale(plan.unit),
+      'unit': plan.unit,
+    });
+    requirements.add({'quantity': quantity, 'unit': ingredient.unit});
+  }
+  return (ingredients: ingredients, requirements: requirements);
+}
+
 /// Inventory rows whose values can change availability for this recipe.
 Map<String, ({String name, int quantity, String unit, DateTime expiry})>
 recipeInventoryState(
@@ -94,6 +150,7 @@ previewRecipeAvailability(
         .take(2)
         .toList();
     if (matches.length != 1 || !assignedIds.add(matches.single.id)) {
+      issues.add(RecipeAvailability.missing);
       declaredIngredients[ingredient.name] = RecipeAvailability.missing;
       continue;
     }
@@ -135,7 +192,8 @@ checkRecipeStock(
   bool availabilityOnly = false,
   bool allowUnitNormalization = false,
 }) {
-  final item = stock?[ingredient.itemId];
+  final candidate = stock?[ingredient.itemId];
+  final item = candidate?.id == ingredient.itemId ? candidate : null;
   var required = '${ingredient.quantity} ${ingredient.unit} × $portions';
   ({
     RecipeAvailability status,
@@ -152,12 +210,11 @@ checkRecipeStock(
     item: item,
   );
   try {
-    final base =
-        InventoryQuantityCodec.parse(
-          ingredient.quantity.toString(),
-          ingredient.unit,
-        ) *
-        portions;
+    final base = InventoryQuantityCodec.recipeRequirementBase(
+      ingredient.quantity.toString(),
+      ingredient.unit,
+      portions,
+    );
     required =
         '${InventoryQuantityCodec.format(base, ingredient.unit)} ${ingredient.unit}';
     if (stock == null) return row(RecipeAvailability.unknown);

@@ -23,10 +23,16 @@ class WorkspaceSummaryCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: colors.brightness == Brightness.light
-            ? const Color(0xFFF5F5F5)
+            ? AppColors.card
             : colors.surfaceContainer,
         borderRadius: BorderRadius.circular(AppRadius.card),
       ),
+      foregroundDecoration: colors.brightness == Brightness.light
+          ? BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+              border: Border.all(color: AppColors.cardBorder),
+            )
+          : null,
       child: Row(
         children: [
           Icon(Icons.storefront_outlined, size: 22, color: colors.primary),

@@ -107,10 +107,11 @@ function activeLink(data, uid, cafeId) {
     data.schemaVersion === 1;
 }
 
-async function resolveActiveMembership(transaction, uid) {
+async function resolveActiveMembership(transaction, uid, qualification) {
   const mapping = await transaction.get(`user_cafe_memberships/${uid}`);
   const cafeId = mapping && mapping.cafeId;
-  if (!validId(cafeId) || !activeLink(mapping, uid, cafeId)) {
+  if (!validId(cafeId) || (qualification && cafeId !== qualification.cafeId) ||
+      !activeLink(mapping, uid, cafeId)) {
     throw new InventoryStockError(
       'permission-denied',
       'An active workspace membership is required.',
@@ -120,7 +121,7 @@ async function resolveActiveMembership(transaction, uid) {
   const member = await transaction.get(`cafes/${cafeId}/members/${uid}`);
   const ownerUid = cafe && cafe.ownerUid;
   if (
-    !validId(ownerUid) ||
+    !validId(ownerUid) || (qualification && ownerUid !== qualification.ownerUid) ||
     !cafe ||
     cafe.status !== 'active' ||
     cafe.schemaVersion !== 1 ||
@@ -191,6 +192,48 @@ function replayResult({movement, activity, requestHash, payloadHash, uid, input}
     version: movement.resultVersion,
     adjusted: false,
   };
+}
+
+function writeStockChange(transaction, {
+  cafeId, uid, input, item, itemPath, movementPath, activityPath,
+  requestHash, payloadHash, currentVersion, resultVersion, resultingQuantity, now,
+  unit = item.unit, previousQuantity = item.quantity,
+}) {
+  transaction.update(itemPath, {
+    quantity: resultingQuantity,
+    ...(unit === item.unit ? {} : {unit}),
+    version: resultVersion,
+    updatedAt: now,
+    updatedBy: uid,
+    lastStockRequestHash: requestHash,
+  });
+  const commonAudit = {
+    cafeId,
+    itemId: input.itemId,
+    actorUid: uid,
+    direction: input.direction,
+    quantity: input.quantity,
+    previousQuantity,
+    resultingQuantity,
+    unit,
+    fromVersion: currentVersion,
+    resultVersion,
+    reason: input.reason,
+    requestHash,
+    payloadHash,
+    schemaVersion: 1,
+    createdAt: now,
+  };
+  transaction.create(movementPath, {
+    ...commonAudit,
+    type: input.direction === 'in' ? 'stock_in' : 'stock_out',
+    delta: input.direction === 'in' ? input.quantity : -input.quantity,
+  });
+  transaction.create(activityPath, {
+    ...commonAudit,
+    type: 'inventory_stock_adjusted',
+    ...(typeof item.name === 'string' && item.name.trim() ? {itemName: item.name} : {}),
+  });
 }
 
 async function adjustInventoryStock({auth, data, store, timestamp}) {
@@ -300,39 +343,9 @@ async function adjustInventoryStock({auth, data, store, timestamp}) {
       throw new InventoryStockError('failed-precondition', 'Inventory item version cannot advance safely.');
     }
     const now = timestamp();
-    transaction.update(itemPath, {
-      quantity: resultingQuantity,
-      version: resultVersion,
-      updatedAt: now,
-      updatedBy: uid,
-      lastStockRequestHash: requestHash,
-    });
-    const commonAudit = {
-      cafeId,
-      itemId: input.itemId,
-      actorUid: uid,
-      direction: input.direction,
-      quantity: input.quantity,
-      previousQuantity: item.quantity,
-      resultingQuantity,
-      unit: item.unit,
-      fromVersion: currentVersion,
-      resultVersion,
-      reason: input.reason,
-      requestHash,
-      payloadHash,
-      schemaVersion: 1,
-      createdAt: now,
-    };
-    transaction.create(movementPath, {
-      ...commonAudit,
-      type: input.direction === 'in' ? 'stock_in' : 'stock_out',
-      delta: input.direction === 'in' ? input.quantity : -input.quantity,
-    });
-    transaction.create(activityPath, {
-      ...commonAudit,
-      type: 'inventory_stock_adjusted',
-      ...(typeof item.name === 'string' && item.name.trim() ? {itemName: item.name} : {}),
+    writeStockChange(transaction, {
+      cafeId, uid, input, item, itemPath, movementPath, activityPath,
+      requestHash, payloadHash, currentVersion, resultVersion, resultingQuantity, now,
     });
     return {
       cafeId,
@@ -346,8 +359,157 @@ async function adjustInventoryStock({auth, data, store, timestamp}) {
   });
 }
 
+const baseUnits = new Map([
+  ['g', 'g'], ['kg', 'g'], ['ml', 'ml'], ['L', 'ml'], ['pcs', 'pcs'],
+]);
+const scale = unit => unit === 'kg' || unit === 'L' ? 1000 : 1;
+const positive = value => Number.isSafeInteger(value) && value > 0;
+const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function parseRecipeList(encoded) {
+  if (typeof encoded !== 'string' || encoded.length > 3600) invalid('Invalid recipe ingredients.');
+  let rows;
+  try { rows = JSON.parse(encoded); }
+  catch { invalid('Invalid recipe ingredients.'); }
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 10) invalid('Invalid ingredient count.');
+  return rows;
+}
+
+function recipeInput(data) {
+  const {episode, payload} = mutationEpisode(data, InventoryStockError);
+  const {idempotencyKey, ingredients, portions, requirements} = payload;
+  if (Object.keys(payload).length !== 4 || typeof idempotencyKey !== 'string' ||
+      !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey) || !positive(portions) || portions > 20) {
+    invalid('Invalid recipe operation.');
+  }
+  const amounts = parseRecipeList(requirements);
+  const ids = new Set();
+  const items = parseRecipeList(ingredients).map((row, index) => {
+    if (!record(row) || Object.keys(row).length !== 4 || !validId(row.itemId) ||
+        /[\\%]/.test(row.itemId) || !row.itemId.isWellFormed() || ids.has(row.itemId) ||
+        !positive(row.expectedVersion) || !positive(row.quantity) || !baseUnits.has(row.unit)) {
+      invalid('Invalid recipe stock plan.');
+    }
+    ids.add(row.itemId);
+    const requirement = amounts[index];
+    if (!record(requirement) || Object.keys(requirement).length !== 2 ||
+        !baseUnits.has(requirement.unit) || typeof requirement.quantity !== 'string' ||
+        requirement.quantity.length > 32 || !/^\d+(?:\.\d+)?$/.test(requirement.quantity) ||
+        baseUnits.get(row.unit) !== baseUnits.get(requirement.unit)) {
+      invalid('Invalid per-portion requirement.');
+    }
+    const [whole, decimals = ''] = requirement.quantity.split('.');
+    const fraction = decimals.replace(/0+$/, '');
+    const factor = scale(requirement.unit);
+    const precision = factor === 1000 ? 3 : 0;
+    if (fraction.length > precision) invalid('Unsupported ingredient precision.');
+    const amount = Number(whole) * factor + Number(fraction.padEnd(precision, '0'));
+    const requiredBase = amount * portions;
+    if (!positive(requiredBase) || row.quantity * scale(row.unit) !== requiredBase) {
+      invalid('The stock plan does not match the recipe requirement.');
+    }
+    return {itemId: row.itemId, expectedVersion: row.expectedVersion, quantity: row.quantity,
+      unit: row.unit, requiredBase, requirement: {unit: requirement.unit, quantity: requirement.quantity}};
+  });
+  if (amounts.length !== items.length) invalid('Invalid ingredient count.');
+  return {episode, idempotencyKey, portions, items};
+}
+
+function planRecipeStock(item, row, cafeId, businessDate) {
+  if (!item) throw new InventoryStockError('not-found', 'Inventory item not found.');
+  if ((item.cafeId !== undefined && item.cafeId !== cafeId) ||
+      (item.schemaVersion !== undefined && item.schemaVersion !== 1) ||
+      (item.lifecycleState ?? 'active') !== 'active' || !baseUnits.has(item.unit) ||
+      baseUnits.get(item.unit) !== baseUnits.get(row.unit) ||
+      !Number.isSafeInteger(item.quantity) || item.quantity < 0) {
+    throw new InventoryStockError('failed-precondition', 'Inventory item is ineligible.');
+  }
+  const currentVersion = item.version ?? 1;
+  if (currentVersion !== row.expectedVersion) {
+    throw new InventoryStockError('aborted', 'Inventory item changed. Refresh it before retrying.');
+  }
+  const resultVersion = currentVersion + 1;
+  const expiry = item.expiryDate instanceof Date ? item.expiryDate.getTime() : NaN;
+  if (!positive(resultVersion) || !Number.isFinite(expiry) || expiry % 86400000 !== 0 || expiry < businessDate) {
+    throw new InventoryStockError('failed-precondition', 'Invalid stock version or expired ingredient.');
+  }
+  const available = item.quantity * scale(item.unit);
+  if (!Number.isSafeInteger(available)) throw new InventoryStockError('out-of-range', 'Stock exceeds the supported range.');
+  if (row.requiredBase > available) {
+    throw new InventoryStockError('failed-precondition', 'Stock out quantity exceeds available stock.', 'insufficient-stock');
+  }
+  const remaining = available - row.requiredBase;
+  const unit = remaining % scale(item.unit) === 0 ? item.unit : baseUnits.get(item.unit);
+  if (unit !== row.unit) throw new InventoryStockError('aborted', 'Inventory unit plan changed. Refresh it before retrying.');
+  return {currentVersion, resultVersion, resultingQuantity: remaining / scale(unit),
+    previousQuantity: available / scale(unit), unit};
+}
+
+async function recipeStockOut({auth, data, store, timestamp, now = Date.now, observe = false, qualify}) {
+  const uid = auth?.uid;
+  if (!validId(uid) || auth.token?.email_verified !== true) {
+    throw new InventoryStockError('unauthenticated', 'Verified authentication is required.');
+  }
+  const {episode, idempotencyKey, portions, items} = recipeInput(data);
+  const ownerUid = qualify?.({uid, cafeId: episode.expectedCafeId,
+    generation: episode.expectedMembershipGeneration, itemIds: items.map(row => row.itemId)});
+  if (qualify && !ownerUid) throw new InventoryStockError('permission-denied', 'Recipe qualification is restricted.');
+  const qualification = ownerUid ? {cafeId: episode.expectedCafeId, ownerUid} : undefined;
+  return store.runTransaction(async transaction => {
+    const {cafeId, generation} = await resolveActiveMembership(transaction, uid, qualification);
+    assertMutationEpisode(episode, cafeId, generation, InventoryStockError);
+    const prefix = `cafes/${cafeId}`;
+    const operationHash = hash(`recipe-stock-out.v1\0${uid}\0${cafeId}\0${idempotencyKey}`);
+    const receiptPath = `${prefix}/recipe_stock_receipts/${operationHash}`;
+    const payloadHash = hash(JSON.stringify({episode, portions, items}));
+    const binding = {schemaVersion: 1, operationId: idempotencyKey, cafeId, actorUid: uid, generation, payloadHash};
+    const receipt = await transaction.get(receiptPath);
+    const result = (results, adjusted) => ({cafeId, operationId: idempotencyKey, adjusted, results});
+    if (receipt) {
+      const matches = Object.entries(binding).every(([key, value]) => receipt[key] === value) &&
+        receipt.createdAt instanceof Date && Number.isFinite(receipt.createdAt.getTime()) &&
+        Array.isArray(receipt.results) && receipt.results.length === items.length &&
+        items.every((row, index) => {
+          const entry = receipt.results[index];
+          return record(entry) && Object.keys(entry).length === 5 && entry.itemId === row.itemId &&
+            entry.quantity === row.quantity && entry.unit === row.unit && positive(entry.version) &&
+            entry.version === row.expectedVersion + 1 && Number.isSafeInteger(entry.resultingQuantity) &&
+            entry.resultingQuantity >= 0;
+        });
+      if (matches) return observe ? {state: 'committed', result: result(receipt.results, true)} : result(receipt.results, false);
+      if (observe) return {state: 'unknown'};
+      throw new InventoryStockError('already-exists', 'The recipe operation conflicts with an earlier receipt.');
+    }
+    if (observe) return {state: 'unknown'};
+
+    const paths = items.map(row => `${prefix}/inventory/${row.itemId}`);
+    const stock = await transaction.getMany(paths);
+    // Expiry is a UTC calendar date for the Malaysia business day.
+    const day = Math.floor((now() + 28800000) / 86400000) * 86400000;
+    if (!Number.isFinite(day)) throw new InventoryStockError('failed-precondition', 'Business date is unavailable.');
+    const plans = items.map((row, index) => planRecipeStock(stock[index], row, cafeId, day));
+    const createdAt = timestamp();
+    const results = items.map((row, index) => {
+      const childKey = hash(`${operationHash}\0${row.itemId}`);
+      const requestHash = hash(`${uid}\0${cafeId}\0${childKey}`);
+      const plan = plans[index];
+      writeStockChange(transaction, {
+        cafeId, uid, input: {...row, direction: 'out', reason: `Recipe stock-out ${payloadHash}`},
+        item: stock[index], itemPath: paths[index], movementPath: `${prefix}/inventory_movements/stock_${requestHash}`,
+        activityPath: `${prefix}/activities/inventory_stock_${requestHash}`, requestHash, payloadHash,
+        now: createdAt, ...plan,
+      });
+      return {itemId: row.itemId, quantity: row.quantity, version: plan.resultVersion,
+        resultingQuantity: plan.resultingQuantity, unit: plan.unit};
+    });
+    transaction.create(receiptPath, {...binding, createdAt, results});
+    return result(results, true);
+  });
+}
+
 module.exports = {
   InventoryStockError,
   adjustInventoryStock,
+  recipeStockOut,
   validateInput,
 };

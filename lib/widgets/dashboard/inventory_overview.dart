@@ -103,13 +103,17 @@ class InventoryOverview extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        border: Border.all(color: border),
+        border: Border.all(
+          color: theme.brightness == Brightness.dark
+              ? border
+              : AppColors.cardBorder,
+        ),
         borderRadius: BorderRadius.circular(16),
       ),
       child: Material(
         color: theme.brightness == Brightness.dark
             ? const Color(0xFF29292B)
-            : const Color(0xFFF6F6F7),
+            : AppColors.card,
         child: Column(
           children: [
             Padding(

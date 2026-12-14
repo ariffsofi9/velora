@@ -117,6 +117,9 @@ class _PreferenceDropdownState extends State<_PreferenceDropdown> {
       showDragHandle: true,
       useSafeArea: true,
       isScrollControlled: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       builder: (sheetContext) {
         final colors = Theme.of(sheetContext).colorScheme;
 

@@ -14,7 +14,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 async function removeStaffMember({auth, data, store, timestamp, observe = false, notify = false}) {
   const uid = auth?.uid;
   if (!id(uid)) fail('unauthenticated');
-  if (auth.token?.email_verified !== true) fail('failed-precondition');
+  if (auth.token?.email_verified !== true && auth.unverifiedOwner !== true) fail('failed-precondition');
   const fields = ['targetUid', 'expectedCafeId', 'expectedGeneration', 'expectedActorGeneration', 'idempotencyKey'];
   if (!data || typeof data !== 'object' || Array.isArray(data) ||
       Object.keys(data).length !== fields.length || Object.keys(data).some(key => !fields.includes(key)) ||

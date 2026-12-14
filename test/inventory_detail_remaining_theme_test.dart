@@ -15,7 +15,7 @@ void main() {
     final theme = ThemeData(brightness: brightness);
     final colors = theme.colorScheme;
     final dark = brightness == Brightness.dark;
-    final surface = dark ? colors.surfaceContainer : colors.surface;
+    final surface = dark ? colors.surfaceContainer : const Color(0xFFF6F6F7);
 
     testWidgets(
       'detail information uses readable ${brightness.name} surfaces',

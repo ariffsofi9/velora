@@ -125,11 +125,15 @@ async function observe(tx, {operation, input, episode, uid, cafeId}) {
 // Strict envelope: {operation, request: <the complete original mutation data>}.
 // Result flags describe the historical operation, not a new mutation attempt.
 // Missing, partial, conflicting or invalid evidence never proves noncommit.
-async function reconcileInventory({auth, data, store}) {
+async function reconcileInventory({auth, data, store, enableRecipeStockOut = false, qualify}) {
   const uid = auth?.uid;
-  if (!id(uid) || auth.token?.email_verified !== true) fail('unauthenticated');
+  if (!id(uid) || (auth.token?.email_verified !== true && auth.unverifiedOwner !== true)) fail('unauthenticated');
   if (!record(data) || Object.keys(data).length !== 2 || !Object.hasOwn(data, 'operation') ||
-      !Object.hasOwn(data, 'request') || typeof data.operation !== 'string' || !Object.hasOwn(domains, data.operation)) fail('invalid-argument');
+      !Object.hasOwn(data, 'request') || typeof data.operation !== 'string') fail('invalid-argument');
+  if (enableRecipeStockOut && data.operation === 'recipe-stock-out') {
+    return stock.recipeStockOut({auth, data: data.request, store, observe: true, qualify});
+  }
+  if (!Object.hasOwn(domains, data.operation)) fail('invalid-argument');
   const {episode, payload} = mutationEpisode(data.request, InventoryRecoveryError);
   let input;
   try { input = domains[data.operation].validateInput(payload); }

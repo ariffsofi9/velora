@@ -132,6 +132,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       StreamController<InventoryHttpsSession?>.broadcast(sync: true);
   HttpsWorkspaceInventory? _inventoryMutations;
   HttpsWorkspaceInventory? _realInventory;
+  WorkspaceInventoryTransport? _cookNow;
   String? _inventoryUnavailableMessage;
   http.Client? _realInventoryClient;
   SecureAiService? _recipeService;
@@ -281,7 +282,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       workspace: workspace,
       projectId: project,
       uid: workspace.uid,
-      emailVerified: true,
+      emailVerified: auth.currentUser?.emailVerified == true,
       revision: ++_realInventoryRevision,
     );
     late final client = _realInventoryClient = http.Client();
@@ -290,7 +291,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return _realInventoryRevision == session.revision &&
               workspace.isActive &&
               user?.uid == workspace.uid &&
-              user?.emailVerified == true
+              (workspace.isOwner || user?.emailVerified == true)
           ? session
           : null;
     }
@@ -306,14 +307,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         projectId: project,
         uid: session.uid,
         revision: session.revision,
-        emailVerified: true,
+        emailVerified: auth.currentUser?.emailVerified == true,
         workspace: workspace,
       );
       SavedRecipeSession? currentSaved() =>
           _realInventoryRevision == session.revision &&
               workspace.canReadCached &&
               auth.currentUser?.uid == workspace.uid &&
-              auth.currentUser?.emailVerified == true
+              (workspace.isOwner || auth.currentUser?.emailVerified == true)
           ? savedSession
           : null;
       final port = SavedRecipeHttps(
@@ -332,6 +333,33 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
     }
     if (store != null) {
+      // Only the synthetic REAL episodes can opt in during local qualification.
+      final qualification = switch (const String.fromEnvironment(
+        'VELORA_COOK_NOW_QUALIFICATION',
+      )) {
+        'deduct' => CookNowQualification.deduct,
+        'observe' => CookNowQualification.observe,
+        _ => null,
+      };
+      if (qualification != null &&
+          direct &&
+          kDebugMode &&
+          kIsWeb &&
+          Uri.base.origin == realWorkspaceLocalOrigin &&
+          isCookNowQualificationWorkspace(workspace)) {
+        _cookNow = WorkspaceInventoryTransport(
+          pilotPolicy: policy,
+          endpoint: Uri.https(WorkspaceInventoryTransport.realHost),
+          projectId: project,
+          endpointProjectId: project,
+          client: client,
+          currentSession: currentSession,
+          sessionChanges: _inventorySessionChanges.stream,
+          idToken: tokenProvider.call,
+          guardedStore: store,
+          recipeQualification: qualification,
+        );
+      }
       _realInventory = direct
           ? WorkspaceInventoryTransport.firestore(
               repository: FirestoreInventoryMutations.sdk(
@@ -374,7 +402,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       uid: session.uid,
       projectId: project,
       revision: session.revision,
-      emailVerified: true,
+      emailVerified: auth.currentUser?.emailVerified == true,
       workspace: workspace,
     );
     final recipeTransport = SecureAiHttpsTransport(
@@ -402,7 +430,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _realInventoryRevision == session.revision &&
               workspace.canReadCached &&
               auth.currentUser?.uid == workspace.uid &&
-              auth.currentUser?.emailVerified == true
+              (workspace.isOwner || auth.currentUser?.emailVerified == true)
           ? workspace
           : null,
       transport: recipeTransport,
@@ -421,6 +449,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     ++_realInventoryRevision;
     _inventoryMutations = null;
     _realInventory = null;
+    _cookNow = null;
     _recipeService = null;
     unawaited(_realSavedRecipes?.dispose());
     _realSavedRecipes = null;
@@ -443,7 +472,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _recoverInventory() {
     if (_recoverySession?.isActive == true) {
-      unawaited(_realInventory?.recoverPending());
+      unawaited(
+        _realInventory?.recoverPending(skipRecipeStockOut: _cookNow != null),
+      );
+      unawaited(_cookNow?.recoverPending());
     }
   }
 
@@ -492,7 +524,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         mounted &&
         identical(workspace, widget.workspaceSession) &&
         auth.currentUser?.uid == workspace.uid &&
-        auth.currentUser?.emailVerified == true;
+        (workspace.isOwner || auth.currentUser?.emailVerified == true);
 
     if (!current() || !workspace.canReadCached) return;
 
@@ -587,6 +619,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       SuggestionsPage.discover(
         onInventoryTap: () => _changePage(1),
         aiService: _recipeService,
+        cookNow: _cookNow,
         workspaceSession: widget.workspaceSession,
         repository: _inventoryRepository,
         savedRecipesRepository:

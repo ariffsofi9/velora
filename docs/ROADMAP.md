@@ -9,7 +9,7 @@ The REAL Android smartphone is the first release and UAT target. Firebase Spark 
 1. **Stable checkpoint reconciliation and manual GitHub save.** Use the existing user-reported REAL smartphone functional acceptance as the checkpoint baseline. Review Rules source parity and the exact staging manifest.
 2. **Manual cleanup, reference repair and validation.** Finish the linked legacy retirement batch and verify the narrowed dependency graph. Preserve release evidence and journals, then manually save the validated cleanup.
 3. **Groq primary, DeepSeek fallback and Shared Saved Recipes.** Complete Discover using authorized workspace inventory, the existing Worker issue and generate flow, explicit recipe saves, and Owner archive and restore.
-4. **Smart Notifications and final optimization.** Verify low stock, out of stock, near expiry, expired items and delivery. Refine typography, startup responsiveness, UI polish and API and Firestore usage.
+4. **Smart Notifications and final optimization.** Verify low stock, out of stock, near expiry, expired items and delivery. Use locally bundled Plus Jakarta Sans for global typography in both themes. Refine startup responsiveness, UI polish and API and Firestore usage.
 5. **Final REAL Android smartphone acceptance.** Verify Auth, Owner and Staff lifecycle, workspace isolation, inventory, both providers, Saved Recipes, notifications, Profile, offline behavior, startup and themes.
 6. **UAT, survey and FYP completion.** Prepare the stable Android APK, installation instructions, UAT scenarios, survey, feedback analysis and FYP documentation.
 

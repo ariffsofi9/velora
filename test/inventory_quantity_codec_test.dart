@@ -4,6 +4,22 @@ import 'package:velora/logic/inventory_quantity_codec.dart';
 import 'package:velora/models/inventory_item.dart';
 
 void main() {
+  test('Recipe multiplication rejects unsafe totals before multiplying', () {
+    final safeHalf = InventoryBatch.maxQuantity ~/ 2;
+    expect(
+      InventoryQuantityCodec.recipeRequirementBase('$safeHalf', 'pcs', 2),
+      safeHalf * 2,
+    );
+    expect(
+      () => InventoryQuantityCodec.recipeRequirementBase(
+        '${safeHalf + 1}',
+        'pcs',
+        2,
+      ),
+      throwsFormatException,
+    );
+  });
+
   group('Cook Now exact deduction planner', () {
     final cases = [
       (2, 'kg', '0.5', 'kg', 1, 1500, 'g'),

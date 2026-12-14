@@ -12,8 +12,10 @@ abstract final class AppColors {
   static const sand = nude;
   static const primary = Color(0xFF885B42);
   static const background = Color(0xFFFFFFFF);
+  static const card = Color(0xFFF6F6F7);
+  static const cardBorder = Color(0xFFD6D6DA);
   static const surface = Color(0xFFFFFFFF);
-  static const textPrimary = Color(0xFF171717);
+  static const textPrimary = Color(0xFF292929);
   static const textSecondary = Color(0xFF666666);
   static const border = Color(0xFFE5E7EB);
   static const lavender = secondary;
@@ -75,7 +77,7 @@ abstract final class AppLayout {
   static const dashboardSplitWidth = 860.0;
 
   static double pageMargin(double availableWidth) => switch (availableWidth) {
-    < 375 => AppSpacing.md,
+    < 375 => 14,
     < 600 => AppSpacing.lg,
     < 1200 => AppSpacing.xl,
     < 1600 => AppSpacing.xxl,

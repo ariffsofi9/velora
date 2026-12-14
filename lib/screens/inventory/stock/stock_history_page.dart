@@ -1,3 +1,4 @@
+import '../widgets_inventory/catalog_ingredient_text.dart';
 import '../../../repositories/workspace_activity_repository.dart';
 import '../../../logic/item_history_controller.dart';
 import '../../../logic/item_history_merge.dart';
@@ -120,8 +121,8 @@ class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              widget.item.name,
+                            CatalogIngredientText(
+                              widget.item,
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             Text(

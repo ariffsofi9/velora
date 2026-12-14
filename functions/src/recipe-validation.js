@@ -55,7 +55,7 @@ function validateRecipes(value, items, max, providerName = 'fake') {
         ? parseMissingIngredients(recipe.missingIngredients, () =>
           reject('internal', 'Invalid missing ingredients.', 'missing-ingredients'))
         : [];
-      const normalize = name => name.normalize('NFKC').toLowerCase().trim().replace(/\\s+/gu, ' ');
+      const normalize = name => name.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
       const availableNames = new Set(items
         .filter(item => typeof item.name === 'string')
         .map(item => normalize(item.name)));
@@ -75,4 +75,49 @@ function validateRecipes(value, items, max, providerName = 'fake') {
 }
 
 
-module.exports = {RecipeError, validateRecipes};
+const unitAliases = new Map([
+  ['kg', ['kg', 'kilogram', 'kilograms']],
+  ['g', ['g', 'gram', 'grams']],
+  ['L', ['l', 'liter', 'liters', 'litre', 'litres']],
+  ['ml', ['ml', 'milliliter', 'milliliters', 'millilitre', 'millilitres']],
+  ['pcs', ['pc', 'pcs', 'piece', 'pieces']],
+].flatMap(([unit, aliases]) => aliases.map(alias => [alias, unit])));
+
+const canonicalUnit = value =>
+  typeof value === 'string' ? unitAliases.get(value.trim().toLowerCase()) ?? value : value;
+const unitPair = new Map([['kg', 'g'], ['L', 'ml']]);
+
+// Normalize only fresh provider output. Stored recipes keep strict validation.
+function normalizeProviderRecipe(recipe, items) {
+  if (!object(recipe)) return recipe;
+  const trimmed = value => typeof value === 'string' ? value.trim() : value;
+  const stock = new Map(items.map(item => [item.id, item]));
+  const normalizeIngredient = ingredient => {
+    if (!object(ingredient)) return ingredient;
+    const target = stock.get(ingredient.itemId)?.unit;
+    const unit = canonicalUnit(ingredient.unit);
+    const quantity = ingredient.quantity;
+    const shift = unitPair.get(unit) === target ? 3 : unitPair.get(target) === unit ? -3 : 0;
+    if (!target || !unit || !shift || !Number.isFinite(quantity) || quantity <= 0) {
+      return {...ingredient, unit};
+    }
+    // Shift the decimal exponent without rounding against available stock.
+    const [digits, exponent = '0'] = String(quantity).split('e');
+    return {...ingredient, unit: target, quantity: Number(`${digits}e${Number(exponent) + shift}`)};
+  };
+  return {
+    ...recipe,
+    title: trimmed(recipe.title),
+    whyRecommended: trimmed(recipe.whyRecommended),
+    steps: Array.isArray(recipe.steps) ? recipe.steps.map(trimmed) : recipe.steps,
+    ingredients: Array.isArray(recipe.ingredients)
+      ? recipe.ingredients.map(normalizeIngredient) : recipe.ingredients,
+    ...(Array.isArray(recipe.missingIngredients) ? {
+      missingIngredients: recipe.missingIngredients.map(ingredient => object(ingredient) ? {
+        ...ingredient, name: trimmed(ingredient.name), unit: canonicalUnit(ingredient.unit),
+      } : ingredient),
+    } : {}),
+  };
+}
+
+module.exports = {RecipeError, normalizeProviderRecipe, validateRecipes};

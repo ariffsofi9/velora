@@ -32,10 +32,11 @@ class MemoryStore {
         if (this.failAtWrite && writes.length + 1 === this.failAtWrite) throw Error('SENSITIVE_STORE_FAILURE');
         writes.push({kind, path, data});
       };
-      const result = await action({get: async path => {
+      const get = async path => {
         if (writes.length) throw Error('read after write');
         return structuredClone(draft.get(path) ?? null);
-      }, create: (path, data) => stage('create', path, data), update: (path, data) => stage('update', path, data)});
+      };
+      const result = await action({get, getMany: paths => Promise.all(paths.map(get)), create: (path, data) => stage('create', path, data), update: (path, data) => stage('update', path, data)});
       if (this.failCommit) throw Object.assign(Error('SENSITIVE_STORE_FAILURE'), {uncertain: true});
       for (const {kind, path, data} of writes) {
         if ((kind === 'create') === draft.has(path)) throw Error('precondition');
@@ -360,3 +361,113 @@ for (const [name, data] of operations) {
     assert.deepEqual(f.store.snapshot(), before);
   });
 }
+
+const recipeRoute = '/inventory/recipe-stock-out';
+const recipeOperation = 'recipe-stock-out';
+function recipeFixture() {
+  const f = fixture({enableRecipeStockOut: true, now: () => Date.parse('2029-01-01T17:00:00Z')});
+  const items = Array.from({length: 10}, (_, index) => {
+    const itemId = `ingredient-${index}`;
+    const liquid = index % 2 === 1;
+    f.store.records.set(`cafes/cafe/inventory/${itemId}`, {
+      cafeId: 'cafe', schemaVersion: 1, unit: liquid ? 'L' : 'kg', quantity: 4,
+      expiryDate: new Date('2029-01-02T00:00:00Z'), name: itemId,
+    });
+    return {expectedVersion: 1, itemId, quantity: 250, unit: liquid ? 'ml' : 'g'};
+  });
+  const data = {...context, idempotencyKey: 'recipe-request-0001', portions: 2,
+    ingredients: JSON.stringify(items),
+    requirements: JSON.stringify(items.map(item => ({quantity: '0.125', unit: item.unit === 'g' ? 'kg' : 'L'})))};
+  return {...f, data, observe: () => f.call('/inventory/reconcile', {operation: recipeOperation, request: data})};
+}
+
+for (const uid of ['owner', 'staff']) test(`recipe stock-out updates ten rows atomically for ${uid}`, async () => {
+  const f = recipeFixture();
+  const first = await f.call(recipeRoute, f.data, {uid});
+  assert.equal(first.status, 200);
+  assert.equal(first.body.adjusted, true);
+  assert.equal(first.body.results.length, 10);
+  for (const result of first.body.results) {
+    assert.equal(result.resultingQuantity, 3750);
+    assert.equal(result.version, 2);
+    const stored = f.store.records.get(`cafes/cafe/inventory/${result.itemId}`);
+    assert.equal(stored.unit, result.unit);
+    assert.equal(stored.quantity, 3750);
+  }
+  assert.equal(rows(f, 'recipe_stock_receipts').length, 1);
+  for (const collection of ['activities', 'inventory_movements']) {
+    assert.equal(rows(f, collection).length, 10);
+    for (const [, audit] of rows(f, collection)) {
+      assert.equal(audit.actorUid, uid);
+      assert.equal(audit.previousQuantity, 4000);
+      assert.equal(audit.resultingQuantity, 3750);
+      assert.deepEqual(audit.createdAt, commitTime);
+    }
+  }
+  const before = f.store.snapshot();
+  const replay = await f.call(recipeRoute, f.data, {uid});
+  assert.deepEqual(replay.body, {...first.body, adjusted: false});
+  assert.equal((await f.call(recipeRoute, {...f.data, portions: 1,
+    requirements: f.data.requirements.replaceAll('0.125', '0.25')}, {uid})).status, 409);
+  assert.deepEqual(f.store.snapshot(), before);
+});
+
+test('recipe opt-in is isolated and off by default', async () => {
+  const f = fixture();
+  assert.equal((await f.call(recipeRoute, {})).status, 404);
+  assert.throws(() => createInventoryHttp({...f.dependencies,
+    projectId: 'velora-73222', storeProjectId: 'velora-73222', enableRecipeStockOut: true}));
+});
+
+test('recipe rejects unverified, outsider, cross-workspace and forged deductions', async () => {
+  const f = recipeFixture(), before = f.store.snapshot();
+  assert.equal((await f.call(recipeRoute, f.data, {token: 'forged'})).status, 401);
+  assert.equal((await f.call(recipeRoute, f.data, {uid: 'outsider'})).status, 403);
+  assert.equal((await f.call(recipeRoute, {...f.data, expectedCafeId: 'elsewhere'})).status, 409);
+  for (const patch of [{portions: 21}, {portions: 1}, {requirements: f.data.requirements.replaceAll('0.125', '0.1255')},
+    {ingredients: f.data.ingredients.replace('250', '0')}]) {
+    assert.equal((await f.call(recipeRoute, {...f.data, ...patch})).status, 400);
+  }
+  assert.deepEqual(f.store.snapshot(), before);
+});
+
+test('recipe rejects an expired or insufficient final ingredient without any writes', async () => {
+  for (const patch of [{expiryDate: new Date('2029-01-01T00:00:00Z')}, {quantity: 0}]) {
+    const f = recipeFixture();
+    Object.assign(f.store.records.get('cafes/cafe/inventory/ingredient-9'), patch);
+    const before = f.store.snapshot();
+    assert.equal((await f.call(recipeRoute, f.data)).status, 409);
+    assert.deepEqual(f.store.snapshot(), before);
+  }
+});
+
+test('recipe version conflicts with a concurrent manual stock adjustment', async () => {
+  const f = recipeFixture();
+  const [adjusted, recipe] = await Promise.all([
+    f.call('/inventory/adjust-stock', {...stockData, itemId: 'ingredient-9'}),
+    f.call(recipeRoute, f.data),
+  ]);
+  assert.equal(adjusted.status, 200);
+  assert.equal(recipe.status, 409);
+  assert.equal(rows(f, 'inventory_movements').length, 1);
+  assert.equal(rows(f, 'recipe_stock_receipts').length, 0);
+});
+
+test('recipe rollback and lost acknowledgement preserve receipt semantics', async () => {
+  const f = recipeFixture(), before = f.store.snapshot();
+  f.store.failAtWrite = 31;
+  assert.notEqual((await f.call(recipeRoute, f.data)).status, 200);
+  assert.deepEqual(f.store.snapshot(), before);
+  assert.deepEqual((await f.observe()).body, {state: 'unknown'});
+  f.store.failAtWrite = 0;
+  f.store.appliedLost = true;
+  assert.notEqual((await f.call(recipeRoute, f.data)).status, 200);
+  f.store.appliedLost = false;
+  const observed = await f.observe();
+  assert.equal(observed.body.state, 'committed');
+  assert.equal(observed.body.result.adjusted, true);
+  assert.equal(observed.body.result.results.length, 10);
+  const committed = f.store.snapshot();
+  assert.equal((await f.call(recipeRoute, f.data)).body.adjusted, false);
+  assert.deepEqual(f.store.snapshot(), committed);
+});

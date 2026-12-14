@@ -22,7 +22,7 @@ abstract final class AppResponsive {
 
   static double horizontalPadding(double width) {
     return switch (classify(width)) {
-      AppWindowSize.compact => width < 360 ? 16 : 24,
+      AppWindowSize.compact => 16,
       AppWindowSize.medium => 32,
       AppWindowSize.expanded => 40,
     };

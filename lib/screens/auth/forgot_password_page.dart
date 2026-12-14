@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/localization/app_language.dart';
 
 import '../../services/auth_service.dart';
 import '../../services/android_pilot_policy.dart';
@@ -204,7 +205,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
         leading: IconButton(
-          tooltip: _authLabel(context, 'Back to Login', 'Kembali ke Log Masuk'),
+          tooltip: AppLanguage.label(
+            context,
+            'Back to Login',
+            'Kembali ke Log Masuk',
+          ),
           onPressed: _loading ? null : _backToLogin,
           icon: const Icon(Icons.arrow_back),
         ),
@@ -265,12 +270,12 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             header: true,
                             child: Text(
                               _sent
-                                  ? _authLabel(
+                                  ? AppLanguage.label(
                                       context,
                                       'Check your email',
                                       'Semak e-mel anda',
                                     )
-                                  : _authLabel(
+                                  : AppLanguage.label(
                                       context,
                                       'Forgot password?',
                                       'Lupa kata laluan?',
@@ -285,7 +290,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
 
                           if (!_sent)
                             Text(
-                              _authLabel(
+                              AppLanguage.label(
                                 context,
                                 'Enter your registered email address. '
                                     "We'll send you a password reset link.",
@@ -309,7 +314,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                       : _feedback ==
                                             ForgotPasswordPage
                                                 .confirmationMessage
-                                      ? _authLabel(
+                                      ? AppLanguage.label(
                                           context,
                                           ForgotPasswordPage
                                               .confirmationMessage,
@@ -405,10 +410,11 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           FilledButton(
                             style: FilledButton.styleFrom(
                               minimumSize: const Size.fromHeight(52),
-                              textStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              textStyle: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                             ),
                             onPressed: !_allowed || _loading || _cooldown > 0
                                 ? null
@@ -544,8 +550,4 @@ class _RecoveryInformationRow extends StatelessWidget {
       ],
     );
   }
-}
-
-String _authLabel(BuildContext context, String en, String ms) {
-  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 }

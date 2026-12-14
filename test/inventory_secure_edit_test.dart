@@ -616,6 +616,69 @@ void main() {
     expect(updater.requests.single.imageUrl, 'https://example.test/milk.png');
   });
 
+  testWidgets(
+    'Edit category validates, cancels and applies a normalized name',
+    (tester) async {
+      final updater = _Updater([]);
+      await tester.pumpWidget(_app(item: _item(), updater: updater));
+      await _open(tester);
+      Future<void> openCategory() async {
+        await tester.tap(find.byType(DropdownButton<String>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Custom category…').last);
+        await tester.pumpAndSettle();
+      }
+
+      await openCategory();
+      final dialog = find.byType(AlertDialog);
+      final input = find.descendant(
+        of: dialog,
+        matching: find.byType(TextFormField),
+      );
+      await tester.tap(find.text('Use category'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Enter a category name of up to 60 characters.'),
+        findsOneWidget,
+      );
+      await tester.enterText(input, 'Fresh produce');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Dairy'), findsOneWidget);
+      await openCategory();
+      await tester.enterText(input, '  Fresh   produce  ');
+      await tester.tap(find.text('Use category'));
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(find.text('Fresh produce'), findsOneWidget);
+      expect(updater.requests, isEmpty);
+
+      final expiry = find.byKey(const ValueKey('edit-expiry-date'));
+      await tester.ensureVisible(expiry);
+      await tester.tap(expiry);
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsNothing);
+      await tester.tap(expiry);
+      await tester.pumpAndSettle();
+      final picker = find.byType(DatePickerDialog);
+      await tester.tap(find.descendant(of: picker, matching: find.text('15')));
+      await tester.tap(find.descendant(of: picker, matching: find.text('OK')));
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      await tester.tap(expiry);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<DatePickerDialog>(picker).initialDate,
+        DateTime(2030, 1, 15),
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('Edit replaces an HTTPS photo with the matched catalog asset', (
     tester,
   ) async {

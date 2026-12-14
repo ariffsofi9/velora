@@ -14,8 +14,20 @@ import 'package:velora/screens/auth/splash_page.dart';
 import 'package:velora/screens/auth/welcome_page.dart';
 import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/services/auth_service.dart';
+import 'package:velora/services/workspace_resolver.dart';
+import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/screens/business_setup/business_setup_page.dart';
+
 import 'package:velora/services/firebase_startup_config.dart';
 import 'package:velora/services/user_profile_service.dart';
+
+class _NoWorkspace extends Fake implements WorkspaceResolver {
+  @override
+  Future<CafeWorkspace> resolve() async =>
+      throw const WorkspaceResolutionException(
+        WorkspaceFailure.missingMembership,
+      );
+}
 
 class _User extends Fake implements User {
   final List<String> events;
@@ -168,27 +180,44 @@ void main() {
     password: 'test-password',
   );
 
-  test('Registration waits for profile creation before signing out', () async {
-    final save = Completer<void>();
-    profiles.save = () => save.future;
-    final registration = register();
-    await Future<void>.delayed(Duration.zero);
-    expect(events, ['create', 'name', 'profile']);
-    expect(auth.currentUser?.displayName, 'Cafe Owner');
-    save.complete();
-    await registration;
-    expect(profiles.submittedName, 'Cafe Owner');
-    expect(events, [
-      'create',
-      'name',
-      'profile',
-      'profileSaved',
-      'sendVerification',
-      'signOut',
-    ]);
-    expect(auth.currentUser, isNull);
-    expect(await service.canRestoreSession(), isFalse);
-  });
+  test(
+    'Owner registration keeps the unverified session and skips verification email',
+    () async {
+      await service.registerOwner(
+        name: 'Cafe Owner',
+        email: 'owner@example.test',
+        password: 'test-password',
+      );
+      expect(events, ['create', 'name', 'profile', 'profileSaved']);
+      expect(auth.currentUser?.emailVerified, isFalse);
+      expect(await service.canRestoreSession(), isTrue);
+    },
+  );
+
+  test(
+    'Staff registration waits for profile creation before signing out',
+    () async {
+      final save = Completer<void>();
+      profiles.save = () => save.future;
+      final registration = register();
+      await Future<void>.delayed(Duration.zero);
+      expect(events, ['create', 'name', 'profile']);
+      expect(auth.currentUser?.displayName, 'Cafe Owner');
+      save.complete();
+      await registration;
+      expect(profiles.submittedName, 'Cafe Owner');
+      expect(events, [
+        'create',
+        'name',
+        'profile',
+        'profileSaved',
+        'sendVerification',
+        'signOut',
+      ]);
+      expect(auth.currentUser, isNull);
+      expect(await service.canRestoreSession(), isFalse);
+    },
+  );
 
   test(
     'Unverified manual login clears registration guard and restores persistence',
@@ -334,7 +363,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: SignUpPage(authService: service),
+        home: SignUpPage(
+          authService: service,
+          workspaceResolver: _NoWorkspace(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -352,32 +384,25 @@ void main() {
   }
 
   testWidgets(
-    'Registration navigates to Login only after profile and sign-out, clears stack and shows success',
+    'Owner signup waits for the profile before opening Business Setup',
     (tester) async {
       final save = Completer<void>();
-      final signOut = Completer<void>();
       profiles.save = () => save.future;
-      auth.onSignOut = () => signOut.future;
       await openSignup(tester);
-      expect(find.byType(LoginPage), findsNothing);
-      expect(events, isNot(contains('signOut')));
+      expect(find.byType(SignUpPage), findsOneWidget);
+      expect(find.byType(BusinessSetupPage), findsNothing);
       save.complete();
-      await tester.pump();
-      expect(events, contains('signOut'));
-      expect(find.byType(LoginPage), findsNothing);
-      signOut.complete();
       await tester.pumpAndSettle();
-      expect(auth.currentUser, isNull);
-      expect(find.byType(LoginPage), findsOneWidget);
+      expect(events, ['create', 'name', 'profile', 'profileSaved']);
+      expect(auth.currentUser?.emailVerified, isFalse);
+      expect(find.byType(LoginPage), findsNothing);
       expect(find.byType(SignUpPage), findsNothing);
+      expect(find.byType(BusinessSetupPage), findsOneWidget);
       expect(
-        find.textContaining('Account created. Check your inbox'),
-        findsOneWidget,
-      );
-      expect(
-        Navigator.of(tester.element(find.byType(LoginPage))).canPop(),
+        Navigator.of(tester.element(find.byType(BusinessSetupPage))).canPop(),
         isFalse,
       );
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
@@ -403,20 +428,6 @@ void main() {
       );
     },
   );
-
-  testWidgets('uncertain email delivery keeps registration successful', (
-    tester,
-  ) async {
-    auth.onSend = () async =>
-        throw FirebaseAuthException(code: 'network-request-failed');
-    await openSignup(tester);
-    await tester.pumpAndSettle();
-    expect(find.byType(LoginPage), findsOneWidget);
-    expect(find.textContaining('log in to check or resend it'), findsOneWidget);
-    expect(events.where((event) => event == 'sendVerification'), hasLength(1));
-    expect(auth.creates, 1);
-    expect(auth.currentUser, isNull);
-  });
 
   Future<void> openInvitationRegistration(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -476,63 +487,90 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('new Staff retain the code through verified email and sign-in', (
+  testWidgets('uncertain email delivery keeps registration successful', (
     tester,
   ) async {
-    const code = 'fixture-invitation-code';
-    const password = 'fixture-password';
+    auth.onSend = () async =>
+        throw FirebaseAuthException(code: 'network-request-failed');
     await openInvitationRegistration(tester);
     await enter(tester, 'Full name', 'Cafe Staff');
     await enter(tester, 'Invited email address', 'staff@example.test');
-    await enter(tester, 'Invitation code', code);
-    await enter(tester, 'Password', password);
-    await enter(tester, 'Confirm password', password);
+    await enter(tester, 'Invitation code', 'fixture-invitation-code');
+    await enter(tester, 'Password', 'fixture-password');
+    await enter(tester, 'Confirm password', 'fixture-password');
     await submit(tester, 'Create Account');
+    expect(find.byType(LoginPage), findsOneWidget);
+    expect(find.textContaining('log in to check or resend it'), findsOneWidget);
+    expect(events.where((event) => event == 'sendVerification'), hasLength(1));
     expect(auth.creates, 1);
-    expect(profiles.submittedName, 'Cafe Staff');
-    expect(events, [
-      'create',
-      'name',
-      'profile',
-      'profileSaved',
-      'sendVerification',
-      'signOut',
-    ]);
-    expect(
-      tester.widget<TextField>(field('Password')).controller!.text,
-      isEmpty,
-    );
-    expect(
-      tester.widget<TextField>(field('Email address')).controller!.text,
-      'staff@example.test',
-    );
-
-    await enter(tester, 'Password', password);
-    await submit(tester, 'Log In');
-    expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
-    expect(find.byType(StaffInvitationPage), findsNothing);
-    (auth.currentUser! as _User).verified = true;
-    await submit(tester, 'Check again');
-    expect(find.byType(StaffInvitationPage), findsOneWidget);
-    expect(
-      tester.widget<TextField>(field('Invitation code')).controller!.text,
-      code,
-    );
-    expect(
-      tester.widget<TextField>(field('Invitation code')).obscureText,
-      isTrue,
-    );
-    final preferences = await SharedPreferences.getInstance();
-    final languageKey = AppLanguage.accountPreferenceKey(auth.currentUser!.uid);
-    expect(preferences.getString(languageKey), 'en');
-    expect(
-      preferences
-          .getKeys()
-          .where((key) => key != languageKey)
-          .map(preferences.get),
-      everyElement(isNot(isA<String>())),
-    );
+    expect(auth.currentUser, isNull);
   });
+
+  testWidgets(
+    'new Staff retain invitation context and invalid codes fall back',
+    (tester) async {
+      const code = 'fixture-invitation-code';
+      const password = 'fixture-password';
+      await openInvitationRegistration(tester);
+      await enter(tester, 'Full name', 'Cafe Staff');
+      await enter(tester, 'Invited email address', 'staff@example.test');
+      await enter(tester, 'Invitation code', code);
+      await enter(tester, 'Password', password);
+      await enter(tester, 'Confirm password', password);
+      await submit(tester, 'Create Account');
+      expect(auth.creates, 1);
+      expect(profiles.submittedName, 'Cafe Staff');
+      expect(events, [
+        'create',
+        'name',
+        'profile',
+        'profileSaved',
+        'sendVerification',
+        'signOut',
+      ]);
+      expect(
+        tester.widget<TextField>(field('Password')).controller!.text,
+        isEmpty,
+      );
+      expect(
+        tester.widget<TextField>(field('Email address')).controller!.text,
+        'staff@example.test',
+      );
+
+      await enter(tester, 'Password', password);
+      await submit(tester, 'Log In');
+      expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
+      expect(find.byType(StaffInvitationPage), findsNothing);
+      (auth.currentUser! as _User).verified = true;
+      await submit(tester, 'Check again');
+      expect(find.byType(StaffInvitationPage), findsOneWidget);
+      final invitation = tester.widget<StaffInvitationPage>(
+        find.byType(StaffInvitationPage),
+      );
+      expect(invitation.initialInvitationCode, code);
+      expect(invitation.automaticInvitationEmail, 'staff@example.test');
+      expect(
+        tester.widget<TextField>(field('Invitation code')).controller!.text,
+        isEmpty,
+      );
+      expect(
+        tester.widget<TextField>(field('Invitation code')).obscureText,
+        isTrue,
+      );
+      final preferences = await SharedPreferences.getInstance();
+      final languageKey = AppLanguage.accountPreferenceKey(
+        auth.currentUser!.uid,
+      );
+      expect(preferences.getString(languageKey), 'en');
+      expect(
+        preferences
+            .getKeys()
+            .where((key) => key != languageKey)
+            .map(preferences.get),
+        everyElement(isNot(isA<String>())),
+      );
+    },
+  );
 
   testWidgets('an existing invited account can sign in without registering', (
     tester,

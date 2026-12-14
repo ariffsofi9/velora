@@ -8,7 +8,7 @@ const projectId = 'velora-spark-test', publicOrigin = 'https://backend.invalid',
 const routes = ['/inventory/create', '/staff/redeem'];
 
 test('opted-in recipe routes accept only the canonical local Chrome origin', async () => {
-  const recipePaths = ['/ai/issue', '/ai/generate', '/ai/status', '/recipes/list', '/recipes/get',
+  const recipePaths = ['/ai/issue', '/ai/generate', '/ai/status', '/recipes/history', '/recipes/list', '/recipes/get',
     '/recipes/save', '/recipes/lifecycle', '/recipes/reconcile'];
   const admission = {projectId: REAL_PROJECT_ID, acquire: async () => {
     throw new Error('Preflight must not acquire admission');
@@ -18,7 +18,7 @@ test('opted-in recipe routes accept only the canonical local Chrome origin', asy
   const localhost = 'http://localhost:58561';
   for (const enabled of [true, false]) {
     const f = setup({projectId: REAL_PROJECT_ID, admission, realWorker, enableLocalFrontend: enabled,
-      routes: [...recipePaths, '/inventory/create', '/recipes/history']});
+      routes: [...recipePaths, '/inventory/create']});
     const preflight = (path, from = localhost) => f.policy(request({path, from, method: 'OPTIONS',
       headers: {'access-control-request-method': 'POST', 'access-control-request-headers': 'authorization, content-type'}}));
     for (const path of recipePaths) {
@@ -30,7 +30,7 @@ test('opted-in recipe routes accept only the canonical local Chrome origin', asy
       }
       assert.equal((await preflight(path, origin)).status, 204);
     }
-    for (const path of ['/inventory/create', '/recipes/history']) {
+    for (const path of ['/inventory/create']) {
       assert.equal((await preflight(path)).status, 403);
     }
     assert.equal(f.calls(), 0);

@@ -6,10 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
+import '../../core/localization/app_language.dart';
 import 'team_management_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/staff_invitation_service.dart';
+import 'staff_invitation_sharing.dart'
+    if (dart.library.js_interop) 'staff_invitation_sharing_web.dart';
 import '../../services/staff_https_service.dart';
 import '../../services/staff_invitation_https_transport.dart';
 import '../../services/owner_email_verification.dart';
@@ -29,6 +32,7 @@ class StaffInvitationPage extends StatefulWidget {
   final FirebaseAuth? auth;
   final VoidCallback? onJoined;
   final String? initialInvitationCode;
+  final String? automaticInvitationEmail;
   final CafeWorkspace? workspace;
   final WorkspaceSession? workspaceSession;
   const StaffInvitationPage({
@@ -39,6 +43,7 @@ class StaffInvitationPage extends StatefulWidget {
     this.auth,
     this.onJoined,
     this.initialInvitationCode,
+    this.automaticInvitationEmail,
     this.workspace,
     this.workspaceSession,
   });
@@ -48,6 +53,7 @@ class StaffInvitationPage extends StatefulWidget {
 
 class _InvitationOperation {
   final int revision;
+  final int? authorityRevision;
   final FirebaseAuth auth;
   final String uid;
   final StaffInvitations service;
@@ -56,6 +62,7 @@ class _InvitationOperation {
   final StaffInvitationCreation? guard;
   _InvitationOperation(
     this.revision,
+    this.authorityRevision,
     this.auth,
     this.uid,
     this.service,
@@ -92,6 +99,17 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
   final _entry = TextEditingController();
   final _manualCodes = <String, StaffInvitation>{};
   bool _busy = false;
+  bool _joining = false;
+  bool _joined = false;
+  bool get _verifiedInvitee {
+    final email = widget.automaticInvitationEmail?.trim().toLowerCase();
+    final user = _auth.currentUser;
+    return email != null &&
+        email.isNotEmpty &&
+        user?.emailVerified == true &&
+        user?.email?.trim().toLowerCase() == email;
+  }
+
   String? _message;
   late FirebaseAuth _auth;
   late StaffInvitations _service;
@@ -103,15 +121,13 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
   _InvitationOperation? _operation;
   http.Client? _client;
   StaffInvitationPageResult? _statuses;
+  Object? _statusRequest;
   bool _statusError = false;
+  bool _retainedInvitation = false;
 
-  bool get _cannotCreate =>
-      !_allowed ||
-      !_bound ||
-      (_creationGuard?.blocked ?? false) ||
-      (_service is HttpsStaffInvitations &&
-          ((_service as HttpsStaffInvitations).journal == null ||
-              (_service as HttpsStaffInvitations).creationBlocked));
+  bool get _cannotCreate => _service is HttpsStaffInvitations
+      ? (_service as HttpsStaffInvitations).creationBlocked
+      : _creationGuard?.blocked ?? false;
 
   static bool _sameWorkspace(CafeWorkspace? a, CafeWorkspace? b) =>
       a?.cafeId == b?.cafeId &&
@@ -161,9 +177,28 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
   @override
   void initState() {
     super.initState();
+    widget.workspaceSession?.addListener(_onAuthorityChanged);
     _bindContext();
     if (!widget.ownerMode && _validContext) {
-      _entry.text = widget.initialInvitationCode ?? '';
+      final code = normalizeStaffInvitationInput(
+        widget.initialInvitationCode ?? '',
+      );
+      if (_verifiedInvitee &&
+          RegExp(r'^(?:[0-9]{6}|[a-f0-9]{32}\.[a-f0-9]{64})$').hasMatch(code)) {
+        _joining = true;
+        final revision = _revision;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted) return;
+          if (revision == _revision &&
+              _verifiedInvitee &&
+              ModalRoute.of(context)?.isCurrent != false) {
+            await _run((operation) => _redeem(operation, retainedCode: code));
+          }
+          if (mounted && !_joined) setState(() => _joining = false);
+        });
+      } else if (widget.automaticInvitationEmail == null) {
+        _entry.text = widget.initialInvitationCode ?? '';
+      }
     }
   }
 
@@ -174,7 +209,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     _busy = false;
     _manualCodes.clear();
     _statuses = null;
+    _statusRequest = null;
     _statusError = false;
+    _retainedInvitation = false;
     _entry.clear();
     _message = null;
     _identityTrusted = false;
@@ -201,20 +238,26 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
       final auth = _auth;
       final revision = _revision;
       final client = _client = http.Client();
+      final ownerAccess =
+          widget.ownerMode &&
+          widget.workspaceSession?.isOwner == true &&
+          !_policy.isRestricted;
       InvitationHttpsSession? current() {
         final user = auth.currentUser;
         if (!_validContext ||
             !identical(_client, client) ||
             revision != _revision ||
             user == null ||
-            !user.emailVerified) {
+            (!user.emailVerified && !ownerAccess)) {
           return null;
         }
         return InvitationHttpsSession(
           uid: user.uid,
           projectId: StaffHttpsService.realProject,
           revision: revision,
-          emailVerified: true,
+          authorityRevision: widget.workspaceSession?.authorityRevision ?? 0,
+          emailVerified: user.emailVerified,
+          ownerAccess: ownerAccess,
         );
       }
 
@@ -229,9 +272,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         idToken: (captured) async {
           final user = auth.currentUser;
           if (user == null || !captured.matches(current())) return null;
-          final token = await user.getIdTokenResult(true);
+          final token = await user.getIdTokenResult(!ownerAccess);
           return captured.matches(current()) &&
-                  token.claims?['email_verified'] == true
+                  (token.claims?['email_verified'] == true || ownerAccess)
               ? token.token
               : null;
         },
@@ -250,7 +293,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         timeout: const Duration(seconds: 30),
       );
     }
-    _creationGuard = _uid == null
+    _creationGuard = _uid == null || _service is HttpsStaffInvitations
         ? null
         : StaffInvitationCreation.forSession(_auth, _uid!);
     _identityTrusted = true;
@@ -258,19 +301,19 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     final revision = _revision;
     if (widget.ownerMode && _service is HttpsStaffInvitations) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && revision == _revision) _loadStatuses();
+        if (!mounted || revision != _revision) return;
+        unawaited(_loadStatuses());
+        if (kIsWeb && injected == null) {
+          unawaited(_showRetainedInvitation(revision));
+        }
       });
     }
-    var sawInitialIdentity = false;
     _authChanges = _auth.authStateChanges().listen(
       (user) {
         if (!mounted || revision != _revision) return;
-        if ((sawInitialIdentity && widget.invitations == null) ||
-            user?.uid != _uid ||
-            _auth.currentUser?.uid != _uid) {
+        if (user?.uid != _uid || _auth.currentUser?.uid != _uid) {
           setState(_bindContext);
         }
-        sawInitialIdentity = true;
       },
       onError: (Object _) {
         if (!mounted || revision != _revision) return;
@@ -280,6 +323,18 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         if (mounted && revision == _revision) setState(_clearContext);
       },
     );
+  }
+
+  Future<void> _showRetainedInvitation(int revision) async {
+    final uid = _uid;
+    final recovery = (_service as HttpsStaffInvitations).journal;
+    if (uid == null || recovery == null) return;
+    final pending = await recovery
+        .load(StaffHttpsService.realProject, uid)
+        .onError((_, _) => null);
+    if (mounted && _revision == revision && pending?.state == 'pending') {
+      setState(() => _retainedInvitation = true);
+    }
   }
 
   @override
@@ -292,6 +347,10 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
   @override
   void didUpdateWidget(covariant StaffInvitationPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.workspaceSession, widget.workspaceSession)) {
+      oldWidget.workspaceSession?.removeListener(_onAuthorityChanged);
+      widget.workspaceSession?.addListener(_onAuthorityChanged);
+    }
     if (!_bound ||
         !identical(oldWidget.pilot, widget.pilot) ||
         !identical(oldWidget.auth, widget.auth) ||
@@ -304,10 +363,25 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     }
   }
 
+  void _onAuthorityChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (!_validContext) _statusRequest = null;
+    });
+    if (_validContext &&
+        _statuses == null &&
+        widget.ownerMode &&
+        _service is HttpsStaffInvitations) {
+      unawaited(_loadStatuses());
+    }
+  }
+
   bool _current(_InvitationOperation operation) =>
       mounted &&
       identical(_operation, operation) &&
       operation.revision == _revision &&
+      operation.authorityRevision ==
+          widget.workspaceSession?.authorityRevision &&
       identical(operation.auth, _auth) &&
       operation.uid == _uid &&
       identical(operation.service, _service) &&
@@ -317,6 +391,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
 
   @override
   void dispose() {
+    widget.workspaceSession?.removeListener(_onAuthorityChanged);
     _revision++;
     _operation = null;
     _authChanges?.cancel();
@@ -328,8 +403,10 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
 
   Future<void> _run(Future<void> Function(_InvitationOperation) action) async {
     if (!mounted || !_allowed || _busy || !_validContext) return;
+    final refreshStatuses = _statusRequest != null;
     final operation = _InvitationOperation(
       _revision,
+      widget.workspaceSession?.authorityRevision,
       _auth,
       _uid!,
       _service,
@@ -341,6 +418,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     setState(() {
       _busy = true;
       _message = null;
+      _statusRequest = null;
     });
     try {
       await action(operation);
@@ -372,6 +450,18 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
               'The invitation service is busy. Wait a moment, then retry.',
             StaffInvitationFailure(code: 'invitation-pending') =>
               'An invitation is already pending for this email.',
+            StaffInvitationFailure(code: 'self-invitation') =>
+              _ownerMalay
+                  ? 'Anda tidak boleh menjemput akaun sendiri.'
+                  : 'You cannot invite your own account.',
+            StaffInvitationFailure(code: 'invitation-storage-unavailable') =>
+              _ownerMalay
+                  ? 'Storan jemputan tidak tersedia. Cuba lagi.'
+                  : 'Invitation storage is unavailable. Try again.',
+            StaffInvitationFailure(code: 'previous-invitation-unconfirmed') =>
+              _ownerMalay
+                  ? 'Semak status jemputan terakhir sebelum menghantar lagi.'
+                  : 'Check the last invitation status before sending again.',
             StaffInvitationFailure(code: 'invalid-argument') =>
               widget.ownerMode
                   ? 'Enter a valid Staff email address.'
@@ -388,9 +478,10 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                   'user-token-expired' ||
                   'invalid-user-token',
             ) ||
-            StaffInvitationTransportException(
-              code: 'unauthenticated',
-            ) => 'Verify your email and sign in again before retrying.',
+            StaffInvitationTransportException(code: 'unauthenticated') =>
+              widget.ownerMode
+                  ? 'Sign in again before retrying.'
+                  : 'Verify your email and sign in again before retrying.',
             StaffInvitationTransportException(code: 'resource-exhausted') =>
               'The invitation service is busy. Wait a moment, then retry.',
             StaffInvitationFailure(code: 'failed-precondition') =>
@@ -416,11 +507,28 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
             _message = null;
           }
         });
+        if (refreshStatuses && _validContext) unawaited(_loadStatuses());
       }
     }
   }
 
   bool get _available => _validContext;
+
+  String? get _staffEmailError {
+    final email = _entry.text.trim();
+    if (email.length > 254 ||
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      return _ownerMalay
+          ? 'Masukkan alamat e-mel kakitangan yang sah.'
+          : 'Enter a valid Staff email address.';
+    }
+    if (email.toLowerCase() == _auth.currentUser?.email?.trim().toLowerCase()) {
+      return _ownerMalay
+          ? 'Anda tidak boleh menjemput akaun sendiri.'
+          : 'You cannot invite your own account.';
+    }
+    return null;
+  }
 
   bool get _canUseEmailInvitation =>
       !widget.ownerMode &&
@@ -458,9 +566,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
 
   Future<void> _send(_InvitationOperation operation) async {
     final email = _entry.text.trim();
-    if (email.length > 254 ||
-        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-      setState(() => _message = 'Enter a valid Staff email address.');
+    final error = _staffEmailError;
+    if (error != null) {
+      setState(() => _message = error);
       return;
     }
     late final StaffInvitation invitation;
@@ -479,6 +587,7 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     }
     setState(() {
       _entry.clear();
+      _retainedInvitation = false;
       final previous = _statuses;
       _statuses = (
         invitations: [
@@ -492,19 +601,24 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         ],
         nextCursor: previous?.nextCursor,
       );
-      if (invitation.delivery != StaffInvitationDelivery.accepted) {
-        _manualCodes[invitation.id] = invitation;
-      }
+      _manualCodes[invitation.id] = invitation;
       _message = switch (invitation.delivery) {
         StaffInvitationDelivery.accepted =>
-          'Invitation created. Brevo accepted the email request.',
+          _ownerMalay
+              ? 'Jemputan dibuat. Brevo menerima permintaan e-mel.'
+              : 'Invitation created. Brevo accepted the email request.',
         StaffInvitationDelivery.rejected =>
-          'Invitation created. Brevo rejected the email request.',
+          _ownerMalay
+              ? 'Jemputan dibuat. Penghantaran e-mel gagal. Kongsi secara peribadi.'
+              : 'Invitation created. Email delivery failed. Share it privately.',
         StaffInvitationDelivery.unknown =>
-          'Invitation created. Brevo email status is uncertain.',
-        StaffInvitationDelivery.unavailable ||
-        StaffInvitationDelivery.notAttempted =>
-          'Invitation created. Email sending is unavailable.',
+          _ownerMalay
+              ? 'Jemputan dibuat. Status e-mel belum disahkan.'
+              : 'Invitation created. Email delivery status is unconfirmed.',
+        _ =>
+          _ownerMalay
+              ? 'Jemputan dibuat. Kongsi secara peribadi di bawah.'
+              : 'Invitation created. Share it privately below.',
       };
     });
   }
@@ -561,6 +675,70 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     });
   });
 
+  Future<void> _shareInvitation(
+    StaffInvitationStatus row,
+    StaffInvitation invitation,
+    String action,
+  ) async {
+    bool available() =>
+        mounted &&
+        _validContext &&
+        identical(_manualCodes[row.id], invitation) &&
+        row.expiresAt.isAfter(DateTime.now());
+    if (!available()) return;
+    final ms = _ownerMalay;
+    final subject = ms ? 'Jemputan VELORA' : 'VELORA staff invitation';
+    final body = ms
+        ? 'Kod jemputan VELORA anda: ${invitation.code}\n\nDaftar atau log masuk dengan e-mel jemputan. Sahkan e-mel anda dan tebus kod dalam VELORA.'
+        : 'Your VELORA invitation code: ${invitation.code}\n\nRegister or sign in with the invited email. Verify your email and redeem the code in VELORA.';
+    final message = invitation.link == null
+        ? body
+        : '$body\n\n${invitation.link}';
+    String? feedback;
+    try {
+      switch (action) {
+        case 'email':
+          final address = Uri(
+            scheme: 'mailto',
+            path: row.email,
+            query:
+                'subject=${Uri.encodeComponent(subject)}&body=${Uri.encodeComponent(message)}',
+          );
+          feedback = await openInvitationEmail(address)
+              ? (ms
+                    ? 'Permintaan membuka aplikasi e-mel dibuat.'
+                    : 'Email composer requested.')
+              : (ms
+                    ? 'Aplikasi e-mel tidak tersedia.'
+                    : 'Email composer unavailable.');
+        case 'share':
+          final shared = await shareInvitationText(subject, message);
+          feedback = shared
+              ? (ms
+                    ? 'Jemputan diserahkan untuk perkongsian.'
+                    : 'Invitation handed to your device for sharing.')
+              : (ms
+                    ? 'Perkongsian tidak tersedia. Salin kod.'
+                    : 'Sharing unavailable. Copy the code.');
+        case 'code':
+          await Clipboard.setData(ClipboardData(text: invitation.code));
+          feedback = ms ? 'Kod disalin.' : 'Invitation code copied.';
+        case 'link':
+          final link = invitation.link;
+          if (link == null) return;
+          await Clipboard.setData(ClipboardData(text: link));
+          feedback = ms ? 'Pautan disalin.' : 'Invitation link copied.';
+      }
+    } catch (_) {
+      feedback = ms
+          ? 'Tindakan tidak dapat diselesaikan.'
+          : 'The action could not be completed.';
+    }
+    if (mounted && available() && feedback != null) {
+      setState(() => _message = feedback);
+    }
+  }
+
   Widget _pendingInvitations() {
     final pending =
         _statuses?.invitations
@@ -582,14 +760,21 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         ),
         if (_statusError)
           TextButton(
-            onPressed: _busy ? null : () => _loadStatuses(),
+            onPressed: _busy || _statusRequest != null
+                ? null
+                : () => _loadStatuses(),
             child: Text(
               _ownerMalay
                   ? 'Jemputan gagal dimuatkan. Cuba lagi'
                   : 'Could not load invitations. Retry',
             ),
           )
-        else if (pending.isEmpty && !_busy && _statuses?.nextCursor == null)
+        else if (_statusRequest != null)
+          const LinearProgressIndicator()
+        else if (_statuses != null &&
+            pending.isEmpty &&
+            !_busy &&
+            _statuses?.nextCursor == null)
           Text(
             _ownerMalay
                 ? 'Tiada jemputan belum diterima.'
@@ -616,26 +801,30 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
               ),
               children: [
                 SelectableText(fallback.code),
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          if (_validContext &&
-                              identical(
-                                _manualCodes[invitation.id],
+                Wrap(
+                  children: [
+                    for (final (action, en, ms) in [
+                      ('email', 'Send via email', 'Hantar melalui e-mel'),
+                      ('share', 'Share invitation', 'Kongsi jemputan'),
+                      ('code', 'Copy one-time code', 'Salin kod sekali guna'),
+                      if (fallback.link != null)
+                        (
+                          'link',
+                          'Copy invitation link',
+                          'Salin pautan jemputan',
+                        ),
+                    ])
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _shareInvitation(
+                                invitation,
                                 fallback,
-                              ) &&
-                              invitation.expiresAt.isAfter(DateTime.now())) {
-                            await Clipboard.setData(
-                              ClipboardData(text: fallback.code),
-                            );
-                          }
-                        },
-                  child: Text(
-                    _ownerMalay
-                        ? 'Salin kod sekali guna'
-                        : 'Copy one-time code',
-                  ),
+                                action,
+                              ),
+                        child: Text(_ownerMalay ? ms : en),
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -643,7 +832,9 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         ],
         if (_statuses?.nextCursor case final cursor?)
           TextButton(
-            onPressed: _busy ? null : () => _loadStatuses(cursor),
+            onPressed: _busy || _statusRequest != null
+                ? null
+                : () => _loadStatuses(cursor),
             child: Text(
               _ownerMalay ? 'Lihat lagi jemputan' : 'Show more invitations',
             ),
@@ -663,194 +854,115 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     return _ownerMalay ? 'Luput $date, $time' : 'Expires $date, $time';
   }
 
-  @override
-  Widget build(BuildContext context) => !_allowed
-      ? const PilotAccessBlockedPage()
-      : Scaffold(
-          appBar: AppBar(
-            centerTitle: widget.ownerMode ? true : null,
-            toolbarHeight: widget.ownerMode
-                ? MediaQuery.textScalerOf(context).scale(20) * 2.4 + 8
-                : null,
-            title: Text(
-              widget.ownerMode
-                  ? (_ownerMalay ? 'Jemput Kakitangan' : 'Invite Staff')
-                  : 'Join a business',
-              style: widget.ownerMode
-                  ? const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)
-                  : null,
+  Widget _statusFeedback() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_message != null) Semantics(liveRegion: true, child: Text(_message!)),
+      if (_busy)
+        const Padding(
+          padding: EdgeInsets.all(12),
+          child: Center(
+            child: CircularProgressIndicator(
+              semanticsLabel: 'Loading invitations',
             ),
           ),
-          body: Center(
+        ),
+      if (!_validContext)
+        Text(
+          widget.workspaceSession?.limitedOffline == true
+              ? (_ownerMalay
+                    ? 'Menunggu sambungan ruang kerja.'
+                    : 'Waiting for workspace access to reconnect.')
+              : (_ownerMalay
+                    ? 'Akses jemputan tidak dapat disahkan.'
+                    : 'Invitation context could not be verified.'),
+        ),
+    ],
+  );
+
+  Widget _ownerSheet(BuildContext context) {
+    final recovery = _bound && _service is HttpsStaffInvitations
+        ? _service as HttpsStaffInvitations
+        : null;
+    return Material(
+      type: MaterialType.transparency,
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 160),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 680),
-              child: ListView(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: SingleChildScrollView(
                 keyboardDismissBehavior:
                     ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: widget.ownerMode
-                    ? EdgeInsets.fromLTRB(
-                        16,
-                        16,
-                        16,
-                        16 + MediaQuery.paddingOf(context).bottom,
-                      )
-                    : const EdgeInsets.all(20),
-                children: [
-                  if (widget.ownerMode && _available)
-                    if (widget.workspaceSession case final session?)
-                      WorkspaceSummaryCard(
-                        businessName: session.businessName,
-                        role: session.role,
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      _ownerMalay ? 'Jemput Kakitangan' : 'Invite Staff',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    if (_available)
+                      TextField(
+                        controller: _entry,
+                        onChanged: (_) => setState(() {}),
+                        enabled: !_busy,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: InputDecoration(
+                          labelText: _ownerMalay
+                              ? 'E-mel kakitangan'
+                              : 'Staff email',
+                          errorText: _entry.text.trim().isEmpty
+                              ? null
+                              : _staffEmailError,
+                        ),
                       ),
-                  if (!widget.ownerMode)
-                    const Text(
-                      'Verify your invited email, then enter your 6-digit code or paste your invitation link.',
-                    ),
-                  SizedBox(height: widget.ownerMode ? 12 : 20),
-                  if (_available)
-                    TextField(
-                      controller: _entry,
-                      enabled: !_busy,
-                      obscureText: !widget.ownerMode,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      keyboardType: widget.ownerMode
-                          ? TextInputType.emailAddress
-                          : TextInputType.visiblePassword,
-                      decoration: InputDecoration(
-                        labelText: widget.ownerMode
-                            ? (_ownerMalay ? 'E-mel kakitangan' : 'Staff email')
-                            : 'Invitation code',
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(
+                          AppSpacing.minTouchTarget,
+                        ),
+                        backgroundColor: AppBrandColors.cinnamon,
+                        foregroundColor: Colors.white,
                       ),
-                    ),
-                  if (_canUseEmailInvitation)
-                    TextButton.icon(
-                      onPressed: _busy ? null : _loadEmailInvitation,
-                      icon: const Icon(Icons.mail_outline, size: 20),
-                      label: const Text('Use invitation from email'),
-                    ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    style: widget.ownerMode
-                        ? FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(
-                              AppSpacing.minTouchTarget,
-                            ),
-                            backgroundColor: AppBrandColors.cinnamon,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          )
-                        : null,
-                    onPressed:
-                        _busy ||
-                            !_available ||
-                            (widget.ownerMode && _cannotCreate)
-                        ? null
-                        : () => _run((operation) async {
-                            if (widget.ownerMode) {
-                              if (_cannotCreate) return;
-                              await _send(operation);
-                            } else {
-                              final onJoined = widget.onJoined;
-                              if (widget.invitations == null &&
-                                  !await FirebaseOwnerEmailVerification(
-                                    auth: operation.auth,
-                                  ).refreshVerified()) {
-                                if (_current(operation)) {
-                                  setState(
-                                    () => _message =
-                                        'Verify your invited email before redeeming.',
-                                  );
-                                }
-                                return;
-                              }
-                              if (!_current(operation)) return;
-                              await operation.service.redeem(_entry.text);
-                              if (!context.mounted || !_current(operation)) {
-                                return;
-                              }
-                              _entry.clear();
-                              if (onJoined != null) {
-                                onJoined();
-                              } else {
-                                final pilot = _pilot;
-                                final authService = AuthService(
-                                  auth: operation.auth,
-                                );
-                                Navigator.of(context).pushAndRemoveUntil(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => WorkspaceGate(
-                                      pilot: pilot,
-                                      authService: authService,
-                                      allowOwnerSetup: false,
-                                    ),
-                                  ),
-                                  (_) => false,
-                                );
-                              }
-                            }
-                          }),
-                    child: Text(
-                      widget.ownerMode
-                          ? (_ownerMalay
-                                ? 'Hantar Jemputan'
-                                : 'Send Invitation')
-                          : 'Redeem invitation',
-                    ),
-                  ),
-                  if (!widget.ownerMode) ...[
-                    TextButton(
-                      onPressed: _busy || !_available
+                      onPressed:
+                          _busy ||
+                              !_available ||
+                              _cannotCreate ||
+                              _staffEmailError != null
                           ? null
-                          : () => _run((operation) async {
-                              if (!(_pilot?.allows(
-                                    AndroidPilotCapability.verificationEmail,
-                                  ) ??
-                                  true)) {
-                                return;
-                              }
-                              final user = operation.auth.currentUser;
-                              if (user == null) {
-                                throw StateError('Sign in required.');
-                              }
-                              await user.sendEmailVerification();
-                              if (_current(operation)) {
-                                setState(
-                                  () => _message =
-                                      'Verification requested. Open the email verification link, then redeem again.',
-                                );
-                              }
-                            }),
-                      child: const Text('Send verification email'),
+                          : () => _run(_send),
+                      child: Text(
+                        _ownerMalay ? 'Hantar Jemputan' : 'Send Invitation',
+                      ),
                     ),
-                  ],
-                  if (_message != null)
-                    Semantics(liveRegion: true, child: Text(_message!)),
-                  if (widget.ownerMode) ...[
-                    const SizedBox(height: 16),
-                    if (_available) _pendingInvitations(),
-                    if (_cannotCreate &&
-                        _bound &&
-                        _service is HttpsStaffInvitations &&
-                        (_service as HttpsStaffInvitations).journal != null)
-                      OutlinedButton(
+                    _statusFeedback(),
+                    if (recovery?.journal != null &&
+                        (_cannotCreate || _retainedInvitation))
+                      TextButton(
                         onPressed: _busy || !_available
                             ? null
                             : () => _run((operation) async {
-                                final status =
-                                    await (operation.service
-                                            as HttpsStaffInvitations)
-                                        .reconcile();
-                                if (_current(operation)) {
-                                  setState(
-                                    () => _message =
-                                        status.invitationState == null
-                                        ? 'The server has not confirmed the last invitation.'
-                                        : 'Last invitation status: ${status.invitationState}.',
-                                  );
-                                }
+                                final status = await recovery!.reconcile();
+                                if (!_current(operation)) return;
+                                setState(() {
+                                  _retainedInvitation =
+                                      status.state != 'committed';
+                                  _message = status.invitationState == null
+                                      ? 'The server has not confirmed the last invitation.'
+                                      : 'Last invitation status: ${status.invitationState}.';
+                                });
                               }),
                         child: Text(
                           _ownerMalay
@@ -858,39 +970,194 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                               : 'Check last invitation status',
                         ),
                       ),
+                    if (_available) ...[
+                      const SizedBox(height: 12),
+                      _pendingInvitations(),
+                    ],
                   ],
-                  if (_busy)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          semanticsLabel: 'Loading invitations',
-                        ),
-                      ),
-                    ),
-                  if (!_validContext)
-                    const Text(
-                      'Invitation context could not be verified. Return and reopen this page from your current workspace.',
-                    ),
-                  if (widget.ownerMode && _cannotCreate)
-                    const Text(
-                      'Invitation creation requires recovery storage and a confirmed previous issuance.',
-                    ),
-                ],
+                ),
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
+  }
 
-  Future<void> _loadStatuses([String? cursor]) => _run((operation) async {
+  Future<void> _redeem(
+    _InvitationOperation operation, {
+    String? retainedCode,
+  }) async {
+    if (retainedCode == null &&
+        widget.invitations == null &&
+        !await FirebaseOwnerEmailVerification(
+          auth: operation.auth,
+        ).refreshVerified()) {
+      if (_current(operation)) {
+        setState(
+          () => _message = 'Verify your invited email before redeeming.',
+        );
+      }
+      return;
+    }
+    if (!mounted ||
+        !_current(operation) ||
+        (retainedCode != null &&
+            (!_verifiedInvitee ||
+                ModalRoute.of(context)?.isCurrent == false))) {
+      return;
+    }
+    await operation.service.redeem(
+      retainedCode ?? normalizeStaffInvitationInput(_entry.text),
+    );
+    if (!mounted ||
+        !_current(operation) ||
+        (retainedCode != null &&
+            (!_verifiedInvitee ||
+                ModalRoute.of(context)?.isCurrent == false))) {
+      return;
+    }
+    _joined = true;
+    _entry.clear();
+    final onJoined = widget.onJoined;
+    if (onJoined != null) {
+      onJoined();
+      return;
+    }
+    final pilot = _pilot;
+    final authService = AuthService(auth: operation.auth);
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => WorkspaceGate(
+          pilot: pilot,
+          authService: authService,
+          allowOwnerSetup: false,
+        ),
+      ),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_allowed) return const PilotAccessBlockedPage();
+    if (widget.ownerMode) return _ownerSheet(context);
+    if (_joining) {
+      final label = AppLanguage.label(
+        context,
+        'Joining your workspace...',
+        'Menyertai ruang kerja anda...',
+      );
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(label),
+            ],
+          ),
+        ),
+      );
+    }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Join a business')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.all(20),
+            children: [
+              const Text(
+                'Verify your invited email, then enter your 6-digit code or paste your invitation link.',
+              ),
+              const SizedBox(height: 20),
+              if (_available)
+                TextField(
+                  controller: _entry,
+                  enabled: !_busy,
+                  obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.visiblePassword,
+                  decoration: const InputDecoration(
+                    labelText: 'Invitation code',
+                  ),
+                ),
+              if (_canUseEmailInvitation)
+                TextButton.icon(
+                  onPressed: _busy ? null : _loadEmailInvitation,
+                  icon: const Icon(Icons.mail_outline, size: 20),
+                  label: const Text('Use invitation from email'),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _busy || !_available ? null : () => _run(_redeem),
+                child: const Text('Redeem invitation'),
+              ),
+              TextButton(
+                onPressed: _busy || !_available
+                    ? null
+                    : () => _run((operation) async {
+                        if (!(_pilot?.allows(
+                              AndroidPilotCapability.verificationEmail,
+                            ) ??
+                            true)) {
+                          return;
+                        }
+                        final user = operation.auth.currentUser;
+                        if (user == null) throw StateError('Sign in required.');
+                        await user.sendEmailVerification();
+                        if (_current(operation)) {
+                          setState(
+                            () => _message =
+                                'Verification requested. Open the email verification link, then redeem again.',
+                          );
+                        }
+                      }),
+                child: const Text('Send verification email'),
+              ),
+              _statusFeedback(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _loadStatuses([String? cursor]) async {
+    if (!mounted ||
+        !_validContext ||
+        _busy ||
+        _statusRequest != null ||
+        _service is! HttpsStaffInvitations ||
+        widget.workspace == null) {
+      return;
+    }
+    final request = Object();
+    final revision = _revision;
+    final authorityRevision = widget.workspaceSession?.authorityRevision;
+    bool current() =>
+        mounted &&
+        identical(_statusRequest, request) &&
+        revision == _revision &&
+        authorityRevision == widget.workspaceSession?.authorityRevision &&
+        _validContext;
+    setState(() => _statusRequest = request);
     try {
-      final page = await (operation.service as HttpsStaffInvitations)
-          .listInvitations(operation.workspace!, cursor: cursor);
-      if (!_current(operation)) return;
+      final page = await (_service as HttpsStaffInvitations).listInvitations(
+        widget.workspace!,
+        cursor: cursor,
+      );
+      if (!current()) return;
       setState(() {
         final rows = {
-          for (final row in _statuses?.invitations ?? <StaffInvitationStatus>[])
-            row.id: row,
+          if (cursor != null)
+            for (final row
+                in _statuses?.invitations ?? <StaffInvitationStatus>[])
+              row.id: row,
           for (final row in page.invitations) row.id: row,
         };
         _statuses = (
@@ -900,7 +1167,11 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
         _statusError = false;
       });
     } catch (_) {
-      if (_current(operation)) setState(() => _statusError = true);
+      if (current()) setState(() => _statusError = true);
+    } finally {
+      if (mounted && identical(_statusRequest, request)) {
+        setState(() => _statusRequest = null);
+      }
     }
-  });
+  }
 }

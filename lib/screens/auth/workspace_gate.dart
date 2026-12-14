@@ -163,8 +163,8 @@ class WorkspaceGate extends StatefulWidget {
   final bool initiallyBlocked;
   final WorkspaceFailure initialFailure;
   final bool joiningWithInvitation;
-  final bool ownerOnboarding;
   final String? invitationCode;
+  final String? invitationEmail;
   final bool allowOwnerSetup;
   final OwnerEmailVerification? ownerVerification;
   final OfflineVerifiedWorkspaceInventory? offlineInventory;
@@ -186,8 +186,8 @@ class WorkspaceGate extends StatefulWidget {
     this.initiallyBlocked = false,
     this.initialFailure = WorkspaceFailure.sessionChanged,
     this.joiningWithInvitation = false,
-    this.ownerOnboarding = false,
     this.invitationCode,
+    this.invitationEmail,
     this.allowOwnerSetup = true,
     this.ownerVerification,
     this.offlineInventory,
@@ -279,28 +279,34 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
       if (!mounted || revision != _revision || !identical(pilot, _pilot)) {
         return false;
       }
-      final verification = _verification ??=
-          widget.ownerVerification ??
-          FirebaseOwnerEmailVerification(
-            session: bound,
-            pilotPolicy: pilot?.policy,
-          );
-      final verified = await verification.refreshVerified();
-      bound.requireCurrent();
-      if (!mounted || revision != _revision || !identical(pilot, _pilot)) {
-        return false;
-      }
-      if (!verified || auth.currentUser?.emailVerified != true) {
-        if (pilot?.policy.isRestricted == true) {
-          throw const WorkspaceResolutionException(
-            WorkspaceFailure.unauthenticated,
-          );
+      final requiresVerifiedEmail =
+          widget.joiningWithInvitation ||
+          offline ||
+          pilot?.policy.isRestricted == true;
+      if (requiresVerifiedEmail) {
+        final verification = _verification ??=
+            widget.ownerVerification ??
+            FirebaseOwnerEmailVerification(
+              session: bound,
+              pilotPolicy: pilot?.policy,
+            );
+        final verified = await verification.refreshVerified();
+        bound.requireCurrent();
+        if (!mounted || revision != _revision || !identical(pilot, _pilot)) {
+          return false;
         }
-        setState(() {
-          _loading = false;
-          _showVerification = true;
-        });
-        return false;
+        if (!verified || auth.currentUser?.emailVerified != true) {
+          if (pilot?.policy.isRestricted == true) {
+            throw const WorkspaceResolutionException(
+              WorkspaceFailure.unauthenticated,
+            );
+          }
+          setState(() {
+            _loading = false;
+            _showVerification = true;
+          });
+          return false;
+        }
       }
       if (widget.joiningWithInvitation) {
         if (offline ||
@@ -311,14 +317,17 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
         }
         if (ModalRoute.of(context)?.isCurrent == false) return false;
         final code = widget.invitationCode;
+        final invitationEmail = widget.invitationEmail;
         _replace(
           (_) => StaffInvitationPage(
             pilot: pilot,
             auth: auth,
             initialInvitationCode: code,
+            automaticInvitationEmail: invitationEmail,
           ),
           '/join-business',
           bound,
+          requireVerifiedEmail: true,
         );
         return true;
       }
@@ -351,7 +360,8 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
             return false;
           }
           bound.requireCurrent();
-          if (auth.currentUser?.emailVerified != true) {
+          if (requiresVerifiedEmail &&
+              auth.currentUser?.emailVerified != true) {
             throw const WorkspaceResolutionException(
               WorkspaceFailure.sessionChanged,
             );
@@ -367,7 +377,8 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
             return false;
           }
           bound.requireCurrent();
-          if (auth.currentUser?.emailVerified != true) {
+          if (requiresVerifiedEmail &&
+              auth.currentUser?.emailVerified != true) {
             throw const WorkspaceResolutionException(
               WorkspaceFailure.sessionChanged,
             );
@@ -376,7 +387,8 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
       }
       bound.requireCurrent();
       if (workspace.uid != bound.uid ||
-          auth.currentUser?.emailVerified != true) {
+          ((requiresVerifiedEmail || workspace.role != CafeRole.owner) &&
+              auth.currentUser?.emailVerified != true)) {
         throw const WorkspaceResolutionException(
           WorkspaceFailure.sessionChanged,
         );
@@ -411,6 +423,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
           ),
           '/workspace-home',
           bound,
+          requireVerifiedEmail: true,
         );
         return true;
       }
@@ -433,6 +446,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
         },
         '/workspace-home',
         bound,
+        requireVerifiedEmail: requiresVerifiedEmail || !session.isOwner,
       );
       return true;
     } on WorkspaceResolutionException catch (error) {
@@ -452,20 +466,11 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
           widget.allowOwnerSetup &&
           !widget.joiningWithInvitation &&
           pilot?.policy.isRestricted != true &&
-          _auth.currentUser?.emailVerified == true &&
           error.failure == WorkspaceFailure.missingMembership &&
           ModalRoute.of(context)?.isCurrent != false) {
         final setup = widget.setupBuilder;
-        final verification =
-            widget.ownerVerification ??
-            FirebaseOwnerEmailVerification(
-              auth: _auth,
-              pilotPolicy: pilot?.policy,
-            );
         _replace(
-          (context) =>
-              setup?.call(context) ??
-              BusinessSetupPage(verification: verification),
+          (context) => setup?.call(context) ?? const BusinessSetupPage(),
           '/business-setup',
           _session!,
         );
@@ -590,8 +595,9 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
   void _replace(
     WidgetBuilder builder,
     String name,
-    EmailVerificationSession bound,
-  ) {
+    EmailVerificationSession bound, {
+    bool requireVerifiedEmail = false,
+  }) {
     _routing = true;
     final pilot = _pilot;
     final configuration = widget;
@@ -602,7 +608,8 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
         builder: (context) {
           if (!admitted &&
               (!bound.isCurrent ||
-                  bound.auth.currentUser?.emailVerified != true)) {
+                  (requireVerifiedEmail &&
+                      bound.auth.currentUser?.emailVerified != true))) {
             return WorkspaceGate(
               pilot: pilot,
               authService: configuration.authService,

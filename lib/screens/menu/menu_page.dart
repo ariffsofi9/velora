@@ -258,10 +258,14 @@ class _MenuPageState extends State<MenuPage> {
   Widget build(BuildContext context) => !_allowed
       ? const PilotAccessBlockedPage()
       : Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? AppColors.surface
+              : null,
           appBar: AppBar(
             title: const Text('Menu Management'),
-            backgroundColor: AppColors.background,
+            backgroundColor: Theme.of(context).brightness == Brightness.dark
+                ? AppColors.surface
+                : null,
             actions: [
               IconButton(
                 tooltip: 'Refresh menu',

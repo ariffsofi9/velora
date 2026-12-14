@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/layout/app_responsive.dart';
+import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/core/theme/app_tokens.dart';
+import 'package:velora/widgets/auth/auth_layout.dart';
 
 void main() {
   test('Ultra compact requires narrow and short viewport', () {
@@ -37,11 +40,38 @@ void main() {
   });
 
   test('Adaptive horizontal spacing', () {
-    expect(AppResponsive.horizontalPadding(320), 16);
-    expect(AppResponsive.horizontalPadding(393), 24);
+    for (final width in [320.0, 360.0, 393.0, 430.0]) {
+      expect(AppResponsive.horizontalPadding(width), 16);
+      expect(AppLayout.pageMargin(width), inInclusiveRange(14.0, 16.0));
+    }
     expect(AppResponsive.horizontalPadding(768), 32);
     expect(AppResponsive.horizontalPadding(1440), 40);
   });
+
+  test(
+    'White pages, soft gray cards and white overlays use the shared palette',
+    () {
+      for (final theme in [AppTheme.light, authLightTheme]) {
+        expect(theme.scaffoldBackgroundColor, Colors.white);
+        expect(
+          theme.appBarTheme.backgroundColor,
+          theme.scaffoldBackgroundColor,
+        );
+        expect(theme.colorScheme.surface, Colors.white);
+        expect(theme.cardTheme.color, const Color(0xFFF6F6F7));
+        final shape = theme.cardTheme.shape! as RoundedRectangleBorder;
+        expect(shape.side, const BorderSide(color: Color(0xFFD6D6DA)));
+        expect(theme.dialogTheme.backgroundColor, Colors.white);
+        expect(theme.bottomSheetTheme.modalBackgroundColor, Colors.white);
+        expect(theme.colorScheme.primary, const Color(0xFF885B42));
+        expect(theme.colorScheme.onSurface, const Color(0xFF292929));
+      }
+      expect(AppTheme.light.inputDecorationTheme.fillColor, Colors.white);
+      expect(AppTheme.dark.scaffoldBackgroundColor, AppDarkColors.background);
+      expect(AppTheme.dark.cardTheme.color, AppDarkColors.surface);
+      expect(AppTheme.dark.dialogTheme.backgroundColor, AppDarkColors.elevated);
+    },
+  );
 
   test('Content stays within available width', () {
     for (final width in <double>[

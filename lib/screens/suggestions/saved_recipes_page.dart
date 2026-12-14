@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../../widgets/loading_skeleton.dart';
 import '../../core/theme/app_tokens.dart';
+import '../../core/localization/recipe_title.dart';
 import '../../models/saved_recipe.dart';
 import '../../models/recipe_history.dart';
 import '../../models/inventory_item.dart';
@@ -11,6 +12,7 @@ import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart'
     hide SavedRecipesPage;
 import 'workspace_recipe_details.dart';
+import '../../services/workspace_inventory_https_transport.dart';
 import 'widgets_suggestions/discover_recipe_thumbnail.dart';
 
 const _expired = 'Workspace access changed. Reopen Saved Recipes.';
@@ -27,6 +29,7 @@ String _localDate(BuildContext context, Object? value) {
 class SavedRecipesPage extends StatefulWidget {
   final WorkspaceSavedRecipeRepository repository;
   final WorkspaceInventoryRepository? inventoryRepository;
+  final WorkspaceInventoryTransport? cookNow;
   final bool compact;
   final ValueChanged<String>? onArchived;
   final ValueChanged<String>? onRestored;
@@ -34,6 +37,7 @@ class SavedRecipesPage extends StatefulWidget {
     super.key,
     required this.repository,
     this.inventoryRepository,
+    this.cookNow,
     this.compact = false,
     this.onArchived,
     this.onRestored,
@@ -266,6 +270,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
             repository: source,
             recipeId: item.recipeId,
             inventoryRepository: widget.inventoryRepository,
+            cookNow: widget.cookNow,
             compact: widget.compact,
             access: access,
             parentCurrent: parentCurrent,
@@ -531,6 +536,13 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
     }
   }
 
+  String _displayTitle(String title) =>
+      recipeTitleForDisplay(title, _ms ? 'ms' : 'en');
+
+  bool _matchesQuery(SavedRecipeSummary item) =>
+      item.title.toLowerCase().contains(_query) ||
+      _displayTitle(item.title).toLowerCase().contains(_query);
+
   Widget _compactRow(SavedRecipeSummary item) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -570,11 +582,11 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                item.title,
+                                _displayTitle(item.title),
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.titleSmall?.copyWith(
-                                  fontSize: 16,
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                   height: 1.35,
                                 ),
@@ -698,7 +710,6 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   }
 
   Widget _buildScaffold(BuildContext context) => Scaffold(
-    backgroundColor: Theme.of(context).colorScheme.surface,
     appBar: AppBar(
       centerTitle: widget.compact ? true : null,
       title: Text(
@@ -762,8 +773,8 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                     Text(
                       _query.isNotEmpty
                           ? (_ms
-                                ? '${_items.where((i) => i.title.toLowerCase().contains(_query)).length} resipi sepadan'
-                                : '${_items.where((i) => i.title.toLowerCase().contains(_query)).length} matching recipes')
+                                ? '${_items.where(_matchesQuery).length} resipi sepadan'
+                                : '${_items.where(_matchesQuery).length} matching recipes')
                           : _cursor == null
                           ? (_ms
                                 ? '${_items.length} resipi'
@@ -835,9 +846,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                     }),
                   if (widget.compact &&
                       _items.isNotEmpty &&
-                      _items.every(
-                        (i) => !i.title.toLowerCase().contains(_query),
-                      ))
+                      _items.every((i) => !_matchesQuery(i)))
                     Text(
                       _ms
                           ? 'Tiada resipi sepadan.'
@@ -845,7 +854,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                     ),
                   for (final item in _items)
                     if (widget.compact)
-                      if (item.title.toLowerCase().contains(_query))
+                      if (_matchesQuery(item))
                         _compactRow(item)
                       else
                         const SizedBox.shrink()
@@ -857,7 +866,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                item.title,
+                                _displayTitle(item.title),
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               Text(item.isArchived ? 'Archived' : 'Active'),
@@ -908,6 +917,7 @@ class _SavedRecipeDetailsPage extends StatefulWidget {
   final WorkspaceSavedRecipeRepository repository;
   final String recipeId;
   final WorkspaceInventoryRepository? inventoryRepository;
+  final WorkspaceInventoryTransport? cookNow;
   final ValueNotifier<bool> access;
   final bool Function() parentCurrent;
   final bool compact;
@@ -915,6 +925,7 @@ class _SavedRecipeDetailsPage extends StatefulWidget {
     required this.repository,
     required this.recipeId,
     this.inventoryRepository,
+    this.cookNow,
     required this.access,
     required this.parentCurrent,
     required this.onChanged,
@@ -1099,6 +1110,7 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
       return WorkspaceRecipeDetails(
         recipe: item.recipe,
         inventory: _inventoryView,
+        cookNow: item.isArchived ? null : widget.cookNow,
         access: widget.access,
         isCurrent: () => mounted && current,
         metadata: _error == null ? null : Text(_error!),
@@ -1111,23 +1123,40 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
                   !repository.canMutate
               ? null
               : () async {
+                  final language = Localizations.localeOf(context).languageCode;
+                  final ms = language == 'ms';
                   final confirmed = await showDialog<bool>(
                     context: context,
                     builder: (context) => AlertDialog(
+                      scrollable: true,
                       title: Text(
                         item.isArchived
-                            ? 'Restore recipe?'
-                            : 'Remove saved recipe?',
+                            ? (ms ? 'Pulihkan resipi?' : 'Restore recipe?')
+                            : (ms
+                                  ? 'Alih keluar resipi tersimpan?'
+                                  : 'Remove saved recipe?'),
                       ),
-                      content: Text(item.recipe.title),
+                      content: Text(
+                        recipeTitleForDisplay(item.recipe.title, language),
+                      ),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.pop(context, false),
-                          child: const Text('Cancel'),
+                          child: Text(ms ? 'Batal' : 'Cancel'),
                         ),
                         FilledButton(
                           onPressed: () => Navigator.pop(context, true),
-                          child: const Text('Confirm'),
+                          style: item.isArchived
+                              ? null
+                              : FilledButton.styleFrom(
+                                  backgroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.error,
+                                  foregroundColor: Theme.of(
+                                    context,
+                                  ).colorScheme.onError,
+                                ),
+                          child: Text(ms ? 'Sahkan' : 'Confirm'),
                         ),
                       ],
                     ),
@@ -1144,7 +1173,6 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
       );
     }
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(title: const Text('Saved Recipe Details')),
       body: !current
           ? const _Message(_expired)

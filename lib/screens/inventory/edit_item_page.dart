@@ -339,18 +339,22 @@ class _EditItemPageState extends State<EditItemPage> {
     }
 
     final form = GlobalKey<FormState>();
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     String? value;
     final result = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Custom category'),
+        scrollable: true,
+        title: Text(ms ? 'Kategori tersuai' : 'Custom category'),
         content: Form(
           key: form,
           child: TextFormField(
             initialValue: InventoryCatalog.categories.contains(_category)
                 ? ''
                 : _category,
-            decoration: const InputDecoration(labelText: 'Category name'),
+            decoration: InputDecoration(
+              labelText: ms ? 'Nama kategori' : 'Category name',
+            ),
             textCapitalization: TextCapitalization.sentences,
             validator: (input) {
               final name = input?.trim().replaceAll(RegExp(r'\s+'), ' ') ?? '';
@@ -358,7 +362,9 @@ class _EditItemPageState extends State<EditItemPage> {
                   name.length > 60 ||
                   RegExp(r'[\x00-\x1f\x7f-\x9f]').hasMatch(name) ||
                   name == _customCategory) {
-                return 'Enter a category name of up to 60 characters.';
+                return ms
+                    ? 'Masukkan nama kategori sehingga 60 aksara.'
+                    : 'Enter a category name of up to 60 characters.';
               }
               return null;
             },
@@ -369,7 +375,7 @@ class _EditItemPageState extends State<EditItemPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
+            child: Text(ms ? 'Batal' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () {
@@ -378,7 +384,7 @@ class _EditItemPageState extends State<EditItemPage> {
               state.save();
               Navigator.pop(dialogContext, value);
             },
-            child: const Text('Use category'),
+            child: Text(ms ? 'Guna kategori' : 'Use category'),
           ),
         ],
       ),

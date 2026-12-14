@@ -51,7 +51,7 @@ function createSavedRecipeService({projectId, store, verifyIdentity, timestamp} 
     let auth;
     try { auth = await verifyIdentity(token); } catch { m.fail('unauthenticated'); }
     if (!m.validId(auth?.uid) || auth.token?.sub !== auth.uid || auth.token.aud !== projectId ||
-        auth.token.iss !== `https://securetoken.google.com/${projectId}` || auth.token.email_verified !== true) m.fail('unauthenticated');
+        auth.token.iss !== `https://securetoken.google.com/${projectId}` || (auth.token.email_verified !== true && auth.unverifiedOwner !== true)) m.fail('unauthenticated');
     const actualOperation = operation === 'reconcile' ? parsed.operation : operation;
     const original = operation === 'reconcile' ? parsed.original : parsed;
     const mutation = operation === 'save' || operation === 'lifecycle';

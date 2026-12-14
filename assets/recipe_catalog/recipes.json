@@ -7,6 +7,258 @@
       "source": "https://commons.wikimedia.org/wiki/File:Bananabread.jpg",
       "license": "Public domain worldwide, released by the photographer",
       "credit": "Billatq"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/beef_burger.webp",
+      "titles": ["Beef Burger"],
+      "source": "https://www.flickr.com/photos/panpacificvancouver/5962021070",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Pan Pacific"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/bihun_goreng.webp",
+      "titles": ["Bihun Goreng", "Mee Hoon Goreng", "Fried Rice Vermicelli"],
+      "source": "https://www.flickr.com/photos/naotakem/7812691304",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Naotake Murayama"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/biryani.webp",
+      "titles": ["Biryani", "Briyani"],
+      "source": "https://www.flickr.com/photos/avlxyz/3643374206",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/brownies.webp",
+      "titles": ["Brownies", "Brownie"],
+      "source": "https://www.flickr.com/photos/zigazou76/6283814415",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Frédéric BISSON"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/cappuccino.webp",
+      "titles": ["Cappuccino"],
+      "source": "https://www.flickr.com/photos/pocius/4437445488",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Bryan Pocius"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/char_kway_teow.webp",
+      "titles": ["Char Kway Teow", "Char Kuey Teow"],
+      "source": "https://www.flickr.com/photos/avlxyz/3595219716",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/cheesecake.webp",
+      "titles": ["Cheesecake", "Cheese Cake"],
+      "source": "https://www.flickr.com/photos/71217725@N00/1905665",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "James"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chicken_burger.webp",
+      "titles": ["Chicken Burger"],
+      "source": "https://www.flickr.com/photos/mdid/5848169999",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "David Pursehouse"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chicken_fried_rice.webp",
+      "titles": ["Chicken Fried Rice"],
+      "source": "https://www.flickr.com/photos/goincase/3219266678",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Incase"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chicken_sandwich.webp",
+      "titles": ["Chicken Sandwich"],
+      "source": "https://www.flickr.com/photos/stuart_spivack/8712425260",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "stu_spivack"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chocolate_cake.webp",
+      "titles": ["Chocolate Cake"],
+      "source": "https://www.flickr.com/photos/37054091@N06/6114035576",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "CeresB"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chocolate_milkshake.webp",
+      "titles": ["Chocolate Milkshake"],
+      "source": "https://www.flickr.com/photos/kurmanphotos/11740923773",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Kurman Communications LLC"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/croissant.webp",
+      "titles": ["Croissant"],
+      "source": "https://www.flickr.com/photos/avlxyz/2604189398",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/curry_mee.webp",
+      "titles": ["Curry Mee"],
+      "source": "https://www.flickr.com/photos/haynes/4218306167",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Charles Haynes"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/egg_fried_rice.webp",
+      "titles": ["Egg Fried Rice"],
+      "source": "https://www.flickr.com/photos/lloydm/3177377867",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Lloyd Morgan"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/egg_sandwich.webp",
+      "titles": ["Egg Sandwich"],
+      "source": "https://www.flickr.com/photos/wallboat/37291304081",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "credit": "Wall Boat"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/fish_and_chips.webp",
+      "titles": ["Fish and Chips"],
+      "source": "https://www.flickr.com/photos/f10n4/186861991",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Fiona Wilkinson"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/french_toast.webp",
+      "titles": ["French Toast"],
+      "source": "https://www.flickr.com/photos/avlxyz/2123938252",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/grilled_chicken.webp",
+      "titles": ["Grilled Chicken"],
+      "source": "https://www.flickr.com/photos/adactio/5906341211",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Jeremy Keith"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/hainanese_chicken_rice.webp",
+      "titles": ["Hainanese Chicken Rice"],
+      "source": "https://www.flickr.com/photos/avlxyz/256158484",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/iced_latte.webp",
+      "titles": ["Iced Latte"],
+      "source": "https://www.flickr.com/photos/sisterwisdom/7646682542",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Annie Mueller"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/macaroni_and_cheese.webp",
+      "titles": ["Macaroni and Cheese", "Mac and Cheese"],
+      "source": "https://www.flickr.com/photos/vancouver-bites/4999893839",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Vancouver Bites!"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/mango_smoothie.webp",
+      "titles": ["Mango Smoothie"],
+      "source": "https://www.flickr.com/photos/varintsai/3939990857",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "Varin"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/margherita_pizza.webp",
+      "titles": ["Margherita Pizza"],
+      "source": "https://www.flickr.com/photos/mroach/5209912131",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "mroach"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/matcha_latte.webp",
+      "titles": ["Matcha Latte"],
+      "source": "https://www.flickr.com/photos/avlxyz/3122544172",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/mee_goreng.webp",
+      "titles": ["Mee Goreng", "Mi Goreng"],
+      "source": "https://www.flickr.com/photos/avlxyz/4888756555",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/nasi_goreng.webp",
+      "titles": ["Nasi Goreng"],
+      "source": "https://www.flickr.com/photos/bpprice/9598345367",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "brando"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/nasi_goreng_ayam.webp",
+      "titles": ["Nasi Goreng Ayam", "Nasi Goreng with Chicken"],
+      "source": "https://www.flickr.com/photos/fizzlefish/868460149",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "James Gagen"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/nasi_goreng_kampung.webp",
+      "titles": ["Nasi Goreng Kampung"],
+      "source": "https://www.flickr.com/photos/shankaronline/11967588375",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "shankar s."
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/nasi_lemak.webp",
+      "titles": ["Nasi Lemak"],
+      "source": "https://www.flickr.com/photos/avlxyz/2194145775",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/scrambled_eggs.webp",
+      "titles": ["Scrambled Eggs"],
+      "source": "https://www.flickr.com/photos/avlxyz/2409085893",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/spaghetti_aglio_e_olio.webp",
+      "titles": ["Spaghetti Aglio e Olio", "Aglio e Olio"],
+      "source": "https://www.flickr.com/photos/vassilisonline/11422999135",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Vassilis"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/spaghetti_bolognese.webp",
+      "titles": ["Spaghetti Bolognese"],
+      "source": "https://www.flickr.com/photos/avlxyz/2145112149",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Alpha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/spaghetti_carbonara.webp",
+      "titles": ["Spaghetti Carbonara"],
+      "source": "https://www.flickr.com/photos/jeffreyww/13726596053",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "jeffreyw"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/teh_tarik.webp",
+      "titles": ["Teh Tarik", "Pulled Milk Tea"],
+      "source": "https://www.flickr.com/photos/jonolist/1139626060",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Jonathan Lin"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/waffles.webp",
+      "titles": ["Waffles", "Waffle"],
+      "source": "https://www.flickr.com/photos/jonathanmcintosh/3751958052",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
+      "credit": "Jonathan McIntosh"
     }
   ]
 }

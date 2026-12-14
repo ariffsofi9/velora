@@ -68,7 +68,7 @@ class Account extends Fake implements User {
 class Registration extends AuthService {
   final names = <String>[];
   @override
-  Future<void> register({
+  Future<void> registerOwner({
     required String name,
     required String email,
     required String password,

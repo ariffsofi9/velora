@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_tokens.dart';
+
 class SettingsSectionCard extends StatelessWidget {
   final String title;
   final List<Widget> children;
@@ -19,16 +21,21 @@ class SettingsSectionCard extends StatelessWidget {
       children: [
         Text(
           title,
-          style: theme.textTheme.titleSmall?.copyWith(
+          style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w600,
           ),
         ),
         const SizedBox(height: 8),
         Material(
           color: colors.brightness == Brightness.light
-              ? const Color(0xFFF5F5F5)
+              ? AppColors.card
               : colors.surfaceContainer,
-          borderRadius: BorderRadius.circular(16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: colors.brightness == Brightness.light
+                ? const BorderSide(color: AppColors.cardBorder)
+                : BorderSide.none,
+          ),
           clipBehavior: Clip.antiAlias,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),

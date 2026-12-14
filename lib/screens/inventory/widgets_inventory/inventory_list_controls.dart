@@ -26,9 +26,10 @@ class InventoryListControls extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final colors = Theme.of(context).colorScheme;
+        final ms = Localizations.localeOf(context).languageCode == 'ms';
         final category = _field(
           context,
-          label: 'Category',
+          label: ms ? 'Kategori' : 'Category',
           child: showCategoryChips
               ? Wrap(
                   spacing: AppSpacing.sm,
@@ -46,7 +47,7 @@ class InventoryListControls extends StatelessWidget {
                         ),
                         label: Text(
                           value == InventorySortHelper.allCategories
-                              ? 'All'
+                              ? (ms ? 'Semua' : 'All')
                               : value,
                         ),
                         selected: value == selectedCategory,
@@ -99,8 +100,14 @@ class InventoryListControls extends StatelessWidget {
                   ),
                   items: categories
                       .map(
-                        (value) =>
-                            DropdownMenuItem(value: value, child: Text(value)),
+                        (value) => DropdownMenuItem(
+                          value: value,
+                          child: Text(
+                            ms && value == InventorySortHelper.allCategories
+                                ? 'Semua kategori'
+                                : value,
+                          ),
+                        ),
                       )
                       .toList(growable: false),
                   onChanged: (value) {
@@ -110,7 +117,7 @@ class InventoryListControls extends StatelessWidget {
         );
         final sort = _field(
           context,
-          label: 'Sort by',
+          label: ms ? 'Susun mengikut' : 'Sort by',
           child: DropdownButtonFormField<InventorySortOption>(
             key: const ValueKey('inventory-sort-order'),
             initialValue: selectedSort,
@@ -150,8 +157,20 @@ class InventoryListControls extends StatelessWidget {
             ),
             items: InventorySortOption.values
                 .map(
-                  (value) =>
-                      DropdownMenuItem(value: value, child: Text(value.label)),
+                  (value) => DropdownMenuItem(
+                    value: value,
+                    child: Text(
+                      ms
+                          ? switch (value) {
+                              InventorySortOption.name => 'Nama A–Z',
+                              InventorySortOption.quantity =>
+                                'Kuantiti rendah ke tinggi',
+                              InventorySortOption.expiry =>
+                                'Tarikh luput terdekat',
+                            }
+                          : value.label,
+                    ),
+                  ),
                 )
                 .toList(growable: false),
             onChanged: (value) {

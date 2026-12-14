@@ -308,7 +308,7 @@ class ItemDetailsPage extends StatelessWidget {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color: colors.brightness == Brightness.light
-                      ? const Color(0xFFF5F5F5)
+                      ? AppColors.card
                       : colors.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -360,10 +360,11 @@ class ItemDetailsPage extends StatelessWidget {
                                 color: Theme.of(context).colorScheme.primary,
                               ),
                               minimumSize: const Size(0, 44),
-                              textStyle: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              textStyle: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),

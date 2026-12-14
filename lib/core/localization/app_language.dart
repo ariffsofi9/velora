@@ -19,6 +19,9 @@ class AppLanguage {
 
   static bool isSupported(String? code) => code == 'en' || code == 'ms';
 
+  static String label(BuildContext context, String en, String ms) =>
+      Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
+
   static String? selectedCode(SharedPreferences preferences) {
     final code = preferences.getString(preferenceKey);
     return isSupported(code) ? code : null;
@@ -79,12 +82,12 @@ class AppLanguage {
   }
 
   static void restore(SharedPreferences preferences) {
-    final code = preferences.getString(preferenceKey);
-    locale.value = code == 'en' || code == 'ms' ? Locale(code!) : null;
+    final code = selectedCode(preferences);
+    locale.value = code == null ? null : Locale(code);
   }
 
   static Future<bool> select(String code) async {
-    if (_saving || (code != 'en' && code != 'ms')) {
+    if (_saving || !isSupported(code)) {
       return false;
     }
     _saving = true;

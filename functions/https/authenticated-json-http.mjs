@@ -1,4 +1,5 @@
 // Injected HTTP boundary only. No server, cloud SDK or network defaults.
+import {BackendError} from '../backend/backend-errors.mjs';
 export const DOMAIN_HTTP_STATUSES = Object.freeze({'unauthenticated': 401, 'permission-denied': 403,
   'invalid-argument': 400, 'already-exists': 409, 'failed-precondition': 409,
   'resource-exhausted': 429, 'not-found': 404});
@@ -17,7 +18,8 @@ const schedule = (callback, ms) => {
 };
 
 // verifyIdentity MUST cryptographically verify signature, issuer, audience, time,
-// verified email and current account/revocation status. It is a trusted dependency,
+// and current account/revocation status. The REAL composition can mark the
+// UID-bound Owner path for transactional authorization. The verifier is trusted,
 // not a decoded client claim. store MUST target the configured project.
 export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyIdentity, routes, domainErrorTypes,
   domainStatuses = DOMAIN_HTTP_STATUSES, maxRequestBytes = 2048,
@@ -77,7 +79,7 @@ export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyId
         checkOpen();
         if (!auth || typeof auth.uid !== 'string' || auth.uid !== auth.token?.sub ||
             auth.token.aud !== projectId || auth.token.iss !== `https://securetoken.google.com/${projectId}` ||
-            auth.token.email_verified !== true) throw Error();
+            (auth.token.email_verified !== true && auth?.unverifiedOwner !== true)) throw Error();
       } catch (error) {
         if (error instanceof PreDomainFailure) throw error;
         checkOpen();
@@ -132,6 +134,9 @@ export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyId
       return reply(200, result);
     } catch (error) {
       if (error instanceof PreDomainFailure) return reply(error.status, {error: error.code});
+      if (error instanceof BackendError && error.kind === 'owner-required') {
+        return reply(403, {error: 'permission-denied'});
+      }
       // Store failures (even with a domain-looking code) cannot prove noncommit.
       if (!error?.uncertain && errorTypes.some(Type => error instanceof Type) && Object.hasOwn(statuses, error.code)) {
         // A trusted composition may select an allowlisted public reason. Never
@@ -145,7 +150,7 @@ export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyId
         if (error.code === 'invalid-argument' && workspaceFields.has(reason)) {
           response.headers.set(WORKSPACE_VALIDATION_HEADER, reason);
         }
-        if (error.code === 'failed-precondition' && reason === 'invitation-pending') {
+        if (error.code === 'failed-precondition' && ['invitation-pending', 'self-invitation'].includes(reason)) {
           response.headers.set(INVITATION_REASON_HEADER, reason);
         }
         return response;

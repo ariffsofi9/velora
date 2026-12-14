@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'catalog_ingredient_text.dart';
 import '../../../core/theme/app_tokens.dart';
 import '../../../models/inventory_item.dart';
 import '../add_item/widgets_add/add_item_text_field.dart';
@@ -57,7 +58,10 @@ class ItemDetailHero extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(item.name, style: Theme.of(context).textTheme.titleLarge),
+              CatalogIngredientText(
+                item,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: 4),
               Text(
                 item.category,
@@ -107,7 +111,7 @@ class ItemDetailTipsCard extends StatelessWidget {
         : colors.onSurface;
     final background = expired
         ? (dark ? AppDarkColors.errorSurface : AppColors.dangerSurface)
-        : (dark ? colors.surfaceContainer : colors.surface);
+        : (dark ? colors.surfaceContainer : AppColors.card);
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(

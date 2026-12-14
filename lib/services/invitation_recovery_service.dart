@@ -149,6 +149,16 @@ class InvitationRecoveryJournal {
     known[_key(operation)] = operation.requestId;
   }
 
+  Future<void> settleCommittedObservation(
+    PendingInvitationOperation operation,
+    InvitationReceiptObservation observation,
+  ) async {
+    if (operation.state != 'pending' || observation.state != 'committed') {
+      throw const InvitationRecoveryFailure();
+    }
+    await settleDefiniteResponse(operation);
+  }
+
   Future<void> settleDefiniteResponse(
     PendingInvitationOperation operation,
   ) async {

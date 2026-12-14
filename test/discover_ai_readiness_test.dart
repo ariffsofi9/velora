@@ -152,7 +152,12 @@ void main() {
 
       final decoration = container.decoration! as BoxDecoration;
 
-      expect(decoration.color, theme.colorScheme.surfaceContainer);
+      expect(
+        decoration.color,
+        brightness == Brightness.light
+            ? const Color(0xFFF6F6F7)
+            : theme.colorScheme.surfaceContainer,
+      );
 
       final text = tester.widget<Text>(find.text('No items nearing expiry.'));
 

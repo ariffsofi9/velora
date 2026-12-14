@@ -197,6 +197,7 @@ class _InventoryPageState extends State<InventoryPage> {
     if (!_hasVerifiedContext || _filterRoute != null) return;
     FocusScope.of(context).unfocus();
     final repository = _repository;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
     var category = _selectedCategory;
     var sort = _selectedSort;
     final navigator = Navigator.of(context);
@@ -225,7 +226,7 @@ class _InventoryPageState extends State<InventoryPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Filter inventory',
+                        ms ? 'Tapis inventori' : 'Filter inventory',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                     ),
@@ -245,14 +246,18 @@ class _InventoryPageState extends State<InventoryPage> {
                 FilledButton(
                   onPressed: () =>
                       Navigator.pop(sheetContext, (category, sort)),
-                  child: const Text('Apply filters'),
+                  child: Text(ms ? 'Guna penapis' : 'Apply filters'),
                 ),
                 TextButton(
                   onPressed: () => update(() {
                     category = InventorySortHelper.allCategories;
                     sort = InventorySortOption.expiry;
                   }),
-                  child: const Text('Reset category and sort'),
+                  child: Text(
+                    ms
+                        ? 'Tetapkan semula kategori dan susunan'
+                        : 'Reset category and sort',
+                  ),
                 ),
               ],
             ),
@@ -398,9 +403,7 @@ class _InventoryPageState extends State<InventoryPage> {
           );
 
     Widget scaffold(Widget body, {int? total, int? visible}) => Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
       appBar: AppBar(
-        backgroundColor: Theme.of(context).colorScheme.surface,
         elevation: 0,
         centerTitle: false,
         automaticallyImplyLeading: isStockSelection,

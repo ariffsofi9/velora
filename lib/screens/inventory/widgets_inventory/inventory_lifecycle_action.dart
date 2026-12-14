@@ -126,7 +126,7 @@ class _InventoryLifecycleActionButtonState
         scrollable: true,
         title: Text(
           archived
-              ? 'Restore item?'
+              ? (ms ? 'Pulihkan item?' : 'Restore item?')
               : remove
               ? (ms ? 'Alih keluar item?' : 'Remove item?')
               : _ownerDelete
@@ -135,7 +135,9 @@ class _InventoryLifecycleActionButtonState
         ),
         content: Text(
           archived
-              ? 'This item will return to active inventory with its stock unchanged.'
+              ? (ms
+                    ? 'Item ini akan kembali ke inventori aktif dengan stok yang sama.'
+                    : 'This item will return to active inventory with its stock unchanged.')
               : remove
               ? (ms
                     ? '${widget.item.name} akan dialih keluar daripada inventori aktif. Sejarahnya disimpan. Tindakan ini tidak boleh dibatalkan.'
@@ -161,7 +163,7 @@ class _InventoryLifecycleActionButtonState
                 : null,
             child: Text(
               archived
-                  ? 'Restore'
+                  ? (ms ? 'Pulihkan' : 'Restore')
                   : remove
                   ? (ms ? 'Alih Keluar Item' : 'Remove Item')
                   : _ownerDelete

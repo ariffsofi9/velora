@@ -13,7 +13,6 @@ import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/auth/login_page.dart';
-import 'package:velora/screens/auth/splash_page.dart';
 import 'package:velora/screens/auth/workspace_gate.dart';
 import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
@@ -771,7 +770,7 @@ void main() {
     );
   }
   testWidgets(
-    'missing workspace resumes verification then resolves again to setup without loops',
+    'unverified account with no membership goes directly to Owner setup',
     (tester) async {
       final user = _User(verified: false);
       final auth = _Auth(_FirebaseAuth(user));
@@ -786,11 +785,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
-      expect(resolver.calls, 0);
-      user.verified = true;
-      await tester.tap(find.byKey(const ValueKey('owner-check-verification')));
-      await tester.pumpAndSettle();
+      expect(user.reloads, 0);
       expect(find.byType(BusinessSetupPage), findsOneWidget);
       expect(find.byType(OwnerEmailVerificationPage), findsNothing);
       expect(resolver.calls, 1);
@@ -868,53 +863,33 @@ void main() {
     expect(find.text('Owner setup'), findsNothing);
   });
 
-  for (final restored in [false, true]) {
-    testWidgets(
-      'unverified ${restored ? 'restored session' : 'login'} stays at the checkpoint',
-      (tester) async {
-        final user = _User(verified: false);
-        final auth = _Auth(_FirebaseAuth(user));
-        final resolver = _Resolver(() async => owner);
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: restored
-                ? SplashPage(authService: auth, workspaceResolver: resolver)
-                : LoginPage(authService: auth, workspaceResolver: resolver),
-          ),
-        );
-        if (restored) {
-          await tester.pump(const Duration(seconds: 3));
-        } else {
-          final fields = find.byType(TextField);
-          await tester.enterText(fields.at(0), 'owner@example.test');
-          await tester.enterText(fields.at(1), 'password');
-          await tester.tap(find.widgetWithText(FilledButton, 'Log In'));
-        }
-        await tester.pumpAndSettle();
-        expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
-        expect(user.reloads, 1);
-        expect(resolver.calls, 0);
-        final signOutButton = find.widgetWithText(TextButton, 'Sign out');
-        expect(signOutButton, findsOneWidget);
-        await tester.ensureVisible(signOutButton);
-        await tester.pumpAndSettle();
-        expect(signOutButton.hitTestable(), findsOneWidget);
-        await tester.tap(signOutButton);
-        await tester.pumpAndSettle();
-        expect(auth.firebaseAuth.currentUser, isNull);
-        expect(find.byType(LoginPage), findsOneWidget);
-        expect(resolver.calls, 0);
-      },
-    );
-  }
+  testWidgets('an existing unverified Owner reaches canonical workspace Home', (
+    tester,
+  ) async {
+    final user = _User(verified: false);
+    final resolver = _Resolver(() async => owner);
+    await tester.pumpWidget(_app(resolver, auth: _Auth(_FirebaseAuth(user))));
+    await tester.pumpAndSettle();
+    expect(find.text('Verified Home cafe-a owner'), findsOneWidget);
+    expect(find.byType(OwnerEmailVerificationPage), findsNothing);
+    expect(user.reloads, 0);
+    expect(resolver.calls, 1);
+  });
 
   testWidgets('stale token and offline reload cannot resolve a workspace', (
     tester,
   ) async {
     final user = _User()..tokenVerified = false;
     final resolver = _Resolver(() async => owner);
-    await tester.pumpWidget(_app(resolver, auth: _Auth(_FirebaseAuth(user))));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WorkspaceGate(
+          authService: _Auth(_FirebaseAuth(user)),
+          resolver: resolver,
+          joiningWithInvitation: true,
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
     expect(resolver.calls, 0);
@@ -985,7 +960,6 @@ void main() {
           home: WorkspaceGate(
             authService: auth,
             resolver: resolver,
-            ownerOnboarding: true,
             setupBuilder: (_) =>
                 const Scaffold(body: Text('Direct Owner setup')),
           ),

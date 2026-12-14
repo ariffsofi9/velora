@@ -331,6 +331,7 @@ void main() {
   for (final change in [
     'switch',
     'invalidate',
+    'authority suspended and restored',
     'same workspace new generation',
     'new session same fields',
   ]) {
@@ -351,6 +352,9 @@ void main() {
       await started.future;
       if (change == 'invalidate') {
         current.invalidate();
+      } else if (change == 'authority suspended and restored') {
+        current.suspendAuthority();
+        current.resumeAuthority();
       } else {
         current = change == 'switch'
             ? session('b')

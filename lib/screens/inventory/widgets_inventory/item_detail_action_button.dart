@@ -23,10 +23,12 @@ class ItemDetailActionButton extends StatelessWidget {
         ? (dark ? AppDarkColors.success : AppColors.success)
         : colors.primary;
     return Material(
-      color: dark ? colors.surfaceContainer : colors.surface,
+      color: dark ? colors.surfaceContainer : AppColors.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colors.outlineVariant),
+        side: BorderSide(
+          color: dark ? colors.outlineVariant : AppColors.cardBorder,
+        ),
       ),
       child: InkWell(
         onTap: onTap,

@@ -60,7 +60,7 @@
       "Catering"
     ],
     "photo": true,
-    "nameMs": "Daging Kambing"
+    "nameMs": "Daging Biri-biri Muda"
   },
   {
     "id": "minced-beef",
@@ -510,7 +510,8 @@
     ],
     "workspaceTypes": [
       "Bakery",
-      "Beverage Shop"
+      "Beverage Shop",
+      "Café"
     ],
     "nameMs": "Susu Pekat",
     "photo": true
@@ -531,7 +532,8 @@
     ],
     "workspaceTypes": [
       "Bakery",
-      "Beverage Shop"
+      "Beverage Shop",
+      "Café"
     ],
     "nameMs": "Susu Sejat",
     "photo": true
@@ -1167,7 +1169,8 @@
     ],
     "photo": true,
     "workspaceTypes": [
-      "Bakery"
+      "Bakery",
+      "Café"
     ],
     "nameMs": "Tepung Gandum"
   },
@@ -1222,7 +1225,8 @@
     "workspaceTypes": [
       "Bakery",
       "Beverage Shop",
-      "Catering"
+      "Catering",
+      "Café"
     ],
     "nameMs": "Gula Putih",
     "photo": true
@@ -1240,7 +1244,8 @@
     ],
     "workspaceTypes": [
       "Bakery",
-      "Beverage Shop"
+      "Beverage Shop",
+      "Café"
     ],
     "photo": true,
     "nameMs": "Gula Perang"
@@ -1390,7 +1395,8 @@
       "kayu manis"
     ],
     "workspaceTypes": [
-      "Bakery"
+      "Bakery",
+      "Café"
     ],
     "photo": true,
     "nameMs": "Kayu Manis"
@@ -1797,7 +1803,8 @@
       "yis"
     ],
     "workspaceTypes": [
-      "Bakery"
+      "Bakery",
+      "Café"
     ],
     "photo": true,
     "nameMs": "Yis"
@@ -1815,7 +1822,8 @@
       "serbuk penaik"
     ],
     "workspaceTypes": [
-      "Bakery"
+      "Bakery",
+      "Café"
     ],
     "nameMs": "Serbuk Penaik",
     "photo": true
@@ -1834,7 +1842,8 @@
       "soda bikarbonat"
     ],
     "workspaceTypes": [
-      "Bakery"
+      "Bakery",
+      "Café"
     ],
     "photo": true,
     "nameMs": "Soda Bikarbonat"
@@ -3476,5 +3485,321 @@
     ],
     "photo": true,
     "nameMs": "Beg Plastik Makanan"
+  },
+  {
+    "id": "espresso",
+    "name": "Espresso",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [
+      "espresso shot",
+      "syot espreso"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Espreso"
+  },
+  {
+    "id": "matcha-powder",
+    "name": "Matcha Powder",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "matcha",
+      "green tea powder"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Serbuk Matcha"
+  },
+  {
+    "id": "earl-grey-tea",
+    "name": "Earl Grey Tea",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "earl grey"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Teh Earl Grey"
+  },
+  {
+    "id": "black-tea",
+    "name": "Black Tea",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Teh Hitam"
+  },
+  {
+    "id": "chamomile-tea",
+    "name": "Chamomile Tea",
+    "category": "Other",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "chamomile"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Teh Kamomil"
+  },
+  {
+    "id": "oat-milk",
+    "name": "Oat Milk",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Susu Oat"
+  },
+  {
+    "id": "soy-milk",
+    "name": "Soy Milk",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [
+      "soya milk"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Susu Soya"
+  },
+  {
+    "id": "almond-milk",
+    "name": "Almond Milk",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Susu Badam"
+  },
+  {
+    "id": "vanilla-syrup",
+    "name": "Vanilla Syrup",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Sirap Vanila"
+  },
+  {
+    "id": "caramel-syrup",
+    "name": "Caramel Syrup",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Sirap Karamel"
+  },
+  {
+    "id": "hazelnut-syrup",
+    "name": "Hazelnut Syrup",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [
+      "sirap hazelnut"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Sirap Kacang Hazel"
+  },
+  {
+    "id": "chocolate-syrup",
+    "name": "Chocolate Syrup",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Sirap Coklat"
+  },
+  {
+    "id": "croissant",
+    "name": "Croissant",
+    "category": "Bakery",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Kroisan"
+  },
+  {
+    "id": "sourdough-bread",
+    "name": "Sourdough Bread",
+    "category": "Bakery",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "sourdough"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Roti Doh Masam"
+  },
+  {
+    "id": "bagel",
+    "name": "Bagel",
+    "category": "Bakery",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "bagels"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Bagel"
+  },
+  {
+    "id": "muffin",
+    "name": "Muffin",
+    "category": "Bakery",
+    "unit": "pcs",
+    "alternatives": [],
+    "aliases": [
+      "muffins"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Mufin"
+  },
+  {
+    "id": "cream-of-tartar",
+    "name": "Cream of Tartar",
+    "category": "Bakery",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Krim Tartar"
+  },
+  {
+    "id": "gelatin-powder",
+    "name": "Gelatin Powder",
+    "category": "Bakery",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "gelatine powder"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Serbuk Gelatin"
+  },
+  {
+    "id": "raspberry",
+    "name": "Raspberry",
+    "category": "Fruit",
+    "unit": "g",
+    "alternatives": [
+      "kg"
+    ],
+    "aliases": [
+      "raspberries"
+    ],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Raspberi"
+  },
+  {
+    "id": "maple-syrup",
+    "name": "Maple Syrup",
+    "category": "Other",
+    "unit": "ml",
+    "alternatives": [
+      "L"
+    ],
+    "aliases": [],
+    "photo": false,
+    "workspaceTypes": [
+      "Café"
+    ],
+    "nameMs": "Sirap Mapel"
   }
 ]

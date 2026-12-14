@@ -321,7 +321,8 @@ void main() {
   for (final (role, project, verified, authorized) in [
     (CafeRole.owner, HttpsWorkspaceInventory.realProject, true, true),
     (CafeRole.staff, HttpsWorkspaceInventory.realProject, true, true),
-    (CafeRole.owner, HttpsWorkspaceInventory.realProject, false, false),
+    (CafeRole.owner, HttpsWorkspaceInventory.realProject, false, true),
+    (CafeRole.staff, HttpsWorkspaceInventory.realProject, false, false),
     (CafeRole.owner, 'another-project', true, false),
   ]) {
     testWidgets(

@@ -50,7 +50,7 @@ class SavedRecipeSession {
   bool get valid => workspace.isActive && validForCachedRead;
   bool get validForCachedRead =>
       (projectId == 'velora-spark-test' || projectId == 'velora-73222') &&
-      emailVerified &&
+      (emailVerified || (projectId == 'velora-73222' && workspace.isOwner)) &&
       SavedRecipeValidation.integer(revision) &&
       workspace.canReadCached &&
       SavedRecipeValidation.id(uid) &&

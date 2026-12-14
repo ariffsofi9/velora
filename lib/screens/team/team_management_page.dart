@@ -162,7 +162,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
         if (!initialIdentity.isCompleted &&
             workspace?.isActive == true &&
             user?.uid == workspace?.uid &&
-            user?.emailVerified == true) {
+            (user?.emailVerified == true || workspace?.isOwner == true)) {
           _rosterIdentityVerified = true;
           initialIdentity.complete();
           return;
@@ -376,7 +376,8 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
       return false;
     }
     final user = _auth.currentUser;
-    return user?.uid == session.uid && user?.emailVerified == true;
+    return user?.uid == session.uid &&
+        (user?.emailVerified == true || session.isOwner);
   }
 
   Future<void> _openInvitations(int binding, Future<TeamRoster> request) async {
@@ -396,14 +397,16 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
       role: session.role,
       membershipGeneration: session.membershipGeneration,
     );
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => StaffInvitationPage(
-          ownerMode: true,
-          auth: auth,
-          workspace: workspace,
-          workspaceSession: session,
-        ),
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => StaffInvitationPage(
+        ownerMode: true,
+        auth: auth,
+        workspace: workspace,
+        workspaceSession: session,
       ),
     );
     if (mounted &&
@@ -473,12 +476,14 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        toolbarHeight: MediaQuery.textScalerOf(context).scale(20) * 2.4 + 8,
+        toolbarHeight: max(
+          kToolbarHeight,
+          MediaQuery.textScalerOf(context).scale(18) * 2.4 + 8,
+        ),
         title: Text(
           Localizations.localeOf(context).languageCode == 'ms'
               ? 'Pengurusan Pasukan'
               : 'Team Management',
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
         ),
       ),
       body: SafeArea(

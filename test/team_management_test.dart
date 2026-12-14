@@ -9,6 +9,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
@@ -20,6 +21,7 @@ import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/screens/team/team_management_widgets.dart';
 import 'package:velora/services/workspace_resolver.dart';
 import 'package:velora/services/team_members_service.dart';
+import 'package:velora/services/android_sqlite_journal_engine.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'helpers/invitation_firebase.dart';
 
@@ -441,6 +443,23 @@ void main() {
       final user = _RosterUser(ownerWorkspace.uid),
           requests = <Map<String, dynamic>>[];
       var invitationRequests = 0;
+      var removalRequests = 0;
+      final removalReply = Completer<http.Response>();
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const journal = MethodChannel(AndroidSqliteJournalEngine.channelName);
+      final journalRows = <String, String>{};
+      var journalRevision = 0;
+      messenger.setMockMethodCallHandler(journal, (call) async {
+        if (call.method == 'snapshot') {
+          return {'revision': journalRevision, 'rows': journalRows};
+        }
+        expect(call.method, 'commit');
+        journalRows.addAll(
+          Map<String, String>.from(call.arguments['writes'] as Map),
+        );
+        return ++journalRevision;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(journal, null));
       final workspace = CafeWorkspace(
         cafeId: ownerWorkspace.cafeId,
         uid: ownerWorkspace.uid,
@@ -456,6 +475,10 @@ void main() {
             workspaceSession: WorkspaceSession.fromVerified(workspace),
             rosterOrigin: rosterOrigin,
             createRosterClient: () => MockClient((request) async {
+              if (request.url.path == '/staff/remove') {
+                removalRequests++;
+                return removalReply.future;
+              }
               expect(request.url.toString(), '$rosterOrigin/staff/list');
               expect(request.headers['authorization'], 'Bearer ${user.token}');
               expect(request.followRedirects, isFalse);
@@ -483,7 +506,10 @@ void main() {
                       row(workspace.uid, 'REAL Owner', CafeRole.owner),
                     ], cursor: 'page_two')
                   : rosterResponse(workspace, [
-                      row('staff-b', 'REAL Staff', CafeRole.staff),
+                      {
+                        ...row('staff-b', 'REAL Staff', CafeRole.staff),
+                        'membershipGeneration': 2,
+                      },
                     ]);
             }),
           ),
@@ -523,6 +549,37 @@ void main() {
         },
       ]);
       expect(user.refreshes, [false, false, false, false]);
+      final remove = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == 'Remove',
+      );
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Staff access?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove Staff access?'), findsNothing);
+      expect(requests, hasLength(4));
+      expect(removalRequests, 0);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+      await settleRoster(tester);
+      expect(removalRequests, 1);
+      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+      removalReply.complete(
+        http.Response(
+          '{"error":"resource-exhausted"}',
+          429,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      await settleRoster(tester);
+      expect(
+        find.text('The team service is busy. Wait a moment, then retry.'),
+        findsOneWidget,
+      );
+      expect(removalRequests, 1);
       for (var index = 0; index < 2; index++) {
         final refresh = find.text('Refresh members');
         await tester.ensureVisible(refresh);
@@ -757,7 +814,9 @@ void main() {
                 .ownerMode,
             isTrue,
           );
-          await tester.pageBack();
+          final sheet = find.byType(BottomSheet);
+          expect(sheet, findsOneWidget);
+          Navigator.of(tester.element(sheet)).pop();
           await tester.pumpAndSettle();
           expect(find.byType(StaffInvitationPage), findsNothing);
           final retry = tester

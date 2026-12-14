@@ -51,40 +51,14 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     _page = _valid ? widget.activityRepository!.getActivities() : null;
   }
 
-  String _formatType(BuildContext context, WorkspaceActivity activity) =>
-      switch (activity.type) {
-        WorkspaceActivityType.inventoryCreated => 'Item Added',
-        WorkspaceActivityType.inventoryUpdated => 'Item Updated',
-        WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
-        WorkspaceActivityType.inventoryStockAdjusted =>
-          activity.direction == 'in' ? 'Stock In' : 'Stock Out',
-        WorkspaceActivityType.inventoryArchived =>
-          InventoryActivityLabels.removed(context),
-        WorkspaceActivityType.inventoryRestored => 'Item Restored',
-      };
-
-  IconData _icon(WorkspaceActivity activity) => switch (activity.type) {
-    WorkspaceActivityType.inventoryCreated => Icons.add,
-    WorkspaceActivityType.inventoryUpdated => Icons.edit_outlined,
-    WorkspaceActivityType.inventoryUpdateNoop => Icons.check_circle_outline,
-    WorkspaceActivityType.inventoryStockAdjusted =>
-      activity.direction == 'in' ? Icons.south_west : Icons.north_east,
-    WorkspaceActivityType.inventoryArchived =>
-      InventoryActivityLabels.removalIcon,
-    WorkspaceActivityType.inventoryRestored => Icons.history_rounded,
-  };
-
   Color _color(BuildContext context, WorkspaceActivity activity) {
     final colors = Theme.of(context).colorScheme;
 
-    if (activity.type == WorkspaceActivityType.inventoryStockAdjusted) {
-      if (activity.direction == 'in') {
-        return colors.brightness == Brightness.dark
-            ? AppDarkColors.success
-            : AppColors.success;
-      }
-
-      return colors.primary;
+    if (activity.type == WorkspaceActivityType.inventoryStockAdjusted &&
+        activity.direction == 'in') {
+      return colors.brightness == Brightness.dark
+          ? AppDarkColors.success
+          : AppColors.success;
     }
 
     if (activity.type == WorkspaceActivityType.inventoryUpdated) {
@@ -176,7 +150,11 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
       context,
       activity.itemName,
     );
-    final operation = _formatType(context, activity);
+    final operation = InventoryActivityLabels.title(
+      context,
+      activity,
+      createdLabel: 'Item Added',
+    );
     final quantity = _quantity(activity);
     final time = _timeAgo(context, activity.createdAt);
 
@@ -208,7 +186,14 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
             : colors.onSurfaceVariant.withValues(alpha: .045),
         borderRadius: BorderRadius.circular(7),
       ),
-      child: Icon(_icon(activity), color: color, size: 15),
+      child: Icon(
+        InventoryActivityLabels.icon(
+          activity,
+          restoredIcon: Icons.history_rounded,
+        ),
+        color: color,
+        size: 15,
+      ),
     );
 
     return LayoutBuilder(

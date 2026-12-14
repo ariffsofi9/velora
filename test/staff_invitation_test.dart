@@ -5,6 +5,7 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:velora/core/theme/app_theme.dart';
@@ -12,6 +13,8 @@ import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/staff_invitation_service.dart';
+import 'package:velora/services/staff_invitation_https_transport.dart';
+import 'package:velora/services/invitation_recovery_service.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'helpers/invitation_firebase.dart';
 import 'helpers/staff_invitation_callable_fakes.dart';
@@ -22,8 +25,10 @@ class _Invites implements StaffInvitations {
   int creates = 0;
   int revokes = 0;
   int redeems = 0;
+  String? redeemedCode;
   String? email;
   StaffInvitationDelivery delivery = StaffInvitationDelivery.unavailable;
+  String? link;
   Object? redeemError;
   Object? revokeError;
   Object? revokeResponse = <String, dynamic>{'revoked': true};
@@ -42,6 +47,7 @@ class _Invites implements StaffInvitations {
       'synthetic-display-code',
       '2030-01-01',
       delivery: delivery,
+      link: link,
     );
   }
 
@@ -59,6 +65,7 @@ class _Invites implements StaffInvitations {
   @override
   Future<void> redeem(String code) async {
     redeems++;
+    redeemedCode = code;
     await pending;
     if (redeemError != null) throw redeemError!;
     await StaffInvitationAcknowledgement.confirm('joined', () async {
@@ -103,6 +110,26 @@ StaffInvitationPage _invitationPage({
     workspace: ownerMode ? (workspace ?? _ownerScope()) : workspace,
     onJoined: onJoined,
   );
+}
+
+class _TestJournal extends Fake implements InvitationRecoveryJournal {}
+
+class _DelayedStatuses extends _Invites implements HttpsStaffInvitations {
+  final initial = Completer<StaffInvitationPageResult>();
+  final refreshed = Completer<StaffInvitationPageResult>();
+  int lists = 0;
+
+  @override
+  final journal = _TestJournal();
+  @override
+  bool get creationBlocked => false;
+  @override
+  Future<StaffInvitationPageResult> listInvitations(
+    CafeWorkspace workspace, {
+    String? cursor,
+  }) => (lists++ == 0 ? initial : refreshed).future;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _ChangingAuth extends _Auth {
@@ -180,6 +207,7 @@ Future<void> _largeViewport(WidgetTester tester) async {
 
 Future<void> _createDisplayed(WidgetTester tester, String label) async {
   await tester.enterText(find.byType(TextField).first, 'private@example.test');
+  await tester.pump();
   await tester.tap(find.text('Send Invitation'));
   await tester.pumpAndSettle();
   await _showManualCode(tester);
@@ -258,6 +286,8 @@ class _User extends Fake implements User {
   @override
   String get uid => identity;
   @override
+  String? get email => 'owner@example.test';
+  @override
   bool get emailVerified => verified;
   @override
   Future<void> reload() async {
@@ -280,6 +310,64 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  testWidgets('verified Staff join with the retained code exactly once', (
+    tester,
+  ) async {
+    final completion = Completer<void>();
+    final invites = _Invites()..pending = completion.future;
+    final auth = _Auth()..user = _User();
+    var joined = 0;
+    Widget app() => MaterialApp(
+      home: StaffInvitationPage(
+        auth: auth,
+        invitations: invites,
+        initialInvitationCode: '123456',
+        automaticInvitationEmail: auth.user!.email,
+        onJoined: () => joined++,
+      ),
+    );
+    await tester.pumpWidget(app());
+    await tester.pump();
+    expect(find.text('Joining your workspace...'), findsOneWidget);
+    expect(find.text('Redeem invitation'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await tester.pumpWidget(app());
+    expect(invites.redeems, 1);
+    expect(invites.redeemedCode, '123456');
+    completion.complete();
+    await tester.pump();
+    expect(joined, 1);
+    expect(invites.redeems, 1);
+    expect(find.text('Redeem invitation'), findsNothing);
+  });
+
+  testWidgets(
+    'uncertain automatic redemption opens manual fallback without replay',
+    (tester) async {
+      final auth = _Auth()..user = _User();
+      final invites = _Invites()..redeemResponse = null;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StaffInvitationPage(
+            auth: auth,
+            invitations: invites,
+            initialInvitationCode: '123456',
+            automaticInvitationEmail: auth.user!.email,
+            onJoined: () =>
+                fail('Uncertain redemption cannot route to a workspace'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Join a business'), findsOneWidget);
+      expect(find.textContaining('Outcome unknown.'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(invites.redeems, 1);
+    },
+  );
   testWidgets(
     'invitation code is hidden when the verified Owner session ends',
     (tester) async {
@@ -301,10 +389,17 @@ void main() {
         find.byType(TextField).first,
         'staff@example.test',
       );
+      await tester.pump();
       await tester.tap(find.text('Send Invitation'));
       await tester.pumpAndSettle();
       await _showManualCode(tester);
       expect(find.text(_creationResponse()['code']), findsOneWidget);
+      session.suspendAuthority();
+      await tester.pumpAndSettle();
+      expect(find.text('Copy one-time code'), findsNothing);
+      session.resumeAuthority();
+      await tester.pumpAndSettle();
+      expect(find.text('Share code privately'), findsOneWidget);
       session.invalidate();
       await tester.pumpWidget(page());
       expect(find.text(_creationResponse()['code']), findsNothing);
@@ -714,6 +809,7 @@ void main() {
             find.byType(TextField).first,
             'staff@example.test',
           );
+          await tester.pump();
           await tester.tap(find.text('Send Invitation'));
         } else {
           await _createDisplayed(tester, 'pending');
@@ -819,6 +915,7 @@ void main() {
           } else {
             oldService.creation = create.future;
             await tester.enterText(find.byType(TextField), 'old@example.test');
+            await tester.pump();
             await tester.tap(find.text('Send Invitation'));
           }
           await tester.pump();
@@ -835,6 +932,7 @@ void main() {
           final nextPending = Completer<StaffInvitation>();
           nextService.creation = nextPending.future;
           await tester.enterText(find.byType(TextField), 'latest@example.test');
+          await tester.pump();
           await tester.tap(find.text('Send Invitation'));
           await tester.pump();
           if (completion == 'success') {
@@ -939,6 +1037,7 @@ void main() {
         } else {
           service.creation = create.future;
           await tester.enterText(find.byType(TextField), 'old@example.test');
+          await tester.pump();
           await tester.tap(find.text('Send Invitation'));
         }
         await tester.pump();
@@ -979,6 +1078,7 @@ void main() {
             const StaffInvitation('unrelated-id', 'other-code', '2030-01-01'),
           );
           await tester.enterText(find.byType(TextField), 'other@example.test');
+          await tester.pump();
           await tester.tap(find.text('Send Invitation'));
           await tester.pumpAndSettle();
         }
@@ -1007,6 +1107,7 @@ void main() {
         ..creationError = TimeoutException('PRIVATE');
       await _mountLifecycle(tester, auth, service, _ownerScope('owner-a'));
       await tester.enterText(find.byType(TextField), 'staff@example.test');
+      await tester.pump();
       await tester.tap(find.text('Send Invitation'));
       await tester.pumpAndSettle();
       final guard = StaffInvitationCreation.forSession(auth, 'owner-a');
@@ -1021,6 +1122,8 @@ void main() {
       expect(replacement.creates, 0);
       auth.change('owner-b');
       await _mountLifecycle(tester, auth, replacement, _ownerScope('owner-b'));
+      await tester.enterText(find.byType(TextField), 'private@example.test');
+      await tester.pump();
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
@@ -1047,6 +1150,8 @@ void main() {
         replacement,
         _ownerScope('owner-a'),
       );
+      await tester.enterText(find.byType(TextField), 'private@example.test');
+      await tester.pump();
       expect(
         tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNotNull,
@@ -1319,6 +1424,7 @@ void main() {
           find.byType(TextField).first,
           'staff@example.test',
         );
+        await tester.pump();
         await tester.tap(find.text('Send Invitation'));
         await tester.pumpAndSettle();
         final old = _creationResponse();
@@ -1344,6 +1450,7 @@ void main() {
           invites.creationError = TimeoutException('PRIVATE');
         }
         await tester.enterText(find.byType(TextField), 'other@example.test');
+        await tester.pump();
         final callback = tester
             .widget<FilledButton>(find.byType(FilledButton))
             .onPressed!;
@@ -1381,7 +1488,7 @@ void main() {
         expect(
           tester.widget<FilledButton>(find.byType(FilledButton)).onPressed ==
               null,
-          unknown,
+          unknown || success,
         );
         if (unknown) {
           await tester.scrollUntilVisible(
@@ -1389,13 +1496,16 @@ void main() {
             150,
             scrollable: find
                 .descendant(
-                  of: find.byType(ListView),
+                  of: find.byType(SingleChildScrollView),
                   matching: find.byType(Scrollable),
                 )
                 .first,
           );
           expect(find.textContaining('Outcome unknown.'), findsOneWidget);
-          await tester.drag(find.byType(ListView), const Offset(0, 1000));
+          await tester.drag(
+            find.byType(SingleChildScrollView),
+            const Offset(0, 1000),
+          );
           await tester.pumpAndSettle();
           await tester.enterText(
             find.byType(TextField).first,
@@ -1406,7 +1516,10 @@ void main() {
           expect(invites.creates, 2);
           await _confirmRevoke(tester);
           await tester.pumpAndSettle();
-          await tester.drag(find.byType(ListView), const Offset(0, 1000));
+          await tester.drag(
+            find.byType(SingleChildScrollView),
+            const Offset(0, 1000),
+          );
           await tester.pumpAndSettle();
           expect(find.text('staff@example.test'), findsNothing);
           expect(invites.guard.blocked, true);
@@ -1560,6 +1673,7 @@ void main() {
               find.byType(TextField).first,
               'staff@example.test',
             );
+            await tester.pump();
             await tester.tap(find.text('Send Invitation'));
             await tester.pumpAndSettle();
             await _showManualCode(tester);
@@ -1759,15 +1873,34 @@ void main() {
                     ).copyWith(textScaler: TextScaler.linear(scale)),
                     child: child!,
                   ),
-                  home: _invitationPage(ownerMode: true, invitations: invites),
+                  home: Builder(
+                    builder: (context) => Scaffold(
+                      body: TextButton(
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          showDragHandle: true,
+                          builder: (_) => _invitationPage(
+                            ownerMode: true,
+                            invitations: invites,
+                          ),
+                        ),
+                        child: const Text('Open invitation sheet'),
+                      ),
+                    ),
+                  ),
                 ),
               );
+              await tester.tap(find.text('Open invitation sheet'));
               await tester.pumpAndSettle();
+              expect(find.byType(BottomSheet), findsOneWidget);
               final send = find.widgetWithText(
                 FilledButton,
                 ms ? 'Hantar Jemputan' : 'Send Invitation',
               );
               await tester.enterText(find.byType(TextField), email);
+              await tester.pump();
               await tester.ensureVisible(send);
               expect(tester.getSize(send).height, greaterThanOrEqualTo(48));
               await tester.tap(send);
@@ -1777,7 +1910,12 @@ void main() {
               await tester.scrollUntilVisible(
                 row,
                 120,
-                scrollable: find.byType(Scrollable).first,
+                scrollable: find
+                    .descendant(
+                      of: find.byType(BottomSheet),
+                      matching: find.byType(Scrollable),
+                    )
+                    .first,
               );
               final revoke = find.byTooltip(
                 ms ? 'Batalkan jemputan' : 'Revoke',
@@ -1818,12 +1956,25 @@ void main() {
       find.widgetWithText(FilledButton, 'Send Invitation'),
       findsOneWidget,
     );
+    final send = find.widgetWithText(FilledButton, 'Send Invitation');
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.enterText(
+      find.byType(TextField).first,
+      ' OWNER@example.test ',
+    );
+    await tester.pump();
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    expect(find.text('You cannot invite your own account.'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'staff@example.test');
+    await tester.pump();
     await tester.tap(find.text('Send Invitation'));
     await tester.pumpAndSettle();
     expect(invites.creates, 1);
     expect(invites.email, 'staff@example.test');
-    expect(find.textContaining('Email sending is unavailable'), findsOneWidget);
+    expect(
+      find.text('Invitation created. Share it privately below.'),
+      findsOneWidget,
+    );
     expect(find.text('synthetic-display-code'), findsNothing);
     await _showManualCode(tester);
     expect(find.text('synthetic-display-code'), findsOneWidget);
@@ -1833,27 +1984,130 @@ void main() {
     expect(find.text('synthetic-display-code'), findsNothing);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('Brevo acceptance clears the email and leaves sharing hidden', (
+
+  testWidgets('pending status read does not block Send or restore stale rows', (
     tester,
   ) async {
-    final invites = _Invites()..delivery = StaffInvitationDelivery.accepted;
+    final invites = _DelayedStatuses();
     await tester.pumpWidget(
       MaterialApp(home: _invitationPage(ownerMode: true, invitations: invites)),
     );
+    expect(invites.lists, 1);
     await tester.enterText(find.byType(TextField), 'staff@example.test');
+    await tester.pump();
     await tester.tap(find.text('Send Invitation'));
+    await tester.pump();
+    expect(invites.creates, 1);
+    expect(invites.lists, 2);
+    invites.initial.complete((
+      invitations: [
+        (
+          id: 'old',
+          email: 'old@example.test',
+          status: 'pending',
+          expiresAt: DateTime.utc(2030),
+        ),
+      ],
+      nextCursor: null,
+    ));
+    invites.refreshed.complete((
+      invitations: [
+        (
+          id: 'synthetic-id',
+          email: 'staff@example.test',
+          status: 'pending',
+          expiresAt: DateTime.utc(2030),
+        ),
+      ],
+      nextCursor: null,
+    ));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      isEmpty,
-    );
-    expect(
-      find.text('Invitation created. Brevo accepted the email request.'),
-      findsOneWidget,
-    );
+    expect(find.text('old@example.test'), findsNothing);
     expect(find.text('staff@example.test'), findsOneWidget);
-    expect(find.text('Share code privately'), findsNothing);
   });
+  testWidgets(
+    'owner sharing requests the composer and shares or copies the issued invitation',
+    (tester) async {
+      const link = 'https://example.test/invitation';
+      final invitations = _Invites()..link = link;
+      const sharing = MethodChannel('velora/invitation_sharing');
+      final actions = <MethodCall>[];
+      final clipboard = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(sharing, (call) async {
+        actions.add(call);
+        return true;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard.add(call.arguments['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(sharing, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          home: _invitationPage(ownerMode: true, invitations: invitations),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'staff@example.test');
+      await tester.pump();
+      await tester.tap(find.text('Send Invitation'));
+      await tester.pumpAndSettle();
+      await _showManualCode(tester);
+
+      Future<void> choose(String text) async {
+        final target = find.text(text);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Send via email');
+      final email = Uri.parse(actions.single.arguments['uri'] as String);
+      expect(email.scheme, 'mailto');
+      expect(email.path, 'staff@example.test');
+      expect(email.queryParameters['body'], contains(link));
+      expect(email.queryParameters['body'], contains('synthetic-display-code'));
+      expect(find.text('Email composer requested.'), findsOneWidget);
+      await choose('Share invitation');
+      expect(actions.last.method, 'share');
+      expect(actions.last.arguments['text'], contains(link));
+      await choose('Copy one-time code');
+      await choose('Copy invitation link');
+      expect(clipboard, ['synthetic-display-code', link]);
+    },
+  );
+
+  testWidgets(
+    'Brevo acceptance clears the email and preserves private sharing',
+    (tester) async {
+      final invites = _Invites()..delivery = StaffInvitationDelivery.accepted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: _invitationPage(ownerMode: true, invitations: invites),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), 'staff@example.test');
+      await tester.pump();
+      await tester.tap(find.text('Send Invitation'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(
+        find.text('Invitation created. Brevo accepted the email request.'),
+        findsOneWidget,
+      );
+      expect(find.text('staff@example.test'), findsOneWidget);
+      expect(find.text('Share code privately'), findsOneWidget);
+      expect(find.text('synthetic-display-code'), findsNothing);
+    },
+  );
   testWidgets(
     'staff redeems and re-enters gate callback only after service success',
     (tester) async {

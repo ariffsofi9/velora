@@ -1,3 +1,4 @@
+import 'catalog_ingredient_text.dart';
 import '../../../core/theme/app_tokens.dart';
 
 import 'package:flutter/material.dart';
@@ -97,8 +98,8 @@ class InventoryCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          item.name,
+        CatalogIngredientText(
+          item,
           style: style(13, colors.onSurface, weight: FontWeight.w500),
         ),
         const SizedBox(height: 2),
@@ -134,20 +135,24 @@ class InventoryCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: Color.alphaBlend(
-          colors.primary.withValues(alpha: dark ? .065 : .035),
-          colors.surface,
-        ),
+        color: dark
+            ? Color.alphaBlend(
+                colors.primary.withValues(alpha: .065),
+                colors.surface,
+              )
+            : AppColors.card,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: Color.alphaBlend(
-              colors.primary.withValues(alpha: .12),
-              colors.outlineVariant,
-            ),
-            width: .8,
-          ),
+          side: dark
+              ? BorderSide(
+                  color: Color.alphaBlend(
+                    colors.primary.withValues(alpha: .12),
+                    colors.outlineVariant,
+                  ),
+                  width: .8,
+                )
+              : const BorderSide(color: AppColors.cardBorder),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

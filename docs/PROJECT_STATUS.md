@@ -1,5 +1,11 @@
 # VELORA project status
 
+## Module 08 global typography, 2026-12-13 MYT
+
+Plus Jakarta Sans is the global application font in Light and Dark Mode. Flutter bundles the original Regular (400), Medium (500) and Semibold (600) TrueType files and their SIL Open Font License 1.1 copyright notice. The files come from the [pinned Tokotype upstream source](https://github.com/tokotype/PlusJakartaSans/tree/163c006ff169bbb932757276b98a26f36a1409d8).
+
+Manual Chrome acceptance covers English and Malay, mobile widths, enlarged text, keyboard insets, dialogs and bottom sheets, and the signed-in Owner and Staff paths. Cook Now confirmation remains disabled pending live qualification.
+
 ## Current checkpoint, 2026-12-03 MYT
 
 | Checkpoint | Observed state |

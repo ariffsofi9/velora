@@ -95,6 +95,15 @@ Never _invalidResponse() =>
 /// constructor uses caller-owned HTTP with redirects and automatic retries
 /// disabled. The firestore constructor uses an injected SDK repository.
 /// Both paths share session checks, durable journals and explicit recovery.
+enum CookNowQualification { deduct, observe }
+
+bool isCookNowQualificationWorkspace(WorkspaceSession workspace) {
+  return workspace.cafeId == 'cook-now-20j-a' &&
+      workspace.membershipGeneration == 1 &&
+      (workspace.uid == 'cook-now-20j-owner-a' ||
+          workspace.uid == 'cook-now-20j-staff-a');
+}
+
 typedef HttpsWorkspaceInventory = WorkspaceInventoryTransport;
 
 class WorkspaceInventoryTransport
@@ -118,6 +127,11 @@ class WorkspaceInventoryTransport
   final int maxResponseBytes;
   final MutationRecoveryJournal? journal;
   final PlatformJournalStore? _guardedStore;
+  final bool _enableIsolatedRecipeStockOut;
+  final CookNowQualification? _recipeQualification;
+  bool get supportsRecipeStockOut =>
+      _enableIsolatedRecipeStockOut ||
+      _recipeQualification == CookNowQualification.deduct;
   final _observing = <String, Future<Map<String, Object>?>>{};
   bool _recovering = false;
   bool get automaticallyConfirms => _firestore?.readOnly != null;
@@ -141,7 +155,11 @@ class WorkspaceInventoryTransport
     this.maxResponseBytes = 65536,
     MutationRecoveryJournal? journal,
     PlatformJournalStore? guardedStore,
+    bool enableIsolatedRecipeStockOut = false,
+    CookNowQualification? recipeQualification,
   }) : _firestore = null,
+       _enableIsolatedRecipeStockOut = enableIsolatedRecipeStockOut,
+       _recipeQualification = recipeQualification,
        _guardedStore = guardedStore,
        journal = guardedStore == null
            ? journal
@@ -151,7 +169,15 @@ class WorkspaceInventoryTransport
                timeout: guardedStore.timeout,
              ) {
     final destination = endpoint!;
-    if ((guardedStore != null &&
+    if ((recipeQualification != null &&
+            (projectId != realProject ||
+                guardedStore == null ||
+                destination.host != realHost)) ||
+        (enableIsolatedRecipeStockOut &&
+            (projectId != 'velora-spark-test' ||
+                guardedStore == null ||
+                destination.host == realHost)) ||
+        (guardedStore != null &&
             (journal != null ||
                 (projectId == realProject && destination.host != realHost))) ||
         !['velora-spark-test', 'velora-73222'].contains(projectId) ||
@@ -188,6 +214,8 @@ class WorkspaceInventoryTransport
     required FirestoreInventoryMutations repository,
     required PlatformJournalStore guardedStore,
   }) : _firestore = repository,
+       _enableIsolatedRecipeStockOut = false,
+       _recipeQualification = null,
        _guardedStore = guardedStore,
        journal = MutationRecoveryJournal(
          guardedStore.guardedMutations,
@@ -232,7 +260,8 @@ class WorkspaceInventoryTransport
           session.uid != session.workspace.uid ||
           !_identifier(session.uid) ||
           !_identifier(session.workspace.cafeId) ||
-          !session.emailVerified ||
+          (!session.emailVerified &&
+              !(projectId == realProject && session.workspace.isOwner)) ||
           session.revision < 0 ||
           !_integer(session.workspace.membershipGeneration) ||
           !session.workspace.isActive) {
@@ -291,6 +320,16 @@ class WorkspaceInventoryTransport
     bool Function()? observedSessionChanged,
   }) async {
     final observation = path == '/inventory/reconcile';
+    if (_recipeQualification != null &&
+        !(observation
+            ? data['operation'] == 'recipe-stock-out'
+            : path == '/inventory/recipe-stock-out' &&
+                  supportsRecipeStockOut)) {
+      throw InventoryHttpsFailure(
+        'recovery-unavailable',
+        outcomeUnknown: observation,
+      );
+    }
     MutationDispatchPermit? permit;
     var journalFinalized = false;
     var dispatched = false, changed = false, active = true;
@@ -325,10 +364,13 @@ class WorkspaceInventoryTransport
     Future<T> perform() async {
       final current = currentSession();
       if (current == null ||
+          (_recipeQualification != null &&
+              !isCookNowQualificationWorkspace(current.workspace)) ||
           current.uid.isEmpty ||
           current.uid != current.workspace.uid ||
           current.projectId != projectId ||
-          !current.emailVerified ||
+          (!current.emailVerified &&
+              !(projectId == realProject && current.workspace.isOwner)) ||
           current.revision < 0 ||
           (isGuarded &&
               (!_identifier(current.uid) ||
@@ -382,6 +424,8 @@ class WorkspaceInventoryTransport
       }
       final sdk = _firestore;
       if (sdk == null &&
+          !_enableIsolatedRecipeStockOut &&
+          _recipeQualification == null &&
           observation &&
           data['operation'] == 'recipe-stock-out') {
         throw const InventoryHttpsFailure(
@@ -529,7 +573,8 @@ class WorkspaceInventoryTransport
           final code = decoded['error'];
           final reason = decoded['reason'];
           final stockReason =
-              path == '/inventory/adjust-stock' &&
+              (path == '/inventory/adjust-stock' ||
+                  path == '/inventory/recipe-stock-out') &&
               code == 'failed-precondition' &&
               reason == 'insufficient-stock';
           if (code is String &&
@@ -694,14 +739,20 @@ class WorkspaceInventoryTransport
     return current() ? result : null;
   }
 
-  Future<void> recoverPending() async {
+  Future<void> recoverPending({bool skipRecipeStockOut = false}) async {
     if (_recovering ||
         (!automaticallyConfirms && !(isGuarded && journal != null))) {
       return;
     }
     _recovering = true;
     try {
-      for (final pending in (await pendingInventory()).take(4)) {
+      final records = await pendingInventory();
+      final candidates = records.where((pending) {
+        final recipe = pending.operation == 'recipe-stock-out';
+        if (_recipeQualification != null) return recipe;
+        return !recipe || !skipRecipeStockOut;
+      });
+      for (final pending in candidates.take(4)) {
         await confirmOperation(
           pending.operation,
           pending.stableKey,
@@ -736,7 +787,8 @@ class WorkspaceInventoryTransport
           current.uid != pending.uid ||
           current.uid != current.workspace.uid ||
           current.projectId != projectId ||
-          !current.emailVerified ||
+          (!current.emailVerified &&
+              !(projectId == realProject && current.workspace.isOwner)) ||
           current.revision < 0 ||
           !current.workspace.isActive ||
           current.workspace.cafeId != pending.request['expectedCafeId'] ||
@@ -974,14 +1026,16 @@ class WorkspaceInventoryTransport
     }
   }
 
-  /// Internal Cook Now entry point. The UI must remain disabled until the
-  /// repository transaction is qualified against the intended Rules.
+  /// Journaled recipe deduction. HTTPS dispatch requires an explicit opt-in.
   Future<Map<String, Object>> deductRecipe({
     required String operationId,
     required List<Map<String, Object>> ingredients,
+    int? portions,
+    List<Map<String, String>>? requirements,
   }) async {
     _requirePolicy();
-    if (_firestore?.recipeStockOutEnabled != true ||
+    if ((!supportsRecipeStockOut &&
+            _firestore?.recipeStockOutEnabled != true) ||
         !isGuarded ||
         journal == null) {
       throw const InventoryHttpsFailure('unavailable', outcomeUnknown: false);
@@ -1001,7 +1055,15 @@ class WorkspaceInventoryTransport
     final request = <String, Object>{
       'idempotencyKey': operationId,
       'ingredients': encoded,
+      'portions': ?portions,
+      if (requirements != null) 'requirements': jsonEncode(requirements),
     };
+    if (supportsRecipeStockOut && (portions == null || requirements == null)) {
+      throw const InventoryHttpsFailure(
+        'invalid-argument',
+        outcomeUnknown: false,
+      );
+    }
     return _call(
       request,
       '/inventory/recipe-stock-out',

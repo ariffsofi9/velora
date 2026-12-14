@@ -11,7 +11,7 @@ const id = value => typeof value === 'string' && value.length > 0 && value.lengt
 // Fresh account enrichment is private, bounded and outside retryable callbacks.
 // The canonical adapter supports UID batches. Keep scalar compatibility for
 // existing injected adapters, with at most four concurrent lookups.
-function accountBatch(getAccount, timeoutMs) {
+function accountBatch(getAccount, timeoutMs, allowUnverified) {
   return async uids => {
     if (!Array.isArray(uids) || !uids.length || uids.length > 21 ||
         uids.some(uid => !id(uid)) || new Set(uids).size !== uids.length) throw new BackendError('account', 'unavailable');
@@ -20,10 +20,11 @@ function accountBatch(getAccount, timeoutMs) {
     try {
       return await bounded(async () => {
         function accept(uid, user) {
-          if (!active || !user || user.uid !== uid || user.disabled !== false || user.emailVerified !== true ||
+          if (!active || !user || user.uid !== uid || user.disabled !== false ||
+              (user.emailVerified !== true && !(allowUnverified && user.emailVerified === false)) ||
               typeof user.email !== 'string' || user.email.length > 254 ||
               !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email) || /\p{Cc}/u.test(user.email) || user.email.trim() !== user.email) throw Error();
-          profiles.set(uid, {uid, disabled: false, emailVerified: true, email: user.email,
+          profiles.set(uid, {uid, disabled: false, emailVerified: user.emailVerified, email: user.email,
             ...(typeof user.displayName === 'string' && user.displayName.length <= 80 && !/\p{Cc}/u.test(user.displayName)
               ? {displayName: user.displayName} : {})});
         }
@@ -58,7 +59,7 @@ export function createStaffHttp({projectId, storeProjectId, verifyIdentity, stor
   if (typeof store?.runTransaction !== 'function' || store.projectId !== projectId || store.capabilities?.serverTimestamps !== true ||
       typeof timestamp !== 'function' || typeof getAccount !== 'function' || getAccount.projectId !== projectId ||
       !validBudget(accountTimeoutMs)) throw Error('Explicit project-bound Staff dependencies required');
-  const accounts = accountBatch(getAccount, accountTimeoutMs);
+  const accounts = accountBatch(getAccount, accountTimeoutMs, projectId === REAL_PROJECT_ID && typeof getAccount.getMany === 'function');
   async function remove({auth, data}) {
     const {businessName, ...result} = await removal.removeStaffMember({
       auth, data, store, timestamp, notify: true,

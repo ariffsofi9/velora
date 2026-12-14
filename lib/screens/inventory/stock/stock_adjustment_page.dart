@@ -1,3 +1,4 @@
+import '../widgets_inventory/catalog_ingredient_text.dart';
 import '../widgets_inventory/item_detail_hero.dart';
 import 'dart:math';
 
@@ -751,10 +752,8 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                       disabledForegroundColor: Theme.of(
                         context,
                       ).colorScheme.onSurfaceVariant,
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      textStyle: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontSize: 14, fontWeight: FontWeight.w500),
                     ),
                     onPressed:
                         widget.workspaceSession?.isActive == false ||
@@ -817,7 +816,10 @@ class _ItemSummary extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(item.name, style: Theme.of(context).textTheme.titleMedium),
+              CatalogIngredientText(
+                item,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 4),
               Text(
                 item.category,

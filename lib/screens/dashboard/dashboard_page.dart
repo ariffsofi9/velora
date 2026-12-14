@@ -210,7 +210,6 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
       body: SafeArea(
         child: StreamBuilder<List<InventoryItem>>(
           key: ObjectKey(_inventoryStream),

@@ -3,20 +3,12 @@ import 'package:flutter/material.dart';
 
 import 'brand_intro.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_tokens.dart';
 
 // Presentation-only palette; never changes the stored workspace theme.
 final authLightTheme = AppTheme.light.copyWith(
-  scaffoldBackgroundColor: Colors.white,
   colorScheme: AppTheme.light.colorScheme.copyWith(
-    primary: const Color(0xFF734627),
-    onPrimary: Colors.white,
-    surface: Colors.white,
-    onSurface: const Color(0xFF302018),
     onSurfaceVariant: const Color(0xFF59483D),
-  ),
-  appBarTheme: AppTheme.light.appBarTheme.copyWith(
-    backgroundColor: Colors.white,
-    foregroundColor: const Color(0xFF302018),
   ),
   inputDecorationTheme: AppTheme.light.inputDecorationTheme.copyWith(
     filled: false,
@@ -34,7 +26,7 @@ final authLightTheme = AppTheme.light.copyWith(
   ),
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(
-      backgroundColor: const Color(0xFF734627),
+      backgroundColor: AppColors.primary,
       foregroundColor: Colors.white,
       minimumSize: const Size(48, 52),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

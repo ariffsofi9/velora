@@ -64,19 +64,6 @@ void main() {
           ),
         ),
       );
-      await tester.runAsync(() async {
-        final context = tester.element(find.byType(DashboardPage));
-        await precacheImage(
-          const AssetImage('assets/images/auth/logo_mark.png'),
-          context,
-        );
-        if (context.mounted) {
-          await precacheImage(
-            const AssetImage('assets/images/auth/leaf_small_1.png'),
-            context,
-          );
-        }
-      });
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       final render =

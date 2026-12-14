@@ -32,7 +32,7 @@ async function documents(tx, paths) {
 
 async function authority(tx, auth, expected, extraPaths = () => []) {
   if (!id(auth?.uid)) fail('unauthenticated');
-  if (auth.token?.email_verified !== true) fail('failed-precondition');
+  if ((auth.token?.email_verified !== true && auth.unverifiedOwner !== true)) fail('failed-precondition');
   const {episode, payload} = mutationEpisode(expected, AiQuotaError);
   if (Object.keys(payload).length) fail('invalid-argument');
   const uid = auth.uid;
@@ -198,14 +198,15 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  async function transition({ticketId, fence, action, auth, expected, outcome, payloadDigest, admittedCafeId, read}) {
+  async function transition({ticketId, fence, action, auth, expected, outcome, payloadDigest, admittedCafeId, read, includeRecipeHistory}) {
     if (!nonce(ticketId) || !nonce(fence)) fail('invalid-argument');
     if (action === 'complete' && !['success', 'provider-rejected', 'invalid-output', 'partial-unknown', 'unknown', 'timeout'].includes(outcome)) {
       fail('invalid-argument');
     }
     return transaction(async tx => {
       const dispatch = action === 'dispatch' ? await authority(tx, auth, expected, (uid, cafeId) =>
-        [ticketPath(ticketId), receiptPath(ticketId), workspacePath(cafeId)]) : null;
+        [ticketPath(ticketId), receiptPath(ticketId), workspacePath(cafeId),
+          ...(includeRecipeHistory ? [`cafes/${cafeId}/recipe_history/current`] : [])]) : null;
       const batchWorkspace = action === 'complete' && id(admittedCafeId);
       const [ticket, receipt, usageRecord] = dispatch?.records ?? await documents(tx,
         [ticketPath(ticketId), receiptPath(ticketId), ...(batchWorkspace ? [workspacePath(admittedCafeId)] : [])]);
@@ -229,7 +230,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       let state, snapshot;
       if (action === 'dispatch') {
         if (ticket.state !== 'admitted' || time >= lock.until) fail('failed-precondition');
-        if (read) snapshot = await read(tx, dispatch.current, dispatch.cafe);
+        if (read) snapshot = await read(tx, dispatch.current, dispatch.cafe, dispatch.records[3]);
         if (clock() >= lock.until) fail('failed-precondition');
         state = 'dispatched';
       } else if (action === 'recover') {

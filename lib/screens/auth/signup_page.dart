@@ -1,6 +1,7 @@
 import '../../core/layout/app_responsive.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/localization/app_language.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/auth/auth_layout.dart';
@@ -69,13 +70,14 @@ class _SignUpPageState extends State<SignUpPage> {
     final email = emailController.text.trim();
     final password = passwordController.text.trim();
     final confirmPassword = confirmPasswordController.text.trim();
+    final joining = widget.joiningWithInvitation;
+    final code = joining ? invitationController.text.trim() : null;
 
     if (name.isEmpty ||
         email.isEmpty ||
         password.isEmpty ||
         confirmPassword.isEmpty ||
-        (widget.joiningWithInvitation &&
-            invitationController.text.trim().isEmpty)) {
+        (code != null && code.isEmpty)) {
       showMessage('Please complete all fields.', true);
       return;
     }
@@ -109,12 +111,22 @@ class _SignUpPageState extends State<SignUpPage> {
 
     final pilot = _pilot;
     try {
-      await (pilot?.authService ?? widget.authService ?? AuthService())
-          .register(name: name, email: email, password: password);
+      final authService =
+          pilot?.authService ?? widget.authService ?? AuthService();
+      if (joining) {
+        await authService.register(
+          name: name,
+          email: email,
+          password: password,
+        );
+      } else {
+        await authService.registerOwner(
+          name: name,
+          email: email,
+          password: password,
+        );
+      }
       if (!mounted || !identical(pilot, _pilot)) return;
-      final joining = widget.joiningWithInvitation;
-      final code = joining ? invitationController.text.trim() : null;
-      final authService = widget.authService;
       final resolver = widget.workspaceResolver;
       passwordController.clear();
       confirmPasswordController.clear();
@@ -122,18 +134,23 @@ class _SignUpPageState extends State<SignUpPage> {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
-          builder: (_) => LoginPage(
-            pilot: pilot,
-            authService: authService,
-            workspaceResolver: resolver,
-            joiningWithInvitation: joining,
-            invitedEmail: email,
-            ownerOnboarding: !joining,
-            invitationCode: code,
-            message:
-                'Account created. Check your inbox for a verification email, '
-                'then log in to check or resend it.',
-          ),
+          builder: (_) => joining
+              ? LoginPage(
+                  pilot: pilot,
+                  authService: authService,
+                  workspaceResolver: resolver,
+                  joiningWithInvitation: joining,
+                  invitedEmail: email,
+                  invitationCode: code,
+                  message:
+                      'Account created. Check your inbox for a verification email, '
+                      'then log in to check or resend it.',
+                )
+              : WorkspaceGate(
+                  pilot: pilot,
+                  authService: authService,
+                  resolver: resolver,
+                ),
         ),
         (route) => false,
       );
@@ -185,7 +202,6 @@ class _SignUpPageState extends State<SignUpPage> {
     final navigator = Navigator.of(context);
     if (widget.joiningWithInvitation) {
       final pilot = _pilot;
-      final authService = widget.authService;
       final resolver = widget.workspaceResolver;
       final email = emailController.text.trim();
       final enteredCode = invitationController.text.trim();
@@ -193,7 +209,7 @@ class _SignUpPageState extends State<SignUpPage> {
         MaterialPageRoute<void>(
           builder: (_) => LoginPage(
             pilot: pilot,
-            authService: authService,
+            authService: widget.authService,
             workspaceResolver: resolver,
             joiningWithInvitation: true,
             invitedEmail: email,
@@ -307,7 +323,7 @@ class _SignUpPageState extends State<SignUpPage> {
                 },
           children: [
             _registrationField(
-              label: _authLabel(context, 'Full name', 'Nama penuh'),
+              label: AppLanguage.label(context, 'Full name', 'Nama penuh'),
               controller: nameController,
               enabled: !isLoading,
             ),
@@ -321,13 +337,17 @@ class _SignUpPageState extends State<SignUpPage> {
             ),
             if (widget.joiningWithInvitation)
               _registrationField(
-                label: _authLabel(context, 'Invitation code', 'Kod jemputan'),
+                label: AppLanguage.label(
+                  context,
+                  'Invitation code',
+                  'Kod jemputan',
+                ),
                 controller: invitationController,
                 enabled: !isLoading,
                 obscure: true,
               ),
             _registrationField(
-              label: _authLabel(context, 'Password', 'Kata laluan'),
+              label: AppLanguage.label(context, 'Password', 'Kata laluan'),
               controller: passwordController,
               enabled: !isLoading,
               obscure: hidePassword,
@@ -338,7 +358,7 @@ class _SignUpPageState extends State<SignUpPage> {
               }, 'password'),
             ),
             _registrationField(
-              label: _authLabel(
+              label: AppLanguage.label(
                 context,
                 'Confirm password',
                 'Sahkan kata laluan',
@@ -370,18 +390,22 @@ class _SignUpPageState extends State<SignUpPage> {
             ),
             const SizedBox(height: 4),
             AuthSubmit(
-              label: _authLabel(context, 'Create Account', 'Cipta Akaun'),
+              label: AppLanguage.label(
+                context,
+                'Create Account',
+                'Cipta Akaun',
+              ),
               busy: isLoading,
               onPressed: createAccount,
             ),
             const SizedBox(height: 4),
             AuthAccountLink(
-              prompt: _authLabel(
+              prompt: AppLanguage.label(
                 context,
                 'Already have an account?',
                 'Sudah mempunyai akaun?',
               ),
-              label: _authLabel(context, 'Log In', 'Log Masuk'),
+              label: AppLanguage.label(context, 'Log In', 'Log Masuk'),
               onPressed: isLoading ? null : _returnToLogin,
             ),
           ],
@@ -474,8 +498,4 @@ class _RegistrationLayout extends StatelessWidget {
       ),
     );
   }
-}
-
-String _authLabel(BuildContext context, String en, String ms) {
-  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 }

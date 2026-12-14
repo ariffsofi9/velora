@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/localization/app_language.dart';
 import '../../core/layout/app_responsive.dart';
 import '../../widgets/auth/auth_layout.dart';
 import '../../widgets/auth/brand_intro.dart';
@@ -215,7 +216,7 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                         Semantics(
                           header: true,
                           child: Text(
-                            _authLabel(
+                            AppLanguage.label(
                               context,
                               'Verify your email',
                               'Sahkan e-mel anda',
@@ -228,7 +229,7 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          _authLabel(
+                          AppLanguage.label(
                             context,
                             'Open the verification link in your email, '
                                 'then return here to continue.',
@@ -261,7 +262,7 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        _authLabel(
+                                        AppLanguage.label(
                                           context,
                                           'Verification status',
                                           'Status pengesahan',
@@ -290,7 +291,7 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                                 if (_busy) ...[
                                   const SizedBox(height: 8),
                                   LinearProgressIndicator(
-                                    semanticsLabel: _authLabel(
+                                    semanticsLabel: AppLanguage.label(
                                       context,
                                       'Checking email verification',
                                       'Menyemak pengesahan e-mel',
@@ -307,13 +308,18 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                           onPressed: _busy ? null : _check,
                           style: FilledButton.styleFrom(
                             minimumSize: const Size(48, 52),
-                            textStyle: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            textStyle: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                           child: Text(
-                            _authLabel(context, 'Check again', 'Semak semula'),
+                            AppLanguage.label(
+                              context,
+                              'Check again',
+                              'Semak semula',
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -331,19 +337,20 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            textStyle: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            textStyle: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                           child: Text(
                             wait > 0
-                                ? _authLabel(
+                                ? AppLanguage.label(
                                     context,
                                     'Resend available in ${wait}s',
                                     'Hantar semula dalam ${wait}s',
                                   )
-                                : _authLabel(
+                                : AppLanguage.label(
                                     context,
                                     'Send / resend verification email',
                                     'Hantar / hantar semula e-mel pengesahan',
@@ -355,7 +362,7 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                         const Divider(height: 8),
                         SizedBox(height: tight ? 6 : 8),
                         Text(
-                          _authLabel(
+                          AppLanguage.label(
                             context,
                             "Didn't receive the email?",
                             "Tidak menerima e-mel?",
@@ -368,12 +375,12 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                         SizedBox(height: tight ? 8 : 16),
                         _VerificationHelpRow(
                           icon: Icons.mail_outline,
-                          title: _authLabel(
+                          title: AppLanguage.label(
                             context,
                             'Check your spam folder',
                             'Semak folder spam',
                           ),
-                          description: _authLabel(
+                          description: AppLanguage.label(
                             context,
                             'The verification email might be there.',
                             'E-mel pengesahan mungkin berada di sana.',
@@ -382,12 +389,12 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                         SizedBox(height: tight ? 8 : 16),
                         _VerificationHelpRow(
                           icon: Icons.schedule_outlined,
-                          title: _authLabel(
+                          title: AppLanguage.label(
                             context,
                             'Allow a little time',
                             'Tunggu sebentar',
                           ),
-                          description: _authLabel(
+                          description: AppLanguage.label(
                             context,
                             'Email delivery may take a few minutes.',
                             'Penghantaran e-mel mungkin mengambil masa beberapa minit.',
@@ -396,12 +403,12 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                         SizedBox(height: tight ? 8 : 16),
                         _VerificationHelpRow(
                           icon: Icons.lock_outline,
-                          title: _authLabel(
+                          title: AppLanguage.label(
                             context,
                             'Keep your account secure',
                             'Lindungi akaun anda',
                           ),
-                          description: _authLabel(
+                          description: AppLanguage.label(
                             context,
                             'Never share your verification link.',
                             'Jangan kongsi pautan pengesahan anda.',
@@ -413,13 +420,18 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
                             onPressed: _busy ? null : _leave,
                             style: TextButton.styleFrom(
                               minimumSize: const Size(48, 48),
-                              textStyle: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              textStyle: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                             ),
                             child: Text(
-                              _authLabel(context, 'Sign out', 'Log keluar'),
+                              AppLanguage.label(
+                                context,
+                                'Sign out',
+                                'Log keluar',
+                              ),
                             ),
                           ),
                         ),
@@ -484,8 +496,4 @@ class _VerificationHelpRow extends StatelessWidget {
       ],
     );
   }
-}
-
-String _authLabel(BuildContext context, String en, String ms) {
-  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 }

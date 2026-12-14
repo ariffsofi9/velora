@@ -2,6 +2,18 @@ import '../models/inventory_item.dart';
 import 'inventory_batch_policy.dart';
 
 class InventoryQuantityCodec {
+  /// Computes the exact positive requirement in base units for 1–20 portions.
+  static int recipeRequirementBase(String quantity, String unit, int portions) {
+    if (portions < 1 || portions > 20) {
+      throw const FormatException('Invalid recipe quantity.');
+    }
+    final required = parse(quantity, unit);
+    if (required <= 0 || required > InventoryBatch.maxQuantity ~/ portions) {
+      throw const FormatException('Invalid recipe deduction quantity.');
+    }
+    return required * portions;
+  }
+
   /// Calculates exact recipe deduction without persisting inventory.
   /// Existing records retain their storage unit whenever possible.
   static ({
@@ -18,23 +30,16 @@ class InventoryQuantityCodec {
     required String requiredUnit,
     int portions = 1,
   }) {
-    if (portions < 1 || portions > 20) {
-      throw const FormatException('Invalid recipe quantity.');
-    }
-
+    final deduction = recipeRequirementBase(
+      requiredQuantity,
+      requiredUnit,
+      portions,
+    );
     if (baseUnit(stockUnit) != baseUnit(requiredUnit)) {
       throw const FormatException('Incompatible inventory units.');
     }
 
     final available = fromLegacyQuantity(stockQuantity, stockUnit);
-
-    final required = parse(requiredQuantity, requiredUnit);
-
-    if (required <= 0 || required > InventoryBatch.maxQuantity ~/ portions) {
-      throw const FormatException('Invalid recipe deduction quantity.');
-    }
-
-    final deduction = required * portions;
 
     if (deduction > available) {
       throw const FormatException('Insufficient stock.');

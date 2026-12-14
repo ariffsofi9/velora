@@ -513,29 +513,6 @@ class _ActivityCardState extends State<_ActivityCard> {
     return '$sign${activity.quantity} ${activity.unit}';
   }
 
-  IconData _icon() => switch (activity.type) {
-    WorkspaceActivityType.inventoryCreated => Icons.add,
-    WorkspaceActivityType.inventoryUpdated => Icons.edit_outlined,
-    WorkspaceActivityType.inventoryUpdateNoop => Icons.check_circle_outline,
-    WorkspaceActivityType.inventoryStockAdjusted =>
-      _stockIn ? Icons.south_west : Icons.north_east,
-    WorkspaceActivityType.inventoryArchived =>
-      InventoryActivityLabels.removalIcon,
-    WorkspaceActivityType.inventoryRestored => Icons.unarchive_outlined,
-  };
-
-  String _title(BuildContext context) => switch (activity.type) {
-    WorkspaceActivityType.inventoryCreated => 'Item Created',
-    WorkspaceActivityType.inventoryUpdated => 'Item Updated',
-    WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
-    WorkspaceActivityType.inventoryStockAdjusted =>
-      _stockIn ? 'Stock In' : 'Stock Out',
-    WorkspaceActivityType.inventoryArchived => InventoryActivityLabels.removed(
-      context,
-    ),
-    WorkspaceActivityType.inventoryRestored => 'Item Restored',
-  };
-
   Widget _details(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -608,6 +585,12 @@ class _ActivityCardState extends State<_ActivityCard> {
       context,
       activity.itemName ?? widget.verifiedItemName,
     );
+    final title = InventoryActivityLabels.title(
+      context,
+      activity,
+      createdLabel: 'Item Created',
+    );
+    final quantity = _quantity;
 
     final nameStyle = theme.textTheme.bodyMedium?.copyWith(
       fontWeight: FontWeight.w500,
@@ -654,7 +637,14 @@ class _ActivityCardState extends State<_ActivityCard> {
                             color: color.withValues(alpha: .07),
                             borderRadius: BorderRadius.circular(7),
                           ),
-                          child: Icon(_icon(), color: color, size: 15),
+                          child: Icon(
+                            InventoryActivityLabels.icon(
+                              activity,
+                              restoredIcon: Icons.unarchive_outlined,
+                            ),
+                            color: color,
+                            size: 15,
+                          ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
@@ -665,24 +655,21 @@ class _ActivityCardState extends State<_ActivityCard> {
                             children: [
                               Text(name, style: nameStyle),
                               const SizedBox(height: 3),
-                              Text(
-                                '${_title(context)} \u00B7 $time',
-                                style: detailStyle,
-                              ),
-                              if (compact && _quantity.isNotEmpty) ...[
+                              Text('$title \u00B7 $time', style: detailStyle),
+                              if (compact && quantity.isNotEmpty) ...[
                                 const SizedBox(height: 3),
-                                Text(_quantity, style: quantityStyle),
+                                Text(quantity, style: quantityStyle),
                               ],
                             ],
                           ),
                         ),
-                        if (!compact && _quantity.isNotEmpty) ...[
+                        if (!compact && quantity.isNotEmpty) ...[
                           const SizedBox(width: 8),
                           Flexible(
                             child: Align(
                               alignment: Alignment.centerRight,
                               child: Text(
-                                _quantity,
+                                quantity,
                                 textAlign: TextAlign.end,
                                 style: quantityStyle,
                               ),

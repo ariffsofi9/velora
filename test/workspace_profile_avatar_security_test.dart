@@ -43,6 +43,9 @@ class _Auth extends Fake implements FirebaseAuth {
 }
 
 class _Session extends Fake implements WorkspaceSession {
+  @override
+  bool isOwner = false;
+
   final changes = ChangeNotifier();
 
   @override
@@ -155,7 +158,7 @@ class _Fixture {
 }
 
 void main() {
-  testWidgets('no avatar subscription before verified identity', (
+  testWidgets('Staff has no avatar subscription before verified identity', (
     tester,
   ) async {
     final f = _Fixture();

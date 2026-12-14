@@ -237,12 +237,14 @@ class SecureAiResult {
   final int usedCount;
   final bool isDemo;
   final String provider;
+  final int requested;
   const SecureAiResult(
     this.ticketId,
     this.recipes,
     this.eligibleCount,
     this.usedCount,
     this.isDemo, {
+    required this.requested,
     this.provider = 'groq',
   });
 
@@ -374,6 +376,7 @@ class SecureAiResult {
       (selection['eligibleCount'] as num).toInt(),
       (selection['usedCount'] as num).toInt(),
       isDemo,
+      requested: maxRecipes,
       provider: data['provider'] as String,
     );
   }
@@ -412,7 +415,7 @@ class SecureAiService {
       identical((_currentCacheSession ?? currentSession)(), session);
 
   String _cacheKey(WorkspaceSession session) =>
-      'discover-results.v1.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration])}';
+      'discover-results.v2.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration, session.businessType])}';
 
   Future<({SecureAiResult result, int requested})?> restoreCached(
     WorkspaceSession session,
@@ -493,9 +496,10 @@ class SecureAiService {
     }
   }
 
-  void _check(WorkspaceSession captured) {
+  void _check(WorkspaceSession captured, int authorityRevision) {
     final current = currentSession();
     if (!captured.isActive ||
+        captured.authorityRevision != authorityRevision ||
         !identical(current, captured) ||
         !current!.isActive) {
       throw const SecureAiException(SecureAiFailure.workspaceChanged);
@@ -516,13 +520,14 @@ class SecureAiService {
       throw const SecureAiException(SecureAiFailure.invalidResponse);
     }
     if (!available) throw const SecureAiException(SecureAiFailure.unavailable);
+    final authorityRevision = session.authorityRevision;
     _busy = true;
     try {
       if (transport case final SecureAiResultRecovery recovery) {
         final recovered = await recovery
             .recoverPending(session, maxRecipes)
             .timeout(timeout);
-        _check(session);
+        _check(session, authorityRevision);
         if (recovered != null) return recovered;
       }
       final request = SecureAiRequest(session, maxRecipes);
@@ -530,7 +535,7 @@ class SecureAiService {
         await transport.call(request.issueData()).timeout(timeout),
         {'schemaVersion', 'ticketId', 'expiresAt'},
       );
-      _check(session);
+      _check(session, authorityRevision);
       final ticketId = issued['ticketId'];
       if (issued['schemaVersion'] != 2 ||
           ticketId is! String ||
@@ -543,7 +548,7 @@ class SecureAiService {
       final raw = await transport
           .call(request.generateData(ticketId))
           .timeout(timeout);
-      _check(session);
+      _check(session, authorityRevision);
       validateSecureAiResponseBytes(raw);
       return SecureAiResult.parse(raw, ticketId, maxRecipes, isDemo: isDemo);
     } on SecureAiException {

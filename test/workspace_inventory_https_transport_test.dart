@@ -1,10 +1,13 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/models/inventory_item.dart';
+import 'package:velora/models/saved_recipe.dart';
+import 'package:velora/screens/suggestions/workspace_recipe_details.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
 import 'package:velora/services/workspace_inventory_create_service.dart';
 import 'package:velora/services/workspace_inventory_update_service.dart';
@@ -138,6 +141,8 @@ class Fixture {
     Stream<InventoryHttpsSession?>? stream,
     MutationRecoveryJournal? journal,
     PlatformJournalStore? guardedStore,
+    bool enableIsolatedRecipeStockOut = false,
+    CookNowQualification? recipeQualification,
   }) => HttpsWorkspaceInventory(
     pilotPolicy: policy ?? _normalPolicy,
     endpoint: endpoint ?? Uri.parse('https://offline.invalid'),
@@ -152,6 +157,8 @@ class Fixture {
     maxResponseBytes: max,
     journal: journal,
     guardedStore: guardedStore,
+    enableIsolatedRecipeStockOut: enableIsolatedRecipeStockOut,
+    recipeQualification: recipeQualification,
   );
   Future<void> close() async {
     await changes.close();
@@ -304,6 +311,115 @@ class _PolicyPersistence extends FakeMutationPersistence {
 }
 
 void main() {
+  testWidgets(
+    'Cook Now confirms the reviewed multiplier once and refreshes after receipt',
+    (tester) async {
+      late Fixture f;
+      late Completer<http.BaseRequest> sent;
+      late Completer<http.StreamedResponse> pending;
+      final transport = (await tester.runAsync(() async {
+        f = Fixture();
+        f.client = FakeClient((request) {
+          sent.complete(request);
+          return pending.future;
+        });
+        return f.adapter(
+          guardedStore: journal_test.store(
+            journal_test.FakeTransactionalJournalEngine(),
+          ),
+          enableIsolatedRecipeStockOut: true,
+        );
+      }))!;
+      addTearDown(f.close);
+      final recipe = SavedRecipeContent.parse({
+        'title': 'Rice test',
+        'steps': ['Cook.'],
+        'whyRecommended': 'Uses stock.',
+        'ingredients': [
+          {'itemId': 'rice', 'quantity': 0.25, 'unit': 'kg'},
+        ],
+      });
+      final access = ValueNotifier(true);
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>({
+        'rice': InventoryItem(
+          id: 'rice',
+          name: 'Rice',
+          category: 'Dry',
+          quantity: 1,
+          unit: 'kg',
+          imageUrl: '',
+          expiryDate: DateTime.utc(2099),
+          createdAt: DateTime.utc(2026),
+        ),
+      });
+      addTearDown(access.dispose);
+      addTearDown(inventory.dispose);
+      var refreshed = 0;
+      late Completer<void> refresh;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceRecipeDetails(
+            recipe: recipe,
+            inventory: inventory,
+            access: access,
+            isCurrent: () => true,
+            cookNow: transport,
+            onCooked: () {
+              refreshed++;
+              refresh.complete();
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final cook = find.text('Cook Now');
+      await tester.scrollUntilVisible(cook, 200);
+      await tester.tap(cook);
+      await tester.pumpAndSettle();
+      final increase = find.byTooltip('Increase portions').last;
+      await tester.tap(increase);
+      await tester.pumpAndSettle();
+      final confirm = find.widgetWithText(FilledButton, 'Confirm & Cook');
+      await tester.ensureVisible(confirm);
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+      final submit = tester.widget<FilledButton>(confirm).onPressed!;
+      await tester.runAsync(() async {
+        sent = Completer<http.BaseRequest>();
+        pending = Completer<http.StreamedResponse>();
+        refresh = Completer<void>();
+        submit();
+        submit();
+        final request = await sent.future.timeout(const Duration(seconds: 2));
+        expect(refreshed, 0);
+        final payload = jsonDecode((request as http.Request).body) as Map;
+        expect(payload['portions'], 2);
+        expect(recipeStockOutItems(payload).single['quantity'], 500);
+        pending.complete(
+          response({
+            'cafeId': 'cafe',
+            'operationId': payload['idempotencyKey'],
+            'adjusted': true,
+            'results': [
+              {
+                'itemId': 'rice',
+                'version': 2,
+                'quantity': 500,
+                'unit': 'g',
+                'resultingQuantity': 500,
+              },
+            ],
+          }),
+        );
+        await refresh.future.timeout(const Duration(seconds: 2));
+      });
+      await tester.pumpAndSettle();
+      expect(f.client.requests, hasLength(1));
+      expect(find.text('Stock deducted.'), findsOneWidget);
+      expect(refreshed, 1);
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    },
+  );
+
   for (final invalid in [false, true]) {
     for (final operation in [
       'create',
@@ -755,6 +871,237 @@ void main() {
       expect(result.resultingQuantity, 1);
       expect(movements.keys, [original.idempotencyKey, next.idempotencyKey]);
       expect(f.client.requests.last.url.path, '/inventory/adjust-stock');
+    },
+  );
+
+  test(
+    'isolated Cook Now persists before dispatch and reconciles after restart',
+    () async {
+      final f = Fixture();
+      addTearDown(f.close);
+      final store = journal_test.store(
+        journal_test.FakeTransactionalJournalEngine(),
+      );
+      const key = 'isolated-recipe-test-0001';
+      const operation = 'recipe-stock-out';
+      const items = [
+        {'itemId': 'rice', 'expectedVersion': 1, 'quantity': 500, 'unit': 'g'},
+      ];
+      const requirements = [
+        {'quantity': '0.25', 'unit': 'kg'},
+      ];
+      final expected = {
+        'expectedCafeId': 'cafe',
+        'expectedMembershipGeneration': 0,
+        'idempotencyKey': key,
+        'ingredients': encodeRecipeStockItems(items),
+        'portions': 2,
+        'requirements': jsonEncode(requirements),
+      };
+      final receipt = {
+        'cafeId': 'cafe',
+        'operationId': key,
+        'adjusted': true,
+        'results': [
+          {
+            'itemId': 'rice',
+            'version': 2,
+            'quantity': 500,
+            'unit': 'g',
+            'resultingQuantity': 1500,
+          },
+        ],
+      };
+      final adapter = f.adapter(
+        guardedStore: store,
+        enableIsolatedRecipeStockOut: true,
+      );
+      f.client = FakeClient((sent) async {
+        final body = jsonDecode((sent as http.Request).body);
+        if (sent.url.path == '/inventory/recipe-stock-out') {
+          expect(body, expected);
+          final record = await adapter.journal!.load(
+            'velora-spark-test',
+            'owner',
+            operation,
+            key,
+          );
+          expect(record?.state, 'dispatched');
+          return response({
+            'error': 'unavailable',
+            'outcomeUnknown': true,
+          }, status: 503);
+        }
+        expect(sent.url.path, '/inventory/reconcile');
+        expect(body, {'operation': operation, 'request': expected});
+        return response({'state': 'committed', 'result': receipt});
+      });
+      final dispatcher = f.adapter(
+        guardedStore: store,
+        enableIsolatedRecipeStockOut: true,
+      );
+      Future<Map<String, Object>> deduct(
+        WorkspaceInventoryTransport transport,
+        String id,
+      ) => transport.deductRecipe(
+        operationId: id,
+        ingredients: items,
+        portions: 2,
+        requirements: requirements,
+      );
+      await expectLater(
+        deduct(dispatcher, key),
+        throwsA(
+          isA<InventoryHttpsFailure>().having(
+            (e) => e.outcomeUnknown,
+            'unknown',
+            true,
+          ),
+        ),
+      );
+      final restarted = f.adapter(
+        guardedStore: store,
+        enableIsolatedRecipeStockOut: true,
+      );
+      await expectLater(
+        deduct(restarted, 'isolated-recipe-test-0002'),
+        throwsA(
+          isA<InventoryHttpsFailure>().having(
+            (e) => e.code,
+            'code',
+            'inventory-operation-pending',
+          ),
+        ),
+      );
+      expect(
+        await restarted.confirmOperation(
+          operation,
+          key,
+          allowGuardedObservation: true,
+        ),
+        receipt,
+      );
+      expect(await restarted.pendingInventory(), isEmpty);
+      expect(f.client.requests.map((request) => request.url.path), [
+        '/inventory/recipe-stock-out',
+        '/inventory/reconcile',
+      ]);
+      expect(
+        () => f.adapter(
+          guardedStore: store,
+          enableIsolatedRecipeStockOut: true,
+          project: HttpsWorkspaceInventory.realProject,
+          endpointProject: HttpsWorkspaceInventory.realProject,
+        ),
+        throwsA(isA<InventoryHttpsFailure>()),
+      );
+    },
+  );
+
+  test(
+    'REAL Cook Now observes a lost response with deduction disabled',
+    () async {
+      final f = Fixture();
+      addTearDown(f.close);
+      const project = HttpsWorkspaceInventory.realProject;
+      const uid = 'cook-now-20j-staff-a';
+      const cafe = 'cook-now-20j-a';
+      const item = 'cook-now-20j-item-01';
+      const key = 'cook-now-20j-client-test';
+      const operation = 'recipe-stock-out';
+      final store = journal_test.store(
+        journal_test.FakeTransactionalJournalEngine(),
+      );
+      final qualified = snapshot(
+        workspace(cafe: cafe, generation: 1, uid: uid),
+        uid: uid,
+        project: project,
+      );
+      f.current = snapshot(workspace(), project: project);
+      final receipt = {
+        'cafeId': cafe,
+        'operationId': key,
+        'adjusted': true,
+        'results': [
+          {
+            'itemId': item,
+            'version': 2,
+            'quantity': 500,
+            'unit': 'g',
+            'resultingQuantity': 1500,
+          },
+        ],
+      };
+      f.client = FakeClient((sent) async {
+        if (sent.url.path == '/inventory/recipe-stock-out') {
+          return response({
+            'error': 'unavailable',
+            'outcomeUnknown': true,
+          }, status: 503);
+        }
+        expect(sent.url.path, '/inventory/reconcile');
+        final body = jsonDecode((sent as http.Request).body) as Map;
+        expect(body['operation'], operation);
+        expect(body['request']['expectedCafeId'], cafe);
+        expect(body['request']['idempotencyKey'], key);
+        return response({'state': 'committed', 'result': receipt});
+      });
+      WorkspaceInventoryTransport adapter(CookNowQualification mode) =>
+          f.adapter(
+            endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+            project: project,
+            endpointProject: project,
+            guardedStore: store,
+            recipeQualification: mode,
+          );
+      Future<Map<String, Object>> deduct(
+        WorkspaceInventoryTransport transport,
+      ) => transport.deductRecipe(
+        operationId: key,
+        ingredients: const [
+          {'itemId': item, 'expectedVersion': 1, 'quantity': 500, 'unit': 'g'},
+        ],
+        portions: 2,
+        requirements: const [
+          {'quantity': '0.25', 'unit': 'kg'},
+        ],
+      );
+      final dispatcher = adapter(CookNowQualification.deduct);
+      await expectLater(
+        deduct(dispatcher),
+        throwsA(isA<InventoryHttpsFailure>()),
+      );
+      expect(f.client.requests, isEmpty);
+      f.current = qualified;
+      await expectLater(
+        deduct(dispatcher),
+        throwsA(
+          isA<InventoryHttpsFailure>().having(
+            (e) => e.outcomeUnknown,
+            'unknown',
+            true,
+          ),
+        ),
+      );
+      final observer = adapter(CookNowQualification.observe);
+      expect(observer.supportsRecipeStockOut, isFalse);
+      await expectLater(
+        deduct(observer),
+        throwsA(isA<InventoryHttpsFailure>()),
+      );
+      expect(
+        await observer.confirmOperation(
+          operation,
+          key,
+          allowGuardedObservation: true,
+        ),
+        receipt,
+      );
+      expect(await observer.pendingInventory(), isEmpty);
+      expect(f.client.requests.map((request) => request.url.path), [
+        '/inventory/recipe-stock-out',
+        '/inventory/reconcile',
+      ]);
     },
   );
 

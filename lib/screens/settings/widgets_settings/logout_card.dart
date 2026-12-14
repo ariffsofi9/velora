@@ -25,7 +25,10 @@ class LogoutCard extends StatelessWidget {
             : const Color(0xFFFFF6F5),
         side: BorderSide(color: colors.error.withValues(alpha: .55)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
-        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
       ),
       icon: const Icon(Icons.logout, size: 17),
       label: Text(ms ? 'Log Keluar' : 'Sign Out'),

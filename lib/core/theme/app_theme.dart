@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'app_tokens.dart';
 
 abstract final class AppTheme {
+  static const _fontFamily = 'Plus Jakarta Sans';
+
   static final mode = ValueNotifier(ThemeMode.system);
 
   static ThemeMode modeFor(bool? dark) => switch (dark) {
@@ -73,7 +75,12 @@ abstract final class AppTheme {
             inversePrimary: AppBrandColors.cinnamon,
             surfaceTint: Colors.transparent,
           );
-    final base = ThemeData(useMaterial3: true, colorScheme: scheme);
+    final base = ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      fontFamily: _fontFamily,
+    );
+    final pageBackground = light ? AppColors.background : scheme.surface;
     final textTheme = base.textTheme
         .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface)
         .copyWith(
@@ -110,7 +117,7 @@ abstract final class AppTheme {
           ),
         )
         .apply(
-          fontFamily: base.textTheme.bodyMedium?.fontFamily,
+          fontFamily: _fontFamily,
           bodyColor: scheme.onSurface,
           displayColor: scheme.onSurface,
         );
@@ -128,7 +135,9 @@ abstract final class AppTheme {
         ),
       ),
       shape: WidgetStatePropertyAll(controlShape),
-      textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
+      textStyle: WidgetStatePropertyAll(
+        textTheme.labelLarge?.copyWith(fontSize: 13),
+      ),
       tapTargetSize: MaterialTapTargetSize.padded,
     );
     final primaryButtonStyle = buttonStyle.copyWith(
@@ -186,12 +195,12 @@ abstract final class AppTheme {
         color: overlay,
         surfaceTintColor: Colors.transparent,
       ),
-      scaffoldBackgroundColor: scheme.surface,
+      scaffoldBackgroundColor: pageBackground,
       textTheme: compactTextTheme,
       materialTapTargetSize: MaterialTapTargetSize.padded,
       iconTheme: const IconThemeData(size: 20),
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surface,
+        backgroundColor: pageBackground,
         foregroundColor: scheme.onSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -254,13 +263,15 @@ abstract final class AppTheme {
         focusedErrorBorder: inputBorder(scheme.error, 2),
       ),
       cardTheme: CardThemeData(
-        color: surface,
+        color: light ? AppColors.card : surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: scheme.outlineVariant),
+          side: BorderSide(
+            color: light ? AppColors.cardBorder : scheme.outlineVariant,
+          ),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -274,7 +285,7 @@ abstract final class AppTheme {
           borderRadius: BorderRadius.circular(AppRadius.card),
         ),
         titleTextStyle: compactTextTheme.titleLarge,
-        contentTextStyle: textTheme.bodyMedium,
+        contentTextStyle: compactTextTheme.bodyMedium,
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: overlay,

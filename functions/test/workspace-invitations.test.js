@@ -30,6 +30,14 @@ function fixture() {
       invitations.createStaffInvitation({...base,auth,data: {expectedCafeId: 'a', expectedMembershipGeneration: store.docs.get('user_cafe_memberships/owner').membershipGeneration ?? 0, ...data}})};
 }
 const code=c=>e=>e.code===c;
+test('the authenticated owner email cannot receive a staff invitation', async () => {
+  const f = fixture();
+  const before = [...f.store.docs];
+  await assert.rejects(f.create(undefined, {
+    uid: 'owner', unverifiedOwner: true, token: {email: 'Staff@Example.Test'},
+  }), {code: 'failed-precondition', reason: 'self-invitation'});
+  assert.deepEqual([...f.store.docs], before);
+});
 test('owner creates hashed, normalized, expiring staff-only invitation; duplicate issuance rejected',async()=>{
   const f=fixture();const created=await f.create();
   const invite=f.store.docs.get(`workspace_invitations/${created.invitationId}`);

@@ -9,7 +9,7 @@ InvitationRecoveryJournal? openStaffInvitationJournal(
 ) {
   if (defaultTargetPlatform != TargetPlatform.android ||
       workspace == null ||
-      !workspace.isActive ||
+      !workspace.canReadCached ||
       !workspace.isOwner) {
     return null;
   }

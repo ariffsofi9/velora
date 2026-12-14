@@ -42,7 +42,8 @@ class BusinessInformationPage extends StatelessWidget {
               if (!isCurrent() ||
                   !session.isActive ||
                   auth.currentUser?.uid != session.uid ||
-                  auth.currentUser?.emailVerified != true) {
+                  (auth.currentUser?.emailVerified != true &&
+                      !session.isOwner)) {
                 return Center(
                   child: Text(
                     ms ? 'Akses tidak tersedia.' : 'Access unavailable.',

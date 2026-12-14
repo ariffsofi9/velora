@@ -65,8 +65,7 @@ class _MenuEditPageState extends State<MenuEditPage> {
     if (item == null) return;
     _name.text = item.name;
     _category.text = item.category;
-    _price.text =
-        '${item.priceMinor ~/ 100}.${(item.priceMinor % 100).toString().padLeft(2, '0')}';
+    _price.text = item.priceAmount;
     _available = item.isAvailable;
   }
 
@@ -174,12 +173,16 @@ class _MenuEditPageState extends State<MenuEditPage> {
   Widget build(BuildContext context) => !_allowed
       ? const PilotAccessBlockedPage()
       : Scaffold(
-          backgroundColor: AppColors.background,
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? AppColors.surface
+              : null,
           appBar: AppBar(
             title: Text(
               widget.item == null ? 'Add Menu Item' : 'Edit Menu Item',
             ),
-            backgroundColor: AppColors.background,
+            backgroundColor: Theme.of(context).brightness == Brightness.dark
+                ? AppColors.surface
+                : null,
           ),
           body: _blocked
               ? Center(

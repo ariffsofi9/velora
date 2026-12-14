@@ -126,7 +126,7 @@ class ProfileAvatarRepository {
         session.cafeId.isEmpty ||
         user == null ||
         user.uid != session.uid ||
-        !user.emailVerified ||
+        (!user.emailVerified && !session.isOwner) ||
         auth.app.options.projectId != projectId ||
         firestore.app.options.projectId != projectId ||
         auth.app.name != firestore.app.name) {

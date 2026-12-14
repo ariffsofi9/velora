@@ -1,3 +1,4 @@
+import '../inventory/widgets_inventory/catalog_ingredient_text.dart';
 import '../../core/theme/app_tokens.dart';
 import 'dart:async';
 
@@ -9,6 +10,7 @@ import '../../models/inventory_item.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart' as saved;
 import '../../services/workspace_session.dart';
+import '../../services/workspace_inventory_https_transport.dart';
 import '../../services/secure_ai_service.dart';
 import 'widgets_suggestions/secure_ai_suggestions.dart';
 
@@ -25,6 +27,7 @@ class SuggestionsPage extends StatefulWidget {
   final WorkspaceInventoryRepository? repository;
   final saved.WorkspaceSavedRecipeRepository? savedRecipesRepository;
   final SecureAiService? aiService;
+  final WorkspaceInventoryTransport? cookNow;
   final VoidCallback? onInventoryTap;
   final bool _discover;
 
@@ -35,7 +38,8 @@ class SuggestionsPage extends StatefulWidget {
     this.savedRecipesRepository,
     this.aiService,
     this.onInventoryTap,
-  }) : _discover = false;
+  }) : _discover = false,
+       cookNow = null;
 
   const SuggestionsPage.discover({
     super.key,
@@ -43,6 +47,7 @@ class SuggestionsPage extends StatefulWidget {
     this.repository,
     this.savedRecipesRepository,
     this.aiService,
+    this.cookNow,
     this.onInventoryTap,
   }) : _discover = true;
 
@@ -176,6 +181,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
       builder: (_) => saved_ui.SavedRecipesPage(
         repository: repository,
         inventoryRepository: _repository,
+        cookNow: widget.cookNow,
         compact: widget._discover,
         onArchived: (id) {
           if (_savedRecipesCurrent(repository, session)) {
@@ -342,10 +348,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
       );
     }
     return Scaffold(
-      backgroundColor:
-          widget._discover && Theme.of(context).brightness == Brightness.light
-          ? Colors.white
-          : null,
       appBar: AppBar(
         title: Text(
           widget._discover &&
@@ -379,7 +381,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 760),
                         child: SingleChildScrollView(
-                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 110),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
                           child: _buildDiscover(
                             snapshot.hasError || waiting ? null : snapshot.data,
                             inventoryLoading: waiting,
@@ -449,8 +451,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
 
                   final items = snapshot.data!;
                   final nearExpiry = _helper.nearExpiryItems(items);
-                  final restockSuggestions = _restockService
-                      .generateSuggestions(items);
 
                   return Align(
                     alignment: widget._discover
@@ -459,12 +459,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 760),
                       child: SingleChildScrollView(
-                        padding: EdgeInsets.fromLTRB(
-                          MediaQuery.sizeOf(context).width < 375 ? 16 : 18,
-                          18,
-                          MediaQuery.sizeOf(context).width < 375 ? 16 : 18,
-                          110,
-                        ),
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -501,18 +496,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                                 nearExpiry: nearExpiry,
                                 daysLeftText: _helper.daysLeftText,
                               ),
-                              if (restockSuggestions.isNotEmpty) ...[
-                                const SizedBox(height: 26),
-                                const SuggestionSectionTitle(
-                                  title: 'Smart Restock Suggestions',
-                                ),
-                                const SizedBox(height: 12),
-                                ...restockSuggestions.map(
-                                  (suggestion) => LocalRestockReminder(
-                                    suggestion: suggestion,
-                                  ),
-                                ),
-                              ],
+                              _restockSection(items),
                               const SizedBox(height: 26),
                               if (items.isEmpty)
                                 const EmptyCard(
@@ -531,6 +515,42 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _restockSection(
+    List<InventoryItem> inventory, {
+    bool discover = false,
+  }) {
+    final suggestions = _restockService.generateSuggestions(inventory);
+    if (!discover && suggestions.isEmpty) return const SizedBox.shrink();
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: discover ? AppSpacing.lg : 26),
+        if (discover)
+          Text(
+            ms ? 'Cadangan Tambah Stok' : 'Restock Suggestions',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          )
+        else
+          SuggestionSectionTitle(
+            title: ms ? 'Cadangan Tambah Stok' : 'Smart Restock Suggestions',
+          ),
+        SizedBox(height: discover ? AppSpacing.sm : 12),
+        if (suggestions.isEmpty)
+          EmptyCard(
+            text: ms
+                ? 'Tiada cadangan tambah stok buat masa ini.'
+                : 'No restock suggestions right now.',
+          ),
+        for (final suggestion in suggestions)
+          LocalRestockReminder(suggestion: suggestion),
+      ],
     );
   }
 
@@ -665,8 +685,8 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                                 ),
                               ),
                               const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                item.name,
+                              CatalogIngredientText(
+                                item,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
@@ -702,6 +722,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
         if (service != null && !service.isDemo)
           SecureAiSuggestions(
             canonical: true,
+            cookNow: widget.cookNow,
             resultsHeading: resultsHeading,
             ingredientsSection: ingredientsSection,
             archivedRecipe: _archivedRecipe,
@@ -751,6 +772,13 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                 : 'Shared Saved Recipes are currently unavailable.',
           ),
         ],
+        if (inventory != null)
+          ListenableBuilder(
+            listenable: widget.workspaceSession!,
+            builder: (context, _) => _verified
+                ? _restockSection(inventory, discover: true)
+                : const SizedBox.shrink(),
+          ),
       ],
     );
   }

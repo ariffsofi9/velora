@@ -3,6 +3,7 @@ import '../../logic/inventory_expiry_policy.dart';
 
 class RestockSuggestion {
   final String itemName;
+  final InventoryItem? sourceItem;
   final String category;
   final String reason;
   final String suggestion;
@@ -13,6 +14,7 @@ class RestockSuggestion {
 
   const RestockSuggestion({
     required this.itemName,
+    this.sourceItem,
     required this.category,
     required this.reason,
     required this.suggestion,
@@ -99,6 +101,7 @@ class RestockSuggestionService {
       suggestions.add(
         RestockSuggestion(
           itemName: name,
+          sourceItem: item,
           category: category,
           quantity: quantity,
           unit: unit,

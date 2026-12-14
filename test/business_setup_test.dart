@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'helpers/owner_verification_fake.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -19,7 +18,6 @@ import 'package:velora/services/workspace_https_provisioner.dart';
 import 'package:velora/services/workspace_creation_recovery.dart';
 import 'package:velora/services/workspace_provisioning_service.dart';
 import 'package:velora/services/workspace_resolver.dart';
-import 'package:velora/services/owner_email_verification.dart';
 import 'platform_journal_store_test.dart' show FakeTransactionalJournalEngine;
 
 class _Provisioner implements WorkspaceProvisioner {
@@ -62,7 +60,6 @@ Widget setupApp({
   double keyboard = 0,
   WorkspaceProvisioner? provisioner,
   WorkspaceResolver? resolver,
-  OwnerEmailVerification? verification,
   WorkspaceCreationRecovery? creationRecovery,
 }) => MaterialApp(
   debugShowCheckedModeBanner: false,
@@ -75,7 +72,6 @@ Widget setupApp({
     child: child!,
   ),
   home: BusinessSetupPage(
-    verification: verification ?? VerifiedOwnerFake(),
     provisioner: provisioner,
     creationRecovery: creationRecovery,
     resolver: resolver,
@@ -193,66 +189,27 @@ void main() {
     expect(find.text('Verified Dashboard cafe-a'), findsOneWidget);
   });
   testWidgets(
-    'verification round trip preserves draft and requires explicit Create tap',
+    'explicit Owner creation submits the draft and opens Dashboard without email verification',
     (tester) async {
-      final verification = VerifiedOwnerFake(verified: false);
       final provisioner = _Provisioner(
         (_) async => const WorkspaceCreationResult(created: true),
       );
       await tester.pumpWidget(
         setupApp(
-          verification: verification,
           provisioner: provisioner,
           resolver: _Resolver(() async => _workspace),
         ),
       );
       await enterBusiness(tester);
       await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
-      await tester.tap(find.byKey(const ValueKey('setup-dashboard')));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<FilledButton>(find.byKey(const ValueKey('setup-dashboard')))
-            .onPressed,
-        isNull,
-      );
-      await tester.ensureVisible(find.text('Verify email'));
-      await tester.pumpAndSettle();
-      expect(find.text('Verify email').hitTestable(), findsOneWidget);
-      await tester.tap(find.text('Verify email'));
-      await tester.pumpAndSettle();
-      verification.verified = true;
-      await tester.tap(find.byKey(const ValueKey('owner-check-verification')));
-      await tester.pumpAndSettle();
+      expect(find.text('Verify email'), findsNothing);
       expect(provisioner.requests, isEmpty);
-      await tester.tap(find.byKey(const ValueKey('setup-dashboard')));
-      await tester.pumpAndSettle();
+      await tapSetup(tester, find.byKey(const ValueKey('setup-dashboard')));
       expect(provisioner.requests.single.businessName, 'Sunrise Cafe');
+      expect(find.text('Verified Dashboard cafe-a'), findsOneWidget);
     },
   );
-  testWidgets('unverified Owner cannot submit even an injected provisioner', (
-    tester,
-  ) async {
-    final provisioner = _Provisioner(
-      (_) async => const WorkspaceCreationResult(created: true),
-    );
-    await tester.pumpWidget(
-      setupApp(
-        provisioner: provisioner,
-        verification: VerifiedOwnerFake(verified: false),
-      ),
-    );
-    await enterBusiness(tester);
-    await tapSetup(tester, find.byKey(const ValueKey('setup-next')));
-    await tester.tap(find.byKey(const ValueKey('setup-dashboard')));
-    await tester.pumpAndSettle();
-    expect(provisioner.requests, isEmpty);
-    expect(find.text('Verify email'), findsOneWidget);
-    expect(
-      find.textContaining('Verify your email, then sign in again'),
-      findsOneWidget,
-    );
-  });
+
   testWidgets(
     'backend-invalid form bounds reject before navigation and preserve text',
     (tester) async {
@@ -499,7 +456,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: BusinessSetupPage(
-          verification: VerifiedOwnerFake(),
           provisioner: _Provisioner(
             (_) async => const WorkspaceCreationResult(created: true),
           ),

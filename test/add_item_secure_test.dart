@@ -198,6 +198,22 @@ void main() {
   test('workspace relevance breaks ties after exact matches', () async {
     final catalog = await InventoryCatalog.load(rootBundle);
     expect(
+      catalog.search('coffee beans', workspaceType: 'cafe').first.id,
+      'coffee-beans',
+    );
+    for (final id in [
+      'matcha-powder',
+      'oat-milk',
+      'croissant',
+      'caramel-syrup',
+    ]) {
+      final hit = catalog
+          .search(id.replaceAll('-', ' '), workspaceType: 'cafe')
+          .first;
+      expect(hit.id, id);
+      expect(hit.hasPhoto, isFalse);
+    }
+    expect(
       catalog.search('ba', workspaceType: 'Beverage Shop').first.id,
       'banana',
     );
@@ -296,12 +312,12 @@ void main() {
     'bundled catalog resolves aliases, units and real photo assets',
     () async {
       final catalog = await InventoryCatalog.load(rootBundle);
-      expect(catalog.items, hasLength(176));
+      expect(catalog.items, hasLength(196));
       expect(catalog.search('bana').first.id, 'banana');
       expect(catalog.search('banana').first.id, 'banana');
       expect(catalog.search('banana leaves').first.id, 'banana-leaves');
       expect(catalog.search('pisang').first.id, 'banana');
-      expect(catalog.items.map((item) => item.id).toSet(), hasLength(176));
+      expect(catalog.items.map((item) => item.id).toSet(), hasLength(196));
 
       // Malaysia-first catalog must remain searchable in Malay.
       for (final (query, name) in [

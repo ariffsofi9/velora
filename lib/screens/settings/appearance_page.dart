@@ -192,7 +192,11 @@ class _ThemeChoice extends StatelessWidget {
     return Semantics(
       selected: selected,
       child: Material(
-        color: selected ? colors.primaryContainer : colors.surface,
+        color: selected
+            ? colors.primaryContainer
+            : colors.brightness == Brightness.light
+            ? AppColors.card
+            : colors.surface,
         borderRadius: BorderRadius.circular(AppRadius.card),
         child: InkWell(
           onTap: onTap,

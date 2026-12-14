@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../logic/inventory_quantity_codec.dart';
+
 /// Implementations must provide durable atomic CAS across tabs/processes and
 /// acknowledge completed writes. A null revision means absence. No default OS
 /// storage is supplied; Preferences read-then-write does not meet this contract.
@@ -32,7 +34,12 @@ bool _int(Object? value, [int min = 0]) =>
     value is int && value >= min && value <= _safe;
 Never _bad() => throw const MutationRecoveryFailure();
 const _fields = <String, List<String>>{
-  'recipe-stock-out': ['idempotencyKey', 'ingredients'],
+  'recipe-stock-out': [
+    'idempotencyKey',
+    'ingredients',
+    'portions',
+    'requirements',
+  ],
   'create': [
     'idempotencyKey',
     'name',
@@ -138,10 +145,59 @@ String mutationJournalCanonicalJson(
       utf8.encode(jsonEncode(request)).length > 4096) {
     _bad();
   }
-  final required = fields.where((key) => key != 'reason');
+  final required = fields.where(
+    (key) => !['reason', 'portions', 'requirements'].contains(key),
+  );
   if (required.any((key) => !request.containsKey(key))) _bad();
   if (operation == 'recipe-stock-out') {
-    recipeStockOutItems(request);
+    final items = recipeStockOutItems(request);
+    if (request.containsKey('portions') ||
+        request.containsKey('requirements')) {
+      final portions = request['portions'];
+      final encoded = request['requirements'];
+      if (portions is! int ||
+          portions < 1 ||
+          portions > 20 ||
+          encoded is! String ||
+          encoded.length > 3600) {
+        _bad();
+      }
+      try {
+        final requirements = jsonDecode(encoded);
+        if (requirements is! List || requirements.length != items.length) {
+          _bad();
+        }
+        for (var index = 0; index < items.length; index++) {
+          final row = requirements[index];
+          final plan = items[index];
+          if (row is! Map ||
+              row.length != 2 ||
+              row['quantity'] is! String ||
+              row['unit'] is! String) {
+            _bad();
+          }
+          final unit = row['unit'] as String;
+          final quantity = row['quantity'] as String;
+          final plannedUnit = plan['unit'] as String;
+          if (!RegExp(r'^[0-9]+(?:\.[0-9]+)?$').hasMatch(quantity) ||
+              InventoryQuantityCodec.baseUnit(unit) !=
+                  InventoryQuantityCodec.baseUnit(plannedUnit) ||
+              InventoryQuantityCodec.recipeRequirementBase(
+                    quantity,
+                    unit,
+                    portions,
+                  ) !=
+                  InventoryQuantityCodec.fromLegacyQuantity(
+                    plan['quantity'] as int,
+                    plannedUnit,
+                  )) {
+            _bad();
+          }
+        }
+      } on FormatException {
+        _bad();
+      }
+    }
   } else if (operation != 'create' &&
       (!_id(request['itemId']) || !_int(request['expectedVersion'], 1))) {
     _bad();

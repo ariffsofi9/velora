@@ -70,7 +70,7 @@ test('Worker provider uses the existing gated recipe contract without disclosing
   assert.equal(request.redirect, 'manual');
   assert.equal(request.body.includes(secret), false);
   assert.deepEqual(JSON.parse(JSON.parse(request.body).messages[1].content).inventory[0],
-    {id: 'i1', name: 'Rice', quantity: 5, unit: 'pcs'});
+    {id: 'i1', name: 'Rice', quantity: 5, unit: 'pcs', expiryDate: '2026-11-08'});
   assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], before['cafes/cafe/inventory/item']);
   assert.equal(JSON.stringify(f.fake.snapshot()).includes(secret), false);
 });
@@ -137,7 +137,7 @@ for (const uid of ['owner', 'staff']) test(`${uid} issue/generate uses atomic qu
     maxRecipes: 1,
     businessType,
     inventory: [
-      {id: 'i1', name: 'Rice', quantity: 5, unit: 'pcs'},
+      {id: 'i1', name: 'Rice', quantity: 5, unit: 'pcs', expiryDate: '2026-11-08'},
     ],
   });
 

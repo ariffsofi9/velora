@@ -79,6 +79,9 @@ class StaffInvitationFailure implements Exception {
       'already-exists',
       'failed-precondition',
       'invitation-pending',
+      'self-invitation',
+      'invitation-storage-unavailable',
+      'previous-invitation-unconfirmed',
       'session-changed',
       'resource-exhausted',
       'unavailable',
@@ -114,6 +117,7 @@ class StaffInvitationFailure implements Exception {
       'already-exists',
       'failed-precondition',
       'invitation-pending',
+      'self-invitation',
       'resource-exhausted',
       'not-found',
     };
@@ -242,11 +246,13 @@ class StaffInvitation {
   final String code;
   final String expiresAt;
   final StaffInvitationDelivery delivery;
+  final String? link;
   const StaffInvitation(
     this.id,
     this.code,
     this.expiresAt, {
     this.delivery = StaffInvitationDelivery.unavailable,
+    this.link,
   });
 }
 
@@ -267,6 +273,13 @@ class StaffInvitationCreation {
   // Monotonic: abandoning delivery or observing an unknown result never permits
   // fresh issuance. This stores no response/code and provides no recovery.
   void requireReconciliation() => _blocked = true;
+
+  void acknowledgeCommittedRecovery() {
+    if (_pending) {
+      throw StateError('Invitation creation in progress.');
+    }
+    _blocked = false;
+  }
 
   static StaffInvitation validate(Object? response, DateTime now) {
     if (response is Map<String, dynamic>) {
@@ -310,6 +323,7 @@ class StaffInvitationCreation {
             shortCode is String ? shortCode : code,
             expiry,
             delivery: delivery,
+            link: '$realWorkspaceOrigin/staff/accept#invite=$code',
           );
         }
       }

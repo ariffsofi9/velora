@@ -18,7 +18,7 @@ const clock = now => {
 };
 
 // Internal lookup by explicit UIDs only, with no public route or positive cache.
-export function createFirebaseAccounts({projectId, realWorker, http, accessToken, timeoutMs = 5000} = {}) {
+export function createFirebaseAccounts({projectId, realWorker, http, accessToken, allowUnverified = false, timeoutMs = 5000} = {}) {
   requireBackendProject(projectId, realWorker);
   if (typeof http !== 'function' || http.projectId !== projectId ||
       typeof accessToken !== 'function' || accessToken.projectId !== projectId || !validBudget(timeoutMs)) {
@@ -42,13 +42,14 @@ export function createFirebaseAccounts({projectId, realWorker, http, accessToken
             (!roster && users.length !== requested.size)) throw Error();
         return users.flatMap(u => {
           if (!object(u) || !requested.delete(u.localId) ||
-              (u.disabled !== undefined && typeof u.disabled !== 'boolean')) throw Error();
-          const eligible = u.disabled !== true && u.emailVerified === true && emailShape(u.email);
+              (u.disabled !== undefined && typeof u.disabled !== 'boolean') ||
+              (u.emailVerified !== undefined && typeof u.emailVerified !== 'boolean')) throw Error();
+          const eligible = u.disabled !== true && (allowUnverified || u.emailVerified === true) && emailShape(u.email);
           if (roster && !eligible) return [];
           if (!eligible ||
               typeof u.validSince !== 'string' || !/^(?:0|[1-9]\d{0,11})$/.test(u.validSince) ||
               !Number.isSafeInteger(Number(u.validSince)) || Number(u.validSince) > 253402300799) throw Error();
-          return [Object.freeze({uid: u.localId, disabled: false, emailVerified: true, email: u.email,
+          return [Object.freeze({uid: u.localId, disabled: false, emailVerified: u.emailVerified === true, email: u.email,
             tokensValidAfterTime: new Date(Number(u.validSince) * 1000).toISOString()})];
         });
       }, timeoutMs, 'account', 'unavailable', settlement);
@@ -80,10 +81,10 @@ function tokenParts(token) {
     signed: new TextEncoder().encode(parts.slice(0, 2).join('.'))};
 }
 
-function claimsValid(claims, projectId, now) {
+function claimsValid(claims, projectId, now, allowUnverified) {
   const time = Math.floor(now / 1000);
   return claims.aud === projectId && claims.iss === `https://securetoken.google.com/${projectId}` &&
-    uidShape(claims.sub) && claims.email_verified === true && emailShape(claims.email) &&
+    uidShape(claims.sub) && (claims.email_verified === true || (allowUnverified && claims.email_verified === false)) && emailShape(claims.email) &&
     Number.isSafeInteger(claims.exp) && claims.exp > time && claims.exp <= 253402300799 &&
     Number.isSafeInteger(claims.iat) && claims.iat >= 0 && claims.iat <= time && claims.iat < claims.exp &&
     Number.isSafeInteger(claims.auth_time) && claims.auth_time >= 0 && claims.auth_time <= claims.iat &&
@@ -145,12 +146,12 @@ export function createFirebaseIdentity({projectId, realWorker, http, getAccount,
     try { cache = await flight; } catch (error) { cache = undefined; throw error; }
     finally { if (pending === flight) pending = undefined; }
   }
-  const verifyIdentity = async (token, settlement) => {
+  const verifyIdentity = async (token, settlement, allowUnverified = false) => {
     let active = true;
     try {
       return await bounded(async () => {
         const {header, claims, signature, signed} = tokenParts(token);
-        if (!claimsValid(claims, projectId, clock(now))) throw Error();
+        if (!claimsValid(claims, projectId, clock(now), allowUnverified)) throw Error();
         const time = clock(now);
         if (!cache || time < cache.from || time >= cache.until || !cache.keys.has(header.kid)) await refresh(settlement);
         if (!active) throw Error();
@@ -159,15 +160,16 @@ export function createFirebaseIdentity({projectId, realWorker, http, getAccount,
         if (!entry || at < verifiedCache.from || at >= verifiedCache.until || at < entry.from || at >= entry.until ||
             !await cryptoWork(settlement, () =>
               webcrypto.subtle.verify('RSASSA-PKCS1-v1_5', entry.key, signature, signed))) throw Error();
-        if (!active || !claimsValid(claims, projectId, clock(now))) throw Error();
+        if (!active || !claimsValid(claims, projectId, clock(now), allowUnverified)) throw Error();
         const user = await getAccount(claims.sub, settlement);
         // Recheck after every async security dependency; no stale positive account
         // cache. Auth revocation is still not atomic with a later Firestore commit.
         const validAfter = user?.tokensValidAfterTime;
         const completedAt = clock(now);
         if (!active || completedAt < at || completedAt >= verifiedCache.until || completedAt >= entry.until ||
-            !claimsValid(claims, projectId, completedAt) ||
-            !object(user) || user.uid !== claims.sub || user.disabled !== false || user.emailVerified !== true ||
+            !claimsValid(claims, projectId, completedAt, allowUnverified) ||
+            !object(user) || user.uid !== claims.sub || user.disabled !== false ||
+            (claims.email_verified === true && user.emailVerified !== true) ||
             user.email !== claims.email || typeof validAfter !== 'string' ||
             !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(validAfter) ||
             !Number.isFinite(Date.parse(validAfter)) || new Date(validAfter).toISOString() !== validAfter ||

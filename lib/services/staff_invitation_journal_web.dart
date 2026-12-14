@@ -7,7 +7,7 @@ import 'workspace_session.dart';
 final _persistence = _BrowserInvitations();
 InvitationRecoveryJournal? openStaffInvitationJournal(
   WorkspaceSession? workspace,
-) => workspace?.isActive == true && workspace!.isOwner
+) => workspace?.canReadCached == true && workspace!.isOwner
     ? InvitationRecoveryJournal(_persistence)
     : null;
 

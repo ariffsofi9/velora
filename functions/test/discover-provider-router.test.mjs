@@ -61,13 +61,13 @@ const gemini = 'synthetic-gemini-placeholder';
 test('real generation routes only to configured eligible Gemini and Groq integrations', () => {
   for (const [env, expected] of [
     [{}, []], [{VELORA_DEEPSEEK_API_KEY: deepseek}, []],
-    [{VELORA_GROQ_API_KEY: groq, VELORA_GEMINI_API_KEY: 'invalid key'}, ['groq']],
+    [{VELORA_GROQ_API_KEY: groq, VELORA_GEMINI_API_KEY: 'invalid key'}, []],
     [{VELORA_GEMINI_API_KEY: gemini}, ['gemini']],
     [{VELORA_GEMINI_API_KEY: gemini, VELORA_GROQ_API_KEY: groq, VELORA_DEEPSEEK_API_KEY: deepseek}, ['gemini','groq']],
   ]) {
     const router = createDiscoverGenerationRouter(env, deny);
-    assert.deepEqual(router?.parallelProviders.map(p => p.providerName) ?? [], expected);
-    assert.equal(router?.fallback, undefined);
+    assert.deepEqual([router?.providerName, router?.fallback?.providerName].filter(Boolean), expected);
+    assert.equal(router?.parallelProviders, undefined);
   }
 });
 

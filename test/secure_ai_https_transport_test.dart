@@ -196,7 +196,7 @@ class _InputProbe extends MapBase<String, Object> {
 
 void main() {
   test(
-    'manual Generate recovers a lost REAL response without a second issue or generation',
+    'manual Generate recovers the original REAL request even when count changes',
     () async {
       final f = _Fixture(real: true);
       final service = SecureAiService(
@@ -219,14 +219,19 @@ void main() {
           ),
         ),
       );
-      final recovered = await service.generate();
+      final recovered = await service.generate(maxRecipes: 3);
       expect(recovered.ticketId, ticketId);
+      expect(recovered.requested, 1);
       expect(recovered.recipes, isNotEmpty);
       expect(f.client.calls.map((r) => r.url.path), [
         '/ai/issue',
         '/ai/generate',
         '/ai/status',
       ]);
+      expect(
+        jsonDecode((f.client.calls.last as http.Request).body),
+        containsPair('maxRecipes', 1),
+      );
     },
   );
   test(

@@ -63,9 +63,10 @@ bool _nonce(Object? s) => s is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(s);
 
 class _Ticket {
   final SecureAiHttpsSession session;
-  final int expiresAt, maxRecipes;
+  final int expiresAt, maxRecipes, authorityRevision;
   bool dispatched = false;
-  _Ticket(this.session, this.expiresAt, this.maxRecipes);
+  _Ticket(this.session, this.expiresAt, this.maxRecipes)
+    : authorityRevision = session.workspace.authorityRevision;
 }
 
 class _Scope {
@@ -165,7 +166,9 @@ class SecureAiHttpsTransport
         s.workspace.isOwner != (s.uid == s.workspace.ownerUid)) {
       throw _error('unauthenticated');
     }
-    if (!s.emailVerified) {
+    if (!s.emailVerified &&
+        !(projectId == HttpsWorkspaceInventory.realProject &&
+            s.workspace.isOwner)) {
       throw _error('unauthenticated', reason: 'email-unverified');
     }
     return s;
@@ -199,7 +202,7 @@ class SecureAiHttpsTransport
     if (!identical(s.workspace, session) ||
         ticket == null ||
         !ticket.session.matches(s) ||
-        ticket.maxRecipes != maxRecipes) {
+        ticket.authorityRevision != session.authorityRevision) {
       throw _error('aborted');
     }
     state.busy = true;
@@ -210,7 +213,7 @@ class SecureAiHttpsTransport
           'ticketId': id,
           'expectedCafeId': session.cafeId,
           'expectedMembershipGeneration': session.membershipGeneration,
-          'maxRecipes': maxRecipes,
+          'maxRecipes': ticket.maxRecipes,
         },
         s,
         onDispatch: () {},
@@ -222,7 +225,12 @@ class SecureAiHttpsTransport
           throw _error('unavailable', unknown: true);
         }
         validateSecureAiResponseBytes(raw);
-        result = SecureAiResult.parse(raw, id, maxRecipes, isDemo: false);
+        result = SecureAiResult.parse(
+          raw,
+          id,
+          ticket.maxRecipes,
+          isDemo: false,
+        );
       }
       state.uncertain = false;
       state.uncertainTicket = null;
@@ -315,7 +323,10 @@ class SecureAiHttpsTransport
       if (operation == 'generate') {
         ticket = state.tickets[body['ticketId']];
         if (ticket == null) throw _error('failed-precondition');
-        if (!ticket.session.matches(s)) throw _error('aborted');
+        if (!ticket.session.matches(s) ||
+            ticket.authorityRevision != s.workspace.authorityRevision) {
+          throw _error('aborted');
+        }
         if (ticket.maxRecipes != maxRecipes) {
           throw _error('failed-precondition');
         }
@@ -325,8 +336,10 @@ class SecureAiHttpsTransport
         if (ticket.dispatched) {
           throw _error('already-exists', reason: 'ticket-replayed');
         }
-      } else if (state.tickets.length >= 1024) {
-        throw _error('resource-exhausted');
+      } else {
+        final now = _clock();
+        state.tickets.removeWhere((_, ticket) => now >= ticket.expiresAt);
+        if (state.tickets.length >= 1024) throw _error('resource-exhausted');
       }
       state.busy = true;
       owned = true;
@@ -405,13 +418,18 @@ class SecureAiHttpsTransport
     SecureAiHttpsSession s, {
     required void Function() onDispatch,
   }) async {
+    final authorityRevision = s.workspace.authorityRevision;
     var active = true, changed = false, sent = false;
     StreamSubscription<SecureAiHttpsSession?>? identities;
     StreamSubscription<List<int>>? reader;
     SecureAiHttpsException? failure;
     Map<String, dynamic>? result;
     void check() {
-      if (!active || changed) throw _error('aborted', unknown: sent);
+      if (!active ||
+          changed ||
+          s.workspace.authorityRevision != authorityRevision) {
+        throw _error('aborted', unknown: sent);
+      }
       _check(s, sent);
     }
 

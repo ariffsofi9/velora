@@ -57,18 +57,25 @@ function expectedOwner(episode, authority) {
 async function issueStaffInvitation({auth, data, store, now = () => new Date(),
   toTimestamp = (d) => d, random = randomBytes, allowRejoin = false, resolveAccount}, forDelivery) {
   const uid = actor(auth);
-  if (forDelivery && auth.token?.email_verified !== true) {
+  if (forDelivery && auth.token?.email_verified !== true && auth.unverifiedOwner !== true) {
     fail('unauthenticated', 'Verified identity required.');
   }
   const {episode, payload} = mutationEpisode(data, InvitationError);
   input(payload, ['email', 'requestId']);
   const targetEmail = email(payload.email); const request = requestId(payload.requestId);
+  if (typeof auth.token?.email === 'string' &&
+      auth.token.email.trim().toLowerCase() === targetEmail) {
+    const error = new InvitationError('failed-precondition', 'The owner cannot invite their own account.');
+    error.reason = 'self-invitation';
+    throw error;
+  }
   // Internal dependency only, never accepted in request data. Existing callable
   // wiring supplies neither option, so rejoin issuance remains disabled.
   let target;
   if (allowRejoin === true) {
     if (typeof resolveAccount !== 'function') fail('failed-precondition', 'Rejoin account lookup unavailable.');
     target = await resolveAccount(targetEmail);
+    if (target?.uid === uid) fail('failed-precondition', 'The owner cannot invite their own account.');
     if (target && (!id(target.uid) || target.disabled || !target.emailVerified || email(target.email) !== targetEmail)) {
       fail('failed-precondition', 'Invitation target could not be verified.');
     }
@@ -246,7 +253,7 @@ async function redeemStaffInvitation({auth, data, store, now = () => new Date(),
 // absent receipts: a previously dispatched transaction may still commit later.
 async function reconcileStaffInvitation({auth, data, store, now = () => new Date()}) {
   const uid = actor(auth);
-  if (auth.token?.email_verified !== true) fail('unauthenticated', 'Verified identity required.');
+  if (auth.token?.email_verified !== true && auth.unverifiedOwner !== true) fail('unauthenticated', 'Verified identity required.');
   const {episode, payload} = mutationEpisode(data, InvitationError);
   input(payload, ['requestId']);
   const request = requestId(payload.requestId);
@@ -286,7 +293,7 @@ async function reconcileStaffInvitation({auth, data, store, now = () => new Date
 }
 async function listStaffInvitations({auth, data, store, now = () => new Date()}) {
   const uid = actor(auth);
-  if (auth.token?.email_verified !== true) fail('unauthenticated', 'Verified identity required.');
+  if (auth.token?.email_verified !== true && auth.unverifiedOwner !== true) fail('unauthenticated', 'Verified identity required.');
   const {episode, payload} = mutationEpisode(data, InvitationError);
   input(payload, ['view', 'cursor']);
   const cursor = payload.cursor ?? null;

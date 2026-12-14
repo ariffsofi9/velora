@@ -84,6 +84,53 @@ Future<PendingMutationOperation?> load(MutationRecoveryJournal j) =>
 
 void main() {
   test(
+    'recipe journal binds exact per-portion requirements and retains legacy requests',
+    () {
+      final legacy = <String, Object>{
+        'idempotencyKey': 'recipe-request-0001',
+        'expectedCafeId': 'cafe',
+        'expectedMembershipGeneration': 0,
+        'ingredients': encodeRecipeStockItems([
+          {
+            'expectedVersion': 1,
+            'itemId': 'item',
+            'quantity': 250,
+            'unit': 'g',
+          },
+        ]),
+      };
+      final requirements = jsonEncode([
+        {'quantity': '0.125', 'unit': 'kg'},
+      ]);
+      final request = {...legacy, 'portions': 2, 'requirements': requirements};
+      expect(
+        mutationJournalCanonicalJson('recipe-stock-out', legacy),
+        isNotEmpty,
+      );
+      final canonical = mutationJournalCanonicalJson(
+        'recipe-stock-out',
+        request,
+      );
+      expect(jsonDecode(canonical)['request'], request);
+      for (final invalid in [
+        {...legacy, 'portions': 2},
+        {...request, 'portions': 3},
+        {
+          ...request,
+          'requirements': jsonEncode([
+            {'quantity': '0.125', 'unit': 'L'},
+          ]),
+        },
+      ]) {
+        expect(
+          () => mutationJournalCanonicalJson('recipe-stock-out', invalid),
+          throwsA(isA<MutationRecoveryFailure>()),
+        );
+      }
+    },
+  );
+
+  test(
     'late originating failure cannot overwrite an observed committed acknowledgement',
     () async {
       final storage = FakeMutationPersistence(), j = journal(storage);

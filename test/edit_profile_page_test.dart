@@ -29,7 +29,6 @@ void main() {
                   builder: (_) => EditProfilePage(
                     displayName: 'Business Owner',
                     email: 'owner@example.com',
-                    emailVerified: true,
                     imageBytes: initial,
                     isCurrent: isCurrent ?? () => true,
                     onSave: save,
@@ -64,7 +63,7 @@ void main() {
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Photo URL'), findsNothing);
     expect(find.text('owner@example.com'), findsOneWidget);
-    expect(find.text('Verified'), findsOneWidget);
+    expect(find.text('Verified'), findsNothing);
 
     expect(tester.widget<ElevatedButton>(saveButton()).onPressed, isNull);
   });

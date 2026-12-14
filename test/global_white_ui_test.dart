@@ -15,9 +15,11 @@ void main() {
     expect(colors.surfaceContainerLow, AppColors.secondary);
   });
 
-  test('App bars and cards retain white surfaces', () {
+  test('App bars stay white and cards use Soft Gray', () {
     expect(AppTheme.light.appBarTheme.backgroundColor, Colors.white);
-    expect(AppTheme.light.cardTheme.color, Colors.white);
+    expect(AppTheme.light.cardTheme.color, const Color(0xFFF6F6F7));
+    final shape = AppTheme.light.cardTheme.shape! as RoundedRectangleBorder;
+    expect(shape.side, const BorderSide(color: Color(0xFFD6D6DA)));
   });
 
   test('Navigation uses white surfaces', () {

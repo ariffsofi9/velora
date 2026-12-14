@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
-import '../../core/theme/app_tokens.dart';
 import 'widgets_settings/profile_photo_picker.dart';
 import '../../repositories/profile_avatar_repository.dart'
     show ProfileSaveUnconfirmed;
@@ -20,7 +19,6 @@ typedef SaveProfileChanges =
 class EditProfilePage extends StatefulWidget {
   final String displayName;
   final String email;
-  final bool emailVerified;
   final Uint8List? imageBytes;
   final bool Function() isCurrent;
   final Listenable? authorityChanges;
@@ -32,7 +30,6 @@ class EditProfilePage extends StatefulWidget {
     super.key,
     required this.displayName,
     required this.email,
-    required this.emailVerified,
     required this.imageBytes,
     required this.isCurrent,
     this.authorityChanges,
@@ -128,6 +125,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         discard = await showDialog<bool>(
           context: context,
           builder: (dialogContext) => AlertDialog(
+            scrollable: true,
             title: Text(_ms ? 'Buang perubahan?' : 'Discard changes?'),
             content: Text(
               _ms
@@ -226,7 +224,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final dark = colors.brightness == Brightness.dark;
 
     if (!_current) {
       return Scaffold(
@@ -333,30 +330,9 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        Text(
-                          _ms ? 'Alamat e-mel' : 'Email address',
-                          style: text.labelLarge,
-                        ),
-                        Text(
-                          widget.emailVerified
-                              ? (_ms ? 'Disahkan' : 'Verified')
-                              : (_ms
-                                    ? 'E-mel belum disahkan'
-                                    : 'Email unverified'),
-                          style: text.labelMedium?.copyWith(
-                            color: widget.emailVerified
-                                ? dark
-                                      ? AppDarkColors.information
-                                      : AppColors.verified
-                                : colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                    Text(
+                      _ms ? 'Alamat e-mel' : 'Email address',
+                      style: text.labelLarge,
                     ),
                     const SizedBox(height: 8),
                     Container(

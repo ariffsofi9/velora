@@ -41,7 +41,7 @@ test('activity source binds actor, verified email, active canonical pairs, role 
     "uid == owner ? membership.role == 'owner' : membership.role == 'staff' && invId(owner) && invOwnerLinks(owner)",
     "member.role == 'owner'", 'invActiveLink(mapping,owner) && invActiveLink(member,owner)',
     'invGenerations(mapping,member)', 'a.createdAt == request.time',
-    'request.auth.token.email_verified == true && invMember(generation)',
+    'return signedIn() && invMember(generation) &&\n          (request.auth.token.email_verified == true ||\n           (request.auth.token.email_verified == false &&\n            get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));',
     'function invRead() { return invAuthorized(null); }']) assert.ok(rules.includes(predicate),predicate);
 });
 test('Add validates metadata once and binds exact item and movement shapes', () => {

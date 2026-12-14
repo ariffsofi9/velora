@@ -70,6 +70,19 @@ class AuthService {
     required String name,
     required String email,
     required String password,
+  }) => _register(name: name, email: email, password: password, staff: true);
+
+  Future<void> registerOwner({
+    required String name,
+    required String email,
+    required String password,
+  }) => _register(name: name, email: email, password: password, staff: false);
+
+  Future<void> _register({
+    required String name,
+    required String email,
+    required String password,
+    required bool staff,
   }) async {
     _requireCapability(AndroidPilotCapability.registration);
     final prefs = await SharedPreferences.getInstance();
@@ -116,6 +129,13 @@ class AuthService {
         // Language preferences must not interrupt registration.
       }
       session.requireCurrent();
+      if (!staff) {
+        if (!await prefs.setBool(_manualLoginKey, false)) {
+          throw const AuthFlowException('Unable to establish the new session.');
+        }
+        session.requireCurrent();
+        return;
+      }
       try {
         await FirebaseOwnerEmailVerification(
           pilotPolicy: _pilotPolicy,
@@ -150,7 +170,9 @@ class AuthService {
       }
       throw AuthFlowException(
         profileSaved
-            ? 'Your account and profile were created, but sign-out could not be completed. Please return to Login and sign in manually.'
+            ? (staff
+                  ? 'Your account and profile were created, but sign-out could not be completed. Please return to Login and sign in manually.'
+                  : 'Your account and profile were created. Please return to Login and sign in.')
             : 'Your account was created, but profile setup did not finish. Please return to Login and sign in to retry setup.',
       );
     } finally {
@@ -197,8 +219,7 @@ class AuthService {
       } catch (_) {
         // Language preferences do not authorize or block login.
       }
-      // Login establishes the session. WorkspaceGate checks verification before
-      // resolving any café membership.
+      // WorkspaceGate resolves canonical membership and checks Staff verification.
     } catch (error) {
       if (signedIn) {
         try {

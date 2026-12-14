@@ -541,7 +541,6 @@ void main() {
           EditProfilePage(
             displayName: f.user.displayName ?? '',
             email: f.user.email,
-            emailVerified: f.user.emailVerified,
             imageBytes: null,
             isCurrent: () => false,
             canSaveChanges: () => false,
@@ -563,10 +562,7 @@ void main() {
         await tester.pumpWidget(
           scoped(
             f.dependencies(state),
-            BusinessSetupPage(
-              provisioner: f.provisioner,
-              verification: f.verification,
-            ),
+            BusinessSetupPage(provisioner: f.provisioner),
           ),
         );
         expect(find.byType(PilotAccessBlockedPage), findsOneWidget);
@@ -674,7 +670,6 @@ void main() {
           EditProfilePage(
             displayName: f.user.displayName ?? '',
             email: f.user.email,
-            emailVerified: f.user.emailVerified,
             imageBytes: null,
             isCurrent: () => allowed,
             canSaveChanges: () => allowed,
@@ -765,10 +760,7 @@ void main() {
             update = setState;
             return scoped(
               dependencies,
-              BusinessSetupPage(
-                provisioner: f.provisioner,
-                verification: f.verification,
-              ),
+              BusinessSetupPage(provisioner: f.provisioner),
             );
           },
         ),
@@ -967,7 +959,6 @@ void main() {
                   builder: (_) => EditProfilePage(
                     displayName: f.user.displayName ?? '',
                     email: f.user.email,
-                    emailVerified: f.user.emailVerified,
                     imageBytes: null,
                     isCurrent: () => true,
                     canSaveChanges: () => true,

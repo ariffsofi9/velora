@@ -135,9 +135,16 @@ void main() {
     expect(find.text('What can you make?'), findsOneWidget);
     expect(find.text('Saved'), findsOneWidget);
     expect(find.byKey(const ValueKey('discover-neutral-hero')), findsNothing);
-    expect(find.text('Fresh Milk'), findsOneWidget);
-    expect(find.text('Empty milk'), findsNothing);
-    expect(find.text('Expired milk'), findsNothing);
+    final restock = find.byType(LocalRestockReminder);
+    expect(restock, findsNWidgets(3));
+    expect(find.text('Fresh Milk'), findsNWidgets(2));
+    for (final excluded in ['Empty milk', 'Expired milk']) {
+      expect(find.text(excluded), findsOneWidget);
+      expect(
+        find.descendant(of: restock, matching: find.text(excluded)),
+        findsOneWidget,
+      );
+    }
     expect(find.text('Archived milk'), findsNothing);
     expect(find.byType(RecipeSuggestionsContent), findsNothing);
     expect(find.byTooltip('Saved Recipes'), findsOneWidget);
@@ -222,20 +229,24 @@ void main() {
     );
     await tester.pumpWidget(discover(_session, firstRepository));
     await tester.pumpAndSettle();
-    expect(find.text('Fresh Milk'), findsOneWidget);
+    expect(find.text('Fresh Milk'), findsNWidgets(2));
+    expect(find.byType(LocalRestockReminder), findsOneWidget);
 
     await tester.pumpWidget(discover(next, nextRepository));
     expect(nextSource.watchedPath, 'cafes/replacement/inventory');
     expect(find.text('Fresh Milk'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(LocalRestockReminder), findsNothing);
     changes.add(const []);
     await tester.pumpAndSettle();
     expect(find.text('No in-stock, unexpired ingredients.'), findsOneWidget);
+    expect(find.text('No restock suggestions right now.'), findsOneWidget);
 
     changes.addError(StateError('synthetic inventory failure'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Inventory is unavailable'), findsOneWidget);
     expect(find.text('Fresh Milk'), findsNothing);
+    expect(find.byType(LocalRestockReminder), findsNothing);
     await tester.pumpWidget(discover(next, firstRepository));
     expect(
       find.textContaining('workspace access was not verified'),

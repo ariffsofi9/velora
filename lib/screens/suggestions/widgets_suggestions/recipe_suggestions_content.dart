@@ -9,6 +9,7 @@ import '../../../services/workspace_session.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../restock_suggestion_service.dart';
+import '../../inventory/widgets_inventory/catalog_ingredient_text.dart';
 
 /// The existing local recommendation data, rendered without fixed-width chips.
 class LocalRestockReminder extends StatelessWidget {
@@ -19,53 +20,122 @@ class LocalRestockReminder extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final text = theme.textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Card(
-        margin: EdgeInsets.zero,
-        elevation: 0,
-        color: theme.brightness == Brightness.dark
-            ? const Color(0xFF29292B)
-            : const Color(0xFFF6F6F7),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(suggestion.itemName, style: text.titleMedium),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                suggestion.priorityLabel,
-                style: text.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: suggestion.priority == 1
-                      ? Theme.of(context).colorScheme.error
-                      : Theme.of(context).colorScheme.primary,
-                ),
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final item = suggestion.sourceItem;
+    final priority = suggestion.priorityLabel;
+    final days = suggestion.daysLeft;
+    final quantity = MaterialLocalizations.of(
+      context,
+    ).formatDecimal(suggestion.quantity);
+    final amount = '$quantity ${suggestion.unit}';
+    final category = ms
+        ? switch (suggestion.category) {
+            'Meat' => 'Daging',
+            'Dairy' => 'Tenusu',
+            'Vegetable' => 'Sayur-sayuran',
+            'Fruit' => 'Buah-buahan',
+            'Bakery' => 'Bakeri',
+            'Other' => 'Lain-lain',
+            'General' => 'Umum',
+            _ => suggestion.category,
+          }
+        : suggestion.category;
+    final guidance = ms
+        ? switch (suggestion.suggestion) {
+            'Review and remove expired stock before replenishing.' =>
+              'Semak dan keluarkan stok luput sebelum menambah stok.',
+            'Review demand and replenish when needed.' =>
+              'Semak permintaan dan tambah stok apabila perlu.',
+            'Check expiry before use and review replenishment needs.' =>
+              'Semak tarikh luput sebelum digunakan dan nilai keperluan menambah stok.',
+            'Review current demand and replenish stock when needed.' =>
+              'Semak permintaan semasa dan tambah stok apabila perlu.',
+            'Prioritize safe use before expiry and review replacement needs.' =>
+              'Utamakan penggunaan yang selamat sebelum tarikh luput dan semak keperluan penggantian.',
+            _ => suggestion.suggestion,
+          }
+        : suggestion.suggestion;
+    return CatalogIngredientLabels(
+      items: [item],
+      builder: (label) {
+        final name = ms && item != null ? label(item) : suggestion.itemName;
+        final reason = ms
+            ? switch (priority) {
+                'Expired' => '$name mempunyai $amount stok yang sudah luput.',
+                'Out of stock' => 'Stok $name telah habis.',
+                'Low stock' => 'Stok $name hanya berbaki $amount.',
+                _ => '$name hampir luput.',
+              }
+            : suggestion.reason;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            color: theme.brightness == Brightness.dark
+                ? const Color(0xFF29292B)
+                : AppColors.card,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: theme.brightness == Brightness.light
+                  ? const BorderSide(color: AppColors.cardBorder)
+                  : BorderSide.none,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(name, style: text.titleMedium),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    ms
+                        ? switch (priority) {
+                            'Expired' => 'Luput',
+                            'Out of stock' => 'Stok habis',
+                            'Low stock' => 'Stok rendah',
+                            _ => 'Hampir luput',
+                          }
+                        : priority,
+                    style: text.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: suggestion.priority == 1
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(reason, style: text.bodyMedium),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(guidance, style: text.bodyMedium),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    ms
+                        ? '$amount dalam stok · $category'
+                        : '$amount in stock · $category',
+                    style: text.bodySmall,
+                  ),
+                  if (days != null)
+                    Text(
+                      ms
+                          ? (days < 0
+                                ? 'Luput'
+                                : days == 0
+                                ? 'Luput hari ini'
+                                : 'Berbaki $days hari')
+                          : (days < 0
+                                ? 'Expired'
+                                : days == 0
+                                ? 'Expires today'
+                                : '$days day${days == 1 ? '' : 's'} left'),
+                      style: text.bodySmall,
+                    ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(suggestion.reason, style: text.bodyMedium),
-              const SizedBox(height: AppSpacing.sm),
-              Text(suggestion.suggestion, style: text.bodyMedium),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                '${suggestion.quantity} ${suggestion.unit} in stock · ${suggestion.category}',
-                style: text.bodySmall,
-              ),
-              if (suggestion.daysLeft != null)
-                Text(
-                  suggestion.daysLeft! < 0
-                      ? 'Expired'
-                      : suggestion.daysLeft == 0
-                      ? 'Expires today'
-                      : '${suggestion.daysLeft} day${suggestion.daysLeft == 1 ? '' : 's'} left',
-                  style: text.bodySmall,
-                ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

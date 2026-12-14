@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../inventory/widgets_inventory/catalog_ingredient_text.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../logic/inventory_expiry_policy.dart';
 import '../../logic/low_stock_policy.dart';
@@ -310,7 +311,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 child: TextButtonTheme(
                   data: TextButtonThemeData(
                     style: TextButton.styleFrom(
-                      textStyle: const TextStyle(fontSize: 11),
+                      textStyle: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontSize: 11, fontWeight: FontWeight.w400),
                     ),
                   ),
                   child: TextButton(
@@ -365,7 +367,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
               accent: accent,
               color: colors.brightness == Brightness.dark
                   ? const Color(0xFF29292B)
-                  : const Color(0xFFF6F6F7),
+                  : AppColors.card,
               rowBuilder: (index) => _notificationRow(
                 group.value[index],
                 revision,
@@ -488,8 +490,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      title,
+                    CatalogIngredientText(
+                      item,
+                      fallback: title,
                       style: text.titleSmall?.copyWith(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -643,7 +646,12 @@ class _CompactNotificationGroupState extends State<_CompactNotificationGroup> {
           if (index > 0) const SizedBox(height: 5),
           Material(
             color: widget.color,
-            borderRadius: BorderRadius.circular(13),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(13),
+              side: Theme.of(context).brightness == Brightness.light
+                  ? const BorderSide(color: AppColors.cardBorder)
+                  : BorderSide.none,
+            ),
             clipBehavior: Clip.antiAlias,
             child: widget.rowBuilder(index),
           ),
@@ -653,7 +661,7 @@ class _CompactNotificationGroupState extends State<_CompactNotificationGroup> {
             style: TextButton.styleFrom(
               foregroundColor: widget.accent,
               minimumSize: const Size(48, 48),
-              textStyle: const TextStyle(
+              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),

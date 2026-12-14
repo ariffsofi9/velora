@@ -1,9 +1,38 @@
 import 'package:flutter/material.dart';
 
+import '../models/workspace_activity.dart';
+
 class InventoryActivityLabels {
   const InventoryActivityLabels._();
 
   static const removalIcon = Icons.delete_outline;
+
+  static String title(
+    BuildContext context,
+    WorkspaceActivity activity, {
+    required String createdLabel,
+  }) => switch (activity.type) {
+    WorkspaceActivityType.inventoryCreated => createdLabel,
+    WorkspaceActivityType.inventoryUpdated => 'Item Updated',
+    WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
+    WorkspaceActivityType.inventoryStockAdjusted =>
+      activity.direction == 'in' ? 'Stock In' : 'Stock Out',
+    WorkspaceActivityType.inventoryArchived => removed(context),
+    WorkspaceActivityType.inventoryRestored => 'Item Restored',
+  };
+
+  static IconData icon(
+    WorkspaceActivity activity, {
+    required IconData restoredIcon,
+  }) => switch (activity.type) {
+    WorkspaceActivityType.inventoryCreated => Icons.add,
+    WorkspaceActivityType.inventoryUpdated => Icons.edit_outlined,
+    WorkspaceActivityType.inventoryUpdateNoop => Icons.check_circle_outline,
+    WorkspaceActivityType.inventoryStockAdjusted =>
+      activity.direction == 'in' ? Icons.south_west : Icons.north_east,
+    WorkspaceActivityType.inventoryArchived => removalIcon,
+    WorkspaceActivityType.inventoryRestored => restoredIcon,
+  };
 
   static String removed(BuildContext context) =>
       _isMalay(context) ? 'Item Dialih Keluar' : 'Item Removed';

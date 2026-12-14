@@ -51,9 +51,18 @@ flutter_launcher_icons:
 flutter:
   uses-material-design: true
 
+  fonts:
+    - family: Plus Jakarta Sans
+      fonts:
+        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/plus_jakarta_sans/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+
   assets:
-    - assets/images/
-    - assets/images/auth/
+    - assets/fonts/plus_jakarta_sans/OFL.txt
     - assets/images/brand/symbol-light.png
     - assets/images/brand/symbol-dark.png
     - assets/images/brand/wordmark-light.png
@@ -62,4 +71,5 @@ flutter:
     - assets/inventory_catalog/attribution.md
     - assets/inventory_catalog/photos/
     - assets/recipe_catalog/recipes.json
-    - assets/recipe_catalog/photos/banana_bread.jpg
+    - assets/recipe_catalog/attribution.md
+    - assets/recipe_catalog/photos/

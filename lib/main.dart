@@ -58,6 +58,8 @@ Future<void> main() async {
   } on FirebaseConfigurationException catch (error) {
     runApp(
       MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
         home: Scaffold(
           body: SafeArea(
             child: Padding(
@@ -124,7 +126,12 @@ class VeloraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (pilot?.policy.isValid == false) {
-      return const MaterialApp(home: PilotAccessBlockedPage());
+      return MaterialApp(
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: AppTheme.mode.value,
+        home: const PilotAccessBlockedPage(),
+      );
     }
     final contained = pilot?.policy.isRestricted == true;
     Widget blocked(BuildContext context) => contained

@@ -125,11 +125,13 @@ export function createWorkerApplication(env, testDependencies) {
       emailDispatch = createBrevoInvitationDispatch({apiKey: env.BREVO_API_KEY, sender: env.BREVO_SENDER_EMAIL,
         senderName: env.BREVO_SENDER_NAME, fetchImpl: (url, init) => fetch(url, init)});
     } catch { /* Missing or invalid configuration leaves code sharing available. */ }
+    const qualification = env.VELORA_COOK_NOW_QUALIFICATION;
     const ai = env.VELORA_DISCOVER_AI === 'v1' ? createDiscoverGenerationRouter(env) : undefined;
     return createApplication({projectId, realWorker, publicOrigin, allowedOrigins: [publicOrigin], admission, emailDispatch,
       onRemovalEmail: outcome => console.log({event: 'staff-removal-email', outcome}),
       ...(ai?.getSecret() ? {ai} : {}),
-      enableInvitationLinks: env.VELORA_INVITATION_LINKS === 'v1',
+      enableInvitationLinks: true,
+      recipeQualification: ['deduct', 'observe'].includes(qualification) ? qualification : undefined,
       enableSavedRecipes: env.VELORA_SAVED_RECIPES === 'v1',
       enableLocalFrontend: env.VELORA_ENABLE_LOCAL_FRONTEND === 'true',
       createRealAccessToken: createWorkloadAccessToken,
@@ -152,7 +154,7 @@ export default {async fetch(request, env, ctx) {
       env.VELORA_ENABLE_LOCAL_FRONTEND, env.ADMISSION, env.ADMISSION_RPC_TIMEOUT_MS,
       env.VELORA_GOOGLE_TOKEN_SOURCE, env.VELORA_DURABLE_OAUTH,
       env.BREVO_API_KEY, env.BREVO_SENDER_EMAIL, env.BREVO_SENDER_NAME, env.VELORA_INVITATION_LINKS,
-      env.VELORA_DISCOVER_AI === 'v1' ? env : null, env.VELORA_SAVED_RECIPES];
+      env.VELORA_DISCOVER_AI === 'v1' ? env : null, env.VELORA_SAVED_RECIPES, env.VELORA_COOK_NOW_QUALIFICATION];
     if (!bindingSnapshot || bindings.some((value, index) => value !== bindingSnapshot[index])) {
       application = createWorkerApplication(env);
       bindingSnapshot = bindings;

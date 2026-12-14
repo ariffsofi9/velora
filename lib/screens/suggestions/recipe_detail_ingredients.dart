@@ -157,7 +157,7 @@ class _IngredientRow extends StatelessWidget {
         ? const Color(0xFFFFFBEB)
         : isNearExpiry
         ? const Color(0xFFFFFBEB)
-        : AppColors.background;
+        : AppColors.surface;
 
     final borderColor = isMissing
         ? const Color(0xFFFDE68A)

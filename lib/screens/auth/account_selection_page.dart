@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/localization/app_language.dart';
+import '../../core/theme/app_tokens.dart';
 
 Future<void> showAccountSelectionPage(
   BuildContext context, {
@@ -92,18 +93,14 @@ class _AccountSelectionPageState extends State<AccountSelectionPage> {
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final ms = Localizations.localeOf(context).languageCode == 'ms';
-    final surface = dark ? theme.scaffoldBackgroundColor : Colors.white;
     final accent = theme.colorScheme.primary;
-    final foreground = dark
-        ? theme.colorScheme.onSurface
-        : const Color(0xFF171917);
+    final foreground = theme.colorScheme.onSurface;
     final muted = dark
         ? theme.colorScheme.onSurfaceVariant
         : const Color(0xFF666B67);
     final horizontal = MediaQuery.sizeOf(context).width < 360 ? 16.0 : 24.0;
 
     return Scaffold(
-      backgroundColor: surface,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -182,9 +179,7 @@ class _AccountSelectionPageState extends State<AccountSelectionPage> {
                               ? () => _finish(_selected!)
                               : null,
                           style: FilledButton.styleFrom(
-                            backgroundColor: dark
-                                ? Colors.white
-                                : const Color(0xFF111111),
+                            backgroundColor: dark ? Colors.white : accent,
                             foregroundColor: dark ? Colors.black : Colors.white,
                             minimumSize: const Size.fromHeight(52),
                             padding: const EdgeInsets.symmetric(
@@ -192,10 +187,11 @@ class _AccountSelectionPageState extends State<AccountSelectionPage> {
                               vertical: 14,
                             ),
                             shape: const StadiumBorder(),
-                            textStyle: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            textStyle: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                           child: Text(ms ? 'Teruskan' : 'Continue'),
                         ),
@@ -262,19 +258,22 @@ class _RoleOption extends StatelessWidget {
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             border: Border.all(color: border, width: selected ? 1.5 : 1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.card),
           ),
           child: Material(
-            color: Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
+            color: dark ? Colors.transparent : AppColors.card,
+            borderRadius: BorderRadius.circular(AppRadius.card),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: enabled ? onTap : null,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
+              child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: AppSpacing.minTouchTarget,
+                ),
+                padding: const EdgeInsets.all(AppSpacing.md),
                 child: Row(
                   children: [
-                    Icon(icon, color: accent, size: 26),
+                    Icon(icon, color: accent, size: AppIconSize.compact),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -303,7 +302,7 @@ class _RoleOption extends StatelessWidget {
                           ? Icons.check_circle
                           : Icons.radio_button_unchecked,
                       color: selected ? accent : border,
-                      size: 23,
+                      size: AppIconSize.compact,
                     ),
                   ],
                 ),

@@ -51,7 +51,7 @@ test('generation checks are conjunctive with existing caller and owner authoriza
   assert.ok(!member.includes('|| matchingGeneration'));
 });
 
-test('active links and sign-in are preserved; workspace reads require verified email', () => {
+test('workspace reads require signed-in canonical membership and Staff email verification', () => {
   const link = between('    function link(', '    // Active-link');
   assert.equal(compact(link), compact(`function link(data, uid, cafeId) {
     return data.uid == uid && data.cafeId == cafeId &&
@@ -60,7 +60,10 @@ test('active links and sign-in are preserved; workspace reads require verified e
   assert.ok(rules.includes('function signedIn() { return request.auth != null; }'));
   assert.equal(compact(between('    function isMember(', '    function validProfileCreate(')), compact(`
     function isMember(cafeId) {
-      return signedIn() && request.auth.token.email_verified == true && member(cafeId);
+      return signedIn() && member(cafeId) &&
+        (request.auth.token.email_verified == true ||
+         (request.auth.token.email_verified == false &&
+          get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
     }
     function isOwner(cafeId) {
       return isMember(cafeId) &&
@@ -68,29 +71,16 @@ test('active links and sign-in are preserved; workspace reads require verified e
     }`));
 });
 
-test('verified-email source contract applies equally to Owner and Staff', () => {
+test('only canonical ownership bypasses the workspace email verification check', () => {
   const gate = compact(between('    function isMember(', '    function isOwner('));
-  const match = gate.match(/^function isMember\(cafeId\) \{ return signedIn\(\) && request\.auth\.token\.email_verified == (true|false) && member\(cafeId\); \}$/);
-  assert.ok(match, 'signed-in, email claim and canonical membership must all be required');
-  const requiredClaim = JSON.parse(match[1]);
-  // Host projection of the source claim check for an otherwise eligible member.
-  // Firestore evaluation, including behavior on missing fields, is not run here.
-  for (const role of ['owner', 'staff']) {
-    for (const [token, expected] of [
-      [{email_verified: true}, true],
-      [{email_verified: false}, false],
-      [{}, false],
-      [{email_verified: 'true'}, false],
-    ]) {
-      assert.equal(token.email_verified === requiredClaim, expected,
-        `${role} with token ${JSON.stringify(token)}`);
-    }
-  }
+  assert.match(gate, /signedIn\(\) && member\(cafeId\) && \(request\.auth\.token\.email_verified == true \|\| \(request\.auth\.token\.email_verified == false && get\(\/databases\/\$\(database\)\/documents\/cafes\/\$\(cafeId\)\)\.data\.ownerUid == request\.auth\.uid\)\)/);
 });
 
-test('workspace mapping reads require verified email even for the signed-in account', () => {
+test('mapping reads allow absent self-mappings for provisioning and restrict existing unverified mappings to Owners', () => {
   const mapping = compact(between('    match /user_cafe_memberships/{uid}', '    match /cafes/{cafeId}'));
-  assert.match(mapping, /allow get: if signedIn\(\) && request\.auth\.token\.email_verified == true && \(request\.auth\.uid == uid \|\| \(isMember\(resource\.data\.cafeId\)/);
+  assert.match(mapping, /request\.auth\.uid == uid && \(request\.auth\.token\.email_verified == true \|\| !exists\(\/databases\/\$\(database\)\/documents\/user_cafe_memberships\/\$\(uid\)\) \|\| \(isMember\(resource\.data\.cafeId\) && .*ownerUid == uid\)\)/);
+  assert.match(mapping, /isMember\(resource\.data\.cafeId\) && .*ownerUid == uid/);
+  assert.match(mapping, /allow list, write: if false;/);
 });
 
 test('client workspace bootstrap remains denied and signup retains self-profile access', () => {

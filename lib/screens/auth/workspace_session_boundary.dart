@@ -75,14 +75,18 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
         if (_boundSession.limitedOffline) {
           final auth = _auth;
           final user = auth.currentUser;
-          if (user == null ||
-              user.uid != _boundSession.uid ||
-              !user.emailVerified ||
-              (await user.getIdTokenResult().timeout(
-                    const Duration(seconds: 12),
-                  )).claims?['email_verified'] !=
-                  true ||
-              auth.currentUser?.uid != _boundSession.uid) {
+          if (user == null || user.uid != _boundSession.uid) {
+            throw const WorkspaceResolutionException(
+              WorkspaceFailure.unauthenticated,
+            );
+          }
+          if (!_boundSession.isOwner &&
+              (!user.emailVerified ||
+                  (await user.getIdTokenResult().timeout(
+                        const Duration(seconds: 12),
+                      )).claims?['email_verified'] !=
+                      true ||
+                  auth.currentUser?.uid != _boundSession.uid)) {
             throw const WorkspaceResolutionException(
               WorkspaceFailure.unauthenticated,
             );
@@ -376,8 +380,9 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                           'deadline-exceeded',
                           'network-request-failed',
                         ].contains(error.code)) {
-                      _awaitServerAuthority();
-                      return;
+                      // A terminal listener error cannot produce another
+                      // server snapshot on this subscription.
+                      _failure = WorkspaceFailure.unavailable;
                     }
                     controller.add(false);
                   },

@@ -25,7 +25,6 @@ import 'business_setup_widgets.dart';
 import 'inventory_preferences_step.dart';
 import 'setup_complete_step.dart';
 import '../../services/owner_email_verification.dart';
-import '../auth/owner_email_verification_page.dart';
 import '../auth/workspace_gate.dart';
 import '../../services/android_pilot_policy.dart';
 
@@ -34,7 +33,6 @@ class BusinessSetupPage extends StatefulWidget {
   final WorkspaceProvisioner? provisioner;
   final WorkspaceCreationRecovery? creationRecovery;
   final WorkspaceResolver? resolver;
-  final OwnerEmailVerification? verification;
   final Stream<String?>? sessionIdentities;
   final Stream<bool>? sessionAuthority;
   final Widget Function(BuildContext context, WorkspaceSession session)?
@@ -46,7 +44,6 @@ class BusinessSetupPage extends StatefulWidget {
     this.provisioner,
     this.creationRecovery,
     this.resolver,
-    this.verification,
     this.sessionIdentities,
     this.sessionAuthority,
     this.homeBuilder,
@@ -86,14 +83,6 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
   static const _recoveryUnavailable =
       'Workspace recovery storage is unavailable. Return to sign-in before trying again.';
   String? _submissionError;
-  late final OwnerEmailVerification _verification =
-      widget.verification ??
-      FirebaseOwnerEmailVerification(
-        auth: _pilot?.auth,
-        pilotPolicy: _pilot?.policy,
-      );
-  bool _needsVerification = false;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -254,13 +243,6 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
       if (!_recheckOnly) {
         final request = _request.normalized();
         final provisioner = widget.provisioner;
-        // The Worker transport verifies within its Auth episode. Apply the
-        // page's verification check to explicitly injected provisioners.
-        if (provisioner != null && !await _verification.refreshVerified()) {
-          throw const WorkspaceProvisioningException(
-            WorkspaceProvisioningFailure.emailUnverified,
-          );
-        }
         if (!mounted || !current()) return;
         final startupOptions = FirebaseStartupProfile.read(context);
         if (provisioner == null) {
@@ -291,15 +273,15 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
           await (widget.resolver ?? WorkspaceResolver(auth: pilot?.auth))
               .resolve();
       if (!current()) return;
+      if (workspace.ownerUid != workspace.uid ||
+          workspace.role != CafeRole.owner ||
+          (recovery != null && workspace.uid != recovery.uid)) {
+        throw const WorkspaceResolutionException(
+          WorkspaceFailure.inconsistentMembership,
+        );
+      }
       if (operationId != null) {
-        if (workspace.uid != recovery!.uid ||
-            workspace.ownerUid != workspace.uid ||
-            workspace.role != CafeRole.owner) {
-          throw const WorkspaceResolutionException(
-            WorkspaceFailure.inconsistentMembership,
-          );
-        }
-        await recovery.confirmOwnerAccess(operationId);
+        await recovery!.confirmOwnerAccess(operationId);
       }
       if (!mounted || !current()) return;
       final session = WorkspaceSession.fromVerified(workspace);
@@ -360,8 +342,6 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
                       ? error.validationMessage
                       : null) ??
                   _provisioningMessage(error.failure);
-        _needsVerification =
-            error.failure == WorkspaceProvisioningFailure.emailUnverified;
       });
     } on OwnerVerificationException catch (error) {
       if (!mounted) return;
@@ -392,21 +372,6 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
       });
     } finally {
       if (mounted) setState(() => _submitting = false);
-    }
-  }
-
-  Future<void> _openVerification() async {
-    if (!mounted || !_canSetup) return;
-    final verified = await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(
-        builder: (_) => OwnerEmailVerificationPage(verification: _verification),
-      ),
-    );
-    if (mounted && verified == true) {
-      setState(() {
-        _needsVerification = false;
-        _submissionError = null;
-      });
     }
   }
 
@@ -517,7 +482,6 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
           onPressed:
               _submitting ||
                   _checkingRecovery ||
-                  _needsVerification ||
                   (_recoveryRequired && _recovery == null)
               ? null
               : _submit,
@@ -563,11 +527,6 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
               ),
             ),
           ),
-          if (_needsVerification)
-            TextButton(
-              onPressed: _submitting ? null : _openVerification,
-              child: Text(setupLabel(context, 'Verify email', 'Sahkan e-mel')),
-            ),
         ],
       ],
     ),

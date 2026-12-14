@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createSecureGroqHandler, SecureGroqError} = require('../src/secure-groq-handler');
 const {createAiQuota} = require('../src/ai-quota');
+const {validateRecipes} = require('../src/recipe-validation');
 const {AiTransactionStore} = require('./helpers/ai-transaction-store');
 const expected = {expectedCafeId: 'a', expectedMembershipGeneration: 0};
 const recipe = {title: 'Simple dish', ingredients: [{itemId: 'i1', quantity: 1, unit: 'pcs'}],
@@ -89,6 +90,101 @@ function parallelFixture(behaviors, options = {}) {
   })};
 }
 const historyPath = 'cafes/a/recipe_history/current';
+for (const maxRecipes of [1, 2, 3]) {
+  test(`Gemini normalizes ${maxRecipes} recipes with one provider call`, async () => {
+    const f = fixture({historyEnabled: true, providerName: 'gemini'});
+    const stockPath = 'cafes/a/inventory/item-1';
+    f.store.put(stockPath, {...f.store.docs.get(stockPath), unit: 'kg', quantity: 1});
+    f.provider(async () => response(Array.from({length: maxRecipes}, (_, index) => ({
+      ...recipe, title: ` Dish ${index} `, steps: [' Prepare and serve. '],
+      ingredients: [{itemId: 'i1', quantity: 250, unit: ' Grams '}],
+    }))));
+    const {ticketId} = await f.issue({maxRecipes});
+    const result = await f.generate(ticketId, {maxRecipes});
+    assert.equal(result.recipes.length, maxRecipes);
+    assert.equal(f.calls(), 1);
+    for (const [index, generated] of result.recipes.entries()) {
+      assert.equal(generated.title, `Dish ${index}`);
+      assert.deepEqual(generated.steps, ['Prepare and serve.']);
+      assert.deepEqual(generated.ingredients, [{itemId: 'item-1', quantity: 0.25, unit: 'kg'}]);
+    }
+  });
+}
+
+test('normalization preserves stock bounds and exact identity in partial results', async () => {
+  const f = fixture({historyEnabled: true, providerName: 'gemini'});
+  const stockPath = 'cafes/a/inventory/item-1';
+  f.store.put(stockPath, {...f.store.docs.get(stockPath), unit: 'ml', quantity: 249});
+  f.provider(async () => response([
+    {...recipe, title: 'Over stock', ingredients: [{itemId: 'i1', quantity: 0.25, unit: 'L'}]},
+    {...recipe, title: 'Unknown ingredient', ingredients: [{itemId: ' i1 ', quantity: 1, unit: 'ml'}]},
+    {...recipe, title: 'Valid dish', ingredients: [{itemId: 'i1', quantity: 0.249, unit: 'litres'}]},
+  ]));
+  const {ticketId} = await f.issue({maxRecipes: 3});
+  const result = await f.generate(ticketId, {maxRecipes: 3});
+  assert.deepEqual(result.recipes.map(value => value.title), ['Valid dish']);
+  assert.equal(result.recipes[0].ingredients[0].quantity, 249);
+  assert.equal(f.calls(), 1);
+});
+
+test('spacing differences cannot present an available ingredient as missing', () => {
+  const candidate = {...recipe, missingIngredients: [
+    {name: 'Leaf   Lettuce', unit: 'g', quantity: 20},
+  ]};
+  assert.throws(() => validateRecipes([candidate], [
+    {id: 'i1', name: 'Egg', unit: 'pcs', quantity: 2},
+    {id: 'i2', name: 'Leaf Lettuce', unit: 'g', quantity: 100},
+  ], 1, 'gemini'), {reason: 'missing-ingredient-in-stock'});
+});
+test('sequential providers share category, stock and recent titles, then recover the deduplicated result', async () => {
+  const inputs = [];
+  const read = request => JSON.parse(JSON.parse(request.body).messages[1].content);
+  const fallback = {
+    providerName: 'groq',
+    getSecret: () => 'second-synthetic-secret',
+    transport: async (_, request) => {
+      inputs.push(read(request));
+      return response([{...recipe, title: 'Fresh dish'}, {...recipe, title: 'FRESH-dish'}]);
+    },
+  };
+  const f = fixture({historyEnabled: true, providerName: 'gemini', fallback});
+  f.store.put('cafes/a', {...f.store.docs.get('cafes/a'), businessType: 'Bakery'});
+  f.store.put('cafes/b/recipe_history/current', {
+    schemaVersion: 1, cafeId: 'b',
+    entries: [{id: 'b'.repeat(64), generatedAt: Date.UTC(2026, 10, 6, 12),
+      provider: 'gemini', recipe: {...recipe, title: 'Other workspace dish'}}],
+  });
+  const first = await f.issue();
+  assert.equal((await f.generate(first.ticketId)).provider, 'gemini');
+  assert.equal(inputs.length, 0);
+  f.provider(async (_, request) => {
+    inputs.push(read(request));
+    return new Response(null, {status: 429});
+  });
+  const {ticketId} = await f.issue({maxRecipes: 2});
+  const generated = await f.generate(ticketId, {maxRecipes: 2});
+  assert.equal(generated.provider, 'groq');
+  assert.deepEqual(generated.recipes.map(value => value.title), ['Fresh dish']);
+  assert.deepEqual(inputs[0], inputs[1]);
+  assert.equal(inputs[0].businessType, 'Bakery');
+  assert.deepEqual(inputs[0].recentTitles, ['Simple dish']);
+  assert.deepEqual(await f.handler({auth: f.auth('a-staff-0'),
+    data: {...expected, operation: 'status', ticketId, maxRecipes: 2}}), generated);
+  assert.equal(f.calls(), 2);
+});
+test('history excludes stock at the Kuala Lumpur day boundary', async () => {
+  const f = fixture({historyEnabled: true, providerName: 'gemini'});
+  const stockPath = 'cafes/a/inventory/item-1';
+  f.store.put(stockPath, {...f.store.docs.get(stockPath), expiryDate: new Date('2026-11-06')});
+  const {ticketId} = await f.issue();
+  assert.equal((await f.generate(ticketId)).recipes.length, 1);
+  const history = () => f.handler({auth: f.auth('a-staff-0'), data: {...expected, operation: 'history'}});
+  assert.equal((await history()).entries[0].availability.canPrepare, true);
+  f.advance(5 * 60 * 60 * 1000);
+  const {availability} = (await history()).entries[0];
+  assert.equal(availability.canPrepare, false);
+  assert.deepEqual(availability.missingIngredients, ['item-1']);
+});
 for (const [category, ingredient] of [
   ['ingredient-id', {itemId: 'Ingredient'}], ['ingredient-unit', {unit: 'g'}],
   ['insufficient-stock', {quantity: 11}], ['fractional-pcs', {quantity: 0.5}],

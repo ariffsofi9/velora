@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../core/localization/app_language.dart';
 
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/auth/auth_layout.dart';
@@ -23,7 +24,6 @@ class LoginPage extends StatefulWidget {
   final AuthService? authService;
   final WorkspaceResolver? workspaceResolver;
   final bool joiningWithInvitation;
-  final bool ownerOnboarding;
   final String? invitedEmail;
   final String? invitationCode;
 
@@ -34,7 +34,6 @@ class LoginPage extends StatefulWidget {
     this.authService,
     this.workspaceResolver,
     this.joiningWithInvitation = false,
-    this.ownerOnboarding = false,
     this.invitedEmail,
     this.invitationCode,
   });
@@ -121,12 +120,7 @@ class _LoginPageState extends State<LoginPage> {
             resolver: widget.workspaceResolver,
             joiningWithInvitation: joining,
             invitationCode: code,
-            ownerOnboarding:
-                widget.ownerOnboarding &&
-                !joining &&
-                widget.invitedEmail != null &&
-                authService.firebaseAuth.currentUser?.email?.toLowerCase() ==
-                    widget.invitedEmail?.toLowerCase(),
+            invitationEmail: code == null ? null : widget.invitedEmail,
           ),
         ),
       );
@@ -252,12 +246,12 @@ class _LoginPageState extends State<LoginPage> {
             },
 
       footer: AuthAccountLink(
-        prompt: _authLabel(
+        prompt: AppLanguage.label(
           context,
           "Don't have an account?",
           "Belum mempunyai akaun?",
         ),
-        label: _authLabel(context, 'Sign Up', 'Daftar'),
+        label: AppLanguage.label(context, 'Sign Up', 'Daftar'),
         onPressed: isLoading || widget.joiningWithInvitation || !canRegister()
             ? null
             : openAccountSelection,
@@ -265,7 +259,7 @@ class _LoginPageState extends State<LoginPage> {
 
       children: [
         _LoginField(
-          label: _authLabel(context, 'Email address', 'Alamat e-mel'),
+          label: AppLanguage.label(context, 'Email address', 'Alamat e-mel'),
           hint: 'Enter your email',
           controller: emailController,
           icon: Icons.mail_outline,
@@ -277,7 +271,7 @@ class _LoginPageState extends State<LoginPage> {
         const SizedBox(height: 20),
 
         _LoginField(
-          label: _authLabel(context, 'Password', 'Kata laluan'),
+          label: AppLanguage.label(context, 'Password', 'Kata laluan'),
           hint: 'Enter your password',
           controller: passwordController,
           icon: Icons.lock_outline,
@@ -306,7 +300,7 @@ class _LoginPageState extends State<LoginPage> {
           child: TextButton(
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
-              textStyle: const TextStyle(
+              textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
@@ -333,7 +327,11 @@ class _LoginPageState extends State<LoginPage> {
                     );
                   },
             child: Text(
-              _authLabel(context, 'Forgot Password?', 'Lupa kata laluan?'),
+              AppLanguage.label(
+                context,
+                'Forgot Password?',
+                'Lupa kata laluan?',
+              ),
             ),
           ),
         ),
@@ -343,7 +341,7 @@ class _LoginPageState extends State<LoginPage> {
         SizedBox(
           height: 56,
           child: AuthSubmit(
-            label: _authLabel(context, 'Log In', 'Log Masuk'),
+            label: AppLanguage.label(context, 'Log In', 'Log Masuk'),
             busy: isLoading,
             onPressed: loginUser,
           ),
@@ -545,8 +543,4 @@ class _LoginField extends StatelessWidget {
       ],
     );
   }
-}
-
-String _authLabel(BuildContext context, String en, String ms) {
-  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 }

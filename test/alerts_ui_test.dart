@@ -303,9 +303,13 @@ void main() {
             tester.widget<Material>(individualCard).color,
             ms ? const Color(0xFF29292B) : const Color(0xFFF6F6F7),
           );
+          final shape = tester.widget<Material>(individualCard).shape;
+          expect(shape, isA<RoundedRectangleBorder>());
+          final roundedShape = shape! as RoundedRectangleBorder;
+          expect(roundedShape.borderRadius, BorderRadius.circular(13));
           expect(
-            tester.widget<Material>(individualCard).borderRadius,
-            BorderRadius.circular(13),
+            roundedShape.side,
+            ms ? BorderSide.none : const BorderSide(color: Color(0xFFD6D6DA)),
           );
           expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
           final context = tester.element(row);

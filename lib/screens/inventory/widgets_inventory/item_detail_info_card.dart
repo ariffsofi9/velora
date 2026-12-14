@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_tokens.dart';
+
 class ItemDetailInfoCard extends StatelessWidget {
   final List<ItemDetailInfoRow> rows;
 
@@ -12,9 +14,11 @@ class ItemDetailInfoCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: dark ? colors.surfaceContainer : colors.surface,
+        color: dark ? colors.surfaceContainer : AppColors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant),
+        border: Border.all(
+          color: dark ? colors.outlineVariant : AppColors.cardBorder,
+        ),
       ),
       child: Column(children: rows),
     );

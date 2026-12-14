@@ -44,6 +44,28 @@ void main() {
     expect(catalog['unknown recipe'], isNull);
   });
 
+  test(
+    'Catalog identifiers, punctuation and verified aliases resolve',
+    () async {
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('chicken-fried-rice'),
+        'assets/recipe_catalog/photos/chicken_fried_rice.webp',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Fish & Chips'),
+        'assets/recipe_catalog/photos/fish_and_chips.webp',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Mac & Cheese'),
+        'assets/recipe_catalog/photos/macaroni_and_cheese.webp',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Prawn Mac & Cheese'),
+        isNull,
+      );
+    },
+  );
+
   test('Remote and unsafe paths are rejected', () {
     expect(parse([entry(path: 'https://example.com/photo.jpg')]), isEmpty);
 
@@ -83,6 +105,58 @@ void main() {
       expect(frame.image.height, 681);
       frame.image.dispose();
       codec.dispose();
+    },
+  );
+
+  test(
+    'Every bundled recipe photo has a unique asset and exact titles',
+    () async {
+      final raw = await rootBundle.loadString(
+        'assets/recipe_catalog/recipes.json',
+      );
+      final manifest = jsonDecode(raw) as Map<String, dynamic>;
+      final recipes = (manifest['recipes'] as List)
+          .cast<Map<String, dynamic>>();
+      final assets = <String>{};
+      final titles = <String>{};
+
+      for (final recipe in recipes) {
+        final path = recipe['asset'] as String;
+        expect(assets.add(path), isTrue, reason: path);
+        for (final title in (recipe['titles'] as List).cast<String>()) {
+          expect(
+            titles.add(DiscoverRecipePhotoCatalog.normalize(title)),
+            isTrue,
+            reason: title,
+          );
+          expect(await DiscoverRecipePhotoCatalog.resolve(title), path);
+        }
+
+        final data = await rootBundle.load(path);
+        final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+        try {
+          final frame = await codec.getNextFrame();
+          frame.image.dispose();
+        } finally {
+          codec.dispose();
+        }
+      }
+
+      expect(assets.length, greaterThan(1));
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('  NASI   GORENG  '),
+        'assets/recipe_catalog/photos/nasi_goreng.webp',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Spicy Nasi Goreng'),
+        isNull,
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Malaysian Chicken Chop'),
+        isNull,
+      );
     },
   );
 

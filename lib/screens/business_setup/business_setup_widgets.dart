@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_language.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/animation/app_motion.dart';
 
@@ -279,6 +280,5 @@ class SetupChoices extends StatelessWidget {
   );
 }
 
-String setupLabel(BuildContext context, String en, String ms) {
-  return Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
-}
+String setupLabel(BuildContext context, String en, String ms) =>
+    AppLanguage.label(context, en, ms);

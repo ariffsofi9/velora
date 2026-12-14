@@ -110,7 +110,7 @@ const profileName = (profile, email) => profile?.email === email &&
 
 async function listTeamMembers({auth, data, store, accounts, requireWorkspaceBinding = false}) {
   const uid = auth?.uid;
-  if (!validId(uid) || auth.token?.email_verified !== true) {
+  if (!validId(uid) || (auth.token?.email_verified !== true && auth.unverifiedOwner !== true)) {
     throw new TeamMembersError('unauthenticated');
   }
   const allowed = requireWorkspaceBinding ? ['cursor', 'expectedCafeId', 'expectedMembershipGeneration'] : ['cursor'];
@@ -131,7 +131,7 @@ async function listTeamMembers({auth, data, store, accounts, requireWorkspaceBin
     profiles.set(user.uid, user);
   }
   const caller = profiles.get(uid);
-  if (!caller || caller.disabled !== false || caller.emailVerified !== true) deny();
+  if (!caller || caller.disabled !== false || (caller.emailVerified !== true && !(initial.role === 'owner' && auth.unverifiedOwner === true))) deny();
   // No Auth I/O inside Firestore transactions. Revalidate all returned links.
   const current = await store.runTransaction(tx => readTeam(tx, uid, cursor, expected));
   if (current.cafeId !== initial.cafeId || current.ownerUid !== initial.ownerUid ||
@@ -143,12 +143,14 @@ async function listTeamMembers({auth, data, store, accounts, requireWorkspaceBin
     const email = text(user?.email, 254);
     const finalMember = permitted.get(member.uid);
     const name = profileName(finalMember?.profile, email) ||
-      (requireWorkspaceBinding ? text(user?.displayName, 80) || email : '');
+      (requireWorkspaceBinding ? text(user?.displayName, 80) ||
+        (user?.emailVerified === true ? email : 'Workspace Owner') : '');
     if (!finalMember || finalMember.role !== member.role ||
         finalMember.generation !== member.generation || !user || user.disabled !== false ||
-        user.emailVerified !== true || email !== user.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        (user.emailVerified !== true && (!requireWorkspaceBinding || finalMember.role !== 'owner')) || email !== user.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
         !name || (!requireWorkspaceBinding && !profileName(member.profile, email))) return [];
-    return [{uid: member.uid, role: member.role, name, email,
+    return [{uid: member.uid, role: member.role, name,
+      email: user.emailVerified !== true && current.role === 'staff' ? '' : email,
       ...(requireWorkspaceBinding && current.role === 'owner' && member.role === 'staff'
         ? {membershipGeneration: finalMember.generation} : {})}];
   });

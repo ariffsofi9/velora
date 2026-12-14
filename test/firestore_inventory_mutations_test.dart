@@ -1026,7 +1026,7 @@ void main() {
     },
   );
   test(
-    'malformed input, unverified user, cross-cafe and inactive or replaced mapping',
+    'malformed input, unverified Staff, cross-cafe and inactive or replaced mapping',
     () async {
       final payload = fixtures.create().toCallableData();
       for (final diff in <Map<String, Object>>[
@@ -1056,19 +1056,45 @@ void main() {
           ..clear()
           ..addAll(original);
       }
+      final staff = _Fixture('staff');
+      addTearDown(staff.changes.close);
+      staff.current = fixtures.snapshot(
+        staff.session,
+        uid: 'staff',
+        project: 'velora-73222',
+        verified: false,
+      );
+      await expectLater(
+        staff.adapter().createItem(fixtures.create()),
+        throwsA(isA<InventoryHttpsCreateException>()),
+      );
+      expect(f.commits, 0);
+      expect(f.probes, 0);
+      expect(staff.commits, 0);
+      expect(staff.probes, 0);
+    },
+  );
+  test(
+    'canonical unverified Owner can make one atomic inventory change',
+    () async {
       f.current = fixtures.snapshot(
         f.session,
         project: 'velora-73222',
         verified: false,
       );
-      await expectLater(
-        f.adapter().createItem(fixtures.create()),
-        throwsA(isA<InventoryHttpsCreateException>()),
+      await f.adapter().createItem(fixtures.create());
+      expect(f.commits, 1);
+      expect(
+        f.docs.keys.where((path) => path.startsWith('cafes/cafe/inventory/')),
+        hasLength(1),
       );
-      expect(f.commits, 0);
-      expect(f.probes, 0);
+      expect(
+        f.docs.keys.where((path) => path.startsWith('cafes/cafe/activities/')),
+        hasLength(1),
+      );
     },
   );
+
   test(
     'offline before submission creates no journal permit or transaction',
     () async {

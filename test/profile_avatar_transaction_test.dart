@@ -100,6 +100,9 @@ class _Auth extends Fake implements FirebaseAuth {
 
 class _Session extends Fake implements WorkspaceSession {
   @override
+  bool isOwner = false;
+
+  @override
   final String uid = 'synthetic-user';
 
   @override
@@ -397,7 +400,7 @@ void main() {
     expect(f.firestore.transactionCalls, 0);
   });
 
-  test('unverified account cannot remove avatar', () async {
+  test('unverified Staff cannot remove avatar', () async {
     final f = _Fixture();
 
     f.auth.currentUser = _User(emailVerified: false);
@@ -405,6 +408,14 @@ void main() {
     await expectLater(f.repository.remove(), throwsStateError);
 
     expect(f.firestore.transactionCalls, 0);
+  });
+
+  test('canonical unverified Owner can remove their own avatar', () async {
+    final f = _Fixture();
+    f.session.isOwner = true;
+    f.auth.currentUser = _User(emailVerified: false);
+    await f.repository.remove();
+    expect(f.firestore.transactionCalls, 1);
   });
 
   test('different Firebase project is rejected', () async {

@@ -45,8 +45,13 @@ class ProfileHeaderCard extends StatelessWidget {
         .join();
 
     return Material(
-      color: dark ? colors.surfaceContainer : const Color(0xFFF5F5F5),
-      borderRadius: BorderRadius.circular(16),
+      color: dark ? colors.surfaceContainer : AppColors.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: dark
+            ? BorderSide.none
+            : const BorderSide(color: AppColors.cardBorder),
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onEdit,
@@ -88,21 +93,6 @@ class ProfileHeaderCard extends StatelessWidget {
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                    if (user != null) ...[
-                      const SizedBox(height: 3),
-                      if (user!.emailVerified)
-                        Text(
-                          ms ? 'Disahkan' : 'Verified',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: dark
-                                    ? AppDarkColors.information
-                                    : AppColors.verified,
-                              ),
-                        )
-                      else
-                        Text(ms ? 'E-mel belum disahkan' : 'Email unverified'),
-                    ],
                   ],
                 ),
               ),

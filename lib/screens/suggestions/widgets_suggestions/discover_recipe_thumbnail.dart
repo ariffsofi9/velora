@@ -6,10 +6,16 @@ import 'package:flutter/services.dart';
 class DiscoverRecipePhotoCatalog {
   DiscoverRecipePhotoCatalog._();
 
-  static Future<Map<String, String>>? _cached;
+  static Map<String, String>? _catalog;
+  static Future<Map<String, String>>? _loading;
 
-  static String normalize(String title) =>
-      title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  static final _wordSeparators = RegExp(r'[\s_\-\u2010-\u2015]+');
+
+  static String normalize(String title) => title
+      .toLowerCase()
+      .replaceAll('&', ' and ')
+      .replaceAll(_wordSeparators, ' ')
+      .trim();
 
   static Map<String, String> parse(String raw) {
     final decoded = jsonDecode(raw);
@@ -44,7 +50,8 @@ class DiscoverRecipePhotoCatalog {
         continue;
       }
 
-      for (final title in titles) {
+      final catalogId = asset.split('/').last.split('.').first;
+      for (final title in [...titles, catalogId]) {
         if (title is! String) continue;
 
         final key = normalize(title);
@@ -70,15 +77,21 @@ class DiscoverRecipePhotoCatalog {
       final raw = await rootBundle.loadString(
         'assets/recipe_catalog/recipes.json',
       );
-      return parse(raw);
+      final catalog = parse(raw);
+      if (catalog.isNotEmpty) _catalog = catalog;
+      return catalog;
     } catch (_) {
       return const {};
+    } finally {
+      _loading = null;
     }
   }
 
-  static Future<String?> resolve(String title) async {
-    final catalog = await (_cached ??= _load());
-    return catalog[normalize(title)];
+  static Future<String?> resolve(String title) {
+    final key = normalize(title);
+    final catalog = _catalog;
+    if (catalog != null) return Future.value(catalog[key]);
+    return (_loading ??= _load()).then((catalog) => catalog[key]);
   }
 }
 
@@ -141,9 +154,10 @@ class _DiscoverRecipeThumbnailState extends State<DiscoverRecipeThumbnail> {
         builder: (context, snapshot) {
           final asset = snapshot.data;
 
-          if (snapshot.connectionState != ConnectionState.done ||
-              snapshot.hasError ||
-              asset == null) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return fallback();
+          }
+          if (snapshot.hasError || asset == null) {
             return fallback();
           }
 

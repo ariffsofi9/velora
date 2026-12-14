@@ -14,7 +14,7 @@ const reply = (status, error, unknown = false) => Response.json({error,
 const routeHeaders = ['authorization', 'content-type'];
 const localFrontendRoutes = new Set(['/workspace/create', '/staff/list', '/staff/remove', '/staff/remove/reconcile',
   '/staff/create', '/staff/revoke', '/staff/redeem', '/staff/reconcile']);
-const localRecipeRoutes = new Set(['/ai/issue', '/ai/generate', '/ai/status', '/recipes/list', '/recipes/get',
+const localRecipeRoutes = new Set(['/ai/issue', '/ai/generate', '/ai/status', '/recipes/history', '/recipes/list', '/recipes/get',
   '/recipes/save', '/recipes/lifecycle', '/recipes/reconcile']);
 const localRecipeOrigin = 'http://localhost:58561';
 const securityHeaders = new Set([...routeHeaders, 'host', 'origin',
@@ -29,7 +29,7 @@ function isLocalFrontendOrigin(origin) {
 
 // The local cap protects ingress. Worker composition supplies shared admission.
 export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, routes,
-  handler, maxConcurrent = 8, admission, realWorker, enableLocalFrontend = false} = {}) {
+  handler, maxConcurrent = 8, admission, realWorker, recipeQualification, enableLocalFrontend = false} = {}) {
   requireBackendProject(projectId, realWorker);
   if (!exactHttpsOrigin(publicOrigin) || !Array.isArray(allowedOrigins) || !allowedOrigins.length ||
       allowedOrigins.length > 20 || allowedOrigins.some(origin => !exactHttpsOrigin(origin)) ||
@@ -77,7 +77,9 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
       const url = new URL(request.url);
       originAllowed = origins.has(origin) || (enableLocalFrontend && (
         (localFrontendRoutes.has(url.pathname) && isLocalFrontendOrigin(origin)) ||
-        (localRecipeRoutes.has(url.pathname) && origin === localRecipeOrigin)
+        (origin === localRecipeOrigin && (localRecipeRoutes.has(url.pathname) ||
+          (recipeQualification !== undefined && url.pathname === '/inventory/reconcile') ||
+          (recipeQualification === 'deduct' && url.pathname === '/inventory/recipe-stock-out')))
       ));
       if (url.origin !== publicOrigin || url.username || url.password || url.search || url.hash || !known.has(url.pathname)) {
         return headers(reply(404, 'not-found'), origin);

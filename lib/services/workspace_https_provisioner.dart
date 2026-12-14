@@ -91,12 +91,15 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
   final Duration timeout, cleanupTimeout;
   final int maxResponseBytes;
 
+  final bool requireVerifiedEmail;
+
   WorkspaceHttpsProvisioner({
     required this.endpoint,
     required this.projectId,
     required String endpointProjectId,
     required this.client,
     required this.currentIdentity,
+    this.requireVerifiedEmail = true,
     required this.identityChanges,
     required this.idToken,
     this.timeout = const Duration(seconds: 15),
@@ -177,11 +180,12 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
     final client = http.Client();
     const timeout = FirebaseOwnerEmailVerification.defaultTimeout;
     try {
-      final verification = FirebaseOwnerEmailVerification(session: session);
-      final token = await verification.freshVerifiedIdToken();
+      await session.ready(timeout);
+      final token = await auth.currentUser?.getIdToken(true).timeout(timeout);
+      session.requireCurrent();
       if (token == null || token.isEmpty) {
         throw const WorkspaceProvisioningException(
-          WorkspaceProvisioningFailure.emailUnverified,
+          WorkspaceProvisioningFailure.unauthenticated,
           outcomeUncertain: false,
         );
       }
@@ -189,17 +193,15 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
         projectId: selectedProfile.projectId,
         uid: uid,
         revision: 0,
-        emailVerified: true,
+        emailVerified: auth.currentUser?.emailVerified == true,
       );
       final provisioner = WorkspaceHttpsProvisioner(
         endpoint: Uri.parse(_realOrigin),
         projectId: selectedProfile.projectId,
         endpointProjectId: AndroidPilotPolicy.approvedProject,
         client: client,
-        currentIdentity: () =>
-            session.isCurrent && auth.currentUser?.emailVerified == true
-            ? identity
-            : null,
+        currentIdentity: () => session.isCurrent ? identity : null,
+        requireVerifiedEmail: false,
         identityChanges: auth.authStateChanges().skip(1).map((_) => null),
         idToken: (_) async => token,
         timeout: const Duration(seconds: 30),
@@ -274,7 +276,7 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
           WorkspaceProvisioningFailure.unauthenticated,
         );
       }
-      if (!identity.emailVerified) {
+      if (requireVerifiedEmail && !identity.emailVerified) {
         throw error(
           'email-unverified',
           WorkspaceProvisioningFailure.emailUnverified,

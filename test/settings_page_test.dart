@@ -12,7 +12,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:velora/core/localization/app_language.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/main.dart' show VeloraApp;
-import 'package:velora/core/theme/app_tokens.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/workspace_session_boundary.dart';
@@ -20,6 +19,7 @@ import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/screens/settings/edit_profile_page.dart';
 import 'package:velora/screens/settings/settings_page.dart';
 import 'package:velora/screens/settings/widgets_settings/profile_header_card.dart';
+import 'package:velora/screens/settings/widgets_settings/preferences_settings_card.dart';
 import 'package:velora/screens/settings/widgets_settings/settings_section_card.dart';
 import 'package:velora/services/workspace_session.dart';
 
@@ -317,6 +317,75 @@ Future<void> _closeBusinessInformation(WidgetTester tester) async {
 }
 
 void main() {
+  for (final (width, malay) in [
+    (320.0, true),
+    (360.0, false),
+    (393.0, true),
+    (430.0, false),
+    (768.0, true),
+    (1280.0, false),
+  ]) {
+    testWidgets('Preference sheets select and dismiss at ${width}dp', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 568);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final choices = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: Locale(malay ? 'ms' : 'en'),
+          supportedLocales: AppLanguage.supportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: malay ? AppTheme.dark : AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(2),
+              disableAnimations: true,
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: PreferencesSettingsCard(
+              darkModePrep: null,
+              onOpenAppearance: () {},
+              onThemeChanged: choices.add,
+              onLanguageChanged: choices.add,
+            ),
+          ),
+        ),
+      );
+      for (final (label, value) in [
+        (malay ? 'Penampilan' : 'Appearance', 'dark'),
+        (malay ? 'Bahasa' : 'Language', malay ? 'en' : 'ms'),
+      ]) {
+        final opener = find.text(label);
+        await tester.tap(opener);
+        await tester.pumpAndSettle();
+        final sheet = find.byType(BottomSheet);
+        expect(sheet, findsOneWidget);
+        expect(
+          ModalRoute.of(tester.element(sheet))!.transitionDuration,
+          Duration.zero,
+        );
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+        await tester.tap(opener);
+        await tester.pumpAndSettle();
+        final option = find.byKey(ValueKey('preference-option-$value'));
+        await tester.ensureVisible(option);
+        expect(tester.getSize(option).height, greaterThanOrEqualTo(48));
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        expect(choices.last, value);
+        expect(sheet, findsNothing);
+      }
+      expect(choices, ['dark', malay ? 'en' : 'ms']);
+      expect(tester.takeException(), isNull);
+    });
+  }
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   for (final (width, ms) in [(320.0, false), (430.0, true)]) {
@@ -533,12 +602,8 @@ void main() {
         await tester.pumpWidget(_app(auth, session));
         await tester.pumpAndSettle();
         expect(find.text('actor@example.test'), findsOneWidget);
-        final verified = tester.widget<Text>(find.text('Verified'));
-        expect(verified.style?.color, const Color(0xFF2563EB));
-        final contrast =
-            (AppColors.surface.computeLuminance() + .05) /
-            (AppColors.verified.computeLuminance() + .05);
-        expect(contrast, greaterThanOrEqualTo(4.5));
+        expect(find.text('Verified'), findsNothing);
+        expect(find.text('Email unverified'), findsNothing);
         await _openBusinessInformation(tester);
         await tester.scrollUntilVisible(find.text('Account Role'), 100);
         expect(
@@ -847,7 +912,11 @@ void main() {
       tester,
     ) async {
       final auth = _Auth();
-      final session = kind == 'missing' ? null : _session();
+      final session = kind == 'missing'
+          ? null
+          : _session(
+              role: kind == 'unverified' ? CafeRole.staff : CafeRole.owner,
+            );
       if (kind == 'invalidated') session!.invalidate();
       if (kind == 'wrong-user') auth.user = _User('other');
       if (kind == 'unverified') {
@@ -869,7 +938,7 @@ void main() {
       await tester.scrollUntilVisible(businessEntry, 100);
       expect(tester.widget<ListTile>(businessEntry).onTap, isNull);
       if (kind == 'unverified') {
-        expect(find.text('Email unverified'), findsOneWidget);
+        expect(find.text('Email unverified'), findsNothing);
         expect(find.text('Verified'), findsNothing);
       }
       await tester.scrollUntilVisible(find.text('Team Management'), 100);

@@ -39,9 +39,7 @@ final class WorkspaceInventoryFirebaseTokenProvider {
           currentUser.email != user.email) {
         return null;
       }
-      return _hasBoundClaims(token, session.uid, currentUser.email)
-          ? token
-          : null;
+      return _hasBoundClaims(token, session, currentUser.email) ? token : null;
     } catch (_) {
       return null;
     }
@@ -56,19 +54,29 @@ final class WorkspaceInventoryFirebaseTokenProvider {
         session.uid != session.workspace.uid ||
         session.workspace.cafeId.isEmpty ||
         session.revision < 0 ||
-        !session.emailVerified ||
+        (!session.emailVerified && !_allowsUnverifiedOwner(session)) ||
         !session.matches(_currentSession())) {
       return null;
     }
     final user = _auth.currentUser;
-    return user?.uid == session.uid && user?.emailVerified == true
+    return user?.uid == session.uid &&
+            (user?.emailVerified == true || _allowsUnverifiedOwner(session))
         ? user
         : null;
   }
 
   // This is local admission only. The trusted backend verifies the signature,
   // current account status, and workspace authorization independently.
-  bool _hasBoundClaims(String token, String uid, String? email) {
+  bool _allowsUnverifiedOwner(InventoryHttpsSession session) =>
+      _projectId == HttpsWorkspaceInventory.realProject &&
+      session.workspace.isOwner &&
+      !session.workspace.limitedOffline;
+
+  bool _hasBoundClaims(
+    String token,
+    InventoryHttpsSession session,
+    String? email,
+  ) {
     if (token.length > 8192 || email == null || email.isEmpty) return false;
     final segments = token.split('.');
     if (segments.length != 3 || !segments.every(_segment.hasMatch)) {
@@ -92,9 +100,11 @@ final class WorkspaceInventoryFirebaseTokenProvider {
     final notBefore = claims['nbf'];
     return claims['aud'] == _projectId &&
         claims['iss'] == 'https://securetoken.google.com/$_projectId' &&
-        claims['sub'] == uid &&
+        claims['sub'] == session.uid &&
         claims['email'] == email &&
-        claims['email_verified'] == true &&
+        (claims['email_verified'] == true ||
+            (claims['email_verified'] == false &&
+                _allowsUnverifiedOwner(session))) &&
         expiry is int &&
         expiry > now &&
         expiry <= 253402300799 &&

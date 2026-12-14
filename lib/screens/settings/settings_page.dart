@@ -71,7 +71,8 @@ class _SettingsPageState extends State<SettingsPage> {
       !_loggingOut &&
       widget.workspaceSession?.isActive == true &&
       _auth.currentUser?.uid == widget.workspaceSession?.uid &&
-      _auth.currentUser?.emailVerified == true &&
+      (_auth.currentUser?.emailVerified == true ||
+          (!_contained && widget.workspaceSession?.isOwner == true)) &&
       (!_contained ||
           _pilot!.policy.matchesBinding(
             uid: widget.workspaceSession!.uid,
@@ -124,7 +125,8 @@ class _SettingsPageState extends State<SettingsPage> {
           (user) {
             if (!currentBinding()) return;
             if (user?.uid != widget.workspaceSession?.uid ||
-                user?.emailVerified != true ||
+                (user?.emailVerified != true &&
+                    (_contained || session?.isOwner != true)) ||
                 (_contained && sawIdentity)) {
               _invalidatePresentation();
               widget.workspaceSession?.invalidate();
@@ -351,7 +353,7 @@ class _SettingsPageState extends State<SettingsPage> {
         identical(session, widget.workspaceSession) &&
         session.canReadCached &&
         auth.currentUser?.uid == user.uid &&
-        auth.currentUser?.emailVerified == true &&
+        (auth.currentUser?.emailVerified == true || session.isOwner) &&
         (_pilot?.policy.isValid ?? true) &&
         !_contained &&
         _allows(AndroidPilotCapability.profileWrites);
@@ -404,7 +406,6 @@ class _SettingsPageState extends State<SettingsPage> {
           builder: (_) => EditProfilePage(
             displayName: initialName,
             email: initialEmail,
-            emailVerified: account.emailVerified,
             imageBytes: avatar?.imageBytes,
             authorityChanges: session,
             canSaveChanges: current,
@@ -576,9 +577,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final authorized = _authorized;
     final user = authorized ? _auth.currentUser : null;
     final workspace = authorized ? widget.workspaceSession : null;
-    final matchingAccount =
-        widget.workspaceSession != null &&
-        _auth.currentUser?.uid == widget.workspaceSession!.uid;
     final ms = Localizations.localeOf(context).languageCode == 'ms';
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -674,10 +672,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 SettingsSectionCard(
                   title: ms ? 'Perniagaan' : 'Business',
                   children: [
-                    if (!authorized &&
-                        matchingAccount &&
-                        _auth.currentUser?.emailVerified == false)
-                      const Text('Email unverified'),
                     if (!authorized || workspace == null)
                       const _AccountTile(
                         icon: Icons.admin_panel_settings_outlined,
