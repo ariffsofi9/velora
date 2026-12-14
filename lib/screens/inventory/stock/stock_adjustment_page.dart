@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import '../widgets_inventory/catalog_ingredient_text.dart';
 import '../widgets_inventory/item_detail_hero.dart';
 import 'dart:math';
@@ -600,7 +601,10 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                     children: [
                       _BalanceRow(
                         label: tr('Current stock', 'Stok semasa'),
-                        value: '${item.quantity} ${item.unit}',
+                        value: inventoryQuantityDisplay(
+                          item.quantity,
+                          item.unit,
+                        ),
                       ),
                       const SizedBox(height: 10),
                       _BalanceRow(
@@ -608,7 +612,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                         value: quantity == null
                             ? '—'
                             : '${stockOut ? '−' : '+'}'
-                                  '$quantity ${item.unit}',
+                                  '${inventoryQuantityDisplay(quantity, item.unit)}',
                         color: stockOut
                             ? Theme.of(context).colorScheme.primary
                             : AppColors.success,
@@ -622,7 +626,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                             : tr('New stock balance', 'Baki stok baharu'),
                         value: preview == null
                             ? '— ${item.unit}'
-                            : '$preview ${item.unit}',
+                            : inventoryQuantityDisplay(preview, item.unit),
                         emphasized: true,
                         valueKey: const ValueKey('stock-result-preview'),
                       ),
@@ -826,7 +830,9 @@ class _ItemSummary extends StatelessWidget {
                 style: TextStyle(color: colors.onSurfaceVariant),
               ),
               const SizedBox(height: 4),
-              Text('$stockLabel: ${item.quantity} ${item.unit}'),
+              Text(
+                '$stockLabel: ${inventoryQuantityDisplay(item.quantity, item.unit)}',
+              ),
             ],
           ),
         ),

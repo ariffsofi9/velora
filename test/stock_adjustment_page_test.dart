@@ -864,7 +864,15 @@ void main() {
             .first,
       );
 
-      expect(tester.widget<Text>(preview).data, '$remaining ${entry.$1}');
+      final expectedBalance = switch ((remaining, entry.$1)) {
+        (2000, 'g') => '2 kg',
+        (1250, 'g') => '1.25 kg',
+        (2000, 'ml') => '2 L',
+        (1250, 'ml') => '1.25 L',
+        _ => '$remaining ${entry.$1}',
+      };
+
+      expect(tester.widget<Text>(preview).data, expectedBalance);
 
       await submit(tester, entry.$3);
       await tester.pumpAndSettle();

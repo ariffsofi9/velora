@@ -1,52 +1,85 @@
 {
-  "name": "velora-admission-review",
-  "main": "worker-entry.mjs",
-  "compatibility_date": "2026-06-11",
-  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
-  "workers_dev": false,
-  "preview_urls": false,
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AdmissionCoordinator"] }],
-  "env": {
-    "test": {
-      "name": "velora-admission-test",
-      "vars": {
-        "VELORA_ENVIRONMENT": "test",
-        "VELORA_FIREBASE_PROJECT": "velora-spark-test",
-        "VELORA_PUBLIC_ORIGIN": "https://velora-test.invalid",
-        "ADMISSION_PROJECT_LIMIT": "8",
-        "ADMISSION_PRE_AUTH_LIMIT": "2",
-        "ADMISSION_UID_LIMIT": "2"
-      },
-      "durable_objects": { "bindings": [{ "name": "ADMISSION", "class_name": "AdmissionCoordinator" }] }
-    },
-    "real": {
-      "name": "rest-api",
-      "workers_dev": true,
-      "preview_urls": false,
-      "observability": {
-        "enabled": true,
-        "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": true },
-        "traces": { "enabled": false }
-      },
-      "vars": {
-        "VELORA_ENVIRONMENT": "real",
-        "VELORA_FIREBASE_PROJECT": "velora-73222",
-        "VELORA_DISCOVER_AI": "v1",
-        "VELORA_SAVED_RECIPES": "v1",
-        "BREVO_SENDER_EMAIL": "velorasmartinventory@gmail.com",
-        "BREVO_SENDER_NAME": "VELORA",
-        "VELORA_PUBLIC_ORIGIN": "https://rest-api.velora-smart-inventory.workers.dev",
-        "VELORA_ENABLE_LOCAL_FRONTEND": "true",
-        "ADMISSION_PROJECT_LIMIT": "8",
-        "ADMISSION_PRE_AUTH_LIMIT": "2",
-        "ADMISSION_UID_LIMIT": "2"
-      },
-      "services": [{
-        "binding": "VELORA_GOOGLE_TOKEN_SOURCE",
-        "service": "velora-google-token-source-real",
-        "entrypoint": "GoogleTokenSource"
-      }],
-      "durable_objects": { "bindings": [{ "name": "ADMISSION", "class_name": "AdmissionCoordinator" }] }
-    }
-  }
+    "name":  "velora-admission-review",
+    "main":  "worker-entry.mjs",
+    "compatibility_date":  "2026-06-11",
+    "compatibility_flags":  [
+                                "nodejs_compat",
+                                "enable_request_signal"
+                            ],
+    "workers_dev":  false,
+    "preview_urls":  false,
+    "migrations":  [
+                       {
+                           "tag":  "v1",
+                           "new_sqlite_classes":  [
+                                                      "AdmissionCoordinator"
+                                                  ]
+                       }
+                   ],
+    "env":  {
+                "test":  {
+                             "name":  "velora-admission-test",
+                             "vars":  {
+                                          "VELORA_ENVIRONMENT":  "test",
+                                          "VELORA_FIREBASE_PROJECT":  "velora-spark-test",
+                                          "VELORA_PUBLIC_ORIGIN":  "https://velora-test.invalid",
+                                          "ADMISSION_PROJECT_LIMIT":  "8",
+                                          "ADMISSION_PRE_AUTH_LIMIT":  "2",
+                                          "ADMISSION_UID_LIMIT":  "2"
+                                      },
+                             "durable_objects":  {
+                                                     "bindings":  [
+                                                                      {
+                                                                          "name":  "ADMISSION",
+                                                                          "class_name":  "AdmissionCoordinator"
+                                                                      }
+                                                                  ]
+                                                 }
+                         },
+                "real":  {
+                             "name":  "rest-api",
+                             "workers_dev":  true,
+                             "preview_urls":  false,
+                             "observability":  {
+                                                   "enabled":  true,
+                                                   "logs":  {
+                                                                "enabled":  true,
+                                                                "head_sampling_rate":  1,
+                                                                "invocation_logs":  true
+                                                            },
+                                                   "traces":  {
+                                                                  "enabled":  false
+                                                              }
+                                               },
+                             "vars":  {
+                                          "VELORA_ENVIRONMENT":  "real",
+                                          "VELORA_FIREBASE_PROJECT":  "velora-73222",
+                                          "VELORA_DISCOVER_AI":  "v1",
+                                          "VELORA_SAVED_RECIPES":  "v1",
+                                          "BREVO_SENDER_EMAIL":  "velorasmartinventory@gmail.com",
+                                          "BREVO_SENDER_NAME":  "VELORA",
+                                          "VELORA_PUBLIC_ORIGIN":  "https://rest-api.velora-smart-inventory.workers.dev",
+                                          "VELORA_ENABLE_LOCAL_FRONTEND":  "true",
+                                          "ADMISSION_PROJECT_LIMIT":  "8",
+                                          "ADMISSION_PRE_AUTH_LIMIT":  "2",
+                                          "ADMISSION_UID_LIMIT":  "2"
+                                      },
+                             "services":  [
+                                              {
+                                                  "binding":  "VELORA_GOOGLE_TOKEN_SOURCE",
+                                                  "service":  "velora-google-token-source-real",
+                                                  "entrypoint":  "GoogleTokenSource",
+                                                  "environment":  "production"
+                                              }
+                                          ],
+                             "durable_objects":  {
+                                                     "bindings":  [
+                                                                      {
+                                                                          "name":  "ADMISSION",
+                                                                          "class_name":  "AdmissionCoordinator"
+                                                                      }
+                                                                  ]
+                                                 }
+                         }
+            }
 }

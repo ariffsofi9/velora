@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import '../../core/theme/app_tokens.dart';
 import 'package:flutter/material.dart';
 
@@ -66,7 +67,7 @@ class NearExpirySection extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            '${item.quantity} ${item.unit} \u00b7 ${daysLeftText(item.expiryDate)}',
+                            '${inventoryQuantityDisplay(item.quantity, item.unit)} \u00b7 ${daysLeftText(item.expiryDate)}',
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
                         ],

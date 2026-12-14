@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import '../inventory/widgets_inventory/catalog_ingredient_text.dart';
 import '../../core/theme/app_tokens.dart';
 import 'dart:async';
@@ -697,7 +698,10 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                               ),
                               const SizedBox(height: AppSpacing.xs),
                               Text(
-                                '${item.quantity} ${item.unit}',
+                                inventoryQuantityDisplay(
+                                  item.quantity,
+                                  item.unit,
+                                ),
                                 textAlign: TextAlign.center,
                                 style: text.bodySmall?.copyWith(
                                   fontSize: 11,

@@ -86,7 +86,7 @@ final _scopes = Expando<_Scope>('secure AI transport evidence');
 /// Configure the containing service's timeout above completionBudget so this
 /// adapter can classify uncertainty and finish bounded cleanup first.
 class SecureAiHttpsTransport
-    implements SecureAiTransport, SecureAiResultRecovery {
+    implements SecureAiTransport, SecureAiResultRecovery, SecureAiQuotaReader {
   final AndroidPilotPolicy pilotPolicy;
   bool get _policyAllowed =>
       pilotPolicy.state == AndroidPilotState.normal ||
@@ -178,6 +178,32 @@ class SecureAiHttpsTransport
     if (!s.workspace.isActive || !s.matches(currentSession())) {
       throw _error('aborted', unknown: unknown);
     }
+  }
+
+  @override
+  Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session) async {
+    if (!available || projectId != HttpsWorkspaceInventory.realProject) {
+      return null;
+    }
+    final captured = _capture();
+    if (!identical(captured.workspace, session)) throw _error('aborted');
+    final raw = await _call(
+      '/ai/quota',
+      session.mutationData,
+      captured,
+      onDispatch: () {},
+    );
+    final limit = raw['dailyLimit'];
+    final remaining = raw['remaining'];
+    if (raw['schemaVersion'] != 1 ||
+        limit is! int ||
+        limit <= 0 ||
+        remaining is! int ||
+        remaining < 0 ||
+        remaining > limit) {
+      throw _error('data-loss');
+    }
+    return (dailyLimit: limit, remaining: remaining);
   }
 
   @override
@@ -386,7 +412,14 @@ class SecureAiHttpsTransport
           state.uncertain ||
           validating ||
           (e is SecureAiHttpsException ? e.outcomeUnknown : dispatched);
-      if (owned && unknown) {
+      final replayRecovery =
+          projectId == HttpsWorkspaceInventory.realProject &&
+          owned &&
+          dispatched &&
+          input['operation'] == 'generate' &&
+          e is SecureAiHttpsException &&
+          e.code == 'already-exists';
+      if (owned && (unknown || replayRecovery)) {
         state.uncertain = true;
         if (input['operation'] == 'generate' && dispatched) {
           state.uncertainTicket = input['ticketId'] as String;

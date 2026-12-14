@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'dart:convert';
 import 'dart:math';
 
@@ -47,7 +48,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
   bool _ingredientsExpanded = false;
   bool _cooking = false;
   static const int _visibleIngredientLimit = 3;
-  late final Listenable _changes = Listenable.merge([
+  late Listenable _changes = Listenable.merge([
     widget.inventory,
     widget.access,
   ]);
@@ -59,6 +60,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
   @override
   void didUpdateWidget(covariant WorkspaceRecipeDetails oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.inventory != widget.inventory ||
+        oldWidget.access != widget.access) {
+      _changes = Listenable.merge([widget.inventory, widget.access]);
+    }
 
     if (oldWidget.recipe != widget.recipe) {
       _ingredientsExpanded = false;
@@ -138,7 +143,8 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     RecipeAvailability.insufficient =>
       ms ? 'Stok tidak mencukupi' : 'Insufficient stock',
     RecipeAvailability.expired => ms ? 'Telah luput' : 'Expired',
-    RecipeAvailability.unsupported => ms ? 'Semak kuantiti' : 'Check quantity',
+    RecipeAvailability.unsupported =>
+      ms ? 'Kuantiti atau unit tidak disokong' : 'Unsupported quantity or unit',
     RecipeAvailability.unknown =>
       ms ? 'Stok belum disahkan' : 'Stock unverified',
   };
@@ -194,7 +200,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     child: Divider(height: 1),
   );
 
-  Widget _stepper(bool ms, [VoidCallback? updateSheet]) {
+  Widget _stepper(bool ms, VoidCallback updateSheet, {required bool enabled}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -226,20 +232,16 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
         control(
           icon: Icons.remove,
           tooltip: ms ? 'Kurangkan hidangan' : 'Decrease portions',
-          onPressed: _portions <= 1
+          onPressed: !enabled || _portions <= 1
               ? null
               : () {
                   setState(() => _portions--);
-                  updateSheet?.call();
+                  updateSheet();
                 },
         ),
         Flexible(
           child: Text(
-            updateSheet != null
-                ? '$_portions×'
-                : ms
-                ? '$_portions hidangan'
-                : '$_portions ${_portions == 1 ? 'portion' : 'portions'}',
+            '$_portions×',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 12,
@@ -250,11 +252,11 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
         control(
           icon: Icons.add,
           tooltip: ms ? 'Tambah hidangan' : 'Increase portions',
-          onPressed: _portions >= 20
+          onPressed: !enabled || _portions >= 20
               ? null
               : () {
                   setState(() => _portions++);
-                  updateSheet?.call();
+                  updateSheet();
                 },
         ),
       ],
@@ -351,6 +353,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 widget.inventory.value,
                 now,
                 portions: 1,
+                allowUnitNormalization: true,
               );
 
               final available = row.status == RecipeAvailability.available;
@@ -358,7 +361,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
               final details = [
                 _label(row.status, ms),
                 if (row.item case final item?)
-                  '${item.quantity} ${item.unit} ${ms ? 'dalam stok' : 'in stock'}',
+                  '${inventoryQuantityDisplay(item.quantity, item.unit)} ${ms ? 'dalam stok' : 'in stock'}',
                 if (row.shortage case final shortage?)
                   '${ms ? 'Kekurangan' : 'Shortage'} $shortage',
               ];
@@ -525,6 +528,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     final recipe = widget.recipe;
     final transport = widget.cookNow;
     final enabled = transport?.supportsRecipeStockOut == true;
+    final reviewChanges = Listenable.merge([
+      _changes,
+      transport?.currentSession()?.workspace,
+    ]);
     String? operationId;
     String? submittedPlan;
     String? feedback;
@@ -548,7 +555,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
       showDragHandle: true,
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) => ListenableBuilder(
-          listenable: _changes,
+          listenable: reviewChanges,
           builder: (context, _) {
             final hasAccess = current();
             final now = DateTime.now();
@@ -589,7 +596,12 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 : jsonEncode([portions, plan.ingredients, plan.requirements]);
 
             Future<void> confirm() async {
-              if (!current() || _cooking || finished) return;
+              if (!current() ||
+                  transport?.canAccessRecipeStockOut != true ||
+                  _cooking ||
+                  finished) {
+                return;
+              }
               if (!uncertain) {
                 final latest = recipeStockOutPlan(
                   recipe,
@@ -682,148 +694,190 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                     maxWidth: 520,
                     maxHeight: MediaQuery.sizeOf(context).height * .82,
                   ),
-                  child: SingleChildScrollView(
+                  child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                ms ? 'Masak Sekarang' : 'Cook Now',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            CloseButton(
-                              onPressed: () => Navigator.pop(context),
-                            ),
-                          ],
-                        ),
-                        if (!hasAccess)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              ms
-                                  ? 'Akses ruang kerja telah berubah.'
-                                  : 'Workspace access has changed.',
-                              style: small,
-                            ),
-                          )
-                        else ...[
-                          Text(
-                            recipeTitleForDisplay(
-                              widget.recipe.title,
-                              ms ? 'ms' : 'en',
-                            ),
-                            style: small?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              Text(
-                                ms ? 'Kuantiti resipi' : 'Recipe quantity',
-                                style: _sectionStyle(context),
-                              ),
-                              _stepper(ms, () => setSheetState(() {})),
-                            ],
-                          ),
-                          Text(
-                            ms
-                                ? 'Berapa kali resipi ini ingin disediakan?'
-                                : 'How many times to prepare this recipe?',
-                            style: small?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Divider(height: 1),
-                          const SizedBox(height: 16),
-                          Text(
-                            ms ? 'Stok untuk ditolak' : 'Stock to deduct',
-                            style: _sectionStyle(context),
-                          ),
-                          const SizedBox(height: 8),
-                          if (rows != null)
-                            for (final entry in rows.indexed)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 7,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                        Flexible(
+                          child: SingleChildScrollView(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
                                   children: [
                                     Expanded(
-                                      flex: 5,
-                                      child: CatalogIngredientText(
-                                        entry.$2.item,
-                                        fallback: ms
-                                            ? 'Bahan tiada'
-                                            : 'Unavailable',
-                                        style: small?.copyWith(
-                                          color: colors.onSurface,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      flex: 3,
                                       child: Text(
-                                        '−${entry.$2.required}',
-                                        textAlign: TextAlign.end,
-                                        style: small?.copyWith(
-                                          color: colors.onSurface,
-                                        ),
+                                        ms ? 'Masak Sekarang' : 'Cook Now',
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
-                                    Tooltip(
-                                      message: _label(entry.$2.status, ms),
-                                      child: Icon(
-                                        entry.$2.status ==
-                                                RecipeAvailability.available
-                                            ? Icons.check_circle_outline
-                                            : Icons.info_outline,
-                                        size: 15,
-                                        color: _statusColor(
-                                          context,
-                                          entry.$2.status,
-                                        ),
-                                        semanticLabel: _label(
-                                          entry.$2.status,
-                                          ms,
-                                        ),
-                                      ),
+                                    CloseButton(
+                                      onPressed: () => Navigator.pop(context),
                                     ),
                                   ],
                                 ),
-                              ),
-                          if (!ready) ...[
-                            const SizedBox(height: 8),
-                            _statusLine(
-                              context,
-                              icon: Icons.info_outline,
-                              text: widget.inventory.value == null
-                                  ? _label(RecipeAvailability.unknown, ms)
-                                  : (ms ? 'Semak bahan' : 'Check ingredients'),
-                              color: _statusColor(
-                                context,
-                                widget.inventory.value == null
-                                    ? RecipeAvailability.unknown
-                                    : RecipeAvailability.insufficient,
-                              ),
+                                if (!hasAccess)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 12),
+                                    child: Text(
+                                      ms
+                                          ? 'Akses ruang kerja telah berubah.'
+                                          : 'Workspace access has changed.',
+                                      style: small,
+                                    ),
+                                  )
+                                else ...[
+                                  Text(
+                                    recipeTitleForDisplay(
+                                      widget.recipe.title,
+                                      ms ? 'ms' : 'en',
+                                    ),
+                                    style: small?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    alignment: WrapAlignment.spaceBetween,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    children: [
+                                      Text(
+                                        ms ? 'Hidangan' : 'Servings',
+                                        style: _sectionStyle(context),
+                                      ),
+                                      _stepper(
+                                        ms,
+                                        () => setSheetState(() {}),
+                                        enabled:
+                                            !_cooking &&
+                                            !uncertain &&
+                                            !finished,
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    ms
+                                        ? '1× menggunakan kuantiti asal resipi.'
+                                        : '1× uses the original recipe quantities.',
+                                    style: small?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  const Divider(height: 1),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    ms
+                                        ? 'Stok untuk ditolak'
+                                        : 'Stock to deduct',
+                                    style: _sectionStyle(context),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  if (rows != null)
+                                    for (final row in rows)
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 7,
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Expanded(
+                                              flex: 5,
+                                              child: CatalogIngredientText(
+                                                row.item,
+                                                fallback: ms
+                                                    ? 'Bahan tiada'
+                                                    : 'Unavailable',
+                                                style: small?.copyWith(
+                                                  color: colors.onSurface,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              flex: 3,
+                                              child: Text(
+                                                [
+                                                  ms
+                                                      ? 'Perlu: ${row.required}'
+                                                      : 'Required: ${row.required}',
+                                                  if (row.available
+                                                      case final available?)
+                                                    ms
+                                                        ? 'Ada: $available'
+                                                        : 'Available: $available',
+                                                  if (row.status !=
+                                                      RecipeAvailability
+                                                          .available)
+                                                    _label(row.status, ms),
+                                                ].join('\n'),
+                                                textAlign: TextAlign.end,
+                                                style: small?.copyWith(
+                                                  color: colors.onSurface,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Tooltip(
+                                              message: _label(row.status, ms),
+                                              child: Icon(
+                                                row.status ==
+                                                        RecipeAvailability
+                                                            .available
+                                                    ? Icons.check_circle_outline
+                                                    : Icons.info_outline,
+                                                size: 15,
+                                                color: _statusColor(
+                                                  context,
+                                                  row.status,
+                                                ),
+                                                semanticLabel: _label(
+                                                  row.status,
+                                                  ms,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  if (!ready || (enabled && plan == null)) ...[
+                                    const SizedBox(height: 8),
+                                    _statusLine(
+                                      context,
+                                      icon: Icons.info_outline,
+                                      text: widget.inventory.value == null
+                                          ? _label(
+                                              RecipeAvailability.unknown,
+                                              ms,
+                                            )
+                                          : (ms
+                                                ? 'Semak bahan'
+                                                : 'Check ingredients'),
+                                      color: _statusColor(
+                                        context,
+                                        widget.inventory.value == null
+                                            ? RecipeAvailability.unknown
+                                            : RecipeAvailability.insufficient,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ],
                             ),
-                          ],
+                          ),
+                        ),
+                        if (hasAccess) ...[
                           const SizedBox(height: 12),
                           const Divider(height: 1),
                           const SizedBox(height: 12),
@@ -844,6 +898,8 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                           FilledButton(
                             onPressed:
                                 hasAccess &&
+                                    transport?.canAccessRecipeStockOut ==
+                                        true &&
                                     (plan != null || uncertain) &&
                                     !_cooking &&
                                     !finished
@@ -1064,7 +1120,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                         : _label(declared[item.name]!, ms),
                                   ),
                                   trailing: Text(
-                                    '${item.quantity} ${item.unit}',
+                                    inventoryQuantityDisplay(
+                                      item.quantity,
+                                      item.unit,
+                                    ),
                                   ),
                                 ),
                             ],

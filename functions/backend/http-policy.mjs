@@ -14,7 +14,7 @@ const reply = (status, error, unknown = false) => Response.json({error,
 const routeHeaders = ['authorization', 'content-type'];
 const localFrontendRoutes = new Set(['/workspace/create', '/staff/list', '/staff/remove', '/staff/remove/reconcile',
   '/staff/create', '/staff/revoke', '/staff/redeem', '/staff/reconcile']);
-const localRecipeRoutes = new Set(['/ai/issue', '/ai/generate', '/ai/status', '/recipes/history', '/recipes/list', '/recipes/get',
+const localRecipeRoutes = new Set(['/ai/issue', '/ai/generate', '/ai/status', '/ai/quota', '/recipes/history', '/recipes/list', '/recipes/get',
   '/recipes/save', '/recipes/lifecycle', '/recipes/reconcile']);
 const localRecipeOrigin = 'http://localhost:58561';
 const securityHeaders = new Set([...routeHeaders, 'host', 'origin',
@@ -78,7 +78,7 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
       originAllowed = origins.has(origin) || (enableLocalFrontend && (
         (localFrontendRoutes.has(url.pathname) && isLocalFrontendOrigin(origin)) ||
         (origin === localRecipeOrigin && (localRecipeRoutes.has(url.pathname) ||
-          (recipeQualification !== undefined && url.pathname === '/inventory/reconcile') ||
+          (['deduct', 'observe'].includes(recipeQualification) && url.pathname === '/inventory/reconcile') ||
           (recipeQualification === 'deduct' && url.pathname === '/inventory/recipe-stock-out')))
       ));
       if (url.origin !== publicOrigin || url.username || url.password || url.search || url.hash || !known.has(url.pathname)) {

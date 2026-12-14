@@ -39,11 +39,23 @@ export function createWorkerGeminiDependencies(
   if (typeof fetcher !== 'function') throw unavailable();
 
   const getSecret = () => {
-    const key = env?.VELORA_GEMINI_API_KEY;
-    return typeof key === 'string' &&
-      /^[A-Za-z0-9_-]{16,256}$/.test(key)
-      ? key
-      : null;
+    const raw = env?.VELORA_GEMINI_API_KEY;
+    if (raw === undefined || raw === null) {
+      return null;
+    }
+    if (typeof raw !== 'string') {
+      return null;
+    }
+    if (!raw.trim()) {
+      return null;
+    }
+    let key = raw.trim();
+    if ((key.startsWith('"') && key.endsWith('"')) ||
+        (key.startsWith("'") && key.endsWith("'"))) {
+      key = key.slice(1, -1).trim();
+    }
+    const ready = /^[A-Za-z0-9_-]{16,256}$/.test(key);
+    return ready ? key : null;
   };
 
   const transport = async (

@@ -95,6 +95,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   bool _loading = false;
   int _recipeCount = 3;
   int? _resultRequested;
+  bool _showResultCount = true;
+  SecureAiDailyQuota? _dailyQuota;
+  int _quotaRevision = 0;
   bool _cancelled = false;
   int _revision = 0;
   int _restoreEpoch = 0;
@@ -238,7 +241,35 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     widget.archivedRecipe?.addListener(_recipeArchived);
     widget.restoredRecipe?.addListener(_recipeRestored);
     widget.workspaceSession?.addListener(_reconcileRestoredBookmarks);
+    widget.workspaceSession?.addListener(_quotaAuthorityChanged);
     _restoreResult();
+    unawaited(_refreshQuota());
+  }
+
+  void _quotaAuthorityChanged() {
+    setState(() => _dailyQuota = null);
+    unawaited(_refreshQuota());
+  }
+
+  Future<void> _refreshQuota() async {
+    final revision = ++_quotaRevision;
+    final session = widget.workspaceSession;
+    final service = widget.service;
+    if (session == null ||
+        !session.isActive ||
+        !identical(service.currentSession(), session)) {
+      return;
+    }
+    final authorityRevision = session.authorityRevision;
+    final quota = await service.readDailyQuota(session);
+    if (!mounted ||
+        revision != _quotaRevision ||
+        !session.isActive ||
+        session.authorityRevision != authorityRevision ||
+        !identical(service.currentSession(), session)) {
+      return;
+    }
+    if (_dailyQuota != quota) setState(() => _dailyQuota = quota);
   }
 
   SavedRecipeContent _content(SecureAiRecipe recipe) =>
@@ -710,6 +741,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession)) {
       oldWidget.workspaceSession?.removeListener(_reconcileRestoredBookmarks);
       widget.workspaceSession?.addListener(_reconcileRestoredBookmarks);
+      oldWidget.workspaceSession?.removeListener(_quotaAuthorityChanged);
+      widget.workspaceSession?.addListener(_quotaAuthorityChanged);
     }
     if (!identical(oldWidget.archivedRecipe, widget.archivedRecipe)) {
       _bookmarkEpoch++;
@@ -732,9 +765,12 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _result = null;
       _resultInventory = null;
       _resultRequested = null;
+      _showResultCount = true;
+      _dailyQuota = null;
       _saved.clear();
       _message = null;
       _restoreResult();
+      unawaited(_refreshQuota());
     } else if (widget.canonical) {
       _reconcileRestoredBookmarks();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -757,6 +793,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     widget.archivedRecipe?.removeListener(_recipeArchived);
     widget.restoredRecipe?.removeListener(_recipeRestored);
     widget.workspaceSession?.removeListener(_reconcileRestoredBookmarks);
+    widget.workspaceSession?.removeListener(_quotaAuthorityChanged);
     _revision++;
     _invalidateDetails();
     super.dispose();
@@ -766,9 +803,10 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     if (_loading || !_canGenerate) return;
     final revision = ++_revision;
     final session = widget.workspaceSession;
+    final service = widget.service;
     if (session == null ||
         !session.isActive ||
-        !identical(widget.service.currentSession(), session)) {
+        !identical(service.currentSession(), session)) {
       return;
     }
     final requested = widget.canonical ? _recipeCount : 1;
@@ -782,14 +820,10 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _cancelled = false;
       _canRetry = false;
       _message = null;
-      if (!widget.canonical) {
-        _saved.clear();
-        _result = null;
-      }
+      _showResultCount = false;
     });
     try {
-      final result =
-          cached ?? await widget.service.generate(maxRecipes: requested);
+      final result = cached ?? await service.generate(maxRecipes: requested);
       if (!mounted ||
           revision != _revision ||
           _cancelled ||
@@ -809,6 +843,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         if (widget.canonical || _matchesInventory(result)) {
           _saved.clear();
           _result = result;
+          _showResultCount = true;
           if (widget.canonical) {
             final stock = widget.ingredients;
             _resultInventory = stock == null ? null : Map.unmodifiable(stock);
@@ -829,15 +864,15 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
               final titles = _recipeTitles(result);
               if (result.requested != requested) {
                 _message = Localizations.localeOf(context).languageCode == 'ms'
-                    ? 'Hasil permintaan terdahulu dipulihkan.'
-                    : 'Recovered results from your earlier request.';
+                    ? 'Resipi terdahulu dipulihkan.'
+                    : 'Previous recipes restored.';
               } else if (!result.isDemo &&
                   (titles.length < result.requested ||
                       (titles.isNotEmpty &&
                           titles.every(previousTitles.contains)))) {
                 _message = Localizations.localeOf(context).languageCode == 'ms'
-                    ? 'Hanya sedikit resipi berbeza ditemui.'
-                    : 'Only a few different recipes were returned.';
+                    ? 'Bilangan resipi tersedia terhad.'
+                    : 'Fewer recipes available.';
               }
             }
           }
@@ -894,8 +929,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                 : 'This AI ticket expired. No automatic replacement was issued.',
           SecureAiFailure.replayed =>
             ms
-                ? 'Tiket AI ini sudah digunakan. Hasil tidak dapat diperoleh.'
-                : 'This AI ticket was already used. Results cannot be retrieved.',
+                ? 'Resipi tidak tersedia. Cuba lagi nanti.'
+                : 'Unable to retrieve recipes. Please try again later.',
           SecureAiFailure.invalidRequest =>
             ms
                 ? 'Permintaan AI tidak sah. Tiada percubaan semula automatik.'
@@ -942,6 +977,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       if (mounted && revision == _revision) {
         setState(() => _loading = false);
       }
+      if (mounted &&
+          identical(widget.workspaceSession, session) &&
+          identical(widget.service, service)) {
+        unawaited(_refreshQuota());
+      }
     }
   }
 
@@ -960,6 +1000,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     if (!canRead) _invalidateDetails();
     final hasRecipes = _result?.recipes.isNotEmpty == true;
     final compactStatus = Theme.of(context).textTheme.bodySmall;
+    final quota = active ? _dailyQuota : null;
     final loadingLabel = ms
         ? 'Cadangan sedang dimuatkan…'
         : 'Loading suggestions…';
@@ -1149,6 +1190,16 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                   : 'Generate Recipes',
             ),
           ),
+        if (quota != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            ms
+                ? 'Kuota AI harian: Baki ${quota.remaining}/${quota.dailyLimit}'
+                : 'Daily AI quota: ${quota.remaining}/${quota.dailyLimit} remaining',
+            textAlign: TextAlign.center,
+            style: compactStatus,
+          ),
+        ],
       ],
     );
 
@@ -1277,6 +1328,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
               style: widget.canonical ? compactStatus : null,
             )
           else if (widget.canonical &&
+              _showResultCount &&
               _resultRequested != null &&
               _result!.recipes.length < _resultRequested!)
             Text(

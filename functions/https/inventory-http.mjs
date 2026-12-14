@@ -11,6 +11,8 @@ import {createAuthenticatedJsonHttp, DOMAIN_HTTP_STATUSES} from './authenticated
 // with every mutation/audit write. The TEST REST prototype is not that adapter.
 // The temporary REAL gate fixes the membership episode and the exact writable item IDs.
 const qualificationOwnerUid = 'cook-now-20j-owner-a';
+export const realRecipeStockOutModes = Object.freeze(['deduct', 'observe', 'production', 'production-observe']);
+export const recipeStockOutDispatchEnabled = mode => mode === 'deduct' || mode === 'production';
 function qualificationOwner({uid, cafeId, itemIds, generation}) {
   if ((uid !== qualificationOwnerUid && uid !== 'cook-now-20j-staff-a') ||
       cafeId !== 'cook-now-20j-a' || generation !== 1 ||
@@ -30,10 +32,10 @@ export function createInventoryHttp({projectId, storeProjectId, verifyIdentity, 
   if (typeof enableRecipeStockOut !== 'boolean' ||
       (enableRecipeStockOut && projectId !== 'velora-spark-test') ||
       (recipeQualification !== undefined &&
-        (projectId !== REAL_PROJECT_ID || !['deduct', 'observe'].includes(recipeQualification)))) {
+        (projectId !== REAL_PROJECT_ID || !realRecipeStockOutModes.includes(recipeQualification)))) {
     throw Error('Invalid recipe stock-out qualification configuration');
   }
-  const qualify = recipeQualification === undefined ? undefined : qualificationOwner;
+  const qualify = ['deduct', 'observe'].includes(recipeQualification) ? qualificationOwner : undefined;
   const compose = operation => ({auth, data}) => operation({auth, data, store, timestamp, toTimestamp, deleteValue});
   const common = {
     projectId, storeProjectId, verifyIdentity, verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs,
@@ -53,12 +55,14 @@ export function createInventoryHttp({projectId, storeProjectId, verifyIdentity, 
       ['/inventory/update', compose(update.updateInventoryItem)],
       ['/inventory/adjust-stock', compose(stock.adjustInventoryStock)],
       ['/inventory/lifecycle', compose(lifecycle.setInventoryLifecycle)],
-      ...(enableRecipeStockOut || recipeQualification === 'deduct' ? [['/inventory/recipe-stock-out',
+      ...(enableRecipeStockOut || recipeStockOutDispatchEnabled(recipeQualification) ? [['/inventory/recipe-stock-out',
         compose(args => stock.recipeStockOut({...args, qualify, now}))]] : []),
     ]),
   });
   const observer = createAuthenticatedJsonHttp({...common, maxRequestBytes: 4160,
-    routes: new Map([['/inventory/reconcile', compose(args => recovery.reconcileInventory({...args, enableRecipeStockOut: enableRecipeStockOut || qualify !== undefined, qualify}))]])});
+    routes: new Map([['/inventory/reconcile', compose(args => recovery.reconcileInventory({
+      ...args, enableRecipeStockOut: enableRecipeStockOut || recipeQualification !== undefined, qualify,
+    }))]])});
   return request => {
     try { if (new URL(request.url).pathname === '/inventory/reconcile') return observer(request); }
     catch { /* Let the existing boundary normalize malformed requests. */ }

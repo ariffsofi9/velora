@@ -42,6 +42,12 @@ abstract interface class SecureAiTransport {
   Future<Object?> call(Map<String, Object> data);
 }
 
+typedef SecureAiDailyQuota = ({int dailyLimit, int remaining});
+
+abstract interface class SecureAiQuotaReader {
+  Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session);
+}
+
 abstract interface class SecureAiResultRecovery {
   Future<SecureAiResult?> recoverPending(
     WorkspaceSession session,
@@ -503,6 +509,26 @@ class SecureAiService {
         !identical(current, captured) ||
         !current!.isActive) {
       throw const SecureAiException(SecureAiFailure.workspaceChanged);
+    }
+  }
+
+  Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session) async {
+    final reader = transport;
+    if (!available ||
+        reader is! SecureAiQuotaReader ||
+        !session.isActive ||
+        !identical(currentSession(), session)) {
+      return null;
+    }
+    final authorityRevision = session.authorityRevision;
+    try {
+      final quota = await (reader as SecureAiQuotaReader)
+          .readDailyQuota(session)
+          .timeout(timeout);
+      _check(session, authorityRevision);
+      return quota;
+    } on Exception {
+      return null;
     }
   }
 

@@ -204,12 +204,26 @@ void main() {
         currentSession: () => f.w,
         transport: f.transport,
       );
+      final dispatch = Completer<void>();
+      final pending = Completer<http.StreamedResponse>();
       f.client.handle = (request) async => switch (request.url.path) {
         '/ai/issue' => response(f.issued()),
+        '/ai/quota' => response({
+          'schemaVersion': 1,
+          'dailyLimit': 10,
+          'remaining': 0,
+          'resetAt': 86400000,
+          'issuanceAvailable': false,
+          'workspaceBusy': true,
+        }),
+        '/ai/generate' => (() {
+          dispatch.complete();
+          return pending.future;
+        })(),
         '/ai/status' => response(generation()),
-        _ => throw http.ClientException('connection lost'),
+        _ => throw StateError('Unexpected route'),
       };
-      await expectLater(
+      final failed = expectLater(
         service.generate(),
         throwsA(
           isA<SecureAiException>().having(
@@ -219,6 +233,17 @@ void main() {
           ),
         ),
       );
+      await dispatch.future;
+      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0));
+      final quotaRequest = f.client.calls.last as http.Request;
+      expect(
+        quotaRequest.headers['authorization'],
+        'Bearer synthetic.token.value',
+      );
+      expect(jsonDecode(quotaRequest.body), f.w.mutationData);
+      pending.completeError(http.ClientException('connection lost'));
+      await failed;
+      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0));
       final recovered = await service.generate(maxRecipes: 3);
       expect(recovered.ticketId, ticketId);
       expect(recovered.requested, 1);
@@ -226,6 +251,8 @@ void main() {
       expect(f.client.calls.map((r) => r.url.path), [
         '/ai/issue',
         '/ai/generate',
+        '/ai/quota',
+        '/ai/quota',
         '/ai/status',
       ]);
       expect(

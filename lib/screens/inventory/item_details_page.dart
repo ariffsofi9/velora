@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'widgets_inventory/item_detail_hero.dart';
 import '../../core/theme/app_tokens.dart';
 
@@ -316,7 +317,7 @@ class ItemDetailsPage extends StatelessWidget {
                   children: [
                     infoRow(
                       ms ? 'Stok semasa' : 'Current Stock',
-                      '${item.quantity} ${item.unit}',
+                      inventoryQuantityDisplay(item.quantity, item.unit),
                     ),
                     infoRow(
                       ms ? 'Status stok' : 'Stock status',

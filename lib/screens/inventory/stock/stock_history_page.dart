@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import '../widgets_inventory/catalog_ingredient_text.dart';
 import '../../../repositories/workspace_activity_repository.dart';
 import '../../../logic/item_history_controller.dart';
@@ -133,7 +134,7 @@ class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
                               ),
                             ),
                             Text(
-                              '${ms ? 'Stok semasa' : 'Current stock'}: ${widget.item.quantity} ${widget.item.unit}',
+                              '${ms ? 'Stok semasa' : 'Current stock'}: ${inventoryQuantityDisplay(widget.item.quantity, widget.item.unit)}',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ],

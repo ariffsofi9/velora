@@ -372,7 +372,35 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult,
+  async function inspectDailyQuota({auth, expected}) {
+    return transaction(async tx => {
+      const {current, records: [oldUser, oldWorkspace]} =
+        await authority(tx, auth, expected,
+          (uid, cafeId) => [
+            userPath(uid),
+            workspacePath(cafeId),
+          ]);
+
+      const time = clock();
+      const day = Math.floor(time / DAY);
+      const user = usage(oldUser, day, current.uid);
+      const workspace = usage(oldWorkspace, day, current.cafeId);
+
+      const userRemaining = Math.max(0, 10 - user.admitted);
+      const workspaceRemaining = Math.max(0, 30 - workspace.admitted);
+
+      return {
+        schemaVersion: 1,
+        dailyLimit: 10,
+        remaining: Math.min(userRemaining, workspaceRemaining),
+        resetAt: (day + 1) * DAY,
+        issuanceAvailable: user.issued < 20 && workspace.issued < 60,
+        workspaceBusy: workspace.lock !== null,
+      };
+    });
+  }
+
+  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};

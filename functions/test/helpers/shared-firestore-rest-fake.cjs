@@ -51,9 +51,10 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
     }
     if (method === 'beginTransaction') {
       assert.equal(parsed.pathname, `/v1/${root}:beginTransaction`);
-      assert.deepEqual(body, {options: {readWrite: {}}});
+      const readOnly = Object.hasOwn(body.options ?? {}, 'readOnly');
+      assert.deepEqual(body, {options: readOnly ? {readOnly: {}} : {readWrite: {}}});
       const transaction = Buffer.from(`synthetic-tx-${++serial}`).toString('base64');
-      transactions.set(transaction, {records: snapshot(), revision});
+      transactions.set(transaction, {records: snapshot(), revision, readOnly});
       return json({transaction});
     }
     assert.equal(typeof body.transaction, 'string');
@@ -128,6 +129,7 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
       return json(rows.length ? rows.map(([path, data]) => ({document: doc(path, data), readTime: instant})) : [{readTime: instant}]);
     }
     assert.equal(method, 'commit');
+    assert.equal(tx.readOnly, false, 'read-only transactions must never commit');
     assert.equal(parsed.pathname, `/v1/${root}:commit`);
     assert.deepEqual(Object.keys(body).sort(), ['transaction', 'writes']);
     const mode = commitModes.shift();

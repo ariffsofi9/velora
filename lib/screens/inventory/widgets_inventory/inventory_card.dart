@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'catalog_ingredient_text.dart';
 import '../../../core/theme/app_tokens.dart';
 
@@ -121,7 +122,7 @@ class InventoryCard extends StatelessWidget {
     );
 
     final quantity = Text(
-      '${item.quantity} ${item.unit}',
+      inventoryQuantityDisplay(item.quantity, item.unit),
       textAlign: TextAlign.end,
       style: style(12, colors.onSurface),
     );

@@ -1,4 +1,5 @@
 import {createApplication} from '../backend/application.mjs';
+import {realRecipeStockOutModes} from '../https/inventory-http.mjs';
 import {createBrevoInvitationDispatch} from '../backend/brevo-invitation-dispatch.mjs';
 import {createDiscoverGenerationRouter} from './discover-provider-router.mjs';
 import {createRealWorkerAccess, REAL_PROJECT_ID} from '../backend/backend-errors.mjs';
@@ -127,11 +128,11 @@ export function createWorkerApplication(env, testDependencies) {
     } catch { /* Missing or invalid configuration leaves code sharing available. */ }
     const qualification = env.VELORA_COOK_NOW_QUALIFICATION;
     const ai = env.VELORA_DISCOVER_AI === 'v1' ? createDiscoverGenerationRouter(env) : undefined;
-    return createApplication({projectId, realWorker, publicOrigin, allowedOrigins: [publicOrigin], admission, emailDispatch,
+    return createApplication({projectId, realWorker, publicOrigin, allowedOrigins: [publicOrigin, 'https://velora-73222.web.app'], admission, emailDispatch,
       onRemovalEmail: outcome => console.log({event: 'staff-removal-email', outcome}),
-      ...(ai?.getSecret() ? {ai} : {}),
+      ...(ai ? {ai} : {}),
       enableInvitationLinks: true,
-      recipeQualification: ['deduct', 'observe'].includes(qualification) ? qualification : undefined,
+      recipeQualification: realRecipeStockOutModes.includes(qualification) ? qualification : undefined,
       enableSavedRecipes: env.VELORA_SAVED_RECIPES === 'v1',
       enableLocalFrontend: env.VELORA_ENABLE_LOCAL_FRONTEND === 'true',
       createRealAccessToken: createWorkloadAccessToken,

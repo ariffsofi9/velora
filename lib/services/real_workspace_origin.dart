@@ -10,7 +10,7 @@ const _localFrontendEnabled = bool.fromEnvironment(
 );
 
 bool isApprovedWorkspaceBrowserOrigin(String origin) =>
-    origin == realWorkspaceOrigin;
+    origin == realWorkspaceOrigin || origin == 'https://velora-73222.web.app';
 
 /// Approved frontend origin for Workspace, Staff, and recipe endpoints.
 /// Direct inventory HTTPS calls use [isApprovedWorkspaceBrowserOrigin].

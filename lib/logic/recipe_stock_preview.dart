@@ -1,3 +1,4 @@
+import 'inventory_quantity_display.dart';
 import '../models/inventory_item.dart';
 import '../models/saved_recipe.dart';
 import 'inventory_business_date.dart';
@@ -120,7 +121,7 @@ previewRecipeAvailability(
       stock,
       now,
       portions: portions,
-      availabilityOnly: true,
+      allowUnitNormalization: true,
     );
     if (row.status == RecipeAvailability.available) {
       nearExpiry |=
@@ -182,6 +183,7 @@ previewRecipeAvailability(
   String required,
   String? shortage,
   String? remaining,
+  String? available,
   InventoryItem? item,
 })
 checkRecipeStock(
@@ -195,11 +197,13 @@ checkRecipeStock(
   final candidate = stock?[ingredient.itemId];
   final item = candidate?.id == ingredient.itemId ? candidate : null;
   var required = '${ingredient.quantity} ${ingredient.unit} × $portions';
+  String? stockAvailable;
   ({
     RecipeAvailability status,
     String required,
     String? shortage,
     String? remaining,
+    String? available,
     InventoryItem? item,
   })
   row(RecipeAvailability status, {String? shortage, String? remaining}) => (
@@ -207,6 +211,7 @@ checkRecipeStock(
     required: required,
     shortage: shortage,
     remaining: remaining,
+    available: stockAvailable,
     item: item,
   );
   try {
@@ -215,13 +220,9 @@ checkRecipeStock(
       ingredient.unit,
       portions,
     );
-    required =
-        '${InventoryQuantityCodec.format(base, ingredient.unit)} ${ingredient.unit}';
+    required = inventoryBaseQuantityDisplay(base, ingredient.unit);
     if (stock == null) return row(RecipeAvailability.unknown);
     if (item == null || item.isArchived) return row(RecipeAvailability.missing);
-    if (InventoryBusinessDate.isExpired(item.expiryDate, now)) {
-      return row(RecipeAvailability.expired);
-    }
     final unit = item.unit;
     if (InventoryQuantityCodec.baseUnit(unit) !=
         InventoryQuantityCodec.baseUnit(ingredient.unit)) {
@@ -231,11 +232,22 @@ checkRecipeStock(
       item.quantity,
       unit,
     );
+    stockAvailable = inventoryBaseQuantityDisplay(available, ingredient.unit);
+    if (InventoryBusinessDate.isExpired(item.expiryDate, now)) {
+      return row(RecipeAvailability.expired);
+    }
+    if (allowUnitNormalization &&
+        item.expiryDate !=
+            InventoryBusinessDate.calendarDate(item.expiryDate)) {
+      return row(RecipeAvailability.unsupported);
+    }
     if (base > available) {
       return row(
         RecipeAvailability.insufficient,
-        shortage:
-            '${InventoryQuantityCodec.format(base - available, ingredient.unit)} ${ingredient.unit}',
+        shortage: inventoryBaseQuantityDisplay(
+          base - available,
+          ingredient.unit,
+        ),
       );
     }
     if (!availabilityOnly &&
@@ -255,14 +267,12 @@ checkRecipeStock(
 
       return row(
         RecipeAvailability.available,
-        remaining:
-            '${InventoryQuantityCodec.format(plan.remainingBase, unit)} $unit',
+        remaining: inventoryBaseQuantityDisplay(plan.remainingBase, unit),
       );
     }
     return row(
       RecipeAvailability.available,
-      remaining:
-          '${InventoryQuantityCodec.format(available - base, unit)} $unit',
+      remaining: inventoryBaseQuantityDisplay(available - base, unit),
     );
   } on FormatException {
     return row(RecipeAvailability.unsupported);

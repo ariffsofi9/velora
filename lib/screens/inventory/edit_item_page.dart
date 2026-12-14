@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import '../../services/android_pilot_policy.dart';
@@ -470,7 +471,7 @@ class _EditItemPageState extends State<EditItemPage> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${_item.quantity} ${_item.unit}',
+                          inventoryQuantityDisplay(_item.quantity, _item.unit),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),

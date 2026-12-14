@@ -71,7 +71,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
     } catch { /* Cleanup cannot resolve uncertainty or replace the original error. */ }
     finally { active = false; }
   }
-  async function runTransaction(callback) {
+  async function runTransaction(callback, readOnly = false) {
     if (typeof callback !== 'function') invalid('invalid-operation');
     const ctx = {active: true, committing: false, originalSet: false};
     function clock() {
@@ -178,6 +178,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
         function stage(path, kind, data) {
           try {
             ensureOpen();
+            if (readOnly) invalid('invalid-write');
             if (pendingReads) invalid('pending-reads');
             const full = name(path);
             if (written.has(full) || writes.length >= 100) invalid('invalid-write');
@@ -313,7 +314,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
           },
         });
         try {
-          const begin = await rpc('beginTransaction', {options: {readWrite: {}}});
+          const begin = await rpc('beginTransaction', {options: readOnly ? {readOnly: {}} : {readWrite: {}}});
           if (!ownKeys(begin, ['transaction']) || !validTransaction(begin.transaction)) invalid('invalid-response');
           transaction = begin.transaction;
           ctx.transaction = transaction;
@@ -323,6 +324,12 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
           if (pendingReads) invalid('pending-reads');
           open = false;
           ctx.readsClosed = true;
+          if (readOnly) {
+            ctx.rollbackStarted = true;
+            await rollback(transaction);
+            check();
+            return result;
+          }
           const committed = await rpc('commit', {transaction, writes});
           try {
             const results = committed?.writeResults === undefined && !writes.length ? [] : committed?.writeResults;
@@ -387,5 +394,6 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
     finally { ctx.active = false; }
   }
   return Object.freeze({projectId, databaseId, runTransaction, timestamp, toTimestamp, deleteValue,
+    runReadOnlyTransaction: callback => runTransaction(callback, true),
     capabilities: Object.freeze({serverTimestamps: true, deleteFields: true})});
 }

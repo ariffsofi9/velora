@@ -447,7 +447,8 @@ function planRecipeStock(item, row, cafeId, businessDate) {
 
 async function recipeStockOut({auth, data, store, timestamp, now = Date.now, observe = false, qualify}) {
   const uid = auth?.uid;
-  if (!validId(uid) || auth.token?.email_verified !== true) {
+  if (!validId(uid) || (auth.token?.email_verified !== true &&
+      (auth.unverifiedOwner !== true || qualify !== undefined))) {
     throw new InventoryStockError('unauthenticated', 'Verified authentication is required.');
   }
   const {episode, idempotencyKey, portions, items} = recipeInput(data);

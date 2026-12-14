@@ -333,20 +333,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
     }
     if (store != null) {
-      // Only the synthetic REAL episodes can opt in during local qualification.
-      final qualification = switch (const String.fromEnvironment(
-        'VELORA_COOK_NOW_QUALIFICATION',
-      )) {
-        'deduct' => CookNowQualification.deduct,
-        'observe' => CookNowQualification.observe,
-        _ => null,
-      };
-      if (qualification != null &&
-          direct &&
-          kDebugMode &&
-          kIsWeb &&
-          Uri.base.origin == realWorkspaceLocalOrigin &&
-          isCookNowQualificationWorkspace(workspace)) {
+      final inventorySdk = direct
+          ? FirestoreInventoryMutations.sdk(
+              FirebaseFirestore.instanceFor(app: auth.app),
+              store.sha256,
+            )
+          : null;
+      final cookNowMode = cookNowModeForClient(
+        mode: const String.fromEnvironment('VELORA_COOK_NOW_QUALIFICATION'),
+        workspace: workspace,
+        android: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+        debug: kDebugMode,
+        browserOrigin: kIsWeb ? Uri.base.origin : '',
+      );
+      if (cookNowMode != null && inventorySdk != null) {
         _cookNow = WorkspaceInventoryTransport(
           pilotPolicy: policy,
           endpoint: Uri.https(WorkspaceInventoryTransport.realHost),
@@ -357,15 +357,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           sessionChanges: _inventorySessionChanges.stream,
           idToken: tokenProvider.call,
           guardedStore: store,
-          recipeQualification: qualification,
+          recipeQualification: cookNowMode,
+          recipePreflight: inventorySdk.checkServer,
         );
       }
-      _realInventory = direct
+      _realInventory = inventorySdk != null
           ? WorkspaceInventoryTransport.firestore(
-              repository: FirestoreInventoryMutations.sdk(
-                FirebaseFirestore.instanceFor(app: auth.app),
-                store.sha256,
-              ),
+              repository: inventorySdk,
               pilotPolicy: policy,
               currentSession: currentSession,
               sessionChanges: _inventorySessionChanges.stream,

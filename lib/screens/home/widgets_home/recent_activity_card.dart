@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'package:flutter/material.dart';
 
 import '../../../widgets/inventory_activity_labels.dart';
@@ -95,7 +96,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
 
     final sign = activity.direction == 'in' ? '+' : '\u2212';
 
-    return '$sign${activity.quantity} ${activity.unit}';
+    return '$sign${inventoryQuantityDisplay(activity.quantity, activity.unit)}';
   }
 
   Widget _emptyState(BuildContext context) {

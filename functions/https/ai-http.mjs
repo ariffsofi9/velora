@@ -26,7 +26,7 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     ...(scheduleTimeout === undefined ? {} : {scheduleTimeout}),
     domainErrorTypes: [groq.SecureGroqError], domainStatuses: {...DOMAIN_HTTP_STATUSES, aborted: 409,
       ...(realWorker ? {'data-loss': 422, 'provider-rejected': 424, 'provider-timeout': 504} : {})},
-    routes: new Map((realWorker ? ['issue', 'generate', 'status', 'history'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, ({auth, data}) => {
+    routes: new Map((realWorker ? ['issue', 'generate', 'status', 'history', 'quota'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, ({auth, data}) => {
       // Operation comes exclusively from the route; even an identical client
       // selector is rejected instead of silently overriding a privileged field.
       if (Object.hasOwn(data, 'operation')) throw new groq.SecureGroqError('invalid-argument');

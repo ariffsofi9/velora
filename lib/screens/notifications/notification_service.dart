@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -255,7 +256,7 @@ class NotificationService extends ChangeNotifier {
             stock.label,
             out
                 ? '${item.name} is out of stock.'
-                : '${item.name}: ${item.quantity} ${item.unit} left.',
+                : '${item.name}: ${inventoryQuantityDisplay(item.quantity, item.unit)} left.',
             out ? NotificationPriority.high : NotificationPriority.medium,
             _stock,
           );

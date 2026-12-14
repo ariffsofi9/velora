@@ -1591,8 +1591,7 @@ void main() {
     'account-disabled': 'AI access is unavailable for this account.',
     'ticket-expired':
         'This AI ticket expired. No automatic replacement was issued.',
-    'ticket-replayed':
-        'This AI ticket was already used. Results cannot be retrieved.',
+    'ticket-replayed': 'Unable to retrieve recipes. Please try again later.',
     'workspace-busy':
         'Workspace AI is busy or paused. Inventory remains available.',
     'outcome-unknown':

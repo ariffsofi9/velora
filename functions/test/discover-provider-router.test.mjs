@@ -58,17 +58,51 @@ test('Invalid Groq credential selects available DeepSeek', () => {
 
 const gemini = 'synthetic-gemini-placeholder';
 
-test('real generation routes only to configured eligible Gemini and Groq integrations', () => {
-  for (const [env, expected] of [
-    [{}, []], [{VELORA_DEEPSEEK_API_KEY: deepseek}, []],
-    [{VELORA_GROQ_API_KEY: groq, VELORA_GEMINI_API_KEY: 'invalid key'}, []],
-    [{VELORA_GEMINI_API_KEY: gemini}, ['gemini']],
-    [{VELORA_GEMINI_API_KEY: gemini, VELORA_GROQ_API_KEY: groq, VELORA_DEEPSEEK_API_KEY: deepseek}, ['gemini','groq']],
-  ]) {
+test('generation router independently selects available providers', async () => {
+  const geminiKey = 'AIza' + 'A'.repeat(35);
+  const groqKey = 'gsk_' + 'A'.repeat(52);
+  let calls = 0;
+
+  const deny = async () => {
+    calls++;
+    throw Error('Unexpected provider dispatch');
+  };
+
+  const cases = [
+    [{}, []],
+    [{VELORA_GEMINI_API_KEY: 'invalid'}, []],
+    [{VELORA_DEEPSEEK_API_KEY: 'dummy'}, []],
+    [{VELORA_GROQ_API_KEY: groqKey}, ['groq']],
+    [{VELORA_GEMINI_API_KEY: 'invalid key',
+      VELORA_GROQ_API_KEY: groqKey}, ['groq']],
+    [{VELORA_GEMINI_API_KEY: geminiKey}, ['gemini']],
+    [{VELORA_GEMINI_API_KEY: ' ' + geminiKey}, ['gemini']],
+    [{VELORA_GEMINI_API_KEY: geminiKey + '\n'}, ['gemini']],
+    [{VELORA_GEMINI_API_KEY: geminiKey,
+      VELORA_GROQ_API_KEY: groqKey}, ['gemini', 'groq']]
+  ];
+
+  for (const [env, expected] of cases) {
     const router = createDiscoverGenerationRouter(env, deny);
-    assert.deepEqual([router?.providerName, router?.fallback?.providerName].filter(Boolean), expected);
-    assert.equal(router?.parallelProviders, undefined);
+    const providers = router.parallelProviders ?? [];
+
+    assert.deepEqual(providers.map(p => p.providerName), expected);
+    assert.equal(Boolean(router.getSecret()), expected.length > 0);
+    assert.equal(router.fallback, undefined);
+
+    for (const provider of providers) {
+      assert.ok(provider.getSecret());
+      await assert.rejects(() => provider.transport(
+        'https://example.invalid', {}
+      ));
+    }
+
+    await assert.rejects(() => router.transport(
+      'https://example.invalid', {}
+    ));
   }
+
+  assert.equal(calls, 0);
 });
 
 test('Gemini-only configuration selects Gemini', () => {

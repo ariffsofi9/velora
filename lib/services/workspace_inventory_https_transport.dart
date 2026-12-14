@@ -1,3 +1,4 @@
+import 'dart:developer' as velora_cook_now_diagnostic;
 import 'android_pilot_policy.dart';
 import '../repositories/firestore_inventory_mutations.dart';
 import 'dart:async';
@@ -95,7 +96,36 @@ Never _invalidResponse() =>
 /// constructor uses caller-owned HTTP with redirects and automatic retries
 /// disabled. The firestore constructor uses an injected SDK repository.
 /// Both paths share session checks, durable journals and explicit recovery.
-enum CookNowQualification { deduct, observe }
+enum CookNowQualification {
+  deduct,
+  observe,
+  production,
+  productionObserve;
+
+  bool get syntheticOnly => this == deduct || this == observe;
+  bool get canDeduct => this == deduct || this == production;
+}
+
+CookNowQualification? cookNowModeForClient({
+  required String mode,
+  required WorkspaceSession workspace,
+  required bool android,
+  required bool debug,
+  required String browserOrigin,
+}) => switch (mode) {
+  'production' when android || browserOrigin == realWorkspaceOrigin =>
+    CookNowQualification.production,
+  'production-observe' when android || browserOrigin == realWorkspaceOrigin =>
+    CookNowQualification.productionObserve,
+  'deduct' || 'observe'
+      when debug &&
+          (android || browserOrigin == realWorkspaceLocalOrigin) &&
+          isCookNowQualificationWorkspace(workspace) =>
+    mode == 'deduct'
+        ? CookNowQualification.deduct
+        : CookNowQualification.observe,
+  _ => null,
+};
 
 bool isCookNowQualificationWorkspace(WorkspaceSession workspace) {
   return workspace.cafeId == 'cook-now-20j-a' &&
@@ -129,9 +159,21 @@ class WorkspaceInventoryTransport
   final PlatformJournalStore? _guardedStore;
   final bool _enableIsolatedRecipeStockOut;
   final CookNowQualification? _recipeQualification;
+  final Future<void> Function(WorkspaceSession)? _recipePreflight;
   bool get supportsRecipeStockOut =>
-      _enableIsolatedRecipeStockOut ||
-      _recipeQualification == CookNowQualification.deduct;
+      _enableIsolatedRecipeStockOut || _recipeQualification?.canDeduct == true;
+  bool get canAccessRecipeStockOut {
+    final session = currentSession();
+    return session != null &&
+        (session.emailVerified ||
+            (projectId == realProject &&
+                session.workspace.isOwner &&
+                _recipeQualification?.syntheticOnly == false)) &&
+        session.workspace.isActive &&
+        (_recipeQualification?.syntheticOnly != true ||
+            isCookNowQualificationWorkspace(session.workspace));
+  }
+
   final _observing = <String, Future<Map<String, Object>?>>{};
   bool _recovering = false;
   bool get automaticallyConfirms => _firestore?.readOnly != null;
@@ -157,9 +199,11 @@ class WorkspaceInventoryTransport
     PlatformJournalStore? guardedStore,
     bool enableIsolatedRecipeStockOut = false,
     CookNowQualification? recipeQualification,
+    Future<void> Function(WorkspaceSession)? recipePreflight,
   }) : _firestore = null,
        _enableIsolatedRecipeStockOut = enableIsolatedRecipeStockOut,
        _recipeQualification = recipeQualification,
+       _recipePreflight = recipePreflight,
        _guardedStore = guardedStore,
        journal = guardedStore == null
            ? journal
@@ -169,7 +213,9 @@ class WorkspaceInventoryTransport
                timeout: guardedStore.timeout,
              ) {
     final destination = endpoint!;
-    if ((recipeQualification != null &&
+    if ((recipeQualification == CookNowQualification.production &&
+            recipePreflight == null) ||
+        (recipeQualification != null &&
             (projectId != realProject ||
                 guardedStore == null ||
                 destination.host != realHost)) ||
@@ -216,6 +262,7 @@ class WorkspaceInventoryTransport
   }) : _firestore = repository,
        _enableIsolatedRecipeStockOut = false,
        _recipeQualification = null,
+       _recipePreflight = null,
        _guardedStore = guardedStore,
        journal = MutationRecoveryJournal(
          guardedStore.guardedMutations,
@@ -330,6 +377,7 @@ class WorkspaceInventoryTransport
         outcomeUnknown: observation,
       );
     }
+    var cookNowStage = 'session-validation';
     MutationDispatchPermit? permit;
     var journalFinalized = false;
     var dispatched = false, changed = false, active = true;
@@ -364,13 +412,16 @@ class WorkspaceInventoryTransport
     Future<T> perform() async {
       final current = currentSession();
       if (current == null ||
-          (_recipeQualification != null &&
+          (_recipeQualification?.syntheticOnly == true &&
               !isCookNowQualificationWorkspace(current.workspace)) ||
           current.uid.isEmpty ||
           current.uid != current.workspace.uid ||
           current.projectId != projectId ||
           (!current.emailVerified &&
-              !(projectId == realProject && current.workspace.isOwner)) ||
+              !((_recipeQualification == null ||
+                      !_recipeQualification.syntheticOnly) &&
+                  projectId == realProject &&
+                  current.workspace.isOwner)) ||
           current.revision < 0 ||
           (isGuarded &&
               (!_identifier(current.uid) ||
@@ -412,6 +463,7 @@ class WorkspaceInventoryTransport
         );
       }
       check();
+      cookNowStage = 'payload-validation';
       final payload = observation
           ? data
           : {...data, ...session!.workspace.mutationData};
@@ -434,9 +486,13 @@ class WorkspaceInventoryTransport
         );
       }
       http.Request? request;
-      if (sdk != null) {
+      final preflight =
+          sdk?.checkServer ??
+          (path == '/inventory/recipe-stock-out' ? _recipePreflight : null);
+      cookNowStage = 'server-preflight';
+      if (preflight != null) {
         try {
-          await sdk.checkServer(session!.workspace);
+          await preflight(session!.workspace);
         } on DirectInventoryFailure catch (error) {
           throw InventoryHttpsFailure(
             error.code,
@@ -445,7 +501,9 @@ class WorkspaceInventoryTransport
           );
         }
         check();
-      } else {
+      }
+      if (sdk == null) {
+        cookNowStage = 'authentication';
         final token = await idToken!(session!);
         check();
         if (token == null ||
@@ -466,6 +524,7 @@ class WorkspaceInventoryTransport
         check();
       }
       if (!observation && journal != null) {
+        cookNowStage = 'journal-prepare';
         permit = await journal!.prepare(
           projectId: projectId,
           uid: session!.uid,
@@ -473,9 +532,11 @@ class WorkspaceInventoryTransport
           request: payload,
         );
         check();
+        cookNowStage = 'journal-dispatch-marker';
         await journal!.markDispatched(permit!);
         check();
       }
+      cookNowStage = 'dispatch';
       dispatched = true;
       Map<String, dynamic> decoded;
       if (sdk != null) {
@@ -501,6 +562,7 @@ class WorkspaceInventoryTransport
         }
       } else {
         final response = await client!.send(request!);
+        cookNowStage = 'response-validation';
         if (!active) {
           // An arbitrary injected client may finish after timeout. Consume no late
           // result; attempt bounded cancellation without closing the shared client.
@@ -599,6 +661,7 @@ class WorkspaceInventoryTransport
           decoded.containsKey('outcomeUnknown')) {
         _invalidResponse();
       }
+      cookNowStage = 'acknowledgement-validation';
       final parsed = parse(decoded);
       if (!observation && permit != null) {
         final acknowledgement = validateMutationAcknowledgement(
@@ -607,6 +670,7 @@ class WorkspaceInventoryTransport
           decoded,
         );
         journalFinalized = true;
+        cookNowStage = 'journal-finalization';
         await journal!.finish(permit!, result: acknowledgement);
         check();
       }
@@ -648,6 +712,39 @@ class WorkspaceInventoryTransport
       /* every individual future already has an error observer */
     }
     if (failure != null) {
+      if (path == '/inventory/recipe-stock-out') {
+        final code = failure.code;
+        final safeCode =
+            const {
+              'invalid-argument',
+              'unauthenticated',
+              'permission-denied',
+              'failed-precondition',
+              'session-changed',
+              'inventory-operation-pending',
+              'deadline-exceeded',
+              'unavailable',
+              'journal-unavailable',
+              'recovery-unavailable',
+              'pilot-policy-denied',
+              'invalid-response',
+              'already-exists',
+              'aborted',
+              'not-found',
+              'out-of-range',
+              'too-large',
+              'cleanup-failed',
+            }.contains(code)
+            ? code
+            : 'other';
+        velora_cook_now_diagnostic.log(
+          'stage=$cookNowStage '
+          'code=$safeCode '
+          'dispatched=$dispatched '
+          'outcomeUnknown=${failure.outcomeUnknown}',
+          name: 'VELORA.CookNow',
+        );
+      }
       if (permit != null && !journalFinalized) {
         try {
           await journal!.finish(permit!, uncertain: failure.outcomeUnknown);

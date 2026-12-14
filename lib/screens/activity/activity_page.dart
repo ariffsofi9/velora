@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'package:flutter/material.dart';
 
 import '../../widgets/inventory_activity_labels.dart';
@@ -510,7 +511,7 @@ class _ActivityCardState extends State<_ActivityCard> {
   String get _quantity {
     if (!_stock) return '';
     final sign = _stockIn ? '+' : '\u2212';
-    return '$sign${activity.quantity} ${activity.unit}';
+    return '$sign${inventoryQuantityDisplay(activity.quantity, activity.unit)}';
   }
 
   Widget _details(BuildContext context) {
@@ -520,7 +521,7 @@ class _ActivityCardState extends State<_ActivityCard> {
     final details = <String>[
       'By: ${activity.actorUid == widget.currentUid ? 'You' : 'Team member'}',
       if (activity.type == WorkspaceActivityType.inventoryCreated)
-        'Initial quantity: ${activity.quantity} ${activity.unit}',
+        'Initial quantity: ${inventoryQuantityDisplay(activity.quantity, activity.unit)}',
       if (activity.type == WorkspaceActivityType.inventoryUpdated)
         activity.changedFields.isEmpty
             ? 'Metadata updated'

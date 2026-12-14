@@ -3,7 +3,7 @@ import {createGoogleHttp} from './google-http.mjs';
 import {createGoogleOAuth} from './google-oauth.mjs';
 import {createFirebaseAccounts, createFirebaseIdentity} from './firebase-identity.mjs';
 import {createFirestoreStore} from './firestore-store.mjs';
-import {createInventoryHttp} from '../https/inventory-http.mjs';
+import {createInventoryHttp, realRecipeStockOutModes, recipeStockOutDispatchEnabled} from '../https/inventory-http.mjs';
 import {createInvitationHttp, createInvitationAccountResolver} from '../https/invitation-http.mjs';
 import {createWorkspaceHttp} from '../https/workspace-http.mjs';
 import {createStaffHttp} from '../https/staff-http.mjs';
@@ -36,10 +36,10 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   if (typeof enableInvitationLinks !== 'boolean' || typeof enableSavedRecipes !== 'boolean') throw new BackendError('configuration', 'invalid-configuration');
   if (typeof enableRecipeStockOut !== 'boolean' || (realWorker && enableRecipeStockOut) ||
       (recipeQualification !== undefined &&
-        (!realWorker || !['deduct', 'observe'].includes(recipeQualification)))) {
+        (!realWorker || !realRecipeStockOutModes.includes(recipeQualification)))) {
     throw new BackendError('configuration', 'invalid-configuration');
   }
-  const enabledInventoryRoutes = enableRecipeStockOut || recipeQualification === 'deduct'
+  const enabledInventoryRoutes = enableRecipeStockOut || recipeStockOutDispatchEnabled(recipeQualification)
     ? [...inventoryRoutes, '/inventory/recipe-stock-out'] : inventoryRoutes;
   const hasCredential = credential !== undefined;
   const hasProvider = injectedAccessToken !== undefined;
@@ -97,7 +97,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     ...(ai.timeoutMs === undefined ? {} : {timeoutMs: ai.timeoutMs}),
     providerName: ai.providerName, fallback: ai.fallback, parallelProviders: ai.parallelProviders, now, getAccount,
     accountTimeoutMs: identityTimeoutMs};
-  const enabledAiRoutes = realWorker ? [...aiRoutes, '/ai/status'] : aiRoutes;
+  const enabledAiRoutes = realWorker ? [...aiRoutes, '/ai/status', '/ai/quota'] : aiRoutes;
   if (aiOptions) createAiHttp({...common, ...aiOptions, verifyIdentity, store});
 
   const handler = async request => {
@@ -116,7 +116,8 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     // Each request retains its own verified token/identity. No shared mutable
     // actor context can bleed across concurrent Owner/Staff requests.
     const ownerEligible = !!realWorker && path !== '/staff/redeem' &&
-      path !== '/inventory/recipe-stock-out';
+      (path !== '/inventory/recipe-stock-out' ||
+        recipeQualification === 'production');
     const provisioning = workspaceRoutes.includes(path);
     let capturedToken, capturedIdentity, ownerCafeId;
     const capture = async token => {
@@ -131,6 +132,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     };
     // Preserve the trusted verifier binding for the token-based Saved Recipes domain.
     Object.assign(capture, {projectId});
+    const runTransaction = path === '/ai/quota' ? store.runReadOnlyTransaction : store.runTransaction;
     const scopedStore = Object.freeze({...store, runTransaction: async callback => {
       if (request.signal?.aborted) throw new BackendError('request', 'unavailable');
       if (!capturedToken || !capturedIdentity) throw new BackendError('identity', 'unauthenticated');
@@ -142,8 +144,8 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
           current.token.email_verified !== capturedIdentity.token.email_verified) {
         throw new BackendError('identity', 'unauthenticated');
       }
-      if (!capturedIdentity.unverifiedOwner || provisioning) return store.runTransaction(callback);
-      return store.runTransaction(async tx => {
+      if (!capturedIdentity.unverifiedOwner || provisioning) return runTransaction(callback);
+      return runTransaction(async tx => {
         const mappingPath = 'user_cafe_memberships/' + current.uid;
         const firstMapping = ownerCafeId === undefined ? await tx.get(mappingPath) : undefined;
         const cafeId = ownerCafeId ?? firstMapping?.cafeId;

@@ -143,6 +143,7 @@ class Fixture {
     PlatformJournalStore? guardedStore,
     bool enableIsolatedRecipeStockOut = false,
     CookNowQualification? recipeQualification,
+    Future<void> Function(WorkspaceSession)? recipePreflight,
   }) => HttpsWorkspaceInventory(
     pilotPolicy: policy ?? _normalPolicy,
     endpoint: endpoint ?? Uri.parse('https://offline.invalid'),
@@ -159,6 +160,7 @@ class Fixture {
     guardedStore: guardedStore,
     enableIsolatedRecipeStockOut: enableIsolatedRecipeStockOut,
     recipeQualification: recipeQualification,
+    recipePreflight: recipePreflight,
   );
   Future<void> close() async {
     await changes.close();
@@ -311,9 +313,148 @@ class _PolicyPersistence extends FakeMutationPersistence {
 }
 
 void main() {
+  test('production Cook Now uses Android and the approved Web origin', () {
+    final member = workspace(uid: 'staff');
+    CookNowQualification? select(
+      String mode, {
+      bool android = false,
+      bool debug = false,
+      String origin = '',
+    }) => cookNowModeForClient(
+      mode: mode,
+      workspace: member,
+      android: android,
+      debug: debug,
+      browserOrigin: origin,
+    );
+    const approvedOrigin = 'https://${WorkspaceInventoryTransport.realHost}';
+    expect(select('', android: true), isNull);
+    expect(select('deduct', android: true, debug: true), isNull);
+    expect(
+      select('production', android: true),
+      CookNowQualification.production,
+    );
+    expect(
+      select('production', origin: approvedOrigin),
+      CookNowQualification.production,
+    );
+    expect(select('production', origin: 'http://localhost:58561'), isNull);
+    expect(
+      select('production-observe', android: true),
+      CookNowQualification.productionObserve,
+    );
+  });
+
+  for (final uid in ['owner', 'staff']) {
+    test('production Cook Now requires live authority for $uid', () async {
+      final f = Fixture();
+      addTearDown(f.close);
+      const project = HttpsWorkspaceInventory.realProject;
+      final member = workspace(uid: uid);
+      addTearDown(member.dispose);
+      f.current = snapshot(member, uid: uid, project: project, verified: false);
+      final store = journal_test.store(
+        journal_test.FakeTransactionalJournalEngine(),
+      );
+      var preflights = 0;
+      var reachable = false;
+      final transport = f.adapter(
+        endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+        project: project,
+        endpointProject: project,
+        guardedStore: store,
+        recipeQualification: CookNowQualification.production,
+        recipePreflight: (session) async {
+          expect(session, same(member));
+          preflights++;
+          if (!reachable) member.suspendAuthority();
+        },
+      );
+      Future<Map<String, Object>> deduct() => transport.deductRecipe(
+        operationId: 'production-cook-now-client',
+        ingredients: const [
+          {'itemId': 'rice', 'expectedVersion': 1, 'quantity': 1, 'unit': 'kg'},
+        ],
+        portions: 1,
+        requirements: const [
+          {'quantity': '1', 'unit': 'kg'},
+        ],
+      );
+      expect(transport.canAccessRecipeStockOut, uid == 'owner');
+      if (uid == 'staff') {
+        await expectLater(deduct(), throwsA(isA<InventoryHttpsFailure>()));
+        expect(preflights, 0);
+        expect(f.client.requests, isEmpty);
+        f.current = snapshot(member, uid: uid, project: project);
+      }
+      await expectLater(deduct(), throwsA(isA<InventoryHttpsFailure>()));
+      expect(preflights, 1);
+      expect(f.client.requests, isEmpty);
+      reachable = true;
+      member.resumeAuthority();
+      expect(await transport.pendingInventory(), isEmpty);
+      final receipt = {
+        'cafeId': 'cafe',
+        'operationId': 'production-cook-now-client',
+        'adjusted': true,
+        'results': [
+          {
+            'itemId': 'rice',
+            'quantity': 1,
+            'unit': 'kg',
+            'version': 2,
+            'resultingQuantity': 4,
+          },
+        ],
+      };
+      f.body = {'error': 'unavailable', 'outcomeUnknown': true};
+      f.status = 503;
+      await expectLater(
+        deduct(),
+        throwsA(
+          isA<InventoryHttpsFailure>().having(
+            (failure) => failure.outcomeUnknown,
+            'outcomeUnknown',
+            true,
+          ),
+        ),
+      );
+      expect(preflights, 2);
+      final request = f.client.requests.single as http.Request;
+      expect(request.url.host, HttpsWorkspaceInventory.realHost);
+      expect(request.url.path, '/inventory/recipe-stock-out');
+      expect(jsonDecode(request.body)['expectedCafeId'], 'cafe');
+      f.body = {'state': 'committed', 'result': receipt};
+      f.status = 200;
+      final observer = f.adapter(
+        endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+        project: project,
+        endpointProject: project,
+        guardedStore: store,
+        recipeQualification: CookNowQualification.productionObserve,
+      );
+      expect(observer.supportsRecipeStockOut, isFalse);
+      expect(
+        await observer.confirmOperation(
+          'recipe-stock-out',
+          'production-cook-now-client',
+          allowGuardedObservation: true,
+        ),
+        receipt,
+      );
+      expect(await observer.pendingInventory(), isEmpty);
+      expect(f.client.requests.map((request) => request.url.path), [
+        '/inventory/recipe-stock-out',
+        '/inventory/reconcile',
+      ]);
+    });
+  }
+
   testWidgets(
     'Cook Now confirms the reviewed multiplier once and refreshes after receipt',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       late Fixture f;
       late Completer<http.BaseRequest> sent;
       late Completer<http.StreamedResponse> pending;
@@ -376,11 +517,26 @@ void main() {
       await tester.scrollUntilVisible(cook, 200);
       await tester.tap(cook);
       await tester.pumpAndSettle();
+      final sheet = find.byType(BottomSheet);
       final increase = find.byTooltip('Increase portions').last;
       await tester.tap(increase);
       await tester.pumpAndSettle();
       final confirm = find.widgetWithText(FilledButton, 'Confirm & Cook');
-      await tester.ensureVisible(confirm);
+      final confirmPosition = tester.getTopLeft(confirm);
+      final review = find.descendant(
+        of: sheet,
+        matching: find.byType(SingleChildScrollView),
+      );
+      await tester.drag(review, const Offset(0, -200));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(confirm), confirmPosition);
+      expect(find.text('Required: 500 g\nAvailable: 1 kg'), findsOneWidget);
+      final stock = inventory.value;
+      inventory.value = null;
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      inventory.value = stock;
+      await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
       final submit = tester.widget<FilledButton>(confirm).onPressed!;
       await tester.runAsync(() async {
