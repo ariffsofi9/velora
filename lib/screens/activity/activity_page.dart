@@ -518,6 +518,9 @@ class _ActivityCardState extends State<_ActivityCard> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
+    final previous = activity.previousQuantity;
+    final resulting = activity.resultingQuantity;
+    final unit = activity.unit;
     final details = <String>[
       'By: ${activity.actorUid == widget.currentUid ? 'You' : 'Team member'}',
       if (activity.type == WorkspaceActivityType.inventoryCreated)
@@ -528,8 +531,11 @@ class _ActivityCardState extends State<_ActivityCard> {
             : 'Changed fields: ${activity.changedFields.join(', ')}',
       if (activity.type == WorkspaceActivityType.inventoryUpdateNoop)
         'Item was already current',
-      if (_stock && activity.previousQuantity != null)
-        'Stock: ${activity.previousQuantity} \u2192 ${activity.resultingQuantity} ${activity.unit}',
+      if (_stock && previous != null)
+        resulting != null && unit != null
+            ? 'Stock: ${inventoryQuantityDisplay(previous, unit)} \u2192 '
+                  '${inventoryQuantityDisplay(resulting, unit)}'
+            : 'Stock: $previous \u2192 $resulting $unit',
       if (activity.type == WorkspaceActivityType.inventoryArchived)
         InventoryActivityLabels.removalDetails(context),
       if (activity.type == WorkspaceActivityType.inventoryRestored)

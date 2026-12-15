@@ -12,12 +12,14 @@ class RecentActivityCard extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
   final WorkspaceActivityRepository? activityRepository;
   final VoidCallback? onViewAll;
+  final int refreshRevision;
 
   const RecentActivityCard({
     super.key,
     this.workspaceSession,
     this.activityRepository,
     this.onViewAll,
+    this.refreshRevision = 0,
   });
 
   @override
@@ -43,7 +45,8 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
     super.didUpdateWidget(oldWidget);
 
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
-        !identical(oldWidget.activityRepository, widget.activityRepository)) {
+        !identical(oldWidget.activityRepository, widget.activityRepository) ||
+        oldWidget.refreshRevision != widget.refreshRevision) {
       _load();
     }
   }

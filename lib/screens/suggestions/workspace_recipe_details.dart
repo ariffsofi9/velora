@@ -545,6 +545,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
         widget.access.value &&
         widget.isCurrent();
 
+    final messenger = ScaffoldMessenger.maybeOf(context);
     await showModalBottomSheet<void>(
       context: context,
       sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
@@ -655,8 +656,26 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 }
                 finished = true;
                 uncertain = false;
-                feedback = ms ? 'Stok berjaya dipotong.' : 'Stock deducted.';
-                if (current()) widget.onCooked?.call();
+                feedback = ms
+                    ? 'Stok berjaya ditolak.'
+                    : 'Stock deducted successfully.';
+                if (current()) {
+                  widget.onCooked?.call();
+                  if (current() &&
+                      context.mounted &&
+                      ModalRoute.of(context)?.isCurrent == true) {
+                    Navigator.of(context).pop();
+                    if (messenger != null && messenger.mounted) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(feedback!),
+                          behavior: SnackBarBehavior.floating,
+                          duration: const Duration(seconds: 3),
+                        ),
+                      );
+                    }
+                  }
+                }
               } on InventoryHttpsFailure catch (error) {
                 uncertain = error.outcomeUnknown;
                 if (error.code == 'inventory-operation-pending') {

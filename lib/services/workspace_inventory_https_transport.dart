@@ -39,6 +39,19 @@ class InventoryHttpsSession {
 
 /// Safe public metadata. Raw dependency exceptions and response bodies are never
 /// retained. Unknown means a mutation may have committed: do not auto-replay.
+const bool veloraCookNowInAppDiagnostics = bool.fromEnvironment(
+  'VELORA_COOK_NOW_IN_APP_DIAGNOSTICS',
+);
+
+final Expando<String> _veloraCookNowFailureDiagnostics = Expando<String>(
+  'VELORA Cook Now diagnostics',
+);
+
+String? veloraCookNowFailureDiagnostic(InventoryHttpsFailure failure) {
+  if (!veloraCookNowInAppDiagnostics) return null;
+  return _veloraCookNowFailureDiagnostics[failure];
+}
+
 class InventoryHttpsFailure implements Exception {
   final String code;
   final bool outcomeUnknown;
@@ -387,12 +400,47 @@ class WorkspaceInventoryTransport
     int? authorityRevision;
     T? result;
     InventoryHttpsFailure? failure;
+    final diagnoseSession =
+        veloraCookNowInAppDiagnostics && path == '/inventory/recipe-stock-out';
+    final streamReasons = diagnoseSession ? <String>{} : null;
+
+    List<String> mismatchReasons(
+      InventoryHttpsSession captured,
+      InventoryHttpsSession current,
+    ) => [
+      if (captured.revision != current.revision) 'session-revision-mismatch',
+      if (!identical(captured.workspace, current.workspace))
+        'workspace-identity-mismatch',
+      if (captured.uid != current.uid) 'authentication-identity-mismatch',
+      if (captured.projectId != current.projectId)
+        'authentication-project-mismatch',
+      if (captured.emailVerified != current.emailVerified)
+        'verification-state-mismatch',
+    ];
+
+    void recordDiagnostic(
+      InventoryHttpsFailure error,
+      String safeCode, [
+      Set<String> reasons = const {},
+    ]) {
+      if (!diagnoseSession) return;
+      _veloraCookNowFailureDiagnostics[error] ??=
+          'Stage: $cookNowStage\n'
+          'Code: $safeCode\n'
+          'Dispatched: $dispatched\n'
+          'Outcome unknown: ${error.outcomeUnknown}'
+          '${reasons.isEmpty ? '' : '\nSession reasons: ${reasons.join(', ')}'}';
+    }
+
     void check() {
       final captured = session;
+      final streamInvalidated = changed;
+      var lookupFailed = false;
       InventoryHttpsSession? current;
       try {
         current = currentSession();
       } catch (_) {
+        lookupFailed = true;
         changed = true;
       }
       if (!active ||
@@ -402,10 +450,44 @@ class WorkspaceInventoryTransport
           captured.workspace.authorityRevision != authorityRevision ||
           !captured.matches(current) ||
           !captured.workspace.isActive) {
-        throw InventoryHttpsFailure(
+        final error = InventoryHttpsFailure(
           'session-changed',
           outcomeUnknown: dispatched,
         );
+        if (diagnoseSession) {
+          recordDiagnostic(error, 'session-changed', {
+            if (!active) 'operation-inactive',
+            if (streamInvalidated) 'session-stream-invalidated',
+            ...?streamReasons,
+            if (lookupFailed) 'current-session-lookup-failed',
+            if (current == null) 'current-session-unavailable',
+            if (captured == null) 'captured-session-unavailable',
+            if (captured != null) ...[
+              if (captured.workspace.authorityRevision !=
+                  authorityRevision) ...[
+                'authority-revision-changed',
+                if (captured.workspace.lastAuthoritySuspensionOrigin
+                    case final origin?)
+                  'suspension-origin=${origin.name}',
+              ],
+              if (!captured.workspace.isActive)
+                captured.workspace.limitedOffline
+                    ? 'workspace-authority-suspended'
+                    : 'workspace-inactive',
+              if (current != null) ...mismatchReasons(captured, current),
+            ],
+          });
+        }
+        throw error;
+      }
+    }
+
+    Future<void> awaitServerAuthority() async {
+      while (true) {
+        final pending = session!.workspace.matchingCacheVerification;
+        if (pending == null) return;
+        await pending;
+        check();
       }
     }
 
@@ -452,7 +534,13 @@ class WorkspaceInventoryTransport
       if (observedSessionChanged == null) {
         subscription = sessionChanges.listen(
           (value) {
-            if (!session!.matches(value)) changed = true;
+            final captured = session!;
+            if (!captured.matches(value)) {
+              changed = true;
+              if (streamReasons != null && value != null) {
+                streamReasons.addAll(mismatchReasons(captured, value));
+              }
+            }
           },
           onError: (Object _) {
             changed = true;
@@ -532,8 +620,17 @@ class WorkspaceInventoryTransport
           request: payload,
         );
         check();
+        if (session!.workspace.matchingCacheVerification != null) {
+          await awaitServerAuthority();
+          check();
+        }
         cookNowStage = 'journal-dispatch-marker';
         await journal!.markDispatched(permit!);
+        check();
+      }
+      if (!observation &&
+          session!.workspace.matchingCacheVerification != null) {
+        await awaitServerAuthority();
         check();
       }
       cookNowStage = 'dispatch';
@@ -737,6 +834,8 @@ class WorkspaceInventoryTransport
             }.contains(code)
             ? code
             : 'other';
+        recordDiagnostic(failure, safeCode);
+
         velora_cook_now_diagnostic.log(
           'stage=$cookNowStage '
           'code=$safeCode '

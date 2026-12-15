@@ -121,18 +121,23 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
             error is TimeoutException) {
           _failure = WorkspaceFailure.unavailable;
         }
-        if (!_ready ||
-            !_boundSession.limitedOffline ||
-            !(error is WorkspaceNetworkUnavailable ||
-                error is TimeoutException ||
-                error is FirebaseException &&
-                    [
-                      'unavailable',
-                      'network-request-failed',
-                      'deadline-exceeded',
-                    ].contains(error.code))) {
-          return false;
+        final networkFailure =
+            error is WorkspaceNetworkUnavailable ||
+            error is TimeoutException ||
+            error is FirebaseException &&
+                [
+                  'unavailable',
+                  'network-request-failed',
+                  'deadline-exceeded',
+                ].contains(error.code);
+        if (!_ready || !networkFailure) return false;
+        if (_boundSession.isActive &&
+            _boundSession.matchingCacheVerification != null) {
+          _awaitServerAuthority(
+            AuthoritySuspensionOrigin.cachedAuthoritySnapshot,
+          );
         }
+        if (!_boundSession.limitedOffline) return false;
         _scheduleOfflineVerification();
         return true;
       },
@@ -225,9 +230,9 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
     );
   }
 
-  void _awaitServerAuthority() {
+  void _awaitServerAuthority(AuthoritySuspensionOrigin origin) {
     debugPrint('{"stage":"workspace-authority","state":"awaiting-server"}');
-    _monitor.suspendAuthority();
+    _monitor.suspendAuthority(origin: origin);
   }
 
   void _onAvailability() {
@@ -307,19 +312,43 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                       if (started) controller.add(false);
                       return;
                     }
+                    if (snapshot.metadata.isFromCache && !started) return;
+                    final data = snapshot.data();
+                    final signature = jsonEncode([
+                      data?['uid'],
+                      data?['cafeId'],
+                      data?['ownerUid'],
+                      data?['role'],
+                      data?['status'],
+                      data?['schemaVersion'],
+                      data?.containsKey('membershipGeneration'),
+                      data?['membershipGeneration'],
+                    ]);
                     if (snapshot.metadata.isFromCache) {
-                      if (started && recoverServerAuthority) {
+                      if (recoverServerAuthority) {
                         awaitingServer.add(path);
+                        if (_boundSession.isActive &&
+                            data != null &&
+                            values[path] == signature) {
+                          rechecking = true;
+                          _boundSession.matchingCacheVerification ??= _monitor
+                              .verify(afterCurrent: true)
+                              .whenComplete(() {
+                                _boundSession.matchingCacheVerification = null;
+                              });
+                          return;
+                        }
                         if (!rechecking || !_boundSession.limitedOffline) {
                           rechecking = true;
-                          _awaitServerAuthority();
+                          _awaitServerAuthority(
+                            AuthoritySuspensionOrigin.cachedAuthoritySnapshot,
+                          );
                         }
-                      } else if (started) {
+                      } else {
                         controller.add(false);
                       }
                       return;
                     }
-                    final data = snapshot.data();
                     if (path == 'user_cafe_memberships/${session.uid}' &&
                         session.role == CafeRole.staff &&
                         data != null &&
@@ -332,16 +361,6 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                       controller.add(false);
                       return;
                     }
-                    final signature = jsonEncode([
-                      data?['uid'],
-                      data?['cafeId'],
-                      data?['ownerUid'],
-                      data?['role'],
-                      data?['status'],
-                      data?['schemaVersion'],
-                      data?.containsKey('membershipGeneration'),
-                      data?['membershipGeneration'],
-                    ]);
                     if (started && values[path] != signature) {
                       controller.add(false);
                       return;
@@ -367,7 +386,10 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                       // self-mapping listener reports its server tombstone.
                       if (!_staffAuthorityDenied) {
                         _staffAuthorityDenied = true;
-                        _awaitServerAuthority();
+                        _awaitServerAuthority(
+                          AuthoritySuspensionOrigin
+                              .staffAuthorityPermissionDenied,
+                        );
                         unawaited(_monitor.verify());
                       }
                       return;

@@ -65,6 +65,8 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   late WorkspaceInventoryRepository _inventoryRepository;
   late Stream<List<InventoryItem>> _inventoryStream;
+  int _activityRefreshRevision = 0;
+  List<InventoryItem>? _lastActivityInventory;
 
   late WorkspaceActivityRepository _activityRepository;
   MaterialPageRoute<void>? _discoverRoute;
@@ -101,6 +103,8 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   void _configure() {
+    _lastActivityInventory = null;
+    _activityRefreshRevision++;
     _activityRepository =
         widget.activityRepository ??
         WorkspaceActivityRepository(
@@ -113,7 +117,13 @@ class _DashboardPageState extends State<DashboardPage> {
         widget.inventoryRepository ??
         WorkspaceInventoryRepository(session: widget.workspaceSession);
     _inventoryStream = _hasVerifiedInventory
-        ? _inventoryRepository.watchItems()
+        ? _inventoryRepository.watchItems().map((items) {
+            if (!identical(_lastActivityInventory, items)) {
+              _lastActivityInventory = items;
+              _activityRefreshRevision++;
+            }
+            return items;
+          })
         : const Stream.empty();
   }
 
@@ -279,6 +289,7 @@ class _DashboardPageState extends State<DashboardPage> {
               recentActivity: RecentActivityCard(
                 workspaceSession: widget.workspaceSession,
                 activityRepository: _activityRepository,
+                refreshRevision: _activityRefreshRevision,
                 onViewAll: widget.onActivityTap,
               ),
               onAddTap:

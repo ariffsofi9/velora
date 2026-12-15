@@ -4,7 +4,9 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, kIsWeb;
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseFirestore;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -15,9 +17,11 @@ import 'package:firebase_auth_platform_interface/firebase_auth_platform_interfac
 import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart';
 import 'package:cloud_firestore_platform_interface/cloud_firestore_platform_interface.dart';
 import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/repositories/firestore_inventory_mutations.dart';
 import 'package:velora/repositories/workspace_saved_recipe_repository.dart'
     as saved;
 import 'package:velora/screens/home/home_page.dart';
+import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/notifications/notifications_page.dart';
@@ -29,6 +33,7 @@ import 'package:velora/services/mutation_recovery_service.dart';
 import 'package:velora/services/workspace_inventory_create_service.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
 import 'package:velora/services/workspace_session.dart';
+import 'package:velora/services/workspace_resolver.dart';
 import 'mutation_recovery_service_test.dart'
     show FakeMutationPersistence, syntheticSha256;
 
@@ -197,11 +202,27 @@ class _NotificationAuth extends FirebaseAuthPlatform {
 
 class _NotificationUser extends UserPlatform {
   _NotificationUser(super.auth, super.multiFactor, super.user);
+
+  @override
+  Future<IdTokenResult> getIdTokenResult(bool forceRefresh) async =>
+      _VerifiedTokenResult();
+}
+
+class _VerifiedTokenResult extends Fake implements IdTokenResult {
+  @override
+  Map<String, dynamic> get claims => {'email_verified': true};
 }
 
 class _NotificationMultiFactor extends Fake implements MultiFactorPlatform {}
 
 class _Firestore extends FirebaseFirestorePlatform {
+  final authority = <String, StreamController<DocumentSnapshotPlatform>>{};
+  Future<DocumentSnapshotPlatform> Function()? serverRead;
+
+  @override
+  DocumentReferencePlatform doc(String documentPath) =>
+      _AuthorityDocument(this, documentPath);
+
   @override
   FirebaseFirestorePlatform delegateFor({
     required FirebaseApp app,
@@ -210,6 +231,29 @@ class _Firestore extends FirebaseFirestorePlatform {
   @override
   CollectionReferencePlatform collection(String collectionPath) =>
       _Collection(this, collectionPath);
+}
+
+class _AuthorityDocument extends DocumentReferencePlatform {
+  _AuthorityDocument(_Firestore super.firestore, super.path);
+
+  @override
+  Future<DocumentSnapshotPlatform> get([
+    GetOptions options = const GetOptions(),
+  ]) {
+    expect(options.source, Source.server);
+    return (firestore as _Firestore).serverRead!();
+  }
+
+  @override
+  Stream<DocumentSnapshotPlatform> snapshots({
+    bool includeMetadataChanges = false,
+    required ListenSource listenSource,
+  }) {
+    expect(includeMetadataChanges, isTrue);
+    return (firestore as _Firestore).authority
+        .putIfAbsent(path, StreamController<DocumentSnapshotPlatform>.new)
+        .stream;
+  }
 }
 
 class _Collection extends CollectionReferencePlatform {
@@ -316,6 +360,142 @@ void main() {
   tearDown(() {
     FirebaseFirestorePlatform.instance = oldFirestore;
     FirebasePlatform.instance = oldCore;
+  });
+
+  for (final role in CafeRole.values) {
+    testWidgets('REAL Android authority listener origin for ${role.name}', (
+      tester,
+    ) async {
+      final workspace = e8Session(role: role);
+      final core = _Core('authority-origin-${role.name}', 'velora-73222');
+      final previousCore = Firebase.delegatePackingProperty;
+      final previousAuth = FirebaseAuthPlatform.instance;
+      Firebase.delegatePackingProperty = core;
+      FirebaseAuthPlatform.instance = _NotificationAuth(
+        workspace.uid,
+        verified: !workspace.isOwner,
+      );
+      final firestore = FirebaseFirestorePlatform.instance as _Firestore;
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() async {
+        debugDefaultTargetPlatformOverride = null;
+        Firebase.delegatePackingProperty = previousCore;
+        FirebaseAuthPlatform.instance = previousAuth;
+        for (final stream in firestore.authority.values) {
+          await stream.close();
+        }
+      });
+      const content = Text('Authority fixture');
+      var networkFailure = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceSessionBoundary(
+            session: workspace,
+            identities: Stream.value(workspace.uid),
+            resolve: () async {
+              if (networkFailure) throw const WorkspaceNetworkUnavailable();
+              return CafeWorkspace(
+                cafeId: workspace.cafeId,
+                uid: workspace.uid,
+                ownerUid: workspace.ownerUid,
+                role: workspace.role,
+                membershipGeneration: workspace.membershipGeneration,
+              );
+            },
+            child: content,
+          ),
+        ),
+      );
+      final path = 'cafes/${workspace.cafeId}';
+      DocumentSnapshotPlatform snapshot(
+        String path, {
+        bool cached = false,
+        String status = 'active',
+      }) => DocumentSnapshotPlatform(
+        firestore,
+        path,
+        {'ownerUid': workspace.ownerUid, 'status': status},
+        InternalSnapshotMetadata(hasPendingWrites: false, isFromCache: cached),
+      );
+      for (final entry in firestore.authority.entries) {
+        entry.value.add(snapshot(entry.key));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byWidget(content), findsOneWidget);
+      expect(workspace.authorityRevision, 0);
+      if (workspace.isOwner) {
+        firestore.authority[path]!.add(snapshot(path));
+        await tester.pumpAndSettle();
+        expect(workspace.authorityRevision, 0);
+        firestore.authority[path]!.add(snapshot(path, cached: true));
+        await tester.pumpAndSettle();
+        expect(workspace.isActive, isTrue);
+        expect(workspace.authorityRevision, 0);
+        firestore.authority[path]!.add(snapshot(path));
+        await tester.pumpAndSettle();
+        expect(workspace.authorityRevision, 0);
+        firestore.authority[path]!.add(
+          snapshot(path, cached: true, status: 'inactive'),
+        );
+        await tester.pumpAndSettle();
+        expect(workspace.limitedOffline, isTrue);
+        firestore.authority[path]!.add(snapshot(path));
+        await tester.pumpAndSettle();
+        expect(workspace.isActive, isTrue);
+        networkFailure = true;
+        firestore.authority[path]!.add(snapshot(path, cached: true));
+        await tester.pumpAndSettle();
+        expect(workspace.limitedOffline, isTrue);
+        networkFailure = false;
+        firestore.authority[path]!.add(snapshot(path));
+        await tester.pumpAndSettle();
+        expect(workspace.isActive, isTrue);
+      }
+      firestore.authority[path]!.addError(
+        FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+      );
+      await tester.pumpAndSettle();
+      expect(workspace.isActive, isFalse);
+      expect(
+        workspace.lastAuthoritySuspensionOrigin,
+        workspace.isOwner
+            ? AuthoritySuspensionOrigin.cachedAuthoritySnapshot
+            : AuthoritySuspensionOrigin.staffAuthorityPermissionDenied,
+      );
+      expect(workspace.authorityRevision, workspace.isOwner ? 2 : 1);
+      await tester.pumpWidget(const SizedBox());
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('REAL inventory server check records network suspension only', (
+    tester,
+  ) async {
+    final core = _Core('inventory-origin', 'velora-73222');
+    final previousCore = Firebase.delegatePackingProperty;
+    Firebase.delegatePackingProperty = core;
+    addTearDown(() => Firebase.delegatePackingProperty = previousCore);
+    final firestore = FirebaseFirestorePlatform.instance as _Firestore;
+    final owner = e8Session();
+    addTearDown(owner.dispose);
+    final sdk = FirestoreInventoryMutations.sdk(
+      FirebaseFirestore.instance,
+      syntheticSha256,
+    );
+    for (final code in ['permission-denied', 'unavailable']) {
+      firestore.serverRead = () async =>
+          throw FirebaseException(plugin: 'cloud_firestore', code: code);
+      await expectLater(
+        sdk.checkServer(owner),
+        throwsA(isA<DirectInventoryFailure>()),
+      );
+      expect(owner.isActive, code == 'permission-denied');
+    }
+    expect(
+      owner.lastAuthoritySuspensionOrigin,
+      AuthoritySuspensionOrigin.inventoryServerNetworkFailure,
+    );
+    expect(owner.authorityRevision, 1);
   });
 
   for (final (role, project, verified, authorized) in [

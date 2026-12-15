@@ -46,9 +46,11 @@ InventoryMovement movement(
   String? reason,
   int minute = 30,
   String itemId = 'item-a',
+  String unit = 'kg',
 }) {
   final initial = type == InventoryMovementType.initialStock;
   final stockIn = type == InventoryMovementType.stockIn;
+  final factor = unit == 'g' ? 1000 : 1;
   return InventoryMovement(
     id: id,
     cafeId: 'cafe-a',
@@ -56,11 +58,11 @@ InventoryMovement movement(
     actorUid: 'staff-a',
     type: type,
     direction: initial ? null : (stockIn ? 'in' : 'out'),
-    quantity: initial ? 5 : 2,
-    delta: initial ? null : (stockIn ? 2 : -2),
-    previousQuantity: initial ? null : (stockIn ? 3 : 5),
-    resultingQuantity: initial ? null : (stockIn ? 5 : 3),
-    unit: 'kg',
+    quantity: (initial ? 5 : 2) * factor,
+    delta: initial ? null : (stockIn ? 2 : -2) * factor,
+    previousQuantity: initial ? null : (stockIn ? 3 : 5) * factor,
+    resultingQuantity: initial ? null : (stockIn ? 5 : 3) * factor,
+    unit: unit,
     reason: reason,
     createdAt: DateTime.utc(2030, 1, 2, 10, minute),
     fromVersion: initial ? null : 1,
@@ -463,6 +465,7 @@ void main() {
               InventoryMovementType.stockOut,
               minute: 35,
               reason: 'Food preparation',
+              unit: 'g',
             ),
             movement('earliest', InventoryMovementType.initialStock),
           ],
@@ -520,6 +523,10 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(heading.hitTestable(), findsOneWidget);
+        expect(
+          find.descendant(of: out, matching: find.text('−2 kg')),
+          findsOneWidget,
+        );
         await tester.tap(heading);
         await tester.pumpAndSettle();
         final reason = find.text('Reason: Food preparation');

@@ -11,7 +11,7 @@ class WorkspaceSessionMonitor {
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   bool _closed = false;
   int _revision = 0;
-  bool _verifying = false;
+  Completer<void>? _verification;
   bool _verifyAgain = false;
   int _checkingRevision = 0;
   int _checkingAuthority = 0;
@@ -40,16 +40,18 @@ class WorkspaceSessionMonitor {
     );
   }
 
-  Future<void> verify() async {
+  Future<void> verify({bool afterCurrent = false}) async {
     if (_closed) return;
-    if (_verifying) {
-      if (_checkingRevision != _revision ||
+    if (_verification case final pending?) {
+      if (afterCurrent ||
+          _checkingRevision != _revision ||
           _checkingAuthority != session.authorityRevision) {
         _verifyAgain = true;
       }
+      if (afterCurrent) return pending.future;
       return;
     }
-    _verifying = true;
+    final completion = _verification = Completer<void>();
     final revision = ++_revision;
     final authorityRevision = session.authorityRevision;
     _checkingRevision = revision;
@@ -80,18 +82,22 @@ class WorkspaceSessionMonitor {
       if (retryVerification?.call(error) == true) return;
       invalidate();
     } finally {
-      _verifying = false;
-      if (_verifyAgain && !_closed) {
-        _verifyAgain = false;
-        unawaited(verify());
+      _verification = null;
+      try {
+        if (_verifyAgain && !_closed) {
+          _verifyAgain = false;
+          await verify();
+        }
+      } finally {
+        completion.complete();
       }
     }
   }
 
-  void suspendAuthority() {
+  void suspendAuthority({AuthoritySuspensionOrigin? origin}) {
     if (_closed) return;
     _revision++;
-    session.suspendAuthority();
+    session.suspendAuthority(origin: origin);
   }
 
   void invalidate() {

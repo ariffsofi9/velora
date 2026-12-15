@@ -450,6 +450,73 @@ void main() {
     });
   }
 
+  testWidgets('Cook Now blocks a saved 0.1 ml Oyster Sauce requirement', (
+    tester,
+  ) async {
+    final f = Fixture();
+    addTearDown(f.close);
+    final transport = (await tester.runAsync(() async {
+      return f.adapter(
+        guardedStore: journal_test.store(
+          journal_test.FakeTransactionalJournalEngine(),
+        ),
+        enableIsolatedRecipeStockOut: true,
+      );
+    }))!;
+    final recipe = SavedRecipeContent.parse({
+      'title': 'Oyster Sauce recipe',
+      'steps': ['Cook.'],
+      'whyRecommended': 'Uses stock.',
+      'ingredients': [
+        {'itemId': 'oyster-sauce', 'quantity': 0.1, 'unit': 'ml'},
+      ],
+    });
+    final inventory = ValueNotifier<Map<String, InventoryItem>?>({
+      'oyster-sauce': InventoryItem(
+        id: 'oyster-sauce',
+        name: 'Oyster Sauce',
+        category: 'Sauces',
+        quantity: 500,
+        unit: 'ml',
+        imageUrl: '',
+        expiryDate: DateTime.utc(2099),
+        createdAt: DateTime.utc(2026),
+      ),
+    });
+    final access = ValueNotifier(true);
+    addTearDown(inventory.dispose);
+    addTearDown(access.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: WorkspaceRecipeDetails(
+          recipe: recipe,
+          inventory: inventory,
+          access: access,
+          isCurrent: () => true,
+          cookNow: transport,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final cook = find.text('Cook Now');
+    await tester.scrollUntilVisible(cook, 200);
+    await tester.tap(cook);
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(
+        of: sheet,
+        matching: find.textContaining('Unsupported quantity or unit'),
+      ),
+      findsOneWidget,
+    );
+    final confirm = find.widgetWithText(FilledButton, 'Confirm & Cook');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(f.client.requests, isEmpty);
+  });
+
   testWidgets(
     'Cook Now confirms the reviewed multiplier once and refreshes after receipt',
     (tester) async {
@@ -570,9 +637,13 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(f.client.requests, hasLength(1));
-      expect(find.text('Stock deducted.'), findsOneWidget);
       expect(refreshed, 1);
-      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('Stock deducted successfully.'), findsOneWidget);
+      expect(sheet, findsNothing);
+      expect(confirm, findsNothing);
+      expect(find.byType(WorkspaceRecipeDetails), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -1598,6 +1669,249 @@ void main() {
         await result;
         expect(f.client.requests.length, phase == 3 ? 1 : 0);
         expect(f.changes.hasListener, false);
+      },
+    );
+  }
+
+  for (final (label, change, reasons)
+      in <
+        (String, void Function(Fixture, InventoryHttpsSession), List<String>)
+      >[
+        (
+          'current session unavailable',
+          (f, _) => f.current = null,
+          ['current-session-unavailable'],
+        ),
+        (
+          'session revision changed',
+          (f, original) => f.current = snapshot(
+            original.workspace,
+            project: original.projectId,
+            revision: original.revision + 1,
+            verified: original.emailVerified,
+          ),
+          ['session-revision-mismatch'],
+        ),
+        (
+          'workspace and auth snapshot replaced',
+          (f, _) {
+            final replacement = workspace(cafe: 'different-cafe', uid: 'staff');
+            addTearDown(replacement.dispose);
+            f.current = snapshot(replacement, uid: 'staff');
+          },
+          [
+            'workspace-identity-mismatch',
+            'authentication-identity-mismatch',
+            'authentication-project-mismatch',
+            'verification-state-mismatch',
+          ],
+        ),
+        (
+          'workspace invalidated',
+          (_, original) => original.workspace.invalidate(),
+          ['workspace-inactive'],
+        ),
+        (
+          'authority suspended',
+          (f, original) {
+            original.workspace.suspendAuthority(
+              origin: AuthoritySuspensionOrigin.cachedAuthoritySnapshot,
+            );
+            f.current = null;
+          },
+          [
+            'current-session-unavailable',
+            'authority-revision-changed',
+            'suspension-origin=cachedAuthoritySnapshot',
+            'workspace-authority-suspended',
+          ],
+        ),
+        (
+          'authority suspended and resumed',
+          (_, original) => original.workspace
+            ..suspendAuthority(
+              origin: AuthoritySuspensionOrigin.inventoryServerNetworkFailure,
+            )
+            ..resumeAuthority(),
+          [
+            'authority-revision-changed',
+            'suspension-origin=inventoryServerNetworkFailure',
+          ],
+        ),
+        (
+          'session stream invalidated and restored',
+          (f, original) => f.changes
+            ..add(null)
+            ..add(original),
+          ['session-stream-invalidated'],
+        ),
+      ]) {
+    test(
+      'Cook Now journal prepare diagnoses $label without dispatch',
+      () async {
+        final f = Fixture();
+        addTearDown(f.close);
+        const project = HttpsWorkspaceInventory.realProject;
+        const operationId = 'cook-now-session-diagnostic';
+        final member = workspace();
+        addTearDown(member.dispose);
+        final original = snapshot(member, project: project, verified: false);
+        f.current = original;
+        final engine = journal_test.FakeTransactionalJournalEngine()
+          ..enteredCommit = Completer<void>()
+          ..commitGate = Completer<void>();
+        final transport = f.adapter(
+          endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+          project: project,
+          endpointProject: project,
+          guardedStore: journal_test.store(engine),
+          recipeQualification: CookNowQualification.production,
+          recipePreflight: (_) async {},
+        );
+        final attempt = transport.deductRecipe(
+          operationId: operationId,
+          ingredients: const [
+            {
+              'itemId': 'rice',
+              'expectedVersion': 1,
+              'quantity': 1,
+              'unit': 'kg',
+            },
+          ],
+          portions: 1,
+          requirements: const [
+            {'quantity': '1', 'unit': 'kg'},
+          ],
+        );
+        final rejected = expectLater(
+          attempt,
+          throwsA(
+            isA<InventoryHttpsFailure>()
+                .having((error) => error.code, 'code', 'session-changed')
+                .having(
+                  (error) => error.outcomeUnknown,
+                  'outcomeUnknown',
+                  false,
+                )
+                .having(
+                  veloraCookNowFailureDiagnostic,
+                  'sanitized diagnostic',
+                  veloraCookNowInAppDiagnostics
+                      ? 'Stage: journal-prepare\n'
+                            'Code: session-changed\n'
+                            'Dispatched: false\n'
+                            'Outcome unknown: false\n'
+                            'Session reasons: ${reasons.join(', ')}'
+                      : null,
+                ),
+          ),
+        );
+        try {
+          await engine.enteredCommit!.future.timeout(
+            const Duration(seconds: 2),
+          );
+          change(f, original);
+        } finally {
+          engine.commitGate!.complete();
+        }
+        await rejected;
+        expect(f.client.requests, isEmpty);
+        final entry = await transport.journal!.load(
+          project,
+          original.uid,
+          'recipe-stock-out',
+          operationId,
+        );
+        expect(entry?.state, 'rejected');
+        expect(entry?.revision, 2);
+      },
+    );
+  }
+
+  for (final verified in [true, false]) {
+    test(
+      'Cook Now waits for matching cache server verification: $verified',
+      () async {
+        final f = Fixture();
+        addTearDown(f.close);
+        const project = HttpsWorkspaceInventory.realProject;
+        const key = 'cook-now-cache-verification';
+        final member = workspace();
+        addTearDown(member.dispose);
+        f.current = snapshot(member, project: project, verified: false);
+        final engine = journal_test.FakeTransactionalJournalEngine()
+          ..enteredCommit = Completer<void>()
+          ..commitGate = Completer<void>();
+        final transport = f.adapter(
+          endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+          project: project,
+          endpointProject: project,
+          guardedStore: journal_test.store(engine),
+          recipeQualification: CookNowQualification.production,
+          recipePreflight: (_) async {},
+        );
+        f.body = {
+          'cafeId': 'cafe',
+          'operationId': key,
+          'adjusted': true,
+          'results': [
+            {
+              'itemId': 'rice',
+              'quantity': 1,
+              'unit': 'kg',
+              'version': 2,
+              'resultingQuantity': 4,
+            },
+          ],
+        };
+        final deduction = transport.deductRecipe(
+          operationId: key,
+          ingredients: const [
+            {
+              'itemId': 'rice',
+              'expectedVersion': 1,
+              'quantity': 1,
+              'unit': 'kg',
+            },
+          ],
+          portions: 1,
+          requirements: const [
+            {'quantity': '1', 'unit': 'kg'},
+          ],
+        );
+        final outcome = expectLater(
+          deduction,
+          verified
+              ? completion(f.body)
+              : throwsA(
+                  isA<InventoryHttpsFailure>()
+                      .having((error) => error.code, 'code', 'session-changed')
+                      .having(
+                        (error) => error.outcomeUnknown,
+                        'outcomeUnknown',
+                        false,
+                      ),
+                ),
+        );
+        await engine.enteredCommit!.future.timeout(const Duration(seconds: 2));
+        final verification = Completer<void>();
+        member.matchingCacheVerification = verification.future;
+        engine.commitGate!.complete();
+        await Future<void>.delayed(Duration.zero);
+        expect(engine.commits, 1);
+        expect(f.client.requests, isEmpty);
+        if (!verified) member.suspendAuthority();
+        member.matchingCacheVerification = null;
+        verification.complete();
+        await outcome;
+        expect(f.client.requests, hasLength(verified ? 1 : 0));
+        final journal = await transport.journal!.load(
+          project,
+          member.uid,
+          'recipe-stock-out',
+          key,
+        );
+        expect(journal?.state, verified ? 'acknowledged' : 'rejected');
       },
     );
   }

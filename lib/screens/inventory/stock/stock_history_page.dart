@@ -346,7 +346,7 @@ class UnifiedItemHistoryRow extends StatelessWidget {
         if (showQuantity)
           Flexible(
             child: Text(
-              '$sign$quantity $unit',
+              '$sign${inventoryQuantityDisplay(quantity, unit)}',
               textAlign: TextAlign.end,
               style: TextStyle(color: semanticColor, fontSize: 13),
             ),
@@ -388,13 +388,13 @@ class UnifiedItemHistoryRow extends StatelessWidget {
               children: [
                 if (previous != null)
                   Text(
-                    '${ms ? 'Stok sebelumnya' : 'Previous stock'}: $previous ${unit ?? ''}'
-                        .trimRight(),
+                    '${ms ? 'Stok sebelumnya' : 'Previous stock'}: '
+                    '${unit == null ? previous : inventoryQuantityDisplay(previous, unit)}',
                   ),
                 if (resulting != null)
                   Text(
-                    '${ms ? 'Baki baharu' : 'New balance'}: $resulting ${unit ?? ''}'
-                        .trimRight(),
+                    '${ms ? 'Baki baharu' : 'New balance'}: '
+                    '${unit == null ? resulting : inventoryQuantityDisplay(resulting, unit)}',
                   ),
                 if (reason != null && reason.trim().isNotEmpty)
                   Text('${ms ? 'Sebab' : 'Reason'}: $reason'),

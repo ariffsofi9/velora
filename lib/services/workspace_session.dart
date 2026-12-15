@@ -1,6 +1,13 @@
 import 'package:flutter/foundation.dart';
 import '../models/cafe_workspace.dart';
 
+enum AuthoritySuspensionOrigin {
+  cachedAuthoritySnapshot,
+  staffAuthorityPermissionDenied,
+  inventoryServerTimeout,
+  inventoryServerNetworkFailure,
+}
+
 final _requestEpisodes = Expando<WorkspaceSession>(
   'workspace mutation episode',
 );
@@ -46,6 +53,12 @@ class WorkspaceSession extends ChangeNotifier {
   bool get limitedOffline => _active && _awaitingAuthority;
   int _authorityRevision = 0;
   int get authorityRevision => _authorityRevision;
+  AuthoritySuspensionOrigin? _lastAuthoritySuspensionOrigin;
+  AuthoritySuspensionOrigin? get lastAuthoritySuspensionOrigin =>
+      _lastAuthoritySuspensionOrigin;
+  // A matching cache event is inconclusive. Inventory must await this server
+  // check before dispatch, while the last verified episode stays intact.
+  Future<void>? matchingCacheVerification;
   DateTime? lastDataSync;
   final _readCache = <Object, Object>{};
 
@@ -61,9 +74,10 @@ class WorkspaceSession extends ChangeNotifier {
     return value;
   }
 
-  void suspendAuthority() {
+  void suspendAuthority({AuthoritySuspensionOrigin? origin}) {
     if (!_active || _awaitingAuthority) return;
     _awaitingAuthority = true;
+    _lastAuthoritySuspensionOrigin = origin;
     _authorityRevision++;
     notifyListeners();
   }

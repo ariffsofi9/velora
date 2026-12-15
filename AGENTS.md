@@ -508,3 +508,50 @@ After each execution report:
 - Wait for the user's instruction before starting the next implementation phase.
 
 Never invent progress, conceal errors or claim that local source and deployed runtime are identical without verification.
+
+## Strict UI/UX and Functional Lock Policy
+
+- All approved UI/UX and verified working functionality are LOCKED.
+- Modify only the exact issue or component explicitly authorized.
+- Preserve unrelated behavior even within the same file or page.
+- Do not redesign approved layouts, typography, colors, spacing,
+  navigation, responsive behavior, or transitions.
+- Do not refactor working functionality without authorization.
+- Shared changes affecting other locked components require approval.
+- Every modification requires scoped backup, source protection,
+  targeted regression, and rollback on failure.
+- Cleanup must remove only verified unused code and assets.
+- Never delete production data without explicit authorization.
+- Automated regression failures must be investigated individually.
+- Never weaken valid assertions merely to obtain passing tests.
+- Preserve authentication, workspace isolation, stock integrity,
+  transaction atomicity, and idempotency.
+
+### Current authorized repair scope
+
+- Exact confirmed automated regression failures.
+- Item History automatic quantity display.
+- Remaining confirmed quantity display inconsistencies.
+- AI ingredient quantity validation.
+- Invalid saved recipe handling without silently changing quantities.
+- Cook Now production transaction diagnosis and repair.
+
+All unrelated approved components remain LOCKED.
+Discover AI live generation and recipe thumbnail recovery remain deferred.
+Android APK distribution uses manual WhatsApp installation.
+ADB is not required for the approved acceptance workflow.
+
+
+## Strict Codebase Simplification Policy
+
+- Do not create new pages or repository files without explicit user approval.
+- Implement repairs within existing source and test files.
+- Reuse existing widgets, helpers, services and components.
+- Do not introduce new dependencies, APIs, services or architectural layers.
+- Avoid duplicate implementations and unnecessary abstractions.
+- Preserve all locked UI/UX and verified working functionality.
+- Temporary backups and test logs must remain outside the repository.
+- Cleanup may remove only verified unused implementations.
+- Preserve production data and existing user changes.
+- If a new repository file is genuinely necessary, stop and report the blocker.
+- Verify zero unauthorized new pages, files and dependencies after each batch.

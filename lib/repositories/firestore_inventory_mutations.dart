@@ -192,7 +192,9 @@ class FirestoreInventoryMutations {
             throw const DirectInventoryFailure('permission-denied');
           }
         } on TimeoutException {
-          session.suspendAuthority();
+          session.suspendAuthority(
+            origin: AuthoritySuspensionOrigin.inventoryServerTimeout,
+          );
           throw const DirectInventoryFailure('unavailable');
         } on FirebaseException catch (e) {
           if ([
@@ -200,7 +202,9 @@ class FirestoreInventoryMutations {
             'network-request-failed',
             'deadline-exceeded',
           ].contains(e.code)) {
-            session.suspendAuthority();
+            session.suspendAuthority(
+              origin: AuthoritySuspensionOrigin.inventoryServerNetworkFailure,
+            );
           }
           throw DirectInventoryFailure(e.code, reason: 'firestore-preflight');
         }

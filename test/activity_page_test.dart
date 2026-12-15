@@ -31,6 +31,7 @@ WorkspaceActivity _activity(
   String direction = 'out',
   String itemId = 'item-a',
   String? itemName,
+  bool baseVolume = false,
 }) => WorkspaceActivity(
   id: id,
   cafeId: cafeId,
@@ -41,16 +42,20 @@ WorkspaceActivity _activity(
   itemName:
       itemName ??
       (type == WorkspaceActivityType.inventoryCreated ? 'Milk' : null),
-  quantity: type == WorkspaceActivityType.inventoryUpdated ? null : 2,
-  unit: type == WorkspaceActivityType.inventoryUpdated ? null : 'L',
+  quantity: type == WorkspaceActivityType.inventoryUpdated
+      ? null
+      : (baseVolume ? 2000 : 2),
+  unit: type == WorkspaceActivityType.inventoryUpdated
+      ? null
+      : (baseVolume ? 'ml' : 'L'),
   direction: type == WorkspaceActivityType.inventoryStockAdjusted
       ? direction
       : null,
   previousQuantity: type == WorkspaceActivityType.inventoryStockAdjusted
-      ? 5
+      ? (baseVolume ? 5000 : 5)
       : null,
   resultingQuantity: type == WorkspaceActivityType.inventoryStockAdjusted
-      ? (direction == 'in' ? 7 : 3)
+      ? (direction == 'in' ? 7 : 3) * (baseVolume ? 1000 : 1)
       : null,
   changedFields: type == WorkspaceActivityType.inventoryUpdated
       ? const ['name']
@@ -582,6 +587,7 @@ void main() {
           _activity(
             'stock',
             type: WorkspaceActivityType.inventoryStockAdjusted,
+            baseVolume: true,
           ),
         ],
       ),
@@ -661,6 +667,7 @@ void main() {
 
     await expand(stock);
 
+    expect(find.text('Stock: 5 L → 3 L'), findsOneWidget);
     expect(
       find.descendant(of: stock, matching: find.text('By: You')),
       findsOneWidget,

@@ -27,6 +27,19 @@ class _RouteObserver extends NavigatorObserver {
       latest = route;
 }
 
+class _RefreshInventorySource implements WorkspaceInventoryDataSource {
+  final changes =
+      StreamController<List<WorkspaceInventoryDocument>>.broadcast();
+
+  @override
+  Stream<List<WorkspaceInventoryDocument>> watchCollection(String path) =>
+      changes.stream;
+
+  @override
+  Future<List<WorkspaceInventoryDocument>> readCollection(String path) async =>
+      const [];
+}
+
 class _DiscoverInventorySource implements WorkspaceInventoryDataSource {
   final paths = <String>[];
 
@@ -56,6 +69,81 @@ Widget app(Widget child, {double scale = 1, NavigatorObserver? observer}) =>
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets(
+    'Dashboard refreshes recent activity after inventory stream changes',
+    (tester) async {
+      final inventory = _RefreshInventorySource();
+      final activity = _ActivitySource();
+      final session = dashboardSession;
+
+      addTearDown(inventory.changes.close);
+
+      final inventoryRepository = WorkspaceInventoryRepository(
+        session: session,
+        dataSource: inventory,
+      );
+      final activityRepository = WorkspaceActivityRepository(
+        session: session,
+        dataSource: activity,
+      );
+
+      final firestore = dashboardFirestore();
+
+      Widget screen() => app(
+        DashboardPage(
+          workspaceSession: session,
+          inventoryRepository: inventoryRepository,
+          activityRepository: activityRepository,
+          firestore: firestore,
+        ),
+      );
+
+      await tester.pumpWidget(screen());
+      await tester.pump();
+
+      inventory.changes.add(const []);
+      await tester.pump();
+      await tester.pump();
+
+      await tester.scrollUntilVisible(find.text('Recent Activity'), 250);
+
+      expect(activity.paths, hasLength(1));
+
+      activity.pending.removeAt(0).complete([_activityDocument('before', 1)]);
+
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('recent-before')), findsOneWidget);
+
+      // Ordinary widget rebuild must not issue another activity query.
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      expect(activity.paths, hasLength(1));
+
+      // A subsequent verified inventory emission must refresh the card.
+      inventory.changes.add(const []);
+      await tester.pump();
+      await tester.pump();
+
+      expect(activity.paths, hasLength(2));
+
+      activity.pending.removeAt(0).complete([_activityDocument('after', 2)]);
+
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('recent-after')), findsOneWidget);
+      expect(find.byKey(const ValueKey('recent-before')), findsNothing);
+      expect(activity.paths, [
+        'cafes/dashboard-cafe/activities',
+        'cafes/dashboard-cafe/activities',
+      ]);
+      expect(activity.cursors, [null, null]);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
   testWidgets('Dashboard badge follows the shared inbox and new alerts', (
     tester,
   ) async {
