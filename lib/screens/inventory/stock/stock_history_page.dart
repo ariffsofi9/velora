@@ -355,14 +355,69 @@ class UnifiedItemHistoryRow extends StatelessWidget {
     );
     final leading = Icon(icon, size: 16, color: semanticColor);
     if (onOpenHistory != null) {
-      return ListTile(
-        dense: true,
-        minLeadingWidth: 16,
-        contentPadding: EdgeInsets.zero,
-        leading: leading,
-        title: titleRow,
-        subtitle: Text(fullTime),
+      final compactDate = '${localizations.formatShortDate(date)} \u00b7 $time';
+
+      return InkWell(
         onTap: onOpenHistory,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(padding: const EdgeInsets.only(top: 2), child: leading),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (showQuantity) ...[
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                '$sign${inventoryQuantityDisplay(quantity, unit)}',
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  color: semanticColor,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      compactDate,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       );
     }
     return ExpansionTile(
