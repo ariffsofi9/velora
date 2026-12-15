@@ -96,3 +96,9 @@ test('client workspace bootstrap remains denied and signup retains self-profile 
   assert.match(create, /return signedIn\(\) && request\.auth\.uid == uid &&/);
   assert.doesNotMatch(create, /email_verified/);
 });
+
+test('retired Menu collections have no explicit client grants', () => {
+  assert.doesNotMatch(rules, /match\s+\/menu_items\//);
+  assert.doesNotMatch(rules, /match\s+\/menu_requests\//);
+  assert.match(rules, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
+});

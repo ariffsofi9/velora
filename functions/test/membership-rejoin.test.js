@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createStaffInvitation, redeemStaffInvitation, revokeStaffInvitation} = require('../src/workspace-invitations');
 const {removeStaffMember} = require('../src/membership-removal');
-const {menuOperation} = require('../src/menu-service');
+const {createInventoryItem} = require('../src/inventory-create');
 class Store {
   constructor() { this.docs = new Map(); this.versions = new Map(); this.conflicts = 0; }
   put(p, d) { this.docs.set(p, structuredClone(d)); this.versions.set(p, (this.versions.get(p) ?? 0) + 1); }
@@ -64,7 +64,22 @@ for (const sameCafe of [false, true]) {
     assert.equal(document.issuerBindingVersion, 1);
     assert.equal(document.issuerMembershipGeneration, 0);
     assert.equal(document.previousCafeId, 'a');
-    await assert.rejects(menuOperation({store: f.store, auth: auth('staff'), operation: 'get', data: {itemId: 'x'}}), {code: 'permission-denied'});
+    await assert.rejects(createInventoryItem({
+      store: f.store,
+      auth: {uid: 'staff', token: {email_verified: true}},
+      timestamp: () => new Date('2030-01-01Z'),
+      toTimestamp: d => d,
+      data: {
+        expectedCafeId: 'a',
+        expectedMembershipGeneration: 0,
+        idempotencyKey: 'security-inventory-denial-01',
+        name: 'Flour',
+        category: 'Dry',
+        quantity: 1,
+        unit: 'kg',
+        expiryDate: '2031-01-01T00:00:00.000Z'
+      }
+    }), {code: 'permission-denied'});
     const result = await f.redeem(invite); const cafeId = sameCafe ? 'a' : 'b';
     assert.equal(result.generation, 2); assert.equal(result.cafeId, cafeId);
     const mapping = f.store.docs.get('user_cafe_memberships/staff');

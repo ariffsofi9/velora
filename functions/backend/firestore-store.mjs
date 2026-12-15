@@ -290,14 +290,6 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               query(cafeId, 'workspace_invitations', 21, {includeArchived: true, cursor, email}),
           } : {}),
           inventory: (cafeId, limit) => query(cafeId, 'inventory', limit),
-          menuItems: (cafeId, input) => {
-            if (!ownKeys(input, ['includeArchived', 'limit', 'cursor']) ||
-                typeof input.includeArchived !== 'boolean' || !Number.isInteger(input.limit) ||
-                input.limit < 1 || input.limit > 50 || (input.cursor !== null && !validId(input.cursor))) {
-              const failure = new FirestoreStoreError('invalid-query'); poison ??= failure; throw failure;
-            }
-            return query(cafeId, 'menu_items', input.limit + 1, input);
-          },
           savedRecipes: (cafeId, input) => {
             if (!ownKeys(input, ['mode', 'limit', 'afterId']) ||
                 !['mode', 'limit', 'afterId'].every(key => Object.hasOwn(input, key)) ||

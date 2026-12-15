@@ -837,72 +837,6 @@ test('composed session revocation during provider work suppresses result and ret
   assert.equal((await f.generateAi(id)).status, 401); assert.equal(f.providerCalls.length, 1);
 });
 
-const menuData = {idempotencyKey: 'menu-request-00001', name: 'Tea', category: 'Drinks', priceMinor: 350, isAvailable: true};
-for (const generation of [0, 7]) test(`composed menu lifecycle, Staff exception and historical receipts generation=${generation}`, async () => {
-  const f = fixture({generation}), before = f.fake.snapshot();
-  const create = {...f.context, ...menuData};
-  const first = await f.call('/menu/create', create);
-  assert.equal(first.status, 200); const itemId = first.body.itemId;
-  const edit = {...f.context, itemId, expectedVersion: 1, idempotencyKey: 'menu-update-00001', isAvailable: false};
-  assert.equal((await f.call('/menu/update', {...edit, name: 'Tea'}, {uid: 'staff'})).status, 403);
-  assert.equal((await f.call('/menu/update', edit, {uid: 'staff'})).body.version, 2);
-  assert.equal((await f.call('/menu/get', {itemId}, {uid: 'staff'})).body.item.isAvailable, false);
-  const archive = {...f.context, itemId, expectedVersion: 2, idempotencyKey: 'menu-archive-0001', action: 'archive'};
-  assert.equal((await f.call('/menu/lifecycle', archive)).body.version, 3);
-  assert.deepEqual((await f.call('/menu/list', {}, {uid: 'staff'})).body.items, []);
-  assert.equal((await f.call('/menu/list', {includeArchived: true})).body.items[0].currency, 'MYR');
-  assert.equal((await f.call('/menu/lifecycle', {...archive, action: 'restore', expectedVersion: 3,
-    idempotencyKey: 'menu-restore-0001'})).body.version, 4);
-  assert.deepEqual(await f.call('/menu/create', create), {status: 200, body: {...first.body, changed: false}});
-  assert.equal((await f.call('/menu/create', {...create, priceMinor: 400})).status, 409);
-  assert.equal((await f.call('/menu/update', edit)).status, 409);
-  assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], before['cafes/cafe/inventory/item']);
-  assert.ok(commits(f).flatMap(c => c.body.writes).every(w => /\/menu_(items|requests)\//.test(w.update.name)));
-});
-
-for (const operation of ['create', 'get', 'list', 'update', 'lifecycle']) {
-  test(`composed /menu/${operation} enforces origin, identity and fresh account before store access`, async () => {
-    const f = fixture(), path = `/menu/${operation}`;
-    assert.equal((await f.call(path, {}, {method: 'OPTIONS', headers: {'access-control-request-method': 'POST',
-      'access-control-request-headers': 'authorization,content-type'}})).status, 204);
-    assert.equal((await f.call(path, {}, {from: 'https://evil.invalid'})).status, 403);
-    assert.equal((await f.call(path, {}, {bearer: null})).status, 401);
-    assert.equal((await f.call(path, {}, {bearer: f.token('owner', {aud: 'velora-73222'})})).status, 401);
-    f.accounts.owner.disabled = true;
-    assert.equal((await f.call(path)).status, 401); assert.equal(f.fake.calls.length, 0);
-  });
-}
-
-test('menu fresh account is checked again after body authentication and before transaction dispatch', async () => {
-  const f = fixture(); let lookups = 0;
-  f.hooks.transport = (url, options) => {
-    if (url.includes('accounts:lookup') && JSON.parse(options.body).localId?.[0] === 'owner' && ++lookups === 2) {
-      f.accounts.owner.disabled = true;
-    }
-  };
-  const result = await f.call('/menu/create', {...f.context, ...menuData});
-  assert.equal(result.status, 503); assert.equal(f.fake.calls.length, 0); assert.equal(lookups, 2);
-});
-
-for (const patch of [{expectedCafeId: 'other'}, {expectedMembershipGeneration: 0}]) {
-  test(`composed menu rejects stale workspace binding ${JSON.stringify(patch)}`, async () => {
-    const f = fixture({generation: 7}), before = f.fake.snapshot();
-    assert.deepEqual(await f.call('/menu/create', {...f.context, ...menuData, ...patch}),
-      {status: 409, body: {error: 'aborted'}});
-    assert.deepEqual(f.fake.snapshot(), before); assert.equal(commits(f).length, 0);
-  });
-}
-
-test('composed menu lost acknowledgement remains unknown; explicit identical replay uses receipt', async () => {
-  const f = fixture(), data = {...f.context, ...menuData};
-  f.fake.commitModes.push('applied-lost');
-  assert.deepEqual(await f.call('/menu/create', data), {status: 503, body: {error: 'unavailable', outcomeUnknown: true}});
-  assert.equal(commits(f).length, 1);
-  const replay = await f.call('/menu/create', data);
-  assert.equal(replay.status, 200); assert.equal(replay.body.changed, false);
-  assert.deepEqual(commits(f).at(-1).body.writes, []);
-});
-
 test('factory is inert, TEST-bound and requires explicit credential/endpoint configuration', () => {
   const f = fixture(); assert.equal(f.wireCalls.length, 0); assert.equal(f.fake.calls.length, 0);
   for (const patch of [{projectId: 'velora-73222'}, {credential: {...f.config.credential, projectId: 'other'}},
@@ -1344,7 +1278,7 @@ test('body schema/size and fixed route isolation retain existing contracts', asy
   assert.deepEqual(await f.call('/inventory/create', {}, {raw: '{'}), {status: 400, body: {error: 'invalid-argument'}});
   assert.deepEqual(await f.call('/staff/create', {}, {raw: ' '.repeat(2049)}), {status: 413, body: {error: 'too-large'}});
   assert.deepEqual(await f.call('/inventory/create', {}, {raw: ' '.repeat(4097)}), {status: 413, body: {error: 'too-large'}});
-  for (const path of ['/workspace/delete', '/staff/promote', '/menu/delete', '/ai/generate', '/inventory/reconcile/extra']) {
+  for (const path of ['/workspace/delete', '/staff/promote', '/menu/delete', '/menu/create', '/menu/get', '/menu/list', '/menu/update', '/menu/lifecycle', '/ai/generate', '/inventory/reconcile/extra']) {
     assert.deepEqual(await f.call(path, {}), {status: 404, body: {error: 'not-found'}});
   }
   assert.equal(f.fake.calls.length, 0);

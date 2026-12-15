@@ -8,8 +8,6 @@ import creation from '../src/inventory-create.js';
 import update from '../src/inventory-update.js';
 import stock from '../src/inventory-stock.js';
 import lifecycle from '../src/inventory-lifecycle.js';
-import menu from '../src/menu-service.js';
-import menuModel from '../src/menu-model.js';
 import team from '../src/team-members.js';
 import savedRecipes from '../src/saved-recipe-service.js';
 import savedRecipeModel from '../src/saved-recipe-model.js';
@@ -456,52 +454,21 @@ test('canonical roster reads only 21 Firestore Staff candidates per snapshot wit
   assert.deepEqual(queries.map(call => call.body.structuredQuery.limit), [21, 21]);
 });
 
-test('canonical menu list validates even the look-ahead document through the shared store', async () => {
-  const f = fixture();
-  for (const key of ['menu-request-0001', 'menu-request-0002']) {
-    await menu.menuOperation({operation: 'create', auth: {uid: 'owner'}, store: f.store,
-      timestamp: f.store.timestamp, data: {...context, idempotencyKey: key, name: 'Rice', category: 'Main',
-        priceMinor: 500, isAvailable: true}});
-  }
-  const result = await menu.menuOperation({operation: 'list', auth: {uid: 'owner'}, store: f.store, data: {limit: 1}});
-  assert.equal(result.items.length, 1);
-  assert.equal(typeof result.nextCursor, 'string');
-  const paths = Object.keys(f.fake.snapshot()).filter(path => path.includes('/menu_items/')).sort();
-  f.fake.replace(paths[1], {...f.fake.snapshot()[paths[1]], priceMinor: -1});
-  await assert.rejects(menu.menuOperation({operation: 'list', auth: {uid: 'owner'}, store: f.store, data: {limit: 1}}),
-    error => error instanceof menuModel.MenuError && error.code === 'failed-precondition');
-});
-
-test('menu query preserves archived filter, cursor ordering and limit+1 look-ahead', async () => {
-  const records = seed();
-  for (const id of ['a', 'b', 'c', 'd']) records[`cafes/cafe/menu_items/${id}`] = {isArchived: id === 'c', name: id};
-  const f = fixture(records);
-  const rows = await f.store.runTransaction(tx => tx.menuItems('cafe', {includeArchived: false, limit: 1, cursor: 'a'}));
-  assert.deepEqual(rows.map(row => row.id), ['b', 'd']);
-  const q = f.fake.calls.find(call => call.method === 'runQuery').body.structuredQuery;
-  assert.equal(q.limit, 2);
-  assert.deepEqual(q.startAt, {values: [{referenceValue: `${root}/cafes/cafe/menu_items/a`}], before: false});
-  const all = await f.store.runTransaction(tx => tx.menuItems('cafe', {includeArchived: true, limit: 2, cursor: null}));
-  assert.deepEqual(all.map(row => row.id), ['a', 'b', 'c']);
-});
-
-for (const mode of ['cross-cafe', 'nested', 'duplicate', 'overflow', 'unsorted', 'look-ahead', 'cursor', 'archived']) {
-  test(`rejects malformed/scoped query including ${mode}`, async () => {
+for (const mode of ['cross-cafe', 'nested', 'duplicate', 'overflow', 'unsorted', 'look-ahead']) {
+  test(`Inventory rejects malformed/scoped query including ${mode}`, async () => {
     const f = fixture();
     f.fake.hooks.runQuery = () => {
       let paths = ['b', 'c'];
       if (mode === 'duplicate') paths = ['b', 'b'];
       if (mode === 'unsorted') paths = ['c', 'b'];
       if (mode === 'overflow') paths = ['b', 'c', 'd'];
-      if (mode === 'cursor') paths = ['a', 'b'];
-      const rows = paths.map(id => ({document: f.fake.doc(`cafes/cafe/menu_items/${id}`, {isArchived: false})}));
-      if (mode === 'cross-cafe') rows[0].document.name = `${root}/cafes/other/menu_items/b`;
+      const rows = paths.map(id => ({document: f.fake.doc(`cafes/cafe/inventory/${id}`, {quantity: 1})}));
+      if (mode === 'cross-cafe') rows[0].document.name = `${root}/cafes/other/inventory/b`;
       if (mode === 'nested') rows[0].document.name += '/nested/item';
       if (mode === 'look-ahead') rows[1].document.fields.version = {integerValue: '9007199254740992'};
-      if (mode === 'archived') rows[1].document.fields.isArchived = {booleanValue: true};
       return f.fake.json(rows);
     };
-    await assert.rejects(f.store.runTransaction(tx => tx.menuItems('cafe', {includeArchived: false, limit: 1, cursor: 'a'})), storeFailure(false));
+    await assert.rejects(f.store.runTransaction(tx => tx.inventory('cafe', 2)), storeFailure(false));
     assert.equal(commits(f).length, 0);
   });
 }

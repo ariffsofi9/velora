@@ -42,7 +42,10 @@ service cloud.firestore {
         matchingGeneration(ownerMapping, ownerMember);
     }
     function isMember(cafeId) {
-      return signedIn() && request.auth.token.email_verified == true && member(cafeId);
+      return signedIn() && member(cafeId) &&
+        (request.auth.token.email_verified == true ||
+         (request.auth.token.email_verified == false &&
+          get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
     }
     function isOwner(cafeId) {
       return isMember(cafeId) &&
@@ -76,16 +79,14 @@ service cloud.firestore {
     // Reuse canonical workspace membership authorization.
 
     function avatarSelf(uid) {
-      return signedIn() &&
-        request.auth.uid == uid &&
-        request.auth.token.email_verified == true;
+      return signedIn() && request.auth.uid == uid;
     }
 
     function avatarMember(uid) {
       let mapping = get(/databases/$(database)/documents/user_cafe_memberships/$(uid)).data;
 
       return mapping.cafeId is string &&
-        member(mapping.cafeId);
+        isMember(mapping.cafeId);
     }
 
     function validAvatarWrite(uid) {
@@ -106,7 +107,7 @@ service cloud.firestore {
         ]) &&
         data.cafeId is string &&
         data.cafeId == mapping.cafeId &&
-        member(data.cafeId) &&
+        isMember(data.cafeId) &&
         data.membershipGeneration is int &&
         data.membershipGeneration >= 0 &&
         data.membershipGeneration <= 9007199254740991 &&
@@ -141,8 +142,12 @@ service cloud.firestore {
     }
     match /user_cafe_memberships/{uid} {
       // Same-cafe staff can read the owner's mapping for resolver consistency.
-      allow get: if signedIn() && request.auth.token.email_verified == true &&
-        (request.auth.uid == uid ||
+      allow get: if signedIn() &&
+        ((request.auth.uid == uid &&
+          (request.auth.token.email_verified == true ||
+           !exists(/databases/$(database)/documents/user_cafe_memberships/$(uid)) ||
+           (isMember(resource.data.cafeId) &&
+            get(/databases/$(database)/documents/cafes/$(resource.data.cafeId)).data.ownerUid == uid))) ||
          (isMember(resource.data.cafeId) &&
           get(/databases/$(database)/documents/cafes/$(resource.data.cafeId)).data.ownerUid == uid));
       allow list, write: if false;
@@ -206,7 +211,10 @@ service cloud.firestore {
           (uid == owner ? membership.role == 'owner' : membership.role == 'staff' && invId(owner) && invOwnerLinks(owner));
       }
       function invAuthorized(generation) {
-        return signedIn() && request.auth.token.email_verified == true && invMember(generation);
+        return signedIn() && invMember(generation) &&
+          (request.auth.token.email_verified == true ||
+           (request.auth.token.email_verified == false &&
+            get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
       }
       function invRead() { return invAuthorized(null); }
       function invMetadataValues(m) {
@@ -360,11 +368,6 @@ service cloud.firestore {
         allow update, delete: if false;
       }
       // Future AI paths intentionally have no grants yet.
-      match /menu_items/{itemId} {
-        allow get, list: if isMember(cafeId);
-        allow create, update, delete: if false;
-      }
-      match /menu_requests/{requestId} { allow read, write: if false; }
     }
     // Invitation secrets, receipts and admission limits are trusted-backend only.
     match /workspace_invitations/{id} { allow read, write: if false; }

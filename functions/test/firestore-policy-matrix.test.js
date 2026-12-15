@@ -48,7 +48,7 @@ test('matrix is bound to the reviewed canonical Rules', () => {
     publishedRulesSha256: '61bf5bff9a2f8551ba12b334c7437e46845ebe9ef6e6b6450e2705e5f58e9b87',
     rulesPath,
     hashEncoding: 'UTF-8 with LF line endings',
-    rulesSha256: '65d7abcd539ed8964164c572c6eb84e80d1a9a285faf8ef453e6d38c914e638d',
+    rulesSha256: '3cc10a12cb9d8798a1edf08168eebc699357f874296d40ed8a866a378161d714',
   });
   assert.equal(createHash('sha256').update(rules, 'utf8').digest('hex'), matrix.baseline.rulesSha256);
 });

@@ -86,7 +86,7 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
       const invitations = collection === 'workspace_invitations';
       assert.ok(invitations ? parsed.pathname === `/v1/${root}:runQuery` : match);
       const cafeId = match && decodeURIComponent(match[1]);
-      assert.ok(['members', 'inventory', 'menu_items', 'saved_recipes', 'workspace_invitations'].includes(collection));
+      assert.ok(['members', 'inventory', 'saved_recipes', 'workspace_invitations'].includes(collection));
       assert.ok(Number.isInteger(q.limit) && q.limit > 0 && q.limit <= 101);
       if (collection === 'saved_recipes') assert.ok(q.limit <= 21);
       const prefix = invitations ? `${collection}/` : `cafes/${cafeId}/${collection}/`;
@@ -108,10 +108,9 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
           assert.deepEqual(q.where, {fieldFilter: {field: {fieldPath: 'role'}, op: 'EQUAL', value: {stringValue: 'staff'}}});
           rows = rows.filter(([, data]) => data.role === 'staff');
         } else {
-          assert.ok(['menu_items', 'saved_recipes'].includes(collection));
+          assert.ok(collection === 'saved_recipes');
           const archived = q.where.fieldFilter?.value?.booleanValue;
           assert.equal(typeof archived, 'boolean');
-          if (collection === 'menu_items') assert.equal(archived, false);
           assert.deepEqual(q.where, {fieldFilter: {field: {fieldPath: 'isArchived'}, op: 'EQUAL', value: {booleanValue: archived}}});
           rows = rows.filter(([, data]) => data.isArchived === archived);
         }

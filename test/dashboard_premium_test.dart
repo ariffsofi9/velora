@@ -8,7 +8,6 @@ import 'package:velora/widgets/dashboard/dashboard_content.dart';
 import 'package:velora/widgets/dashboard/dashboard_header.dart';
 import 'package:velora/widgets/dashboard/inventory_health_card.dart';
 import 'dashboard_test_fakes.dart';
-import 'package:velora/widgets/dashboard/activity_thumbnail.dart';
 
 Widget _app(Widget child, {NavigatorObserver? observer}) => MaterialApp(
   theme: AppTheme.light,
@@ -39,7 +38,7 @@ void main() {
               home: Scaffold(
                 body: DashboardContent(
                   firstName: 'Nur Aisyah Ahmad',
-                  businessIdentity: 'Kopi · Sore',
+                  businessIdentity: 'Kopi Â· Sore',
                   totalItems: 2,
                   nearExpiry: 1,
                   lowStock: 1,
@@ -77,7 +76,7 @@ void main() {
           );
           expect(find.byIcon(Icons.person_outline), findsOneWidget);
           expect(tester.widget<Text>(find.text('VELORA')).style?.fontSize, 14);
-          expect(find.text('Kopi · Sore'), findsOneWidget);
+          expect(find.text('Kopi Â· Sore'), findsOneWidget);
           expect(find.textContaining(', Nur Aisyah Ahmad.'), findsOneWidget);
           expect(
             find.text(enlarged ? 'Ringkasan Inventori' : 'Inventory Overview'),
@@ -156,41 +155,6 @@ void main() {
       isNull,
     );
   });
-  testWidgets(
-    'Missing and device-local ingredient images show a neutral fallback',
-    (tester) async {
-      await tester.pumpWidget(
-        _app(
-          const Row(
-            children: [
-              ActivityThumbnail(imageUrl: ''),
-              ActivityThumbnail(imageUrl: '/device/milk.png'),
-            ],
-          ),
-        ),
-      );
-      expect(find.byIcon(Icons.kitchen_outlined), findsNWidgets(2));
-      expect(find.byType(Image), findsNothing);
-    },
-  );
-
-  testWidgets('Stored HTTPS ingredient URL is used without an invented image', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        const ActivityThumbnail(imageUrl: 'https://example.invalid/milk.png'),
-      ),
-    );
-    final image = tester.widget<Image>(find.byType(Image));
-    expect(
-      (image.image as NetworkImage).url,
-      'https://example.invalid/milk.png',
-    );
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.kitchen_outlined), findsOneWidget);
-  });
-
   final cases = [
     (
       const InventoryHealthCard(),

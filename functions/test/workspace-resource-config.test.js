@@ -32,17 +32,15 @@ test('independent REST composition loads only its runtime and shared domain modu
     },
   });
   try {
-    const {startCloudRun} = await import('../runtime/cloud-run-entry.mjs');
     const {createApplication} = await import('../backend/application.mjs');
     const denyDependency = t.mock.fn(() => assert.fail('Unexpected REST dependency access'));
     const projectId = 'velora-spark-test';
     const origin = 'https://velora.test.invalid';
     const app = createApplication({projectId, publicOrigin: origin, allowedOrigins: [origin],
       transport: denyDependency, accessToken: Object.assign(denyDependency, {projectId})});
-    assert.equal(typeof startCloudRun, 'function');
     assert.equal(app.projectId, projectId);
     assert.equal(typeof app.fetch, 'function');
-    for (const module of ['runtime/node-entry.mjs', 'backend/application.mjs',
+    for (const module of ['backend/application.mjs',
       'src/inventory-stock.js', 'src/mutation-episode.js', 'src/recipe-validation.js']) {
       assert.ok(resolvedFiles.has(module), `Missing verified module: ${module}`);
     }

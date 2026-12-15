@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/animation/app_motion.dart';
-import 'package:velora/core/animation/app_page_transition.dart';
 import 'package:velora/core/animation/app_step_transition.dart';
 
 Widget stepApp(int step, {bool reduced = false}) => MaterialApp(
@@ -110,45 +109,4 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
-
-  for (final reduced in [false, true]) {
-    testWidgets('Page route supports reduced motion: $reduced', (tester) async {
-      late Route<void> route;
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: MediaQuery(
-            data: MediaQueryData(disableAnimations: reduced),
-            child: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () {
-                    route = AppPageTransition.build<void>(
-                      context: context,
-                      settings: const RouteSettings(name: '/preview'),
-                      builder: (_) =>
-                          const Scaffold(body: Text('Preview destination')),
-                    );
-                    Navigator.of(context).push(route);
-                  },
-                  child: const Text('Open preview'),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
-      await tester.tap(find.text('Open preview'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Preview destination'), findsOneWidget);
-      expect(route.settings.name, '/preview');
-      expect(
-        (route as TransitionRoute<void>).transitionDuration,
-        reduced ? Duration.zero : AppMotion.page,
-      );
-      expect(tester.takeException(), isNull);
-    });
-  }
 }

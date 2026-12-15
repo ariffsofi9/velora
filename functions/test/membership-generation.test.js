@@ -6,7 +6,6 @@ const {activeMembershipGeneration: generation} = require('../src/membership-gene
 const {createWorkspace} = require('../src/workspace-creation');
 const {createStaffInvitation, redeemStaffInvitation} = require('../src/workspace-invitations');
 const {listTeamMembers} = require('../src/team-members');
-const {menuOperation} = require('../src/menu-service');
 const {createInventoryItem} = require('../src/inventory-create');
 const {updateInventoryItem} = require('../src/inventory-update');
 const {adjustInventoryStock} = require('../src/inventory-stock');
@@ -81,7 +80,7 @@ function fixture(value) {
     inventoryPreferences: {unit: 'kg', lowStockAlerts: true, expiryReminders: true, reminderDays: 3}});
   let writes = 0;
   const store = {runTransaction: fn => fn({get: async path => {
-    if (path.includes('/inventory/') || path.includes('/menu_items/') || path.startsWith('workspace_invite_requests/')) {
+    if (path.includes('/inventory/') || path.startsWith('workspace_invite_requests/')) {
       throw new Authorized('Reached business operation after authorization');
     }
     return docs.get(path) ?? null;
@@ -96,7 +95,6 @@ const operations = {
   'invitation owner': f => createStaffInvitation({...base(f), auth: auth('owner'),
     data: {expectedCafeId: 'a', expectedMembershipGeneration: f.docs.get('user_cafe_memberships/owner').membershipGeneration ?? 0, email: 'new@example.test', requestId: 'generation-invite-01'}}),
   'team context': f => listTeamMembers({...base(f), auth: auth('owner'), data: {}, accounts: async () => []}),
-  'menu context': f => menuOperation({...base(f), operation: 'get', data: {itemId: 'item'}}),
   'inventory create': f => createInventoryItem({...base(f), toTimestamp: d => d,
     data: {expectedCafeId: 'a', expectedMembershipGeneration: f.docs.get('user_cafe_memberships/staff').membershipGeneration ?? 0, idempotencyKey: 'generation-create-01', name: 'Flour', category: 'Dry', quantity: 1,
       unit: 'kg', expiryDate: '2030-01-02T00:00:00.000Z'}}),
@@ -116,7 +114,7 @@ for (const [name, invoke] of Object.entries(operations)) {
       assert.deepEqual(f.docs, before); assert.equal(f.writes(), 0);
     });
   }
-  for (const uid of ['owner', ...(name.startsWith('inventory') || name === 'menu context' ? ['staff'] : [])]) {
+  for (const uid of ['owner', ...(name.startsWith('inventory') ? ['staff'] : [])]) {
     test(`${name} denies mismatched ${uid} generation before any writes`, async () => {
       const f = fixture(7); f.docs.get(`cafes/a/members/${uid}`).membershipGeneration = 8;
       await assert.rejects(invoke(f), error => ['permission-denied', 'failed-precondition', 'already-exists'].includes(error.code));

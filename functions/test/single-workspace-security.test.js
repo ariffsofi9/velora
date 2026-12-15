@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {createWorkspace} = require('../src/workspace-creation');
 const {createStaffInvitation, redeemStaffInvitation} = require('../src/workspace-invitations');
-const {menuOperation} = require('../src/menu-service');
+const {createInventoryItem} = require('../src/inventory-create');
 
 // Offline optimistic store: overlapping callbacks read snapshots, then commits
 // validate read versions and create preconditions. Conflicts retry the callback.
@@ -182,8 +182,22 @@ for (const defect of ['inactive-map', 'inactive-member', 'owner-role-conflict', 
     if (defect === 'owner-role-conflict') store.docs.get('cafes/a/members/staff').role = 'owner';
     if (defect === 'foreign-map') store.docs.get('user_cafe_memberships/staff').cafeId = 'foreign';
     const before = structuredClone(store.docs);
-    await assert.rejects(menuOperation({operation: 'get', auth: auth('staff'),
-      data: {itemId: 'item'}, store}), {code: 'permission-denied'});
+    await assert.rejects(createInventoryItem({
+      store,
+      auth: {uid: 'staff', token: {email_verified: true}},
+      timestamp: () => new Date('2030-01-01Z'),
+      toTimestamp: d => d,
+      data: {
+        expectedCafeId: 'a',
+        expectedMembershipGeneration: 0,
+        idempotencyKey: 'security-inventory-denial-01',
+        name: 'Flour',
+        category: 'Dry',
+        quantity: 1,
+        unit: 'kg',
+        expiryDate: '2031-01-01T00:00:00.000Z'
+      }
+    }), {code: 'permission-denied'});
     await assert.rejects(create(store, 'staff', 'b'));
     assert.deepEqual(store.docs, before);
   });

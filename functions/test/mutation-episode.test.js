@@ -5,7 +5,6 @@ const {createInventoryItem} = require('../src/inventory-create');
 const {updateInventoryItem} = require('../src/inventory-update');
 const {adjustInventoryStock} = require('../src/inventory-stock');
 const {setInventoryLifecycle} = require('../src/inventory-lifecycle');
-const {menuOperation} = require('../src/menu-service');
 const {removeStaffMember} = require('../src/membership-removal');
 const {createStaffInvitation, redeemStaffInvitation} = require('../src/workspace-invitations');
 class Store {
@@ -42,8 +41,6 @@ function fixture() {
   }
   store.put('cafes/a/inventory/item', {cafeId: 'a', name: 'Flour', category: 'Dry', quantity: 10, unit: 'kg',
     schemaVersion: 1, lifecycleState: 'active', version: 1, createdAt: now(), expiryDate: new Date('2031-01-01Z')});
-  store.put('cafes/a/menu_items/menu', {cafeId: 'a', name: 'Soup', category: 'Lunch', priceMinor: 100, currency: 'MYR',
-    schemaVersion: 1, isAvailable: true, isArchived: false, version: 1, createdAt: now(), updatedAt: now(), createdBy: 'owner', updatedBy: 'owner'});
   return {store};
 }
 const episode = {expectedCafeId: 'a', expectedMembershipGeneration: 0};
@@ -52,20 +49,15 @@ const operations = [
   {name: 'inventory metadata', fn: updateInventoryItem, data: {itemId: 'item', expectedVersion: 1, name: 'Fresh Flour'}},
   ...['in', 'out'].map(direction => ({name: `stock ${direction}`, fn: adjustInventoryStock, data: {itemId: 'item', expectedVersion: 1, quantity: 1, direction}})),
   ...['archive', 'restore'].map(action => ({name: `inventory ${action}`, fn: setInventoryLifecycle, data: {itemId: 'item', expectedVersion: 1, action}})),
-  {name: 'menu create', uid: 'owner', operation: 'create', data: {name: 'Tea', category: 'Drinks', priceMinor: 100, isAvailable: true}},
-  {name: 'menu metadata', uid: 'owner', operation: 'update', data: {itemId: 'menu', expectedVersion: 1, name: 'New Soup'}},
-  {name: 'menu availability', operation: 'update', data: {itemId: 'menu', expectedVersion: 1, isAvailable: false}},
-  ...['archive', 'restore'].map(action => ({name: `menu ${action}`, uid: 'owner', operation: 'lifecycle', data: {itemId: 'menu', expectedVersion: 1, action}})),
 ];
 function prepare(f, op) {
   if (op.name === 'inventory archive') f.store.put('cafes/a/inventory/item', {...f.store.docs.get('cafes/a/inventory/item'), quantity: 0});
   if (op.name === 'inventory restore') f.store.put('cafes/a/inventory/item', {...f.store.docs.get('cafes/a/inventory/item'), lifecycleState: 'archived', archivedAt: now(), archivedBy: 'owner'});
-  if (op.name === 'menu restore') f.store.put('cafes/a/menu_items/menu', {...f.store.docs.get('cafes/a/menu_items/menu'), isArchived: true});
 }
 function invoke(f, op, fields = episode) {
   const args = {store: f.store, auth: auth(op.uid ?? 'staff'), timestamp: now, toTimestamp: d => d, deleteValue: () => '__delete__',
     data: {idempotencyKey: 'episode-security-key-01', ...op.data, ...fields}};
-  return op.fn ? op.fn(args) : menuOperation({...args, operation: op.operation});
+  return op.fn(args);
 }
 async function remove(f) {
   return removeStaffMember({store: f.store, auth: auth('owner'), timestamp: now, data: {
@@ -125,11 +117,3 @@ for (const op of operations) {
     }
   }
 }
-test('menu get/list request contract remains unchanged', async () => {
-  const f = fixture(); const item = await menuOperation({store: f.store, auth: auth('staff'), operation: 'get', data: {itemId: 'menu'}});
-  assert.equal(item.item.id, 'menu');
-  f.store.runTransaction = fn => fn({get: async p => f.store.docs.get(p) ?? null,
-    menuItems: async () => [{id: 'menu', data: f.store.docs.get('cafes/a/menu_items/menu')}]});
-  const list = await menuOperation({store: f.store, auth: auth('staff'), operation: 'list', data: {}});
-  assert.equal(list.items.length, 1);
-});

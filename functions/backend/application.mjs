@@ -7,7 +7,6 @@ import {createInventoryHttp, realRecipeStockOutModes, recipeStockOutDispatchEnab
 import {createInvitationHttp, createInvitationAccountResolver} from '../https/invitation-http.mjs';
 import {createWorkspaceHttp} from '../https/workspace-http.mjs';
 import {createStaffHttp} from '../https/staff-http.mjs';
-import {createMenuHttp} from '../https/menu-http.mjs';
 import {createAiHttp} from '../https/ai-http.mjs';
 import {createSavedRecipesHttp} from '../https/saved-recipes-http.mjs';
 import {createHttpPolicy} from './http-policy.mjs';
@@ -19,7 +18,6 @@ const inventoryRoutes = ['/inventory/create', '/inventory/update', '/inventory/a
 const invitationRoutes = ['/staff/create', '/staff/revoke', '/staff/redeem', '/staff/reconcile'];
 const workspaceRoutes = ['/workspace/create'];
 const staffRoutes = ['/staff/list', '/staff/remove', '/staff/remove/reconcile'];
-const menuRoutes = ['/menu/create', '/menu/get', '/menu/list', '/menu/update', '/menu/lifecycle'];
 const aiRoutes = ['/ai/issue', '/ai/generate', '/recipes/history'];
 const recipeRoutes = ['/recipes/save', '/recipes/list', '/recipes/get', '/recipes/lifecycle', '/recipes/reconcile'];
 
@@ -85,7 +83,6 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     ...(workspaceIdFactory === undefined ? {} : {idFactory: workspaceIdFactory})});
   createStaffHttp({...common, verifyIdentity, store, timestamp: store.timestamp, getAccount,
     accountTimeoutMs: identityTimeoutMs});
-  createMenuHttp({...common, verifyIdentity, store, timestamp: store.timestamp});
   if (enableSavedRecipes) createSavedRecipesHttp({...common, realWorker, verifyIdentity, store, timestamp: store.timestamp});
   // Trusted explicit injection only. Existing callers keep AI unavailable;
   // provider traffic never passes through the Google-only transport.
@@ -194,8 +191,6 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
         : staffRoutes.includes(path)
           ? createStaffHttp({...common, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp,
             getAccount, accountTimeoutMs: identityTimeoutMs, now: () => new Date(now()), emailDispatch, onRemovalEmail})
-          : menuRoutes.includes(path)
-            ? createMenuHttp({...common, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp})
             : enableSavedRecipes && recipeRoutes.includes(path)
               ? createSavedRecipesHttp({...common, realWorker, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp})
             : aiOptions && enabledAiRoutes.includes(path)
@@ -207,7 +202,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     return operation(request);
   };
   const fetch = createHttpPolicy({projectId, realWorker, publicOrigin, allowedOrigins, enableLocalFrontend, recipeQualification, maxConcurrent, admission,
-    routes: [...enabledInventoryRoutes, ...invitationRoutes, ...workspaceRoutes, ...staffRoutes, ...menuRoutes,
+    routes: [...enabledInventoryRoutes, ...invitationRoutes, ...workspaceRoutes, ...staffRoutes,
       ...(aiOptions ? enabledAiRoutes : []), ...(enableSavedRecipes ? recipeRoutes : [])], handler});
   const landing = approvedLanding
     ? createStaffInvitationLanding(approvedLanding)

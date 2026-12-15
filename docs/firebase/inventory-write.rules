@@ -47,7 +47,10 @@ function invMember(generation) {
     (uid == owner ? membership.role == 'owner' : membership.role == 'staff' && invId(owner) && invOwnerLinks(owner));
 }
 function invAuthorized(generation) {
-  return signedIn() && request.auth.token.email_verified == true && invMember(generation);
+  return signedIn() && invMember(generation) &&
+    (request.auth.token.email_verified == true ||
+     (request.auth.token.email_verified == false &&
+      get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
 }
 function invRead() { return invAuthorized(null); }
 function invMetadataValues(m) {

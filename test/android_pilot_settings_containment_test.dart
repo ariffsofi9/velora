@@ -13,7 +13,6 @@ import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/workspace_gate.dart';
 import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/business_setup/business_setup_page.dart';
-import 'package:velora/screens/menu/menu_page.dart';
 import 'package:velora/screens/team/team_management_page.dart';
 import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/screens/settings/settings_page.dart';
@@ -448,7 +447,6 @@ void main() {
         );
       }
       await frames(tester);
-      expect(find.byType(MenuPage), findsNothing);
       expect(find.byType(TeamManagementPage), findsNothing);
       expect(find.byType(EditProfilePage), findsNothing);
       expect(find.byType(AppearancePage), findsNothing);
@@ -497,7 +495,6 @@ void main() {
         callback();
       }
       await frames(tester);
-      expect(find.byType(MenuPage), findsNothing);
       expect(find.byType(TeamManagementPage), findsNothing);
       expect(find.byType(EditProfilePage), findsNothing);
       expect(find.byType(AppearancePage), findsNothing);

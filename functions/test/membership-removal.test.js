@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {removeStaffMember, createStaffRemovalHandler} = require('../src/membership-removal');
-const {menuOperation} = require('../src/menu-service');
+const {updateInventoryItem} = require('../src/inventory-update');
+const {createInventoryItem} = require('../src/inventory-create');
 const {redeemStaffInvitation} = require('../src/workspace-invitations');
 const {createHash} = require('node:crypto');
 
@@ -175,7 +176,22 @@ for (const defect of ['missing-event', 'missing-receipt', 'bad-receipt']) {
 }
 test('removed Staff loses backend authorization and cannot redeem an existing invitation', async () => {
   const f = fixture(); await f.run();
-  await assert.rejects(menuOperation({auth: {uid: 'staff'}, data: {itemId: 'item'}, operation: 'get', store: f.store}), {code: 'permission-denied'});
+  await assert.rejects(createInventoryItem({
+      store: f.store,
+      auth: {uid: 'staff', token: {email_verified: true}},
+      timestamp: () => new Date('2030-01-01Z'),
+      toTimestamp: d => d,
+      data: {
+        expectedCafeId: 'a',
+        expectedMembershipGeneration: 0,
+        idempotencyKey: 'security-inventory-denial-01',
+        name: 'Flour',
+        category: 'Dry',
+        quantity: 1,
+        unit: 'kg',
+        expiryDate: '2031-01-01T00:00:00.000Z'
+      }
+    }), {code: 'permission-denied'});
   const code = 'a'.repeat(32) + '.' + 'b'.repeat(64);
   f.store.put(`workspace_invitations/${'a'.repeat(32)}`, {ownerUid: 'owner', cafeId: 'a', role: 'staff',
     email: 'staff@example.test', status: 'pending', schemaVersion: 1,
@@ -186,25 +202,40 @@ test('removed Staff loses backend authorization and cannot redeem an existing in
   assert.equal(f.store.docs.get('user_cafe_memberships/staff').status, 'inactive');
 });
 for (const removalWins of [true, false]) {
-  test(`removal versus Staff menu mutation respects commit ordering: removal first ${removalWins}`, async () => {
+  test(`removal versus Staff inventory mutation respects commit ordering: removal first ${removalWins}`, async () => {
     const f = fixture();
-    const item = {cafeId: 'a', schemaVersion: 1, currency: 'MYR', version: 1, isArchived: false,
-      name: 'Soup', category: 'Lunch', priceMinor: 100, isAvailable: true,
-      createdBy: 'owner', updatedBy: 'owner', createdAt: new Date('2030-01-01Z'), updatedAt: new Date('2030-01-01Z')};
-    f.store.put('cafes/a/menu_items/item', item);
-    const mutate = () => menuOperation({auth: {uid: 'staff'}, store: f.store,
-      operation: 'update', timestamp: () => new Date('2030-01-02Z'), data: {
-        expectedCafeId: 'a', expectedMembershipGeneration: 0, itemId: 'item', expectedVersion: 1, isAvailable: false, idempotencyKey: 'menu-removal-race-01'}});
+    const item = {cafeId: 'a', name: 'Flour', category: 'Dry',
+      quantity: 10, unit: 'kg', schemaVersion: 1,
+      lifecycleState: 'active', version: 1,
+      createdAt: new Date('2030-01-01Z'),
+      expiryDate: new Date('2031-01-01Z')};
+    const itemPath = 'cafes/a/inventory/item';
+    f.store.put(itemPath, item);
+    const mutate = () => updateInventoryItem({
+      auth: {uid: 'staff', token: {email_verified: true}},
+      store: f.store,
+      timestamp: () => new Date('2030-01-02Z'),
+      toTimestamp: d => d,
+      data: {
+        expectedCafeId: 'a',
+        expectedMembershipGeneration: 0,
+        itemId: 'item',
+        expectedVersion: 1,
+        name: 'Fresh Flour',
+        idempotencyKey: 'inventory-removal-race-01'
+      }
+    });
     if (removalWins) {
       f.store.beforeCommit = () => f.run();
       await assert.rejects(mutate(), {code: 'permission-denied'});
-      assert.deepEqual(f.store.docs.get('cafes/a/menu_items/item'), item);
+      assert.deepEqual(f.store.docs.get(itemPath), item);
       assert.ok(f.store.conflicts > 0);
     } else {
       f.store.beforeCommit = mutate;
       await f.run();
-      assert.equal(f.store.docs.get('cafes/a/menu_items/item').isAvailable, false);
-      assert.equal(f.store.docs.get('cafes/a/menu_items/item').version, 2);
+      assert.equal(f.store.docs.get(itemPath).name, 'Fresh Flour');
+      assert.equal(f.store.docs.get(itemPath).version, 2);
+      assert.equal(f.store.docs.get(itemPath).quantity, 10);
     }
     assert.equal(f.store.docs.get('user_cafe_memberships/staff').status, 'inactive');
     assert.equal(events(f).length, 1);

@@ -5,6 +5,6 @@
     "node": "22"
   },
   "scripts": {
-    "test": "node --test test/workspace-creation.test.js test/inventory-create.test.js test/inventory-update.test.js test/inventory-stock.test.js test/inventory-lifecycle.test.js test/menu-service.test.js test/membership-generation.test.js test/firestore-rules-contract.test.js test/membership-removal.test.js test/membership-rejoin.test.js test/mutation-episode.test.js test/inventory-sdk-rules.test.cjs"
+    "test": "node --test test/workspace-creation.test.js test/inventory-create.test.js test/inventory-update.test.js test/inventory-stock.test.js test/inventory-lifecycle.test.js test/membership-generation.test.js test/firestore-rules-contract.test.js test/membership-removal.test.js test/membership-rejoin.test.js test/mutation-episode.test.js test/inventory-sdk-rules.test.cjs"
   }
 }
