@@ -61,5 +61,6 @@ unverified images or generic dish substitutions.
 | Spaghetti Carbonara | [jeffreyw](https://www.flickr.com/photos/jeffreyww) | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Mmm... spaghetti carbonara](https://www.flickr.com/photos/jeffreyww/13726596053) |
 | Teh Tarik | [Jonathan Lin](https://www.flickr.com/photos/jonolist) | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [Teh Tarik](https://www.flickr.com/photos/jonolist/1139626060) |
 | Waffles | [Jonathan McIntosh](https://www.flickr.com/photos/jonathanmcintosh) | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/) | [Waffles](https://www.flickr.com/photos/jonathanmcintosh/3751958052) |
+| Omelette / Omelet / Telur Dadar | ray_explores | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Original Flickr photograph](https://www.flickr.com/photos/raybouk/15109938101/) (resized to 900 x 675 and JPEG-encoded) |
 
 New catalog photos were resized as needed and re-encoded as WebP. Each photo remains available under the license listed in its row. The listed ShareAlike license also applies to the corresponding processed photo.

@@ -178,16 +178,31 @@ async function scenario(name) {
     for (const [operation, input, uid] of [
       ['create', create, 'staff'], ['update', update, 'owner'],
       ['adjust-stock', {...stock, expectedVersion: 2}, 'staff'],
-      ['lifecycle', {...lifecycle, expectedVersion: 3}, 'owner'],
+
     ]) assert.equal((await call(operation, input, {uid})).status, 200);
+    const beforeArchive = fake.snapshot();
+    assert.deepEqual(await call('lifecycle', {...lifecycle, expectedVersion: 3}),
+      {status: 409, body: {error: 'failed-precondition'}});
+    assert.deepEqual(fake.snapshot(), beforeArchive);
+
+    assert.equal((await call('adjust-stock', {
+      ...stock, expectedVersion: 3, direction: 'out', quantity: 7,
+      idempotencyKey: 'stock-request-empty-0001'
+    })).status, 200);
+    assert.equal(item().quantity, 0);
+
+    assert.equal((await call('lifecycle', {
+      ...lifecycle, expectedVersion: 4
+    })).status, 200);
+
     const writes = commits().map(commit => commit.body.writes);
-    assert.deepEqual(writes.map(batch => batch.length), [3, 2, 3, 2]);
-    for (const batch of [writes[0], writes[2]]) {
+    assert.deepEqual(writes.map(batch => batch.length), [3, 2, 3, 3, 2]);
+    for (const batch of [writes[0], writes[2], writes[3]]) {
       for (const collection of ['inventory', 'inventory_movements', 'activities']) {
         assert.equal(batch.filter(write => write.update.name.includes(`/${collection}/`)).length, 1);
       }
     }
-    assert.equal(item().quantity, 7);
+    assert.equal(item().quantity, 0);
     assert.equal(item().name, 'New rice');
     assert.equal(item().lifecycleState, 'archived');
   } else if (name === 'replay-and-budget') {

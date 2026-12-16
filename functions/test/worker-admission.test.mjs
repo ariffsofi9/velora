@@ -335,7 +335,8 @@ test('REAL Worker uses the existing REST authorization with REAL-only synthetic 
   const bearer = identity.token(owner, {aud: realProject, iss: `https://securetoken.google.com/${realProject}`});
   assert.deepEqual(await postReal(bearer), {status: 403, body: {error: 'permission-denied'}});
   assert.deepEqual(await postReal(bearer, '/ai/generate'), {status: 404, body: {error: 'not-found'}});
-  assert.equal((await postReal(bearer, '/ai/generate', {'x-fixture-fault': 'disabled-secret'})).status, 404);
+  assert.deepEqual(await postReal(bearer, '/ai/generate', {'x-fixture-fault': 'disabled-secret'}),
+    {status: 400, body: {error: 'invalid-argument'}});
   assert.equal((await postReal(bearer, '/ai/generate', {'x-fixture-fault': 'enabled-ai'})).status, 400);
   assert.deepEqual(await postReal(bearer, route, {'x-fixture-fault': 'binding-removed'}),
     {status: 503, body: {error: 'unavailable'}});

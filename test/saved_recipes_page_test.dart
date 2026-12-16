@@ -339,17 +339,20 @@ void main() {
           ..archived = archived
           ..version = archived ? 2 : 1;
         final f = Fixture(lifecycle: writer);
+        final saved = record(1, archived: archived);
+        if (!archived) {
+          (saved['recipe'] as Map)['ingredients'] = [
+            {'itemId': 'oyster-sauce', 'quantity': 0.1, 'unit': 'ml'},
+          ];
+        }
         f.ports.hook = (operation, _) async => operation == 'get'
-            ? {
-                'schemaVersion': 1,
-                'cafeId': 'cafe',
-                'item': record(1, archived: archived),
-              }
+            ? {'schemaVersion': 1, 'cafeId': 'cafe', 'item': saved}
             : page([summary(1)]);
         await tester.pumpWidget(compactApp(f, dark: archived, scale: 2));
         await tester.pumpAndSettle();
         await tester.tap(row(1));
         await tester.pumpAndSettle();
+        expect(find.text('Full recipe 1'), findsOneWidget);
         final action = find.byTooltip(
           archived ? 'Restore recipe' : 'Remove saved recipe',
         );

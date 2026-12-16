@@ -583,6 +583,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final stockAdjuster = _realInventory ?? _inventoryMutations;
     _pages = [
       DashboardPage(
+        cookNow: _cookNow,
         notifications: _notifications,
         aiService: _recipeService,
         workspaceSession: widget.workspaceSession,

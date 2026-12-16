@@ -63,20 +63,20 @@ function fixture() {
   return {store, q, service, issue, admit, dispatch, cycle, advance: ms => { time += ms; }};
 }
 
-test('user stops at 10 daily admissions even with an outstanding ticket', async () => {
+test('user stops at 20 daily admissions even with an outstanding ticket', async () => {
   const f = fixture();
-  const tickets = await Promise.all(Array.from({length: 11}, () => f.issue()));
-  for (const ticket of tickets.slice(0, 10)) {
+  const tickets = await Promise.all(Array.from({length: 21}, () => f.issue()));
+  for (const ticket of tickets.slice(0, 20)) {
     const lease = await f.admit(ticket.ticketId);
     assert.equal(lease.admitted, true);
     await f.dispatch(lease);
     await f.q.complete({...lease, outcome: 'success'});
   }
   const before = structuredClone(f.store.docs);
-  await assert.rejects(f.admit(tickets[10].ticketId), code('resource-exhausted'));
+  await assert.rejects(f.admit(tickets[20].ticketId), code('resource-exhausted'));
   await assert.rejects(f.issue(), code('resource-exhausted'));
   assert.deepEqual(f.store.docs, before);
-  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 10);
+  assert.equal(f.store.docs.get('ai_usage_users/a-staff-0').admitted, 20);
 });
 
 test('workspace stops at 30 daily admissions across users', async () => {
@@ -90,14 +90,14 @@ test('workspace stops at 30 daily admissions across users', async () => {
   assert.equal(f.store.docs.get('ai_usage_workspaces/a').admitted, 30);
 });
 
-test('user stops at 20 daily tickets without consuming admitted usage', async () => {
+test('user stops at 40 daily tickets without consuming admitted usage', async () => {
   const f = fixture();
-  for (let i = 0; i < 20; i++) await f.issue();
+  for (let i = 0; i < 40; i++) await f.issue();
   const before = structuredClone(f.store.docs);
   await assert.rejects(f.issue(), code('resource-exhausted'));
   assert.deepEqual(f.store.docs, before);
   const usage = f.store.docs.get('ai_usage_users/a-staff-0');
-  assert.equal(usage.issued, 20);
+  assert.equal(usage.issued, 40);
   assert.equal(usage.admitted, 0);
 });
 
@@ -443,13 +443,13 @@ test('VELORA canonical daily quota inspection is read-only', async () => {
     auth: auth('a-staff-0'), expected
   });
   assert.equal(result.schemaVersion, 1);
-  assert.equal(result.dailyLimit, 10);
-  assert.equal(result.remaining, 10);
+  assert.equal(result.dailyLimit, 20);
+  assert.equal(result.remaining, 20);
   assert.equal(result.issuanceAvailable, true);
   assert.deepEqual(f.store.docs, before);
 });
 
-test('daily quota reflects actual admitted usage', async () => {
+test('provider admissions alone do not deduct successful recipe quota', async () => {
   const f = fixture();
   await f.cycle();
   await f.cycle();
@@ -457,7 +457,7 @@ test('daily quota reflects actual admitted usage', async () => {
   const result = await f.q.inspectDailyQuota({
     auth: auth('a-staff-0'), expected
   });
-  assert.equal(result.remaining, 8);
+  assert.equal(result.remaining, 20);
   assert.deepEqual(f.store.docs, before);
 });
 
@@ -472,13 +472,13 @@ test('daily quota resets on the next UTC day', async () => {
   const next = await f.q.inspectDailyQuota({
     auth: auth('a-staff-0'), expected
   });
-  assert.equal(first.remaining, 9);
-  assert.equal(next.remaining, 10);
+  assert.equal(first.remaining, 20);
+  assert.equal(next.remaining, 20);
   assert.equal(next.resetAt - first.resetAt, 86400000);
   assert.deepEqual(f.store.docs, before);
 });
 
-test('daily quota respects shared workspace exhaustion', async () => {
+test('workspace admission exhaustion blocks issuance without deducting successful quota', async () => {
   const f = fixture();
   for (let i = 0; i < 30; i++) {
     await f.cycle(`a-staff-${i % 5}`);
@@ -487,18 +487,19 @@ test('daily quota respects shared workspace exhaustion', async () => {
   const result = await f.q.inspectDailyQuota({
     auth: auth('owner-a'), expected
   });
-  assert.equal(result.remaining, 0);
+  assert.equal(result.remaining, 20);
+  assert.equal(result.issuanceAvailable, false);
   assert.deepEqual(f.store.docs, before);
 });
 
 test('daily quota separates issuance from admitted usage', async () => {
   const f = fixture();
-  for (let i = 0; i < 20; i++) await f.issue();
+  for (let i = 0; i < 40; i++) await f.issue();
   const before = structuredClone(f.store.docs);
   const result = await f.q.inspectDailyQuota({
     auth: auth('a-staff-0'), expected
   });
-  assert.equal(result.remaining, 10);
+  assert.equal(result.remaining, 20);
   assert.equal(result.issuanceAvailable, false);
   assert.deepEqual(f.store.docs, before);
 });

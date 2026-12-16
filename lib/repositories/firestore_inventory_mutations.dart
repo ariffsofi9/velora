@@ -313,6 +313,17 @@ class FirestoreInventoryMutations {
             receipt != null ||
             movement != null ||
             (operation == 'create' && item != null)) {
+          final manualUnit = request['movementUnit'];
+          if (operation == 'adjust-stock' &&
+              manualUnit != null &&
+              receipt != null &&
+              receipt['unit'] != manualUnit) {
+            throw const DirectInventoryFailure(
+              'already-exists',
+              uncertain: true,
+              reason: 'stock-unit-mismatch',
+            );
+          }
           final result = _observed(
             operation,
             request,
@@ -438,7 +449,10 @@ class FirestoreInventoryMutations {
           final amount = request['quantity'] as int;
           final incoming = request['direction'] == 'in';
           final delta = incoming ? amount : -amount;
-          final movementUnit = recipeDeductionUnit ?? parsed.unit;
+          final movementUnit =
+              recipeDeductionUnit ??
+              (request['movementUnit'] as String?) ??
+              parsed.unit;
           final factor = switch ((parsed.unit, movementUnit)) {
             ('kg', 'g') || ('L', 'ml') => 1000,
             _ when parsed.unit == movementUnit => 1,

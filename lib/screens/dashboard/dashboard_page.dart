@@ -10,6 +10,7 @@ import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart';
 import '../../services/workspace_session.dart';
 import '../../services/secure_ai_service.dart';
+import '../../services/workspace_inventory_https_transport.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../widgets/loading_skeleton.dart';
 import '../../widgets/dashboard/dashboard_content.dart';
@@ -24,6 +25,7 @@ import '../suggestions/suggestions_page.dart';
 
 class DashboardPage extends StatefulWidget {
   final SecureAiService? aiService;
+  final WorkspaceInventoryTransport? cookNow;
   final WorkspaceSession workspaceSession;
   final WorkspaceSavedRecipeRepository? savedRecipesRepository;
   final WorkspaceInventoryRepository? inventoryRepository;
@@ -43,6 +45,7 @@ class DashboardPage extends StatefulWidget {
     super.key,
     required this.workspaceSession,
     this.aiService,
+    this.cookNow,
     this.savedRecipesRepository,
     this.inventoryRepository,
     this.firestore,
@@ -81,6 +84,7 @@ class _DashboardPageState extends State<DashboardPage> {
   void didUpdateWidget(covariant DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.aiService, widget.aiService) ||
+        !identical(oldWidget.cookNow, widget.cookNow) ||
         !identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(
           oldWidget.savedRecipesRepository,
@@ -157,7 +161,7 @@ class _DashboardPageState extends State<DashboardPage> {
     final libraryNavigator = GlobalKey<NavigatorState>();
     final route = MaterialPageRoute<void>(
       builder: (_) => NavigatorPopHandler<void>(
-        onPopWithResult: (_) => libraryNavigator.currentState!.pop(),
+        onPopWithResult: (_) => libraryNavigator.currentState?.maybePop(),
         child: Navigator(
           key: libraryNavigator,
           onGenerateRoute: (_) => _DiscoverRootRoute(
@@ -174,6 +178,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         widget.onInventoryTap!();
                       },
                 aiService: widget.aiService,
+                cookNow: widget.cookNow,
                 workspaceSession: session,
                 repository: inventory,
                 savedRecipesRepository: savedRecipes,

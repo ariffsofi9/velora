@@ -1301,4 +1301,67 @@ void main() {
       expect(f.commits, 3);
     },
   );
+
+  for (final scenario in [
+    ('kg', 1, 'g', 500, 'out', 500),
+    ('kg', 3, 'g', 200, 'out', 2800),
+    ('L', 1, 'ml', 250, 'out', 750),
+    ('kg', 1, 'g', 500, 'in', 1500),
+    ('L', 1, 'ml', 500, 'in', 1500),
+  ]) {
+    test('manual normalized transaction $scenario', () async {
+      final (unit, quantity, movementUnit, amount, direction, balance) =
+          scenario;
+
+      final id =
+          (await f.run('create', {
+                ...fixtures.create().toCallableData(),
+                'unit': unit,
+                'quantity': quantity,
+              }))['itemId']
+              as String;
+
+      final path = 'cafes/cafe/inventory/$id';
+      expect(f.docs[path]!['unit'], unit);
+
+      final request = {
+        ...fixtures.stock(itemId: id).toCallableData(),
+        'direction': direction,
+        'quantity': amount,
+        'movementUnit': movementUnit,
+      };
+
+      final result = await f.run('adjust-stock', request);
+      expect(result['resultingQuantity'], balance);
+      expect(f.docs[path]!['quantity'], balance);
+      expect(f.docs[path]!['unit'], movementUnit);
+
+      final movement = f.docs.entries
+          .singleWhere(
+            (entry) => entry.key.contains('/inventory_movements/stock_'),
+          )
+          .value;
+
+      expect(movement['unit'], movementUnit);
+      expect(movement['quantity'], amount);
+      expect(movement['previousQuantity'], quantity * 1000);
+      expect(movement['resultingQuantity'], balance);
+
+      final commits = f.commits;
+      final replay = await f.run('adjust-stock', request);
+      expect(replay['adjusted'], false);
+      expect(replay['resultingQuantity'], balance);
+
+      final observation = await f.run('adjust-stock', request, observe: true);
+      expect(observation['state'], 'committed');
+
+      await expectLater(
+        f.run('adjust-stock', {...request, 'movementUnit': unit}),
+        throwsA(isA<DirectInventoryFailure>()),
+      );
+
+      expect(f.commits, commits);
+      expect(f.docs[path]!['quantity'], balance);
+    });
+  }
 }

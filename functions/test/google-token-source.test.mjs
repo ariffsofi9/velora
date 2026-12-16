@@ -258,7 +258,7 @@ test('Wrangler resolves the named private binding in REAL only and the source ha
   assert.equal(real.vars.VELORA_PUBLIC_ORIGIN, 'https://rest-api.velora-smart-inventory.workers.dev');
   assert.deepEqual(real.durable_objects.bindings, [{name: 'ADMISSION', class_name: 'AdmissionCoordinator'}]);
   assert.deepEqual(real.services, [{binding: 'VELORA_GOOGLE_TOKEN_SOURCE', service: broker.name,
-    entrypoint: 'GoogleTokenSource'}]);
+    entrypoint: 'GoogleTokenSource', environment: 'production'}]);
   const testConfig = readConfig({config: config('wrangler.jsonc'), env: 'test'});
   assert.equal(testConfig.workers_dev, false);
   assert.deepEqual(testConfig.services, []);

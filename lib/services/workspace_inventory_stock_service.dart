@@ -10,6 +10,7 @@ class WorkspaceInventoryStockRequest {
   final int quantity;
   final int expectedVersion;
   final String reason;
+  final String? movementUnit;
 
   const WorkspaceInventoryStockRequest({
     required this.idempotencyKey,
@@ -18,6 +19,7 @@ class WorkspaceInventoryStockRequest {
     required this.quantity,
     required this.expectedVersion,
     this.reason = '',
+    this.movementUnit,
   });
 
   String get directionValue =>
@@ -30,6 +32,7 @@ class WorkspaceInventoryStockRequest {
     'quantity': quantity,
     'expectedVersion': expectedVersion,
     if (reason.trim().isNotEmpty) 'reason': reason.trim(),
+    'movementUnit': ?movementUnit,
   };
 
   String get fingerprint => [
@@ -38,6 +41,7 @@ class WorkspaceInventoryStockRequest {
     quantity,
     expectedVersion,
     reason.trim(),
+    ?movementUnit,
   ].join('\u0000');
 }
 

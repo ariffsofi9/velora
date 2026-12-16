@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:velora/models/inventory_item.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/core/localization/app_language.dart';
+import 'package:velora/logic/inventory_business_date.dart';
 import 'package:velora/logic/recipe_stock_preview.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/suggestions/suggestions_page.dart';
@@ -152,7 +153,7 @@ void main() {
         currentSession: () => session,
         transport: transport,
       );
-      final now = DateTime.now();
+      final now = InventoryBusinessDate.calendarDate(DateTime.now());
       Widget page(int quantity) => MaterialApp(
         theme: AppTheme.light,
         home: Scaffold(
@@ -553,7 +554,7 @@ void main() {
         portions: 2,
       );
       expect(exact.status, RecipeAvailability.available);
-      expect(exact.required, '0.5 L');
+      expect(exact.required, '500 ml');
       expect(exact.remaining, '500 ml');
       expect(
         checkRecipeStock(requirement, {
@@ -565,7 +566,7 @@ void main() {
         checkRecipeStock(requirement, {
           'milk': item('ml', 150, future),
         }, now).shortage,
-        '0.1 L',
+        '100 ml',
       );
       expect(
         checkRecipeStock(requirement, {
@@ -675,7 +676,7 @@ void main() {
         transport: transport,
       );
 
-      final now = DateTime.now();
+      final now = InventoryBusinessDate.calendarDate(DateTime.now());
 
       final egg = InventoryItem(
         id: 'egg',

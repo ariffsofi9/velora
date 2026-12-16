@@ -259,6 +259,13 @@
       "source": "https://www.flickr.com/photos/jonathanmcintosh/3751958052",
       "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
       "credit": "Jonathan McIntosh"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/omelette.jpg",
+      "titles": ["Omelette", "Omelet", "Telur Dadar"],
+      "source": "https://www.flickr.com/photos/raybouk/15109938101/",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
+      "credit": "ray_explores"
     }
   ]
 }

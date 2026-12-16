@@ -54,8 +54,17 @@ function payloadDigest(operation, input, episode) {
       [key, key === 'expiryDate' ? input.changes[key].toISOString() : input.changes[key]]));
     return hash(JSON.stringify({episode, itemId: input.itemId, expectedVersion: input.expectedVersion, changes}));
   }
-  if (operation === 'adjust-stock') return hash(JSON.stringify({episode, itemId: input.itemId,
-    direction: input.direction, quantity: input.quantity, expectedVersion: input.expectedVersion, reason: input.reason}));
+  if (operation === 'adjust-stock') return hash(JSON.stringify({
+      episode,
+      itemId: input.itemId,
+      direction: input.direction,
+      quantity: input.quantity,
+      expectedVersion: input.expectedVersion,
+      reason: input.reason,
+      ...(input.movementUnit === undefined ? {} : {
+        movementUnit: input.movementUnit
+      }),
+    }));
   return hash(JSON.stringify({episode, itemId: input.itemId, action: input.action, expectedVersion: input.expectedVersion}));
 }
 
@@ -104,6 +113,7 @@ async function observe(tx, {operation, input, episode, uid, cafeId}) {
         movement.direction !== input.direction || movement.quantity !== input.quantity || movement.reason !== input.reason ||
         !integer(movement.previousQuantity) || !integer(movement.resultingQuantity) ||
         typeof movement.unit !== 'string' || !movement.unit ||
+        (input.movementUnit != null && movement.unit !== input.movementUnit) ||
         movement.fromVersion !== input.expectedVersion || !integer(movement.resultVersion, 1) ||
         movement.resultVersion !== input.expectedVersion + 1) return null;
     const previous = movement.previousQuantity;

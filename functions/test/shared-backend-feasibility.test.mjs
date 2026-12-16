@@ -46,12 +46,12 @@ test('concurrent duplicate AI dispatch occurs once', async () => {
   assert.equal(results.filter(r => r.status === 200).length, 1); assert.equal(f.calls.length, 1);
 });
 test('concurrent ticket issuance cannot exceed user allowance', async () => {
-  const f = setup(); const results = await Promise.all(Array.from({length: 24}, () => f.call('/ai/issue', expected)));
-  assert.equal(results.filter(r => r.status === 200).length, 20);
-  assert.equal(f.store.snapshot()['ai_usage_users/owner'].issued, 20);
+  const f = setup(); const results = await Promise.all(Array.from({length: 44}, () => f.call('/ai/issue', expected)));
+  assert.equal(results.filter(r => r.status === 200).length, 40);
+  assert.equal(f.store.snapshot()['ai_usage_users/owner'].issued, 40);
 });
 test('workspace and user admitted quota caps reject dispatch', async () => {
-  for (const [path, cap] of [['ai_usage_users/owner', 10], ['ai_usage_workspaces/cafe', 30]]) {
+  for (const [path, cap] of [['ai_usage_users/owner', 20], ['ai_usage_workspaces/cafe', 30]]) {
     const f = setup(); const id = await ticket(f);
     await f.store.runTransaction(async tx => tx.update(path, {admitted: cap}));
     assert.equal((await f.call('/ai/generate', {...expected, ticketId: id})).status, 429);

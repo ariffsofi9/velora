@@ -18,7 +18,10 @@ const privateBinding = (services, binding, service, entrypoint) => {
   if (!Array.isArray(services) || services.length !== 1) return false;
   const target = services[0];
   return target?.binding === binding && target.service === service && target.entrypoint === entrypoint &&
-    Object.keys(target).length === 3;
+    (Object.keys(target).length === 3 ||
+      (binding === 'VELORA_GOOGLE_TOKEN_SOURCE' &&
+       Object.keys(target).length === 4 &&
+       target.environment === 'production'));
 };
 const unexposed = config => config?.workers_dev === false && config.preview_urls === false &&
   config.route === undefined && config.routes === undefined && config.env === undefined &&

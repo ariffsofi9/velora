@@ -31,7 +31,7 @@ test('Wrangler accepts the proposed reverse binding in a temporary config', asyn
   assert.deepEqual(proposal.services, [reverseBinding]);
   assert.equal(rest.name, reverseBinding.service);
   assert.deepEqual(rest.services, [{binding: 'VELORA_GOOGLE_TOKEN_SOURCE', service: source.name,
-    entrypoint: 'GoogleTokenSource'}]);
+    entrypoint: 'GoogleTokenSource', environment: 'production'}]);
 });
 
 const restSource = `

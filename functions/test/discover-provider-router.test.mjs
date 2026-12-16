@@ -1,101 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createDiscoverGenerationRouter, createDiscoverProviderRouter} from '../runtime/discover-provider-router.mjs';
+import {createDiscoverGenerationRouter} from '../runtime/discover-provider-router.mjs';
 
-const groq = 'synthetic-groq-placeholder';
-const deepseek = 'synthetic-deepseek-placeholder';
-const deny = async () => {
-  throw Error('Unexpected network dispatch');
-};
+test('canonical generation configures exactly one Groq provider', async () => {
+  const key = 'synthetic-groq-placeholder';
+  const legacy = {
+    VELORA_GEMINI_API_KEY: 'AIza' + 'A'.repeat(35),
+    VELORA_DEEPSEEK_API_KEY: 'synthetic-deepseek-placeholder',
+  };
 
-test('DeepSeek-only configuration selects DeepSeek', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_DEEPSEEK_API_KEY: deepseek,
-  }, deny);
-
-  assert.equal(router.providerName, 'deepseek');
-  assert.equal(router.getSecret(), deepseek);
-  assert.equal(router.fallback, undefined);
-});
-
-test('Groq-only configuration selects Groq', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_GROQ_API_KEY: groq,
-  }, deny);
-
-  assert.equal(router.providerName, 'groq');
-  assert.equal(router.getSecret(), groq);
-  assert.equal(router.fallback, undefined);
-});
-
-test('Both credentials select Groq and DeepSeek fallback', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_GROQ_API_KEY: groq,
-    VELORA_DEEPSEEK_API_KEY: deepseek,
-  }, deny);
-
-  assert.equal(router.providerName, 'groq');
-  assert.equal(router.fallback.providerName, 'deepseek');
-  assert.equal(router.fallback.getSecret(), deepseek);
-});
-
-test('Missing credentials cannot dispatch a live provider', () => {
-  const router = createDiscoverProviderRouter({}, deny);
-
-  assert.equal(router.getSecret(), null);
-});
-
-test('Invalid Groq credential selects available DeepSeek', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_GROQ_API_KEY: 'invalid key',
-    VELORA_DEEPSEEK_API_KEY: deepseek,
-  }, deny);
-
-  assert.equal(router.providerName, 'deepseek');
-  assert.equal(router.getSecret(), deepseek);
-});
-
-
-const gemini = 'synthetic-gemini-placeholder';
-
-test('generation router independently selects available providers', async () => {
-  const geminiKey = 'AIza' + 'A'.repeat(35);
-  const groqKey = 'gsk_' + 'A'.repeat(52);
   let calls = 0;
-
   const deny = async () => {
     calls++;
     throw Error('Unexpected provider dispatch');
   };
 
-  const cases = [
-    [{}, []],
-    [{VELORA_GEMINI_API_KEY: 'invalid'}, []],
-    [{VELORA_DEEPSEEK_API_KEY: 'dummy'}, []],
-    [{VELORA_GROQ_API_KEY: groqKey}, ['groq']],
-    [{VELORA_GEMINI_API_KEY: 'invalid key',
-      VELORA_GROQ_API_KEY: groqKey}, ['groq']],
-    [{VELORA_GEMINI_API_KEY: geminiKey}, ['gemini']],
-    [{VELORA_GEMINI_API_KEY: ' ' + geminiKey}, ['gemini']],
-    [{VELORA_GEMINI_API_KEY: geminiKey + '\n'}, ['gemini']],
-    [{VELORA_GEMINI_API_KEY: geminiKey,
-      VELORA_GROQ_API_KEY: groqKey}, ['gemini', 'groq']]
-  ];
-
-  for (const [env, expected] of cases) {
+  for (const [env, expected] of [
+    [{}, null],
+    [legacy, null],
+    [{...legacy, VELORA_GROQ_API_KEY: 'invalid key'}, null],
+    [{VELORA_GROQ_API_KEY: key}, key],
+    [{...legacy, VELORA_GROQ_API_KEY: key}, key],
+  ]) {
     const router = createDiscoverGenerationRouter(env, deny);
-    const providers = router.parallelProviders ?? [];
 
-    assert.deepEqual(providers.map(p => p.providerName), expected);
-    assert.equal(Boolean(router.getSecret()), expected.length > 0);
-    assert.equal(router.fallback, undefined);
-
-    for (const provider of providers) {
-      assert.ok(provider.getSecret());
-      await assert.rejects(() => provider.transport(
-        'https://example.invalid', {}
-      ));
-    }
+    assert.equal(router.getSecret(), expected);
+    assert.deepEqual(Object.keys(router).sort(), ['getSecret', 'transport']);
+    assert.equal(Object.isFrozen(router), true);
 
     await assert.rejects(() => router.transport(
       'https://example.invalid', {}
@@ -105,44 +36,59 @@ test('generation router independently selects available providers', async () => 
   assert.equal(calls, 0);
 });
 
-test('Gemini-only configuration selects Gemini', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_GEMINI_API_KEY: gemini,
-  }, deny);
+test('canonical Groq adapter rejects unsafe dispatch and preserves HTTP status', async () => {
+  const key = 'synthetic-groq-placeholder';
+  const endpoint = 'https://api.groq.com/openai/v1/chat/completions';
+  const calls = [];
 
-  assert.equal(router.providerName, 'gemini');
-  assert.equal(router.getSecret(), gemini);
-  assert.equal(router.fallback, undefined);
-});
+  const router = createDiscoverGenerationRouter({
+    VELORA_GROQ_API_KEY: key,
+  }, async (url, init) => {
+    calls.push({url, init});
+    return {status: 429};
+  });
 
-test('Gemini takes priority and Groq is its only fallback', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_GEMINI_API_KEY: gemini,
-    VELORA_GROQ_API_KEY: groq,
-    VELORA_DEEPSEEK_API_KEY: deepseek,
-  }, deny);
+  const request = {
+    method: 'POST',
+    headers: {Authorization: `Bearer ${key}`},
+    body: JSON.stringify({messages: []}),
+    redirect: 'error',
+    signal: new AbortController().signal,
+  };
 
-  assert.equal(router.providerName, 'gemini');
-  assert.equal(router.fallback.providerName, 'groq');
-  assert.equal(router.fallback.getSecret(), groq);
-  assert.equal(router.fallback.fallback, undefined);
-});
+  await assert.rejects(() => router.transport(
+    'https://example.invalid', request
+  ));
 
-test('Gemini does not fall back to DeepSeek', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_GEMINI_API_KEY: gemini,
-    VELORA_DEEPSEEK_API_KEY: deepseek,
-  }, deny);
+  await assert.rejects(() => router.transport(endpoint, {
+    ...request, method: 'GET',
+  }));
 
-  assert.equal(router.providerName, 'gemini');
-  assert.equal(router.fallback, undefined);
-});
+  await assert.rejects(() => router.transport(endpoint, {
+    ...request, headers: {Authorization: 'Bearer invalid'},
+  }));
 
-test('Invalid Gemini key preserves temporary legacy routing', () => {
-  const router = createDiscoverProviderRouter({
-    VELORA_GEMINI_API_KEY: 'invalid key',
-    VELORA_GROQ_API_KEY: groq,
-  }, deny);
+  await assert.rejects(() => router.transport(endpoint, {
+    ...request, body: JSON.stringify({credential: key}),
+  }));
 
-  assert.equal(router.providerName, 'groq');
+  await assert.rejects(() => router.transport(endpoint, {
+    ...request, body: 'x'.repeat(32769),
+  }));
+
+  const controller = new AbortController();
+  controller.abort();
+
+  await assert.rejects(() => router.transport(endpoint, {
+    ...request, signal: controller.signal,
+  }));
+
+  assert.equal(calls.length, 0);
+
+  const response = await router.transport(endpoint, request);
+
+  assert.equal(response.status, 429);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, endpoint);
+  assert.equal(calls[0].init.redirect, 'manual');
 });

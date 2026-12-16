@@ -308,3 +308,35 @@ test('read-only contention retries safely and revalidates authority after remova
   };
   await assert.rejects(f.recover('adjust-stock'), {code: 'permission-denied'});
 });
+
+for (const uid of ['owner', 'staff']) {
+  test('normalized manual receipt recovery: ' + uid, async () => {
+    const f = await fixture({uid, operation: 'adjust-stock'});
+    const request = {
+      ...f.context, ...templates['adjust-stock'],
+      direction: 'out', quantity: 500, movementUnit: 'g',
+    };
+
+    const result = await f.mutate('adjust-stock', request);
+    assert.equal(result.resultingQuantity, 4500);
+
+    assert.deepEqual(
+      await readOnly(f, () => f.recover('adjust-stock', request)),
+      {state: 'committed', result},
+    );
+
+    assert.deepEqual(
+      await readOnly(f, () => f.recover('adjust-stock',
+        {...request, movementUnit: 'kg'})),
+      {state: 'unknown'},
+    );
+
+    const legacy = {...request};
+    delete legacy.movementUnit;
+
+    assert.deepEqual(
+      await readOnly(f, () => f.recover('adjust-stock', legacy)),
+      {state: 'unknown'},
+    );
+  });
+}

@@ -215,3 +215,70 @@ test('History capacity supports 50 representative recipes', async () => {
     Buffer.byteLength(JSON.stringify(history)) <= 650000,
   );
 });
+
+
+test('R7 normalizes recent titles and expires them at 24 hours', () => {
+  const {recentRecipeTitleRecords} = require('../src/recipe-history');
+  const now = 1800000000000;
+
+  const records = recentRecipeTitleRecords({
+    entries: [],
+    recentRecipeTitles: [
+      {title: 'Nasi Goreng Ayam', generatedAt: now - 1000},
+      {title: 'nasi-goreng ayam', generatedAt: now - 500},
+      {title: 'Roti Canai', generatedAt: now - 86400000},
+    ],
+  }, now);
+
+  assert.equal(records.length, 1);
+  assert.equal(records[0].generatedAt, now - 500);
+});
+
+test('R7 reads recent titles from legacy history documents', () => {
+  const {recentRecipeTitleRecords} = require('../src/recipe-history');
+  const now = 1800000000000;
+
+  const records = recentRecipeTitleRecords({
+    entries: [
+      {
+        recipe: {title: 'Nasi Lemak'},
+        generatedAt: now - 1000,
+      },
+      {
+        recipe: {title: 'Ayam Masak Merah'},
+        generatedAt: now - 86400000,
+      },
+    ],
+  }, now);
+
+  assert.equal(records.length, 1);
+  assert.equal(records[0].title, 'Nasi Lemak');
+});
+
+test('R7 preserves duplicate metadata beyond the 50 full recipe limit', () => {
+  const {recentRecipeTitleRecords} = require('../src/recipe-history');
+  const now = 1800000000000;
+
+  const records = recentRecipeTitleRecords({
+    entries: [],
+    recentRecipeTitles: Array.from({length: 90}, (_, i) => ({
+      title: 'Dish ' + i,
+      generatedAt: now - i - 1,
+    })),
+  }, now);
+
+  assert.equal(records.length, 90);
+});
+
+test('R7 fails closed rather than silently evicting active title metadata', () => {
+  const {recentRecipeTitleRecords} = require('../src/recipe-history');
+  const now = 1800000000000;
+
+  assert.throws(() => recentRecipeTitleRecords({
+    entries: [],
+    recentRecipeTitles: Array.from({length: 181}, (_, i) => ({
+      title: 'Dish ' + i,
+      generatedAt: now - i - 1,
+    })),
+  }, now), /Recent recipe title capacity exceeded/);
+});

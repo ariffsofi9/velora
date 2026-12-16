@@ -56,7 +56,7 @@ test('companion grants require a new same-item activity, and the activity valida
   for (const predicate of ['!exists(invActivity(id)) && getAfter(invActivity(id)).data.itemId == itemId',
     '!exists(invItem(a.itemId)) && !exists(path)', 'let m = getAfter(path).data',
     'invExisting(a,id,getAfter(invItem(a.itemId)).data)', 'let b = get(invItem(a.itemId)).data',
-    'i.directActivityId == id', 'invInteger(i.quantity,0)', 'i.quantity == b.quantity + delta',
+    'i.directActivityId == id', 'invInteger(i.quantity,0)', 'i.quantity == a.previousQuantity + delta',
     'i.version == a.fromVersion + 1', 'a.fromVersion == version', "!m.keys().hasAny(['operationKey','generation'])", 'changed.intersection(editable)',
     "i == b && a.resultVersion is int && a.resultVersion == a.fromVersion", "a.preservedQuantity == b.quantity",
     "a.fromState == (archive ? 'active' : 'archived')", 'm.diff(a).affectedKeys().hasOnly']) assert.ok(rules.includes(predicate), predicate);

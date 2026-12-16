@@ -1,3 +1,4 @@
+import '../logic/inventory_quantity_codec.dart';
 import '../models/saved_recipe.dart';
 import 'android_pilot_policy.dart';
 import 'dart:async';
@@ -330,21 +331,21 @@ class SecureAiResult {
                   'unit',
                 });
                 final quantity = ingredient['quantity'];
+                final unit = ingredient['unit'];
                 if (!_id(ingredient['itemId']) ||
                     !ids.add(ingredient['itemId'] as String) ||
                     quantity is! num ||
                     !quantity.isFinite ||
                     quantity <= 0 ||
                     quantity > 1000000 ||
-                    ![
-                      'kg',
-                      'g',
-                      'L',
-                      'ml',
-                      'pcs',
-                    ].contains(ingredient['unit']) ||
-                    (ingredient['unit'] == 'pcs' &&
-                        quantity != quantity.truncateToDouble())) {
+                    unit is! String) {
+                  throw const SecureAiException(
+                    SecureAiFailure.invalidResponse,
+                  );
+                }
+                try {
+                  InventoryQuantityCodec.parse(quantity.toString(), unit);
+                } on FormatException {
                   throw const SecureAiException(
                     SecureAiFailure.invalidResponse,
                   );
@@ -352,7 +353,7 @@ class SecureAiResult {
                 return SecureAiIngredient(
                   ingredient['itemId'] as String,
                   quantity.toDouble(),
-                  ingredient['unit'] as String,
+                  unit,
                 );
               })
               .toList(growable: false);

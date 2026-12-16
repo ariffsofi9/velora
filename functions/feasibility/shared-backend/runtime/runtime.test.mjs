@@ -45,8 +45,8 @@ test('Node handler concurrent replay dispatches at most once', async () => {
   assert.equal(r.calls, 1); assert.equal(r.results.slice(1).filter(x => x.status === 200).length, 1);
 });
 test('Node handler enforces issuance quota concurrently', async () => {
-  const r = await run({steps: [{parallel: Array.from({length: 22}, () => issue)}]});
-  assert.equal(r.results.filter(x => x.status === 200).length, 20);
+  const r = await run({steps: [{parallel: Array.from({length: 42}, () => issue)}]});
+  assert.equal(r.results.filter(x => x.status === 200).length, 40);
 });
 test('Node handler Staff create, redeem, remove and revoked access', async () => {
   const r = await run({steps: [{path: '/staff/create', data: {email: 'joiner@example.test', requestId: 'request_123456789', expectedCafeId: 'cafe', expectedMembershipGeneration: 0}},

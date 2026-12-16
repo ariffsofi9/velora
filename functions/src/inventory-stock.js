@@ -11,6 +11,7 @@ const ALLOWED_FIELDS = new Set([
   'quantity',
   'expectedVersion',
   'reason',
+  'movementUnit',
 ]);
 const FORBIDDEN_FIELDS = new Set([
   'cafeId',
@@ -86,6 +87,10 @@ function validateInput(raw) {
   if (!Number.isSafeInteger(raw.expectedVersion) || raw.expectedVersion < 1) {
     invalid('Expected version must be a positive integer.');
   }
+  if (Object.hasOwn(raw, 'movementUnit') &&
+      !['kg', 'g', 'L', 'ml', 'pcs'].includes(raw.movementUnit)) {
+    invalid('Invalid stock movement unit.');
+  }
   const reason = raw.reason == null
     ? ''
     : cleanText(raw.reason, 'Reason', {max: 200});
@@ -95,6 +100,9 @@ function validateInput(raw) {
     direction: raw.direction,
     quantity: raw.quantity,
     expectedVersion: raw.expectedVersion,
+    ...(raw.movementUnit === undefined ? {} : {
+      movementUnit: raw.movementUnit
+    }),
     reason,
   };
 }
@@ -176,7 +184,10 @@ function replayResult({movement, activity, requestHash, payloadHash, uid, input}
     activity.actorUid === uid &&
     activity.itemId === input.itemId &&
     movement.resultingQuantity === activity.resultingQuantity &&
-    movement.resultVersion === activity.resultVersion;
+    movement.resultVersion === activity.resultVersion &&
+    (input.movementUnit === undefined ||
+      (movement.unit === input.movementUnit &&
+       activity.unit === input.movementUnit));
   if (!valid) {
     throw new InventoryStockError(
       'already-exists',
@@ -255,6 +266,9 @@ async function adjustInventoryStock({auth, data, store, timestamp}) {
       quantity: input.quantity,
       expectedVersion: input.expectedVersion,
       reason: input.reason,
+      ...(input.movementUnit === undefined ? {} : {
+        movementUnit: input.movementUnit
+      }),
     }));
     const movementId = `stock_${requestHash}`;
     const activityId = `inventory_stock_${requestHash}`;
@@ -318,24 +332,39 @@ async function adjustInventoryStock({auth, data, store, timestamp}) {
       );
     }
 
+    const unit = input.movementUnit ?? item.unit;
+    const factor = unit === item.unit ? 1 :
+      ((item.unit === 'kg' && unit === 'g') ||
+       (item.unit === 'L' && unit === 'ml')) ? 1000 : 0;
+
+    if (!factor) invalid('Incompatible stock movement unit.');
+
+    if (item.quantity > Math.floor(Number.MAX_SAFE_INTEGER / factor)) {
+      throw new InventoryStockError(
+        'out-of-range',
+        'Stock normalization exceeds the supported quantity range.'
+      );
+    }
+
+    const previousQuantity = item.quantity * factor;
     let resultingQuantity;
     if (input.direction === 'in') {
-      if (item.quantity > Number.MAX_SAFE_INTEGER - input.quantity) {
+      if (previousQuantity > Number.MAX_SAFE_INTEGER - input.quantity) {
         throw new InventoryStockError(
           'out-of-range',
           'Stock adjustment exceeds the supported quantity range.',
         );
       }
-      resultingQuantity = item.quantity + input.quantity;
+      resultingQuantity = previousQuantity + input.quantity;
     } else {
-      if (input.quantity > item.quantity) {
+      if (input.quantity > previousQuantity) {
         throw new InventoryStockError(
           'failed-precondition',
           'Stock out quantity exceeds available stock.',
           'insufficient-stock',
         );
       }
-      resultingQuantity = item.quantity - input.quantity;
+      resultingQuantity = previousQuantity - input.quantity;
     }
 
     const resultVersion = currentVersion + 1;
@@ -346,6 +375,7 @@ async function adjustInventoryStock({auth, data, store, timestamp}) {
     writeStockChange(transaction, {
       cafeId, uid, input, item, itemPath, movementPath, activityPath,
       requestHash, payloadHash, currentVersion, resultVersion, resultingQuantity, now,
+      unit, previousQuantity,
     });
     return {
       cafeId,

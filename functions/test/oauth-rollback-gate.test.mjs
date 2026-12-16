@@ -57,6 +57,8 @@ for (const [label, changeEvidence] of [
 
 for (const [label, changeConfig] of [
   ['missing acknowledgement entrypoint', (_, source) => { delete source.services[0].entrypoint; }],
+  ['incorrect source environment', rest => { rest.env.real.services[0].environment = 'staging'; }],
+  ['unexpected source binding property', rest => { rest.env.real.services[0].unexpected = true; }],
   ['missing reverse binding', (_, source) => { delete source.services; }],
   ['incorrect reverse target', (_, source) => { source.services[0].service = 'other-worker'; }],
   ['public acknowledgement route', (_, source) => { source.routes = ['example.invalid/oauth/*']; }],

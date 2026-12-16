@@ -176,6 +176,45 @@ void main() {
       }
     },
   );
+  test('generated ingredients require exact inventory precision', () {
+    for (final (unit, quantity, valid) in [
+      ('ml', 0.1, false),
+      ('g', 0.5, false),
+      ('pcs', 0.5, false),
+      ('kg', 0.001, true),
+      ('L', 0.001, true),
+      ('kg', 1.001, true),
+      ('kg', 0.0001, false),
+      ('L', 1.0001, false),
+      ('ml', 500, true),
+      ('g', 0, false),
+      ('g', -1, false),
+      ('g', double.infinity, false),
+      ('g', 9007199254740992, false),
+      ('oz', 1, false),
+    ]) {
+      final data = result();
+      final recipe = (data['recipes'] as List).single as Map;
+      recipe['ingredients'] = [
+        {'itemId': 'egg', 'quantity': quantity, 'unit': unit},
+      ];
+      SecureAiResult parse() =>
+          SecureAiResult.parse(data, ticket, 1, isDemo: false);
+      final description = '$quantity $unit';
+      if (valid) {
+        final ingredient = parse().recipes.single.ingredients.single;
+        expect(ingredient.quantity, quantity, reason: description);
+        expect(ingredient.unit, unit, reason: description);
+      } else {
+        expect(
+          parse,
+          throwsA(failure(SecureAiFailure.invalidResponse)),
+          reason: description,
+        );
+      }
+    }
+  });
+
   test('DeepSeek result preserves actual provider attribution', () {
     final data = result()..['provider'] = 'deepseek';
 

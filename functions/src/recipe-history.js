@@ -3,6 +3,54 @@
 const {createHash} = require('node:crypto');
 
 const MAX_RECIPES = 50;
+
+const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const recipeTitleKey = title => title.normalize('NFKC')
+  .toLowerCase()
+  .replace(/&/g, ' and ')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .trim();
+
+function recentRecipeTitleRecords(history, now) {
+  const records = history?.recentRecipeTitles ?? [];
+  if (!Array.isArray(records)) {
+    throw Error('Invalid recent recipe titles');
+  }
+
+  const retained = new Map();
+
+  const remember = (title, generatedAt) => {
+    if (typeof title !== 'string' ||
+        !Number.isSafeInteger(generatedAt) ||
+        generatedAt > now ||
+        now - generatedAt >= DUPLICATE_WINDOW_MS) return;
+
+    const key = recipeTitleKey(title);
+    if (!key) return;
+
+    const existing = retained.get(key);
+    if (!existing || generatedAt > existing.generatedAt) {
+      retained.set(key, {title, generatedAt});
+    }
+  };
+
+  for (const record of records) {
+    remember(record?.title, record?.generatedAt);
+  }
+
+  for (const entry of history?.entries ?? []) {
+    remember(entry?.recipe?.title, entry?.generatedAt);
+  }
+
+  if (retained.size > 180) {
+    throw Error('Recent recipe title capacity exceeded');
+  }
+
+  return [...retained.values()]
+    .sort((a, b) => b.generatedAt - a.generatedAt);
+}
+
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const historyId = (ticketId, index) => createHash('sha256')
   .update(`${ticketId}:${index}`).digest('hex');
@@ -102,7 +150,16 @@ async function persistHistory(tx, {
       JSON.stringify(entry.recipe) !== JSON.stringify(recipe);
   })) throw Error('Incomplete generation history');
 
+  const recentRecipeTitles = recentRecipeTitleRecords({
+    recentRecipeTitles: previous?.recentRecipeTitles ?? [],
+    entries: [
+      ...(previous?.entries ?? []),
+      ...recipes.map(recipe => ({recipe, generatedAt: now})),
+    ],
+  }, now);
+
   const document = {
+    recentRecipeTitles,
     schemaVersion: 1,
     cafeId,
     entries,
@@ -122,6 +179,7 @@ async function persistHistory(tx, {
 }
 
 module.exports = {
+  recentRecipeTitleRecords,
   historyId,
   MAX_RECIPES,
   RETENTION_MS,

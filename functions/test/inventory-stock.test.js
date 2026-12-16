@@ -357,3 +357,89 @@ for (const direction of ['in', 'out']) {
     assert.deepEqual(store.docs, committed);
   });
 }
+
+
+for (const [unit, quantity, movementUnit, amount, direction, balance] of [
+  ['kg', 1, 'g', 500, 'out', 500],
+  ['kg', 3, 'g', 200, 'out', 2800],
+  ['L', 1, 'ml', 250, 'out', 750],
+  ['kg', 1, 'g', 500, 'in', 1500],
+  ['L', 1, 'ml', 500, 'in', 1500],
+]) {
+  test(`manual normalized ${quantity}${unit} ${direction} ${amount}${movementUnit}`, async () => {
+    const store = new MemoryStore(seed({unit, quantity}));
+    const data = {
+      ...validData, direction, quantity: amount, movementUnit,
+    };
+
+    const result = await invoke({store, data});
+    assert.equal(result.resultingQuantity, balance);
+    assert.equal(result.version, 2);
+
+    const item = store.docs.get('cafes/cafe-a/inventory/item-a');
+    assert.equal(item.unit, movementUnit);
+    assert.equal(item.quantity, balance);
+
+    for (const collection of ['inventory_movements', 'activities']) {
+      const rows = auditDocs(store, collection);
+      assert.equal(rows.length, 1);
+      const audit = rows[0][1];
+      assert.equal(audit.unit, movementUnit);
+      assert.equal(audit.quantity, amount);
+      assert.equal(audit.previousQuantity, quantity * 1000);
+      assert.equal(audit.resultingQuantity, balance);
+    }
+
+    const before = structuredClone([...store.docs]);
+    const replay = await invoke({store, data});
+    assert.equal(replay.adjusted, false);
+    assert.equal(replay.resultingQuantity, balance);
+
+    await assert.rejects(
+      invoke({store, data: {...data, movementUnit: unit}}),
+      errorCode('already-exists'),
+    );
+    assert.deepEqual([...store.docs], before);
+  });
+}
+
+test('manual normalization rejects invalid conversions without writes', async () => {
+  for (const [quantity, movementUnit, amount, direction, code] of [
+    [1, 'ml', 500, 'out', 'invalid-argument'],
+    [1, 'g', 1001, 'out', 'failed-precondition'],
+    [1, 'invalid', 1, 'in', 'invalid-argument'],
+    [Number.MAX_SAFE_INTEGER, 'g', 1, 'in', 'out-of-range'],
+  ]) {
+    const store = new MemoryStore(seed({quantity, unit: 'kg'}));
+    const before = structuredClone([...store.docs]);
+
+    await assert.rejects(
+      invoke({
+        store,
+        data: {...validData, quantity: amount, movementUnit, direction},
+      }),
+      errorCode(code),
+    );
+    assert.deepEqual([...store.docs], before);
+  }
+});
+
+test('manual normalized transaction failure preserves all documents', async () => {
+  const store = new MemoryStore(
+    seed({quantity: 1, unit: 'kg'}),
+    {failAtWrite: 3},
+  );
+  const before = structuredClone([...store.docs]);
+
+  await assert.rejects(invoke({
+    store,
+    data: {
+      ...validData,
+      direction: 'out',
+      quantity: 500,
+      movementUnit: 'g',
+    },
+  }));
+
+  assert.deepEqual([...store.docs], before);
+});

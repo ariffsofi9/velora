@@ -153,11 +153,23 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
     }
   }
 
-  bool get fractionalUnsupported {
+  String get movementUnit {
     final base = enteredBaseQuantity;
-    if (base == null) return false;
-    return base % InventoryQuantityCodec.scale(item.unit) != 0;
+    if (base == null || base % InventoryQuantityCodec.scale(item.unit) == 0) {
+      return item.unit;
+    }
+    return switch (item.unit) {
+      'kg' => 'g',
+      'L' => 'ml',
+      _ => item.unit,
+    };
   }
+
+  int get movementFactor =>
+      InventoryQuantityCodec.scale(item.unit) ~/
+      InventoryQuantityCodec.scale(movementUnit);
+
+  int get availableQuantity => item.quantity * movementFactor;
 
   String get convertedText {
     final base = enteredBaseQuantity;
@@ -175,18 +187,18 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
       stockOut ? tr('Stock Out', 'Stok Keluar') : tr('Stock In', 'Stok Masuk');
   int? get quantity {
     final base = enteredBaseQuantity;
-    if (base == null || fractionalUnsupported) return null;
-    return base ~/ InventoryQuantityCodec.scale(item.unit);
+    if (base == null) return null;
+    return base ~/ InventoryQuantityCodec.scale(movementUnit);
   }
 
   bool get verified =>
       widget.workspaceSession != null && item.id.trim().isNotEmpty;
   String? get quantityError {
     final value = quantity;
-    if (fractionalUnsupported) {
+    if (item.quantity > maxSafeInteger ~/ movementFactor) {
       return tr(
-        'This quantity requires fractional stock support.',
-        'Kuantiti ini memerlukan sokongan stok pecahan.',
+        'Result exceeds the supported quantity range.',
+        'Baki melebihi had kuantiti yang disokong.',
       );
     }
     if (value == null || value <= 0 || value > maxSafeInteger) {
@@ -195,13 +207,13 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
         'Masukkan kuantiti yang sah melebihi 0.',
       );
     }
-    if (stockOut && value > item.quantity) {
+    if (stockOut && value > availableQuantity) {
       return tr(
         'Quantity cannot exceed available stock.',
         'Kuantiti melebihi stok tersedia.',
       );
     }
-    if (!stockOut && item.quantity > maxSafeInteger - value) {
+    if (!stockOut && availableQuantity > maxSafeInteger - value) {
       return tr(
         'Result exceeds the supported quantity range.',
         'Baki melebihi had kuantiti yang disokong.',
@@ -214,7 +226,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
     if (quantityError != null) return null;
     final value = quantity;
     if (value == null || value <= 0) return null;
-    return stockOut ? item.quantity - value : item.quantity + value;
+    return stockOut ? availableQuantity - value : availableQuantity + value;
   }
 
   @override
@@ -269,6 +281,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
         itemId: item.id,
         direction: stockOut ? StockDirection.stockOut : StockDirection.stockIn,
         quantity: value,
+        movementUnit: movementUnit == item.unit ? null : movementUnit,
         expectedVersion: item.version,
         reason: reason,
       );
@@ -281,6 +294,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
         itemId: draft.itemId,
         direction: draft.direction,
         quantity: draft.quantity,
+        movementUnit: draft.movementUnit,
         expectedVersion: draft.expectedVersion,
         reason: draft.reason,
       );
@@ -612,7 +626,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                         value: quantity == null
                             ? '—'
                             : '${stockOut ? '−' : '+'}'
-                                  '${inventoryQuantityDisplay(quantity, item.unit)}',
+                                  '${inventoryQuantityDisplay(quantity, movementUnit)}',
                         color: stockOut
                             ? Theme.of(context).colorScheme.primary
                             : AppColors.success,
@@ -626,7 +640,7 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                             : tr('New stock balance', 'Baki stok baharu'),
                         value: preview == null
                             ? '— ${item.unit}'
-                            : inventoryQuantityDisplay(preview, item.unit),
+                            : inventoryQuantityDisplay(preview, movementUnit),
                         emphasized: true,
                         valueKey: const ValueKey('stock-result-preview'),
                       ),

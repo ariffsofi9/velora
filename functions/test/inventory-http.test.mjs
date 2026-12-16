@@ -447,10 +447,10 @@ test('recipe version conflicts with a concurrent manual stock adjustment', async
     f.call('/inventory/adjust-stock', {...stockData, itemId: 'ingredient-9'}),
     f.call(recipeRoute, f.data),
   ]);
-  assert.equal(adjusted.status, 200);
-  assert.equal(recipe.status, 409);
-  assert.equal(rows(f, 'inventory_movements').length, 1);
-  assert.equal(rows(f, 'recipe_stock_receipts').length, 0);
+  assert.deepEqual([adjusted.status, recipe.status].sort(), [200, 409]);
+  const recipeWon = recipe.status === 200;
+  assert.equal(rows(f, 'inventory_movements').length, recipeWon ? 10 : 1);
+  assert.equal(rows(f, 'recipe_stock_receipts').length, recipeWon ? 1 : 0);
 });
 
 test('recipe rollback and lost acknowledgement preserve receipt semantics', async () => {

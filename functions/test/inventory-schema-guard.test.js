@@ -56,7 +56,7 @@ test('unsupported inventory schemas fail closed', () => {
 });
 
 test('guard executes before aggregate stock update', () => {
-  assert.ok(start < source.indexOf(
-    'transaction.update(itemPath,',
-  ));
+  const writer = source.indexOf('writeStockChange(', end);
+  assert.ok(writer > end);
+  assert.ok(source.indexOf('transaction.update(itemPath,') >= 0);
 });

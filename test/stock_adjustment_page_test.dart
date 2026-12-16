@@ -197,7 +197,7 @@ void main() {
     await tester.pump();
     expect(
       find.text('This quantity requires fractional stock support.'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       tester
@@ -205,7 +205,13 @@ void main() {
             find.byKey(const ValueKey('stock-confirm-button')),
           )
           .onPressed,
-      isNull,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('stock-result-preview')))
+          .data,
+      '2.5 L',
     );
     await tester.enterText(
       find.byKey(const ValueKey('stock-quantity-field')),
@@ -649,10 +655,19 @@ void main() {
     );
   });
 
-  testWidgets('fractional litre conversion cannot dispatch or round', (
+  testWidgets('fractional litre stock out submits exact millilitres', (
     tester,
   ) async {
-    final adjuster = _Adjuster([]);
+    final adjuster = _Adjuster([
+      const WorkspaceInventoryStockResult(
+        itemId: 'milk',
+        direction: StockDirection.stockOut,
+        quantity: 250,
+        resultingQuantity: 3750,
+        version: 2,
+        adjusted: true,
+      ),
+    ]);
 
     await tester.pumpWidget(
       app(
@@ -666,7 +681,6 @@ void main() {
 
     await tester.tap(find.widgetWithText(ChoiceChip, 'ml'));
     await tester.pump();
-
     await tester.enterText(
       find.byKey(const ValueKey('stock-quantity-field')),
       '250',
@@ -674,29 +688,23 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('This quantity requires fractional stock support.'),
-      findsOneWidget,
+      tester
+          .widget<Text>(find.byKey(const ValueKey('stock-result-preview')))
+          .data,
+      '3.75 L',
     );
 
     final confirm = find.byKey(const ValueKey('stock-confirm-button'));
-    await tester.scrollUntilVisible(
-      confirm,
-      120,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView).first,
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
     await tester.ensureVisible(confirm);
     await tester.pump();
 
-    expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
+    expect(tester.widget<ElevatedButton>(confirm).onPressed, isNotNull);
     await tester.tap(confirm);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(adjuster.requests, isEmpty);
+    expect(adjuster.requests, hasLength(1));
+    expect(adjuster.requests.single.quantity, 250);
+    expect(adjuster.requests.single.movementUnit, 'ml');
     expect(tester.takeException(), isNull);
   });
 

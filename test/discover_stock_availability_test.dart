@@ -192,8 +192,8 @@ void main() {
       (500, 'g', 0.1, 'kg', '400 g'),
       (500, 'ml', 0.2, 'L', '300 ml'),
       (30, 'pcs', 3, 'pcs', '27 pcs'),
-      (1, 'kg', 1000, 'g', '0 kg'),
-      (1, 'L', 1000, 'ml', '0 L'),
+      (1, 'kg', 1000, 'g', '0 g'),
+      (1, 'L', 1000, 'ml', '0 ml'),
     ];
 
     for (final entry in cases) {
@@ -224,7 +224,7 @@ void main() {
       );
 
       expect(row.status, RecipeAvailability.insufficient);
-      expect(row.shortage, '0.1 kg');
+      expect(row.shortage, '100 g');
     });
 
     test('Expired stock cannot become available', () {
@@ -333,7 +333,7 @@ void main() {
       );
 
       expect(row.status, RecipeAvailability.available);
-      expect(row.required, '0.6 kg');
+      expect(row.required, '600 g');
       expect(row.remaining, '1.4 kg');
     });
 
@@ -349,7 +349,7 @@ void main() {
       );
 
       expect(row.status, RecipeAvailability.insufficient);
-      expect(row.shortage, '0.1 kg');
+      expect(row.shortage, '100 g');
     });
   });
 }

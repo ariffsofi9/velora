@@ -26,27 +26,43 @@ function validateRecipes(value, items, max, providerName = 'fake') {
     if (Array.isArray(ingredientIds) && ingredientIds.some(id => !ids.has(id))) {
       reject('internal', 'Invalid recipe provider response.', 'ingredient-id');
     }
+    const invalid = reason =>
+      reject('internal', 'Invalid recipe provider response.', reason);
+
     if (!exact(recipe, ['title', live ? 'ingredients' : 'ingredientItemIds', 'steps', 'whyRecommended',
-        ...(live ? ['missingIngredients'] : [])]) ||
-        !text(recipe.title, 100) || !text(recipe.whyRecommended, 300) ||
-        !Array.isArray(ingredientIds) || ingredientIds.length < 1 ||
-        ingredientIds.length > 10 ||
-        new Set(ingredientIds).size !== ingredientIds.length ||
-        !Array.isArray(recipe.steps) || recipe.steps.length < 1 || recipe.steps.length > 8 ||
-        recipe.steps.some((step) => !text(step, 300))) {
-      reject('internal', 'Invalid recipe provider response.');
+        ...(live ? ['missingIngredients'] : [])])) invalid('recipe-fields');
+
+    if (!text(recipe.title, 100)) invalid('recipe-title');
+    if (!text(recipe.whyRecommended, 300)) invalid('recipe-recommendation');
+
+    if (!Array.isArray(ingredientIds) || ingredientIds.length < 1 ||
+        ingredientIds.length > 10) invalid('recipe-ingredient-count');
+
+    if (new Set(ingredientIds).size !== ingredientIds.length) {
+      invalid('recipe-duplicate-ingredient');
+    }
+
+    if (!Array.isArray(recipe.steps) || recipe.steps.length < 1 ||
+        recipe.steps.length > 8) invalid('recipe-step-count');
+
+    if (recipe.steps.some(step => !text(step, 300))) {
+      invalid('recipe-step-text');
     }
     if (live) {
       const stock = new Map(items.map((i) => [i.id, i]));
       const ingredients = recipe.ingredients.map((i) => {
         const item = stock.get(i.itemId);
+        const numeric = Number.isFinite(i.quantity);
+        const exactQuantity = numeric && (i.unit === 'kg' || i.unit === 'L'
+          ? /^[0-9]+(?:\.[0-9]{1,3})?$/.test(String(i.quantity))
+          : ['g', 'ml', 'pcs'].includes(i.unit) && Number.isInteger(i.quantity));
         if (!exact(i, ['itemId', 'quantity', 'unit']) ||
-            !Number.isFinite(i.quantity) || i.quantity <= 0 || i.quantity > 1000000 ||
+            !numeric || i.quantity <= 0 || i.quantity > 1000000 ||
             i.quantity > item.quantity || i.unit !== item.unit ||
-            (i.unit === 'pcs' && !Number.isInteger(i.quantity))) {
+            !exactQuantity) {
           const reason = i.unit !== item.unit ? 'ingredient-unit' :
-            i.quantity > item.quantity ? 'insufficient-stock' :
-            i.unit === 'pcs' && Number.isFinite(i.quantity) && !Number.isInteger(i.quantity) ? 'fractional-pcs' : 'ingredient-quantity';
+            numeric && i.quantity > item.quantity ? 'insufficient-stock' :
+            i.unit === 'pcs' && numeric && !Number.isInteger(i.quantity) ? 'fractional-pcs' : 'ingredient-quantity';
           reject('internal', 'Invalid recipe ingredient quantities or units.', reason);
         }
         return {itemId: i.itemId, quantity: i.quantity, unit: i.unit};
@@ -109,7 +125,11 @@ function normalizeProviderRecipe(recipe, items) {
     ...recipe,
     title: trimmed(recipe.title),
     whyRecommended: trimmed(recipe.whyRecommended),
-    steps: Array.isArray(recipe.steps) ? recipe.steps.map(trimmed) : recipe.steps,
+    steps: Array.isArray(recipe.steps)
+      ? recipe.steps.map(step => typeof step === 'string'
+        ? step.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim()
+        : step)
+      : recipe.steps,
     ingredients: Array.isArray(recipe.ingredients)
       ? recipe.ingredients.map(normalizeIngredient) : recipe.ingredients,
     ...(Array.isArray(recipe.missingIngredients) ? {

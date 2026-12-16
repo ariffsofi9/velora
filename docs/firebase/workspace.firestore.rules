@@ -294,13 +294,19 @@ service cloud.firestore {
           invAuditKeys(a,['direction','quantity','unit','reason','previousQuantity','resultingQuantity','fromVersion','resultVersion','itemName']) &&
           invActivityName(a,b) &&
           b.get('lifecycleState','active') == 'active' && invAdvance(a,id,i) &&
-          i.diff(b).affectedKeys().hasOnly(['quantity','version','updatedAt','updatedBy','directActivityId','lastStockRequestHash']) &&
+          i.diff(b).affectedKeys().hasOnly(['quantity','unit','version','updatedAt','updatedBy','directActivityId','lastStockRequestHash']) &&
           i.lastStockRequestHash == a.requestHash && a.quantity is int && a.quantity > 0 &&
           a.direction in ['in','out'] && a.reason == a.reason.trim() &&
-          a.reason.matches('[^\\x00-\\x1f\\x7f-\\x9f]{0,200}') && a.unit == b.get('unit','pcs') && invUnit(a.unit) &&
-          a.previousQuantity is int && a.previousQuantity == b.quantity &&
+          a.reason.matches('[^\\x00-\\x1f\\x7f-\\x9f]{0,200}') && invUnit(a.unit) &&
+          i.get('unit','pcs') == a.unit &&
+          (a.unit == b.get('unit','pcs') ||
+            (b.get('unit','pcs') == 'kg' && a.unit == 'g') ||
+            (b.get('unit','pcs') == 'L' && a.unit == 'ml')) &&
+          a.previousQuantity is int && a.previousQuantity ==
+            (a.unit == b.get('unit','pcs') ?
+              b.quantity : b.quantity * 1000) &&
           a.resultingQuantity is int && invInteger(i.quantity,0) &&
-          i.quantity == b.quantity + delta && a.resultingQuantity == i.quantity &&
+          i.quantity == a.previousQuantity + delta && a.resultingQuantity == i.quantity &&
           m.schemaVersion is int && m.quantity is int &&
           !m.keys().hasAny(['operationKey','generation']) &&
           !m.keys().hasAny(['itemName']) &&

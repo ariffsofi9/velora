@@ -36,7 +36,7 @@ export async function scenario(name){
         const state = f.simulator.snapshot();
         check(invitationState(f).length === 1, 'single committed invitation');
         check(invitationState(f)[0][1].issuerMembershipGeneration === 0, 'original issuer generation');
-        check(Object.entries(state).filter(([p]) => p.startsWith('workspace_invite_requests/')).length === 1, 'single receipt');
+        check(Object.entries(state).filter(([p]) => /^workspace_invite_requests\/[a-f0-9]{64}$/.test(p)).length === 1, 'single receipt');
         const counters = Object.entries(state).filter(([p]) => p.startsWith('workspace_invite_limits/'));
         check(counters.length === 1 && counters[0][1].count === 1, 'single counter increment');
         break;
@@ -84,7 +84,7 @@ export async function scenario(name){
         check(f.simulator.trace.filter(row => row.method === 'commit' && invitationWrite(row)).length === 1, 'no automatic issuance retry');
         const state = f.simulator.snapshot();
         check(invitationState(f).length === (applied ? 1 : 0), 'expected uncertain synthetic state');
-        check(Object.keys(state).filter(p => p.startsWith('workspace_invite_requests/')).length === (applied ? 1 : 0), 'receipt atomicity');
+        check(Object.keys(state).filter(p => /^workspace_invite_requests\/[a-f0-9]{64}$/.test(p)).length === (applied ? 1 : 0), 'receipt atomicity');
         check(Object.entries(state).filter(([p]) => p.startsWith('workspace_invite_limits/')).length === (applied ? 1 : 0), 'counter atomicity');
         break;
       }
@@ -122,9 +122,9 @@ export async function scenario(name){
         check(r.filter(x=>x.status===200).length===1&&f.calls.length===1,'duplicate dispatch');break;
       }
       case 'AI quota issuance race': {
-        const tickets=[];for(let i=0;i<19;i++)tickets.push(await issue(f));
+        const tickets=[];for(let i=0;i<39;i++)tickets.push(await issue(f));
         const r=await Promise.all([f.call('/ai/issue',expected),f.call('/ai/issue',expected)]);
-        check(r.filter(x=>x.status===200).length===1,'issuance cap');check(f.simulator.snapshot()['ai_usage_users/owner'].issued===20,'quota atomic');break;
+        check(r.filter(x=>x.status===200).length===1,'issuance cap');check(f.simulator.snapshot()['ai_usage_users/owner'].issued===40,'quota atomic');break;
       }
       case 'provider uncertainty': {
         f.mode('timeout');const t=await issue(f);results.push(await generate(f,t),await generate(f,t));

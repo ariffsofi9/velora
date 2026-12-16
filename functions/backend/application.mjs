@@ -87,12 +87,12 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   // Trusted explicit injection only. Existing callers keep AI unavailable;
   // provider traffic never passes through the Google-only transport.
   if (ai !== undefined && (!ai || typeof ai !== 'object' || Array.isArray(ai) ||
-      Object.keys(ai).some(key => !['transport', 'getSecret', 'timeoutMs', 'providerName', 'fallback', 'parallelProviders'].includes(key)))) {
+      Object.keys(ai).some(key => !['transport', 'getSecret', 'timeoutMs'].includes(key)))) {
     throw new BackendError('configuration', 'invalid-configuration');
   }
   const aiOptions = ai === undefined ? undefined : {realWorker, transport: ai.transport, getSecret: ai.getSecret,
     ...(ai.timeoutMs === undefined ? {} : {timeoutMs: ai.timeoutMs}),
-    providerName: ai.providerName, fallback: ai.fallback, parallelProviders: ai.parallelProviders, now, getAccount,
+    now, getAccount,
     accountTimeoutMs: identityTimeoutMs};
   const enabledAiRoutes = realWorker ? [...aiRoutes, '/ai/status', '/ai/quota'] : aiRoutes;
   if (aiOptions) createAiHttp({...common, ...aiOptions, verifyIdentity, store});

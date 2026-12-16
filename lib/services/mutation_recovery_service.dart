@@ -65,6 +65,7 @@ const _fields = <String, List<String>>{
     'expectedVersion',
     'direction',
     'quantity',
+    'movementUnit',
     'reason',
   ],
   'lifecycle': ['idempotencyKey', 'itemId', 'expectedVersion', 'action'],
@@ -146,7 +147,8 @@ String mutationJournalCanonicalJson(
     _bad();
   }
   final required = fields.where(
-    (key) => !['reason', 'portions', 'requirements'].contains(key),
+    (key) =>
+        !['reason', 'portions', 'requirements', 'movementUnit'].contains(key),
   );
   if (required.any((key) => !request.containsKey(key))) _bad();
   if (operation == 'recipe-stock-out') {
@@ -205,7 +207,15 @@ String mutationJournalCanonicalJson(
   if (operation == 'create' && !_int(request['quantity'])) _bad();
   if (operation == 'adjust-stock' &&
       (!_int(request['quantity'], 1) ||
-          !['in', 'out'].contains(request['direction']))) {
+          !['in', 'out'].contains(request['direction']) ||
+          (request.containsKey('movementUnit') &&
+              ![
+                'kg',
+                'g',
+                'L',
+                'ml',
+                'pcs',
+              ].contains(request['movementUnit'])))) {
     _bad();
   }
   if (operation == 'lifecycle' &&

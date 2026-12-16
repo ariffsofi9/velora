@@ -125,7 +125,7 @@ for (const uid of ['owner', 'staff']) test(`${uid} issue/generate uses atomic qu
   const request = f.providers[0], body = JSON.parse(request.body);
   assert.equal(request.url, 'https://api.groq.com/openai/v1/chat/completions');
   assert.equal(request.redirect, 'error'); assert.equal(request.headers.Authorization, `Bearer ${secret}`);
-  assert.equal(body.model, 'openai/gpt-oss-20b'); assert.equal(body.max_completion_tokens, 2048);
+  assert.equal(body.model, 'openai/gpt-oss-20b'); assert.equal(body.max_completion_tokens, 4096);
   assert.equal(JSON.parse(body.messages[1].content).inventory[0].id, 'i1');
   // Business classification is approved provider context.
   // Raw workspace identifiers and credentials are not.
@@ -204,7 +204,7 @@ for (const subject of ['user', 'workspace']) test(`${subject} daily limit reject
   const f = fixture(), day = Math.floor(f.identity.now() / 86400000);
   const ticketId = (await f.issue()).body.ticketId;
   const path = subject === 'user' ? 'ai_usage_users/owner' : 'ai_usage_workspaces/cafe';
-  const previous = subject === 'user' ? 10 : 30;
+  const previous = subject === 'user' ? 20 : 30;
   f.fake.replace(path,
     {schemaVersion: 1, subject: subject === 'user' ? 'owner' : 'cafe', day,
       admitted: previous, issued: 0, lock: null});
