@@ -67,6 +67,64 @@ class WorkspaceSummaryCard extends StatelessWidget {
   }
 }
 
+class WorkspaceSummary extends StatelessWidget {
+  const WorkspaceSummary({
+    super.key,
+    required this.businessName,
+    required this.role,
+    required this.memberCount,
+    required this.paginated,
+    this.action,
+  });
+
+  final String? businessName;
+  final CafeRole role;
+  final int memberCount;
+  final bool paginated;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    final count = ms
+        ? (paginated ? '$memberCount ahli di halaman ini' : '$memberCount ahli')
+        : (paginated
+              ? '$memberCount on this page'
+              : '$memberCount ${memberCount == 1 ? 'member' : 'members'}');
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                businessName ??
+                    (ms ? 'Nama tidak tersedia' : 'Name unavailable'),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                count,
+                style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: action ?? TeamRoleBadge(role: role),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class TeamRoleBadge extends StatelessWidget {
   final CafeRole role;
 
@@ -106,16 +164,35 @@ class PendingInvitationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ms = Localizations.localeOf(context).languageCode == 'ms';
-    final status = ms ? 'Dalam proses' : 'Pending';
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      minVerticalPadding: 8,
-      title: Text(email, style: Theme.of(context).textTheme.bodyMedium),
-      subtitle: Text(
-        expiry == null ? status : '$status · $expiry',
-        style: Theme.of(context).textTheme.bodySmall,
+    final status = ms ? 'Menunggu penerimaan' : 'Awaiting acceptance';
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Icon(Icons.mail_outline, size: 16, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  email,
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+                ),
+                Text(
+                  expiry == null ? status : '$status ? $expiry',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ?action,
+        ],
       ),
-      trailing: action,
     );
   }
 }

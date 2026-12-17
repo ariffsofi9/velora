@@ -136,8 +136,17 @@ void main() {
     expect(find.text('Saved'), findsOneWidget);
     expect(find.byKey(const ValueKey('discover-neutral-hero')), findsNothing);
     final restock = find.byType(LocalRestockReminder);
+    expect(restock, findsNothing);
+    expect(find.text('Available Ingredients'), findsNothing);
+    expect(
+      find.descendant(of: find.byType(ExpansionTile), matching: find.text('3')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Restock Suggestions'));
+    await tester.tap(find.text('Restock Suggestions'));
+    await tester.pumpAndSettle();
     expect(restock, findsNWidgets(3));
-    expect(find.text('Fresh Milk'), findsNWidgets(2));
+    expect(find.text('Fresh Milk'), findsOneWidget);
     for (final excluded in ['Empty milk', 'Expired milk']) {
       expect(find.text(excluded), findsOneWidget);
       expect(
@@ -168,7 +177,6 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    var inventoryOpened = 0;
     final source = _InventorySource(Stream.value([_item()]));
     await tester.pumpWidget(
       MaterialApp(
@@ -182,16 +190,16 @@ void main() {
             session: _session,
             dataSource: source,
           ),
-          onInventoryTap: () => inventoryOpened++,
         ),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Cari hidangan untuk hari ini.'), findsNothing);
-    final action = find.text('Lihat semua (1)');
-    await tester.ensureVisible(action);
-    await tester.tap(action);
-    expect(inventoryOpened, 1);
+    expect(find.text('Lihat semua (1)'), findsNothing);
+    expect(find.text('Bahan Tersedia'), findsNothing);
+    await tester.tap(find.text('Cadangan Tambah Stok'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Discover drops old ingredients before a new workspace loads', (
@@ -229,7 +237,9 @@ void main() {
     );
     await tester.pumpWidget(discover(_session, firstRepository));
     await tester.pumpAndSettle();
-    expect(find.text('Fresh Milk'), findsNWidgets(2));
+    await tester.tap(find.text('Restock Suggestions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fresh Milk'), findsOneWidget);
     expect(find.byType(LocalRestockReminder), findsOneWidget);
 
     await tester.pumpWidget(discover(next, nextRepository));
@@ -239,7 +249,13 @@ void main() {
     expect(find.byType(LocalRestockReminder), findsNothing);
     changes.add(const []);
     await tester.pumpAndSettle();
-    expect(find.text('No in-stock, unexpired ingredients.'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(ExpansionTile), matching: find.text('0')),
+      findsOneWidget,
+    );
+    expect(find.text('No restock suggestions right now.'), findsNothing);
+    await tester.tap(find.text('Restock Suggestions'));
+    await tester.pumpAndSettle();
     expect(find.text('No restock suggestions right now.'), findsOneWidget);
 
     changes.addError(StateError('synthetic inventory failure'));

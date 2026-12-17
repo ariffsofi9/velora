@@ -617,7 +617,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       const SizedBox(),
       SuggestionsPage.discover(
-        onInventoryTap: () => _changePage(1),
         aiService: _recipeService,
         cookNow: _cookNow,
         workspaceSession: widget.workspaceSession,

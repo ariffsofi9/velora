@@ -295,8 +295,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     final retry = tester
-        .widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, 'Refresh members'),
+        .widget<IconButton>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is IconButton && widget.tooltip == 'Refresh members',
+          ),
         )
         .onPressed!;
     final before = members.calls;
@@ -518,7 +521,7 @@ void main() {
       auth.changes.add(user);
       await settleRoster(tester);
       expect(find.text('REAL Owner'), findsOneWidget);
-      expect(find.text('No verified Staff members are listed.'), findsNothing);
+      expect(find.text('No staff members yet.'), findsNothing);
       final retryInvitations = find.text('Could not load invitations. Retry');
       await tester.ensureVisible(retryInvitations);
       await tester.tap(retryInvitations);
@@ -581,7 +584,7 @@ void main() {
       );
       expect(removalRequests, 1);
       for (var index = 0; index < 2; index++) {
-        final refresh = find.text('Refresh members');
+        final refresh = find.byTooltip('Refresh members');
         await tester.ensureVisible(refresh);
         await tester.tap(refresh);
         await settleRoster(tester);
@@ -671,7 +674,7 @@ void main() {
     expect(find.byKey(const ValueKey('invite-staff-button')), findsNothing);
     expect(find.text('Next page'), findsNothing);
     replies.add(row('other-staff', 'Other Staff', CafeRole.staff));
-    await tester.tap(find.text('Refresh members'));
+    await tester.tap(find.byTooltip('Refresh members'));
     await settleRoster(tester);
     expect(find.text('Team members unavailable'), findsOneWidget);
     expect(find.text('Other Staff'), findsNothing);
@@ -750,9 +753,10 @@ void main() {
       auth.changes.add(user);
       await settleRoster(tester);
       expect(find.text('REAL Owner'), findsOneWidget);
+      expect(find.text('No staff members yet.'), findsOneWidget);
       expect(
-        find.text('No verified Staff members are listed.'),
-        findsOneWidget,
+        tester.getTopLeft(find.text('No staff members yet.')).dy,
+        greaterThan(tester.getBottomLeft(find.text('REAL Owner')).dy),
       );
       expect(
         tester
@@ -941,12 +945,12 @@ void main() {
       expect(find.text('sarah@example.test'), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(WorkspaceSummaryCard),
+          of: find.byType(WorkspaceSummary),
           matching: find.text('Owner'),
         ),
         findsOneWidget,
       );
-      expect(find.text('You'), findsOneWidget);
+      expect(find.text('(You)'), findsOneWidget);
       expect(find.text('Staff'), findsOneWidget);
       expect(find.text('staff@example.test'), findsOneWidget);
       expect(find.text('Verified Members (2)'), findsOneWidget);
@@ -1040,10 +1044,10 @@ void main() {
             );
             await tester.pumpAndSettle();
             expect(
-              find.widgetWithText(WorkspaceSummaryCard, business),
+              find.widgetWithText(WorkspaceSummary, business),
               findsOneWidget,
             );
-            final viewer = find.text(ms ? 'Anda' : 'You');
+            final viewer = find.text(ms ? '(Anda)' : '(You)');
             await tester.scrollUntilVisible(viewer, 100);
             await tester.pumpAndSettle();
             expect(viewer.hitTestable(), findsOneWidget);
@@ -1123,8 +1127,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Verified Members (2)'), findsOneWidget);
       final calls = members.calls;
-      await tester.ensureVisible(find.text('Refresh members'));
-      await tester.tap(find.text('Refresh members'));
+      await tester.ensureVisible(find.byTooltip('Refresh members'));
+      await tester.tap(find.byTooltip('Refresh members'));
       await tester.pumpAndSettle();
       expect(members.calls, calls + 1);
     },

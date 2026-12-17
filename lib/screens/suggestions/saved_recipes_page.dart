@@ -1177,7 +1177,30 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
       body: !current
           ? const _Message(_expired)
           : _loading
-          ? const _Loading('Loading recipe details…')
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox.square(
+                      dimension: 28,
+                      child: CircularProgressIndicator(strokeWidth: 3),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      Localizations.localeOf(context).languageCode == 'ms'
+                          ? 'Memuatkan butiran resipi…'
+                          : 'Loading recipe details…',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+            )
           : item == null
           ? _Message(
               _error ?? 'Recipe details are unavailable.',

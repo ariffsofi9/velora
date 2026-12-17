@@ -1155,6 +1155,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Loading recipe details…'), findsOneWidget);
+    final spinner = find.byType(CircularProgressIndicator);
+    expect(tester.getSize(spinner), const Size.square(28));
+    expect(
+      tester.getCenter(spinner).dx,
+      tester.getCenter(find.byType(Scaffold).last).dx,
+    );
     pending.completeError(
       const SavedRecipeException(SavedRecipeFailure.notFound),
     );

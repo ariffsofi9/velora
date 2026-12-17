@@ -9,6 +9,7 @@ import '../../../services/workspace_session.dart';
 
 import '../../../core/theme/app_tokens.dart';
 import '../restock_suggestion_service.dart';
+import '../../inventory/add_item/widgets_add/add_item_text_field.dart';
 import '../../inventory/widgets_inventory/catalog_ingredient_text.dart';
 
 /// The existing local recommendation data, rendered without fixed-width chips.
@@ -59,77 +60,144 @@ class LocalRestockReminder extends StatelessWidget {
       items: [item],
       builder: (label) {
         final name = ms && item != null ? label(item) : suggestion.itemName;
-        final reason = ms
-            ? switch (priority) {
-                'Expired' => '$name mempunyai $amount stok yang sudah luput.',
-                'Out of stock' => 'Stok $name telah habis.',
-                'Low stock' => 'Stok $name hanya berbaki $amount.',
-                _ => '$name hampir luput.',
-              }
-            : suggestion.reason;
+        final repeatedReason = switch (priority) {
+          'Expired' =>
+            '${suggestion.itemName} has ${suggestion.quantity} ${suggestion.unit} of expired stock.',
+          'Out of stock' => '${suggestion.itemName} is out of stock.',
+          'Low stock' =>
+            '${suggestion.itemName} has only ${suggestion.quantity} ${suggestion.unit} remaining.',
+          _ => '${suggestion.itemName} is nearing expiry.',
+        };
+        final status = Text(
+          ms
+              ? switch (priority) {
+                  'Expired' => 'Luput',
+                  'Out of stock' => 'Stok habis',
+                  'Low stock' => 'Stok rendah',
+                  _ => 'Hampir luput',
+                }
+              : priority,
+          style: text.bodySmall?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: suggestion.priority == 1
+                ? theme.colorScheme.error
+                : theme.colorScheme.primary,
+          ),
+        );
+        final colors = theme.colorScheme;
+        final dark = theme.brightness == Brightness.dark;
+        final borderColor = dark ? colors.outlineVariant : AppColors.cardBorder;
+        final reference = item?.imageUrl.trim() ?? '';
         return Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.sm),
           child: Card(
             margin: EdgeInsets.zero,
             elevation: 0,
-            color: theme.brightness == Brightness.dark
-                ? const Color(0xFF29292B)
-                : AppColors.card,
+            color: dark ? const Color(0xFF29292B) : const Color(0xFFFCFCFC),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: theme.brightness == Brightness.light
-                  ? const BorderSide(color: AppColors.cardBorder)
-                  : BorderSide.none,
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: dark ? const Color(0xFF505053) : const Color(0xFFDDDDDD),
+              ),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.all(10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(name, style: text.titleMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    ms
-                        ? switch (priority) {
-                            'Expired' => 'Luput',
-                            'Out of stock' => 'Stok habis',
-                            'Low stock' => 'Stok rendah',
-                            _ => 'Hampir luput',
-                          }
-                        : priority,
-                    style: text.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: suggestion.priority == 1
-                          ? theme.colorScheme.error
-                          : theme.colorScheme.primary,
-                    ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: borderColor),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(7),
+                          child: InventoryItemPhoto(
+                            reference:
+                                InventoryCatalog.isBundledReference(reference)
+                                ? reference
+                                : '',
+                            fit: BoxFit.contain,
+                            fallback: Icon(
+                              inventoryCategoryIcon(
+                                item?.category ?? suggestion.category,
+                              ),
+                              size: 19,
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final scale =
+                                MediaQuery.textScalerOf(context).scale(12) / 12;
+                            final stackStatus =
+                                constraints.maxWidth / scale < 210;
+                            final details = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: text.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  ms
+                                      ? '$amount dalam stok · $category'
+                                      : '$amount in stock · $category',
+                                  style: text.bodySmall,
+                                ),
+                                if (days != null && priority != 'Expired')
+                                  Text(
+                                    ms
+                                        ? (days < 0
+                                              ? 'Luput'
+                                              : days == 0
+                                              ? 'Luput hari ini'
+                                              : 'Berbaki $days hari')
+                                        : (days < 0
+                                              ? 'Expired'
+                                              : days == 0
+                                              ? 'Expires today'
+                                              : '$days day${days == 1 ? '' : 's'} left'),
+                                    style: text.bodySmall,
+                                  ),
+                                if (stackStatus) status,
+                              ],
+                            );
+                            if (stackStatus) return details;
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: details),
+                                const SizedBox(width: AppSpacing.sm),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: constraints.maxWidth / 3,
+                                  ),
+                                  child: status,
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  Text(reason, style: text.bodyMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(guidance, style: text.bodyMedium),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    ms
-                        ? '$amount dalam stok · $category'
-                        : '$amount in stock · $category',
-                    style: text.bodySmall,
-                  ),
-                  if (days != null)
-                    Text(
-                      ms
-                          ? (days < 0
-                                ? 'Luput'
-                                : days == 0
-                                ? 'Luput hari ini'
-                                : 'Berbaki $days hari')
-                          : (days < 0
-                                ? 'Expired'
-                                : days == 0
-                                ? 'Expires today'
-                                : '$days day${days == 1 ? '' : 's'} left'),
-                      style: text.bodySmall,
-                    ),
+                  if (suggestion.reason != repeatedReason)
+                    Text(suggestion.reason, style: text.bodySmall),
+                  Text(guidance, style: text.bodySmall),
                 ],
               ),
             ),

@@ -45,9 +45,9 @@ class WorkspaceRecipeDetails extends StatefulWidget {
 
 class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
   int _portions = 1;
-  bool _ingredientsExpanded = false;
+  bool _showInstructions = false;
+  bool _showAllIngredients = false;
   bool _cooking = false;
-  static const int _visibleIngredientLimit = 3;
   late Listenable _changes = Listenable.merge([
     widget.inventory,
     widget.access,
@@ -66,7 +66,8 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     }
 
     if (oldWidget.recipe != widget.recipe) {
-      _ingredientsExpanded = false;
+      _showInstructions = false;
+      _showAllIngredients = false;
     }
 
     if (oldWidget.recipe.title != widget.recipe.title) {
@@ -263,87 +264,79 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     );
   }
 
-  Widget _ingredientsHeader(bool ms) {
-    final count =
-        widget.recipe.ingredients.length +
-        widget.recipe.missingIngredients.length;
-
+  Widget _sectionTabs(BuildContext context, bool ms) {
+    final colors = Theme.of(context).colorScheme;
     return Row(
       children: [
-        Expanded(
-          child: Text(
-            ms ? 'Bahan-bahan' : 'Ingredients',
-            style: _sectionStyle(context),
+        for (final instructions in [false, true])
+          Expanded(
+            child: Semantics(
+              selected: instructions == _showInstructions,
+              child: Container(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      width: 2,
+                      color: instructions == _showInstructions
+                          ? colors.primary
+                          : colors.outlineVariant,
+                    ),
+                  ),
+                ),
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    foregroundColor: instructions == _showInstructions
+                        ? colors.primary
+                        : colors.onSurfaceVariant,
+                    textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  onPressed: () =>
+                      setState(() => _showInstructions = instructions),
+                  child: Text(
+                    instructions
+                        ? (ms ? 'Cara Penyediaan' : 'Instructions')
+                        : (ms ? 'Bahan-bahan' : 'Ingredients'),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          ms ? '$count bahan' : '$count items',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
       ],
     );
   }
 
-  Widget _ingredientsToggle(bool ms, int count) {
+  Widget _ingredientCard(BuildContext context, Widget child) {
     final theme = Theme.of(context);
-
-    final label = _ingredientsExpanded
-        ? (ms ? 'Tunjuk kurang' : 'Show less')
-        : (ms ? 'Lihat semua $count bahan' : 'View all $count ingredients');
-
-    return Semantics(
-      expanded: _ingredientsExpanded,
-      child: TextButton(
-        key: const ValueKey('recipe-ingredients-toggle'),
-        onPressed: () {
-          setState(() {
-            _ingredientsExpanded = !_ingredientsExpanded;
-          });
-        },
-        style: TextButton.styleFrom(
-          minimumSize: const Size(0, 48),
-          foregroundColor: theme.colorScheme.primary,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            AnimatedRotation(
-              turns: _ingredientsExpanded ? 0.5 : 0,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              child: const Icon(Icons.keyboard_arrow_down, size: 20),
-            ),
-          ],
+    final dark = theme.brightness == Brightness.dark;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 54),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: dark
+            ? theme.colorScheme.surfaceContainerLow
+            : const Color(0xFFFCFCFC),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: dark
+              ? theme.colorScheme.outlineVariant
+              : const Color(0xFFDDDDDD),
         ),
       ),
+      child: child,
     );
   }
 
-  Widget _ingredientRows(bool ms, {int? limit}) {
-    final now = DateTime.now();
-    final ingredients = widget.recipe.ingredients;
-    final visible = limit == null ? ingredients : ingredients.take(limit);
-
+  Widget _ingredientRows(bool ms, DateTime now, int limit) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final ingredient in visible)
+        for (final ingredient in widget.recipe.ingredients.take(limit))
           Builder(
             builder: (context) {
               final theme = Theme.of(context);
@@ -359,11 +352,19 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
               final available = row.status == RecipeAvailability.available;
               final statusColor = _statusColor(context, row.status);
               final details = [
-                _label(row.status, ms),
+                if (row.status == RecipeAvailability.insufficient &&
+                    row.shortage != null)
+                  ms
+                      ? 'Perlu ${row.shortage} lagi'
+                      : 'Need ${row.shortage} more'
+                else if (row.status == RecipeAvailability.insufficient)
+                  ms ? 'Stok tidak cukup' : 'Not enough stock'
+                else if (row.status == RecipeAvailability.missing)
+                  ms ? 'Tiada dalam inventori' : 'Not in inventory'
+                else
+                  _label(row.status, ms),
                 if (row.item case final item?)
                   '${inventoryQuantityDisplay(item.quantity, item.unit)} ${ms ? 'dalam stok' : 'in stock'}',
-                if (row.shortage case final shortage?)
-                  '${ms ? 'Kekurangan' : 'Shortage'} $shortage',
               ];
 
               final quantity = Row(
@@ -374,7 +375,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       row.required,
                       textAlign: TextAlign.end,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -388,98 +389,124 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 ],
               );
 
-              return Column(
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final compact =
-                              constraints.maxWidth < 300 ||
-                              MediaQuery.textScalerOf(context).scale(13) > 18;
+              final days = row.item == null
+                  ? null
+                  : InventoryBusinessDate.daysUntil(row.item!.expiryDate, now);
+              final expiry = switch (days) {
+                null => null,
+                < 0 => ms ? 'Telah luput' : 'Expired',
+                0 => ms ? 'Luput hari ini' : 'Expires today',
+                1 => ms ? 'Luput esok' : 'Expires tomorrow',
+                <= InventoryExpiryPolicy.nearExpiryDays =>
+                  ms ? 'Luput dalam $days hari' : 'Expires in $days days',
+                _ => null,
+              };
+              return _ingredientCard(
+                context,
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact =
+                        constraints.maxWidth < 300 ||
+                        MediaQuery.textScalerOf(context).scale(13) > 18;
 
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          foregroundDecoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(
+                              color: theme.brightness == Brightness.dark
+                                  ? colors.outlineVariant
+                                  : const Color(0xFFDDDDDD),
+                            ),
+                          ),
+                          child: InventoryItemPhoto(
+                            reference: row.item?.imageUrl ?? '',
+                            fit: BoxFit.contain,
+                            fallback: Icon(
+                              inventoryCategoryIcon(row.item?.category ?? ''),
+                              size: 18,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: SizedBox.square(
-                                  dimension: 36,
-                                  child: InventoryItemPhoto(
-                                    reference: row.item?.imageUrl ?? '',
-                                    fallback: Icon(
-                                      Icons.kitchen_outlined,
-                                      size: 18,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
+                              CatalogIngredientText(
+                                row.item,
+                                fallback: ms ? 'Bahan tiada' : 'Unavailable',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    CatalogIngredientText(
-                                      row.item,
-                                      fallback: ms
-                                          ? 'Bahan tiada'
-                                          : 'Unavailable',
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      details.first,
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            fontSize: 12,
-                                            height: 1.25,
-                                            color: statusColor,
-                                          ),
-                                    ),
-                                    for (final detail in details.skip(1))
-                                      Text(
-                                        detail,
-                                        style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              fontSize: 12,
-                                              height: 1.25,
-                                              color: colors.onSurfaceVariant,
-                                            ),
-                                      ),
-                                    if (compact) ...[
-                                      const SizedBox(height: 4),
-                                      quantity,
-                                    ],
-                                  ],
+                              const SizedBox(height: 2),
+                              Text(
+                                details.first,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontSize: 11,
+                                  height: 1.2,
+                                  color: statusColor,
                                 ),
                               ),
-                              if (!compact) ...[
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  flex: 0,
-                                  child: ConstrainedBox(
-                                    constraints: BoxConstraints(
-                                      maxWidth: constraints.maxWidth * .33,
-                                    ),
-                                    child: quantity,
+                              for (final detail in details.skip(1))
+                                Text(
+                                  detail,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 11,
+                                    height: 1.2,
+                                    color: colors.onSurfaceVariant,
                                   ),
+                                ),
+                              if (expiry != null)
+                                Text(
+                                  expiry,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontSize: 11,
+                                    color: days! < 0
+                                        ? colors.error
+                                        : theme.brightness == Brightness.dark
+                                        ? const Color(0xFFF0C078)
+                                        : const Color(0xFF956118),
+                                  ),
+                                ),
+                              if (compact) ...[
+                                const SizedBox(height: 4),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: quantity,
                                 ),
                               ],
                             ],
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const Divider(height: 1),
-                ],
+                          ),
+                        ),
+                        if (!compact) ...[
+                          const SizedBox(width: 8),
+                          Flexible(
+                            flex: 0,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: constraints.maxWidth * .33,
+                              ),
+                              child: quantity,
+                            ),
+                          ),
+                        ],
+                      ],
+                    );
+                  },
+                ),
               );
             },
           ),
@@ -487,16 +514,16 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     );
   }
 
-  Widget _instruction(BuildContext context, int index, String step, bool ms) {
+  Widget _instruction(BuildContext context, int index, String step) {
     final theme = Theme.of(context);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 26,
+            width: MediaQuery.textScalerOf(context).scale(24),
             child: Text(
               '${index + 1}.',
               style: theme.textTheme.bodyMedium?.copyWith(
@@ -511,7 +538,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
           Expanded(
             child: Text(
               step,
-              style: _bodyStyle(context)?.copyWith(height: 1.5),
+              style: _bodyStyle(context)?.copyWith(fontSize: 13, height: 1.5),
             ),
           ),
         ],
@@ -1000,6 +1027,31 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       InventoryExpiryPolicy.nearExpiryDays,
             ) ==
             true;
+        final expiringCount =
+            rows
+                ?.map((row) => row.item)
+                .whereType<InventoryItem>()
+                .where(
+                  (item) => InventoryExpiryPolicy.isNearExpiry(
+                    item.expiryDate,
+                    now: now,
+                  ),
+                )
+                .map((item) => item.id)
+                .toSet()
+                .length ??
+            0;
+        final ingredientCount =
+            widget.recipe.ingredients.length +
+            widget.recipe.missingIngredients.length;
+        final visibleCount = _showAllIngredients
+            ? ingredientCount
+            : min(3, ingredientCount);
+        final visibleRegular = min(
+          visibleCount,
+          widget.recipe.ingredients.length,
+        );
+        final visibleMissing = visibleCount - visibleRegular;
         return Scaffold(
           appBar: AppBar(
             title: Text(
@@ -1087,84 +1139,130 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                         ],
                         const SizedBox(height: 8),
                         _divider(),
-                        _ingredientsHeader(ms),
-                        const SizedBox(height: 4),
+                        _sectionTabs(context, ms),
+                        const SizedBox(height: 12),
                         AnimatedSize(
-                          key: const ValueKey('recipe-ingredients-list'),
                           duration: MediaQuery.disableAnimationsOf(context)
                               ? Duration.zero
-                              : const Duration(milliseconds: 220),
-                          curve: Curves.easeInOutCubic,
+                              : const Duration(milliseconds: 180),
                           alignment: Alignment.topCenter,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _ingredientRows(
-                                ms,
-
-                                limit: _ingredientsExpanded
-                                    ? null
-                                    : _visibleIngredientLimit,
-                              ),
-                              for (final item
-                                  in widget.recipe.missingIngredients.take(
-                                    _ingredientsExpanded
-                                        ? widget
-                                              .recipe
-                                              .missingIngredients
-                                              .length
-                                        : (_visibleIngredientLimit -
-                                                  widget
-                                                      .recipe
-                                                      .ingredients
-                                                      .length)
-                                              .clamp(0, _visibleIngredientLimit)
-                                              .toInt(),
-                                  ))
-                                ListTile(
-                                  dense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  minTileHeight: 52,
-                                  title: Text(
-                                    item.name,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                          child: _showInstructions
+                              ? Column(
+                                  children: [
+                                    for (final (index, step)
+                                        in widget.recipe.steps.indexed)
+                                      _instruction(context, index, step),
+                                  ],
+                                )
+                              : Column(
+                                  key: const ValueKey(
+                                    'recipe-ingredients-list',
                                   ),
-                                  subtitle: Text(
-                                    declared[item.name] ==
-                                            RecipeAvailability.missing
-                                        ? (ms ? 'Bahan tiada' : 'Unavailable')
-                                        : _label(declared[item.name]!, ms),
-                                  ),
-                                  trailing: Text(
-                                    inventoryQuantityDisplay(
-                                      item.quantity,
-                                      item.unit,
-                                    ),
-                                  ),
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (expiringCount > 0)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 6,
+                                        ),
+                                        child: Text(
+                                          ms
+                                              ? '$expiringCount bahan hampir luput'
+                                              : expiringCount == 1
+                                              ? '1 ingredient expiring soon'
+                                              : '$expiringCount ingredients expiring soon',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(fontSize: 11),
+                                        ),
+                                      ),
+                                    _ingredientRows(ms, now, visibleRegular),
+                                    for (final item
+                                        in widget.recipe.missingIngredients
+                                            .take(visibleMissing))
+                                      _ingredientCard(
+                                        context,
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    item.name,
+                                                    style: const TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    _label(
+                                                      declared[item.name] ??
+                                                          RecipeAvailability
+                                                              .missing,
+                                                      ms,
+                                                    ),
+                                                    style: const TextStyle(
+                                                      fontSize: 12,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Flexible(
+                                              child: Align(
+                                                alignment:
+                                                    Alignment.centerRight,
+                                                child: Text(
+                                                  inventoryQuantityDisplay(
+                                                    item.quantity,
+                                                    item.unit,
+                                                  ),
+                                                  textAlign: TextAlign.end,
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    if (ingredientCount > 3)
+                                      TextButton(
+                                        key: const ValueKey(
+                                          'recipe-view-all-ingredients',
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          minimumSize: const Size(0, 48),
+                                          textStyle: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                        onPressed: () => setState(
+                                          () => _showAllIngredients =
+                                              !_showAllIngredients,
+                                        ),
+                                        child: Text(
+                                          _showAllIngredients
+                                              ? (ms
+                                                    ? 'Lihat kurang'
+                                                    : 'Show less')
+                                              : (ms
+                                                    ? 'Lihat semua $ingredientCount bahan'
+                                                    : 'View all $ingredientCount ingredients'),
+                                          textAlign: TextAlign.center,
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                            ],
-                          ),
                         ),
-                        if (widget.recipe.ingredients.length +
-                                widget.recipe.missingIngredients.length >
-                            _visibleIngredientLimit)
-                          _ingredientsToggle(
-                            ms,
-                            widget.recipe.ingredients.length +
-                                widget.recipe.missingIngredients.length,
-                          ),
-                        const SizedBox(height: 16),
-                        Text(
-                          ms ? 'Cara Penyediaan' : 'Instructions',
-                          style: _sectionStyle(context),
-                        ),
-                        const SizedBox(height: 12),
-                        for (final (index, step) in widget.recipe.steps.indexed)
-                          _instruction(context, index, step, ms),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 8),
                         FilledButton(
                           onPressed: widget.recipe.missingIngredients.isNotEmpty
                               ? null

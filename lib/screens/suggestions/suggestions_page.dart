@@ -1,5 +1,3 @@
-import 'package:velora/logic/inventory_quantity_display.dart';
-import '../inventory/widgets_inventory/catalog_ingredient_text.dart';
 import '../../core/theme/app_tokens.dart';
 import 'dart:async';
 
@@ -21,7 +19,6 @@ import '../../widgets/suggestions/suggestion_sections.dart';
 import 'restock_suggestion_service.dart';
 import 'widgets_suggestions/recipe_suggestions_content.dart';
 import 'saved_recipes_page.dart' as saved_ui;
-import '../inventory/add_item/widgets_add/add_item_text_field.dart';
 
 class SuggestionsPage extends StatefulWidget {
   final WorkspaceSession? workspaceSession;
@@ -29,7 +26,6 @@ class SuggestionsPage extends StatefulWidget {
   final saved.WorkspaceSavedRecipeRepository? savedRecipesRepository;
   final SecureAiService? aiService;
   final WorkspaceInventoryTransport? cookNow;
-  final VoidCallback? onInventoryTap;
   final bool _discover;
 
   const SuggestionsPage({
@@ -38,7 +34,6 @@ class SuggestionsPage extends StatefulWidget {
     this.repository,
     this.savedRecipesRepository,
     this.aiService,
-    this.onInventoryTap,
   }) : _discover = false,
        cookNow = null;
 
@@ -49,7 +44,6 @@ class SuggestionsPage extends StatefulWidget {
     this.savedRecipesRepository,
     this.aiService,
     this.cookNow,
-    this.onInventoryTap,
   }) : _discover = true;
 
   @override
@@ -519,36 +513,18 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
     );
   }
 
-  Widget _restockSection(
-    List<InventoryItem> inventory, {
-    bool discover = false,
-  }) {
+  Widget _restockSection(List<InventoryItem> inventory) {
     final suggestions = _restockService.generateSuggestions(inventory);
-    if (!discover && suggestions.isEmpty) return const SizedBox.shrink();
+    if (suggestions.isEmpty) return const SizedBox.shrink();
     final ms = Localizations.localeOf(context).languageCode == 'ms';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(height: discover ? AppSpacing.lg : 26),
-        if (discover)
-          Text(
-            ms ? 'Cadangan Tambah Stok' : 'Restock Suggestions',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          )
-        else
-          SuggestionSectionTitle(
-            title: ms ? 'Cadangan Tambah Stok' : 'Smart Restock Suggestions',
-          ),
-        SizedBox(height: discover ? AppSpacing.sm : 12),
-        if (suggestions.isEmpty)
-          EmptyCard(
-            text: ms
-                ? 'Tiada cadangan tambah stok buat masa ini.'
-                : 'No restock suggestions right now.',
-          ),
+        const SizedBox(height: 26),
+        SuggestionSectionTitle(
+          title: ms ? 'Cadangan Tambah Stok' : 'Smart Restock Suggestions',
+        ),
+        const SizedBox(height: 12),
         for (final suggestion in suggestions)
           LocalRestockReminder(suggestion: suggestion),
       ],
@@ -574,152 +550,103 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
 
     final service = widget.aiService;
 
-    final ingredientsSection = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Divider(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                ms ? 'Bahan Tersedia' : 'Available Ingredients',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (inventory != null && widget.onInventoryTap != null)
-              Flexible(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    onPressed: widget.onInventoryTap,
-                    child: Text(
-                      ms
-                          ? 'Lihat semua (${ingredients.length})'
-                          : 'View all (${ingredients.length})',
-                      textAlign: TextAlign.end,
-                      style: Theme.of(
-                        context,
-                      ).textTheme.bodySmall?.copyWith(fontSize: 12),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        if (inventoryLoading)
-          Center(
+    final restockSection = inventoryLoading
+        ? Center(
             child: CircularProgressIndicator(
               semanticsLabel: ms
                   ? 'Inventori sedang dimuatkan'
                   : 'Loading inventory',
             ),
           )
-        else if (inventory == null) ...[
-          Text(
-            ms
-                ? 'Inventori tidak tersedia. Semak sambungan dan cuba lagi.'
-                : 'Inventory is unavailable. Check your connection and try again.',
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              key: const ValueKey('discover-inventory-retry'),
-              onPressed: _retryInventory,
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(ms ? 'Cuba lagi' : 'Retry'),
-            ),
-          ),
-        ] else if (ingredients.isEmpty)
-          EmptyCard(
-            text: ms
-                ? 'Tiada bahan dalam stok yang belum luput.'
-                : 'No in-stock, unexpired ingredients.',
+        : inventory == null
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                ms
+                    ? 'Inventori tidak tersedia. Semak sambungan dan cuba lagi.'
+                    : 'Inventory is unavailable. Check your connection and try again.',
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('discover-inventory-retry'),
+                onPressed: _retryInventory,
+                icon: const Icon(Icons.refresh_rounded),
+                label: Text(ms ? 'Cuba lagi' : 'Retry'),
+              ),
+            ],
           )
-        else ...[
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final colors = Theme.of(context).colorScheme;
-              final text = Theme.of(context).textTheme;
-              final tileWidth = ((constraints.maxWidth - 24) / 4)
-                  .clamp(72.0, 88.0)
-                  .toDouble();
-
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        : ListenableBuilder(
+            listenable: widget.workspaceSession!,
+            builder: (context, _) {
+              if (!_verified) return const SizedBox.shrink();
+              final suggestions = _restockService.generateSuggestions(
+                inventory,
+              );
+              final theme = Theme.of(context);
+              final small = theme.textTheme.bodySmall?.copyWith(fontSize: 12);
+              return ExpansionTile(
+                key: ObjectKey(_itemsStream),
+                tilePadding: EdgeInsets.zero,
+                collapsedShape: const Border(),
+                shape: const Border(),
+                expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
+                    ? AnimationStyle.noAnimation
+                    : const AnimationStyle(
+                        duration: Duration(milliseconds: 180),
+                      ),
+                title: Row(
                   children: [
-                    for (final item in ingredients.values.take(10))
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                          end: AppSpacing.sm,
-                        ),
-                        child: SizedBox(
-                          width: tileWidth,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 64,
-                                height: 64,
-                                padding: const EdgeInsets.all(AppSpacing.xs),
-                                decoration: BoxDecoration(
-                                  color: colors.surface,
-                                  borderRadius: BorderRadius.circular(
-                                    AppRadius.control,
-                                  ),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(8),
-                                  child: InventoryItemPhoto(
-                                    reference: item.imageUrl,
-                                    fallback: Icon(
-                                      inventoryCategoryIcon(item.category),
-                                      size: 28,
-                                      color: colors.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              CatalogIngredientText(
-                                item,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: text.bodyMedium?.copyWith(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                inventoryQuantityDisplay(
-                                  item.quantity,
-                                  item.unit,
-                                ),
-                                textAlign: TextAlign.center,
-                                style: text.bodySmall?.copyWith(
-                                  fontSize: 11,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
+                    Flexible(
+                      child: Text(
+                        ms ? 'Cadangan Tambah Stok' : 'Restock Suggestions',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${suggestions.length}',
+                        style: small?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
+                subtitle: Text(
+                  ms
+                      ? 'Bahan yang memerlukan perhatian anda.'
+                      : 'Ingredients that need your attention.',
+                  style: small,
+                ),
+                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                childrenPadding: const EdgeInsets.only(top: 12),
+                children: [
+                  if (suggestions.isEmpty)
+                    Text(
+                      ms
+                          ? 'Tiada cadangan tambah stok buat masa ini.'
+                          : 'No restock suggestions right now.',
+                      style: small,
+                    ),
+                  for (final suggestion in suggestions)
+                    LocalRestockReminder(suggestion: suggestion),
+                ],
               );
             },
-          ),
-        ],
-      ],
-    );
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -728,7 +655,7 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
             canonical: true,
             cookNow: widget.cookNow,
             resultsHeading: resultsHeading,
-            ingredientsSection: ingredientsSection,
+            restockSection: restockSection,
             archivedRecipe: _archivedRecipe,
             restoredRecipe: _restoredRecipe,
             workspaceSession: widget.workspaceSession,
@@ -762,9 +689,10 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
         ],
 
         if (service == null || service.isDemo) ...[
-          ingredientsSection,
+          const SizedBox(height: 20),
+          restockSection,
           if (resultsHeading != null) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 20),
             resultsHeading,
           ],
         ],
@@ -776,13 +704,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                 : 'Shared Saved Recipes are currently unavailable.',
           ),
         ],
-        if (inventory != null)
-          ListenableBuilder(
-            listenable: widget.workspaceSession!,
-            builder: (context, _) => _verified
-                ? _restockSection(inventory, discover: true)
-                : const SizedBox.shrink(),
-          ),
       ],
     );
   }

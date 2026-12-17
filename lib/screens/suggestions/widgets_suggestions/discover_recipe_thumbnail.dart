@@ -11,11 +11,20 @@ class DiscoverRecipePhotoCatalog {
 
   static final _wordSeparators = RegExp(r'[\s_\-\u2010-\u2015]+');
 
-  static String normalize(String title) => title
-      .toLowerCase()
-      .replaceAll('&', ' and ')
-      .replaceAll(_wordSeparators, ' ')
-      .trim();
+  static String normalize(String title) {
+    var value = title.trim().replaceFirst(RegExp(r'[.!?]+$'), '').trimRight();
+    if ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith('“') && value.endsWith('”'))) {
+      if (value.length > 1) value = value.substring(1, value.length - 1);
+    }
+    return value
+        .toLowerCase()
+        .replaceAll('&', ' and ')
+        .replaceAll(_wordSeparators, ' ')
+        .trimRight()
+        .replaceFirst(RegExp(r'[.!?]+$'), '')
+        .trim();
+  }
 
   static Map<String, String> parse(String raw) {
     final decoded = jsonDecode(raw);

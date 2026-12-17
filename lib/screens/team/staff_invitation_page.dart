@@ -884,6 +884,16 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     final recovery = _bound && _service is HttpsStaffInvitations
         ? _service as HttpsStaffInvitations
         : null;
+    final theme = Theme.of(context);
+    final supportingStyle = theme.textTheme.bodySmall?.copyWith(fontSize: 12);
+    final colors = theme.colorScheme;
+    final labelStyle = theme.textTheme.bodyMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+      fontSize: 13,
+      fontWeight: FontWeight.w500,
+    );
+    final businessName =
+        widget.workspaceSession?.businessName ?? widget.workspace?.businessName;
     return Material(
       type: MaterialType.transparency,
       child: AnimatedPadding(
@@ -905,11 +915,74 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      _ownerMalay ? 'Jemput Kakitangan' : 'Invite Staff',
-                      style: Theme.of(context).textTheme.titleLarge,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _ownerMalay ? 'Jemput Kakitangan' : 'Invite Staff',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).closeButtonTooltip,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () => Navigator.maybePop(context),
+                          icon: const Icon(Icons.close, size: 20),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
+                    if (_validContext && businessName != null)
+                      Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              Icons.storefront_outlined,
+                              size: 20,
+                              color: colors.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _ownerMalay ? 'Perniagaan' : 'Business',
+                                  style: labelStyle,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  businessName,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 8),
+                    const Divider(height: 1),
+                    const SizedBox(height: 8),
                     if (_available)
                       TextField(
                         controller: _entry,
@@ -918,7 +991,28 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                         autocorrect: false,
                         enableSuggestions: false,
                         keyboardType: TextInputType.emailAddress,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontSize: 13,
+                        ),
                         decoration: InputDecoration(
+                          isDense: true,
+                          constraints: const BoxConstraints(minHeight: 48),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 10,
+                          ),
+                          prefixIcon: const Icon(Icons.mail_outline, size: 18),
+                          hintText: _ownerMalay
+                              ? 'nama@contoh.com'
+                              : 'name@example.com',
+                          hintStyle: supportingStyle,
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide(
+                              color: theme.colorScheme.outlineVariant,
+                            ),
+                          ),
+                          labelStyle: supportingStyle,
                           labelText: _ownerMalay
                               ? 'E-mel kakitangan'
                               : 'Staff email',
@@ -927,11 +1021,48 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
                               : _staffEmailError,
                         ),
                       ),
-                    const SizedBox(height: 12),
+                    if (_available) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _ownerMalay
+                            ? 'Kakitangan mesti menggunakan e-mel ini untuk menerima jemputan.'
+                            : 'Staff must use this email to accept the invitation.',
+                        style: supportingStyle,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _ownerMalay ? 'Peranan akaun' : 'Account role',
+                              style: labelStyle,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _ownerMalay ? 'Kakitangan' : 'Staff',
+                              textAlign: TextAlign.end,
+                              style: labelStyle?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 8),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(
-                          AppSpacing.minTouchTarget,
+                        minimumSize: const Size.fromHeight(48),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        visualDensity: VisualDensity.standard,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         backgroundColor: AppBrandColors.cinnamon,
                         foregroundColor: Colors.white,

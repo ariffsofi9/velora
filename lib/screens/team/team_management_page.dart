@@ -475,7 +475,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
     final previousCursor = hasPrevious ? _previousCursors.last : null;
     return Scaffold(
       appBar: AppBar(
-        centerTitle: true,
+        centerTitle: false,
         toolbarHeight: max(
           kToolbarHeight,
           MediaQuery.textScalerOf(context).scale(18) * 2.4 + 8,
@@ -601,33 +601,39 @@ class _VerifiedTeamView extends StatelessWidget {
     final role = roster.workspace.role;
     final headingStyle = Theme.of(
       context,
-    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
+    ).textTheme.titleSmall?.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        WorkspaceSummaryCard(role: role, businessName: businessName),
-        if (onInvite != null) ...[
-          const SizedBox(height: 12),
-          _InviteButton(onPressed: onInvite!),
-        ],
-        const SizedBox(height: 16),
-        Text(
-          ms
-              ? 'Ahli Disahkan (${roster.members.length})'
-              : 'Verified Members (${roster.members.length})',
-          style: headingStyle,
+        WorkspaceSummary(
+          role: role,
+          businessName: businessName,
+          memberCount: roster.members.length,
+          paginated: onPrevious != null || onNext != null,
+          action: onInvite == null ? null : _InviteButton(onPressed: onInvite!),
         ),
+        const SizedBox(height: 18),
+        const Divider(height: 1),
         const SizedBox(height: 8),
-        if (role == CafeRole.owner &&
-            onPrevious == null &&
-            onNext == null &&
-            !roster.members.any((member) => member.role == CafeRole.staff))
-          Text(
-            ms
-                ? 'Tiada kakitangan yang disahkan.'
-                : 'No verified Staff members are listed.',
-          ),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                ms
+                    ? 'Ahli Disahkan (${roster.members.length})'
+                    : 'Verified Members (${roster.members.length})',
+                style: headingStyle,
+              ),
+            ),
+            IconButton(
+              tooltip: ms ? 'Muat semula ahli' : 'Refresh members',
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ],
+        ),
         if (roster.members.isEmpty)
           Text(
             ms
@@ -654,18 +660,18 @@ class _VerifiedTeamView extends StatelessWidget {
             ),
             const Divider(height: 1),
           ],
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: onRefresh,
-          icon: const Icon(Icons.refresh_rounded),
-          label: Text(ms ? 'Muat semula ahli' : 'Refresh members'),
-        ),
+        if (role == CafeRole.owner &&
+            onPrevious == null &&
+            onNext == null &&
+            !roster.members.any((member) => member.role == CafeRole.staff))
+          Text(ms ? 'Belum ada kakitangan.' : 'No staff members yet.'),
         if (pendingInvitations != null && onPrevious == null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           Text(
             ms ? 'Jemputan belum diterima' : 'Pending invitations',
             style: headingStyle,
           ),
+          const SizedBox(height: 6),
           FutureBuilder<StaffInvitationPageResult>(
             future: pendingInvitations,
             builder: (context, snapshot) {
@@ -694,10 +700,35 @@ class _VerifiedTeamView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (pending.isEmpty && page.nextCursor == null)
-                    Text(
-                      ms
-                          ? 'Tiada jemputan belum diterima.'
-                          : 'No pending invitations.',
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        border: Border.all(
+                          color: Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.mail_outline,
+                            size: 18,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              ms
+                                  ? 'Tiada jemputan belum diterima.'
+                                  : 'No pending invitations.',
+                              style: Theme.of(
+                                context,
+                              ).textTheme.bodySmall?.copyWith(fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   for (final invitation in pending) ...[
                     PendingInvitationRow(email: invitation.email),
@@ -753,13 +784,17 @@ class _InviteButton extends StatelessWidget {
     return FilledButton.icon(
       key: const ValueKey('invite-staff-button'),
       style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(AppSpacing.minTouchTarget),
+        minimumSize: const Size(48, 34),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
         backgroundColor: AppBrandColors.cinnamon,
         foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
       onPressed: onPressed,
-      icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
+      icon: const Icon(Icons.person_add_alt_1_outlined, size: 14),
       label: Text(
         ms ? 'Jemput Kakitangan' : 'Invite Staff',
         textAlign: TextAlign.center,
@@ -790,11 +825,11 @@ class _MemberRow extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
             CircleAvatar(
-              radius: 19,
+              radius: 16,
               backgroundColor: colors.primaryContainer,
               foregroundColor: colors.onPrimaryContainer,
               child: ExcludeSemantics(
@@ -806,37 +841,46 @@ class _MemberRow extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
+              flex: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    member.name,
-                    style: theme.textTheme.titleSmall?.copyWith(fontSize: 15),
+                  Wrap(
+                    spacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        member.name,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      if (isViewer)
+                        Text(
+                          ms ? '(Anda)' : '(You)',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                   if (member.email.isNotEmpty)
                     Text(
                       member.email,
                       style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12,
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 2,
-                    children: [
-                      TeamRoleBadge(role: member.role),
-                      if (isViewer)
-                        Text(
-                          ms ? 'Anda' : 'You',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
+            Flexible(child: TeamRoleBadge(role: member.role)),
             ?action,
           ],
         ),

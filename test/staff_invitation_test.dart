@@ -5,6 +5,7 @@ import 'package:velora/services/android_pilot_policy.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:velora/screens/team/team_management_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -229,7 +230,7 @@ Future<void> _showManualCode(WidgetTester tester, [int index = 0]) async {
 Finder _revokeButton([String? email]) => email == null
     ? find.byTooltip('Revoke').first
     : find.descendant(
-        of: find.widgetWithText(ListTile, email),
+        of: find.widgetWithText(PendingInvitationRow, email),
         matching: find.byTooltip('Revoke'),
       );
 
@@ -1472,7 +1473,7 @@ void main() {
         final success = outcome == 'success';
         expect(find.text('staff@example.test'), findsOneWidget);
         expect(
-          find.widgetWithText(ListTile, 'other@example.test'),
+          find.widgetWithText(PendingInvitationRow, 'other@example.test'),
           success ? findsOneWidget : findsNothing,
         );
         expect(
@@ -1859,6 +1860,15 @@ void main() {
               addTearDown(tester.view.resetPhysicalSize);
               addTearDown(tester.view.resetDevicePixelRatio);
               final invites = _Invites();
+              const businessName =
+                  'Riverside Catering and Community Kitchen Workspace';
+              final workspace = CafeWorkspace(
+                cafeId: 'a',
+                uid: 'synthetic-staff',
+                ownerUid: 'synthetic-staff',
+                role: CafeRole.owner,
+                businessName: businessName,
+              );
               final email =
                   '${'inventorycoordinator' * 3}@riverside-catering.example.test';
               await tester.pumpWidget(
@@ -1884,6 +1894,7 @@ void main() {
                           builder: (_) => _invitationPage(
                             ownerMode: true,
                             invitations: invites,
+                            workspace: workspace,
                           ),
                         ),
                         child: const Text('Open invitation sheet'),
@@ -1895,10 +1906,54 @@ void main() {
               await tester.tap(find.text('Open invitation sheet'));
               await tester.pumpAndSettle();
               expect(find.byType(BottomSheet), findsOneWidget);
+              final storefront = find.byIcon(Icons.storefront_outlined);
+              final business = find.text(ms ? 'Perniagaan' : 'Business');
+              final name = find.text(businessName);
+              final roleLabel = find.text(
+                ms ? 'Peranan akaun' : 'Account role',
+              );
+              final roleValue = find.text(ms ? 'Kakitangan' : 'Staff');
+              final field = find.byType(TextField);
+              expect(tester.getSize(storefront), const Size.square(38));
+              expect(
+                tester.getTopLeft(business).dx,
+                tester.getTopRight(storefront).dx + 10,
+              );
+              expect(
+                tester.getTopLeft(name).dx,
+                tester.getTopLeft(business).dx,
+              );
+              expect(
+                tester.getTopLeft(name).dy,
+                tester.getBottomLeft(business).dy + 2,
+              );
+              expect(
+                tester.getTopRight(name).dx,
+                lessThanOrEqualTo(tester.getTopRight(field).dx),
+              );
+              expect(
+                tester.getTopLeft(roleLabel).dx,
+                tester.getTopLeft(field).dx,
+              );
+              expect(
+                tester.getTopRight(roleValue).dx,
+                tester.getTopRight(field).dx,
+              );
+              expect(
+                tester.getCenter(roleLabel).dy,
+                tester.getCenter(roleValue).dy,
+              );
+              expect(tester.takeException(), isNull);
               final send = find.widgetWithText(
                 FilledButton,
                 ms ? 'Hantar Jemputan' : 'Send Invitation',
               );
+              final simulateKeyboard = width == 320 && scale == 2;
+              if (simulateKeyboard) {
+                tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+                addTearDown(tester.view.resetViewInsets);
+                await tester.pumpAndSettle();
+              }
               await tester.enterText(find.byType(TextField), email);
               await tester.pump();
               await tester.ensureVisible(send);
@@ -1906,7 +1961,11 @@ void main() {
               await tester.tap(send);
               await tester.pumpAndSettle();
               expect(invites.creates, 1);
-              final row = find.widgetWithText(ListTile, email);
+              if (simulateKeyboard) {
+                tester.view.resetViewInsets();
+                await tester.pumpAndSettle();
+              }
+              final row = find.widgetWithText(PendingInvitationRow, email);
               await tester.scrollUntilVisible(
                 row,
                 120,

@@ -52,7 +52,7 @@ void main() {
         'assets/recipe_catalog/photos/chicken_fried_rice.webp',
       );
       expect(
-        await DiscoverRecipePhotoCatalog.resolve('Fish & Chips'),
+        await DiscoverRecipePhotoCatalog.resolve('Fish & Chips!'),
         'assets/recipe_catalog/photos/fish_and_chips.webp',
       );
       expect(
@@ -60,9 +60,26 @@ void main() {
         'assets/recipe_catalog/photos/macaroni_and_cheese.webp',
       );
       expect(
-        await DiscoverRecipePhotoCatalog.resolve('Prawn Mac & Cheese'),
+        await DiscoverRecipePhotoCatalog.resolve('Prawn Mac & Cheese!'),
         isNull,
       );
+    },
+  );
+
+  test(
+    'Quoted exact aliases resolve and uncataloged dishes stay unmatched',
+    () async {
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve(' “TELUR   DADAR!” '),
+        'assets/recipe_catalog/photos/omelette.jpg',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('"Roti Pisang".'),
+        'assets/recipe_catalog/photos/banana_bread.jpg',
+      );
+      for (final title in ['Cucumber Tomato Salad', 'Onion Tomato Soup']) {
+        expect(await DiscoverRecipePhotoCatalog.resolve(title), isNull);
+      }
     },
   );
 

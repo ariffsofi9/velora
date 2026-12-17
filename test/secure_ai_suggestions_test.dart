@@ -1,3 +1,4 @@
+import 'package:velora/screens/suggestions/restock_suggestion_service.dart';
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -273,6 +274,9 @@ void main() {
       final reminder = find.byType(LocalRestockReminder);
       final card = find.descendant(of: reminder, matching: find.byType(Card));
       expect(find.text('Restock Suggestions'), findsOneWidget);
+      expect(reminder, findsNothing);
+      await tester.tap(find.text('Restock Suggestions'));
+      await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(find.text('Restock Suggestions')).style,
         tester.widget<Text>(find.text('AI Suggestions')).style,
@@ -280,20 +284,44 @@ void main() {
       expect(
         (tester.widget<Card>(card).shape as RoundedRectangleBorder)
             .borderRadius,
-        BorderRadius.circular(10),
+        BorderRadius.circular(12),
       );
       expect(
         tester.getTopLeft(reminder).dy,
-        greaterThan(tester.getBottomLeft(find.text('AI Suggestions')).dy),
+        lessThan(tester.getTopLeft(find.text('AI Suggestions')).dy),
       );
-      expect(tester.widget<Card>(card).color, const Color(0xFFF6F6F7));
+      expect(tester.widget<Card>(card).color, const Color(0xFFFCFCFC));
+      expect(
+        (tester.widget<Card>(card).shape as RoundedRectangleBorder).side,
+        const BorderSide(color: Color(0xFFDDDDDD)),
+      );
       final suggestion = tester
           .widget<LocalRestockReminder>(reminder)
           .suggestion;
       expect(suggestion.sourceItem, same(low));
       expect(suggestion.priorityLabel, 'Low stock');
       expect(suggestion.quantity, 2);
-      expect(find.text('Lamb has only 2 kg remaining.'), findsOneWidget);
+      expect(find.text('Low stock'), findsOneWidget);
+      expect(find.text('2 kg in stock · Meat'), findsOneWidget);
+      expect(
+        find.text('Review current demand and replenish stock when needed.'),
+        findsOneWidget,
+      );
+      expect(find.text('Lamb has only 2 kg remaining.'), findsNothing);
+      final photo = find.descendant(
+        of: card,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/inventory_catalog/photos/lamb.webp',
+        ),
+      );
+      expect(photo, findsOneWidget);
+      expect(tester.widget<Image>(photo).fit, BoxFit.contain);
+      expect(tester.getSize(card).height, lessThan(167));
+
       expect(transport.requests, isEmpty);
 
       AppLanguage.locale.value = const Locale('ms');
@@ -303,16 +331,17 @@ void main() {
       expect(find.text('Cadangan Tambah Stok'), findsOneWidget);
       expect(tester.widget<Card>(card).color, const Color(0xFF29292B));
       expect(
+        (tester.widget<Card>(card).shape as RoundedRectangleBorder).side,
+        const BorderSide(color: Color(0xFF505053)),
+      );
+      expect(
         find.descendant(
           of: reminder,
           matching: find.text('Daging Biri-biri Muda'),
         ),
         findsOneWidget,
       );
-      expect(
-        find.text('Stok Daging Biri-biri Muda hanya berbaki 2 kg.'),
-        findsOneWidget,
-      );
+      expect(find.text('Stok rendah'), findsOneWidget);
       expect(find.text('2 kg dalam stok · Daging'), findsOneWidget);
       expect(transport.requests, isEmpty);
       session.invalidate();
@@ -322,6 +351,57 @@ void main() {
       await tester.pumpAndSettle();
       expect(reminder, findsNothing);
       expect(transport.requests, isEmpty);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          locale: const Locale('ms'),
+          supportedLocales: AppLanguage.supportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 280,
+                  child: LocalRestockReminder(
+                    suggestion: RestockSuggestion(
+                      itemName: 'Long ingredient name for a narrow screen',
+                      category: 'Meat',
+                      reason: 'Review stock reserved for a confirmed order.',
+                      suggestion: 'Review demand and replenish when needed.',
+                      quantity: 0,
+                      unit: 'kg',
+                      priority: 1,
+                      daysLeft: 0,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text('Long ingredient name for a narrow screen'),
+        findsOneWidget,
+      );
+      expect(find.text('Stok habis'), findsOneWidget);
+      expect(find.text('Luput hari ini'), findsOneWidget);
+      expect(
+        find.text('Review stock reserved for a confirmed order.'),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: reminder, matching: find.byType(Icon)),
+        findsOneWidget,
+      );
     },
   );
 
@@ -882,6 +962,16 @@ void main() {
       await tester.tap(find.text('Second dish'));
       await tester.pumpAndSettle();
       expect(find.text('Recipe Details'), findsOneWidget);
+      final ingredients = find.byKey(const ValueKey('recipe-ingredients-list'));
+      expect(ingredients, findsOneWidget);
+      final instructions = find.text('Instructions');
+      await tester.ensureVisible(instructions);
+      await tester.tap(instructions);
+      await tester.pumpAndSettle();
+      expect(ingredients, findsNothing);
+      await tester.tap(find.text('Ingredients'));
+      await tester.pumpAndSettle();
+      expect(ingredients, findsOneWidget);
       await tester.tap(find.byTooltip('Save Recipe'));
       await tester.pump();
       expect(repo.requests.single.request['attribution'], {
@@ -1166,16 +1256,17 @@ void main() {
       await tester.pumpAndSettle();
       final headerBottom = tester.getBottomLeft(find.byType(AppBar)).dy;
       final headingTop = tester.getTopLeft(find.text('What can you make?')).dy;
-      final ingredients = find.text('Available Ingredients');
+      expect(find.text('Available Ingredients'), findsNothing);
+      final restock = find.text('Restock Suggestions');
       final results = find.text('AI Suggestions');
       final saved = find.byKey(const ValueKey('discover-saved-recipes'));
       expect(results, findsOneWidget);
       expect(
         tester.getTopLeft(results).dy,
-        greaterThan(tester.getBottomLeft(ingredients).dy),
+        greaterThan(tester.getBottomLeft(restock).dy),
       );
       expect(
-        tester.getTopLeft(ingredients).dy,
+        tester.getTopLeft(restock).dy,
         greaterThan(tester.getBottomLeft(find.byType(FilledButton).first).dy),
       );
       expect(
@@ -1317,6 +1408,12 @@ void main() {
     expect(find.text('Use Before Expiry'), findsNothing);
     expect(find.text('Expired Stock'), findsNothing);
     expect(find.text('Restock Suggestions'), findsOneWidget);
+    expect(find.text('No recipes yet'), findsOneWidget);
+    expect(find.text('Generate a recipe to get started.'), findsOneWidget);
+    expect(
+      tester.getSize(find.byIcon(Icons.restaurant_menu_outlined)),
+      const Size.square(44),
+    );
     expect(transport.requests, isEmpty);
     Finder selector(int count) =>
         find.byKey(ValueKey('discover-recipe-count-$count'));
@@ -1343,6 +1440,7 @@ void main() {
     expect(background(3), Colors.transparent);
     await tester.tap(find.text('Generate 2 Recipes'));
     await tester.pump();
+    expect(find.text('No recipes yet'), findsNothing);
     for (final count in [1, 2, 3]) {
       expect(control(count).onPressed, isNull);
     }
@@ -1372,7 +1470,7 @@ void main() {
     expect(find.text('Mock dish'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Restock Suggestions')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Mock dish')).dy),
+      lessThan(tester.getTopLeft(find.text('Mock dish')).dy),
     );
 
     // Same display name and quantity cannot substitute for the selected item.

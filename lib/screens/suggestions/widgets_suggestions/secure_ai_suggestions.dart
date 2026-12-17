@@ -70,7 +70,7 @@ class SecureAiSuggestions extends StatefulWidget {
   final bool canonical;
   final WorkspaceInventoryTransport? cookNow;
   final Widget? resultsHeading;
-  final Widget? ingredientsSection;
+  final Widget? restockSection;
   final ValueNotifier<String?>? archivedRecipe;
   final ValueNotifier<String?>? restoredRecipe;
   const SecureAiSuggestions({
@@ -83,7 +83,7 @@ class SecureAiSuggestions extends StatefulWidget {
     this.canonical = false,
     this.cookNow,
     this.resultsHeading,
-    this.ingredientsSection,
+    this.restockSection,
     this.archivedRecipe,
     this.restoredRecipe,
   });
@@ -1213,13 +1213,74 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           )
         else
           generation,
-        if (widget.canonical && widget.ingredientsSection != null) ...[
-          const SizedBox(height: 24),
-          widget.ingredientsSection!,
-          SizedBox(height: widget.resultsHeading == null ? 24 : 8),
+        if (widget.canonical && widget.restockSection != null) ...[
+          const Divider(height: 17),
+          widget.restockSection!,
+          const Divider(height: 17),
         ],
         if (widget.resultsHeading case final heading?)
           KeyedSubtree(key: _resultsAnchor, child: heading),
+        if (widget.canonical &&
+            widget.resultsHeading != null &&
+            active &&
+            widget.service.available &&
+            widget.ingredients != null &&
+            !_loading &&
+            _message == null &&
+            _result == null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
+            decoration: BoxDecoration(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Theme.of(context).colorScheme.surfaceContainerLow
+                  : const Color(0xFFFCFBFA),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).colorScheme.outlineVariant
+                    : const Color(0xFFE7E1DB),
+              ),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                  ),
+                  child: Icon(
+                    Icons.restaurant_menu_outlined,
+                    size: 24,
+                    color: Theme.of(context).colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  ms ? 'Belum ada resipi' : 'No recipes yet',
+                  textAlign: TextAlign.center,
+                  style: compactStatus?.copyWith(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  ms
+                      ? 'Jana resipi untuk bermula.'
+                      : 'Generate a recipe to get started.',
+                  textAlign: TextAlign.center,
+                  style: compactStatus?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (_loading && !widget.canonical)
           const Padding(
             padding: EdgeInsets.all(AppSpacing.md),
@@ -1308,7 +1369,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
               child: Text(
                 ms ? 'Cadangan AI' : 'AI Suggestions',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontSize: 17,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
               ),
