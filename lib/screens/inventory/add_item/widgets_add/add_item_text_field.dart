@@ -415,12 +415,23 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(photoLabel, style: theme.textTheme.bodyMedium),
-              if (hasAction)
+              Text(
+                photoLabel,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: hasPhoto ? FontWeight.w700 : null,
+                ),
+              ),
+              if (hasAction) ...[
+                const SizedBox(height: 6),
                 TextButton(
+                  style: TextButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    alignment: Alignment.centerLeft,
+                  ),
                   onPressed: widget.enabled ? change : null,
                   child: Text(action),
                 ),
+              ],
             ],
           ),
         ),
