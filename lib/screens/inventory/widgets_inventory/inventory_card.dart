@@ -14,6 +14,7 @@ class InventoryCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback? onHistory;
   final DateTime? now;
+  final bool listPresentation;
 
   const InventoryCard({
     super.key,
@@ -21,6 +22,7 @@ class InventoryCard extends StatelessWidget {
     required this.onTap,
     this.onHistory,
     this.now,
+    this.listPresentation = true,
   });
 
   @override
@@ -121,10 +123,12 @@ class InventoryCard extends StatelessWidget {
       ],
     );
 
+    final quantityLabel = inventoryQuantityDisplay(item.quantity, item.unit);
+    final quantityStyle = style(12, colors.onSurface);
     final quantity = Text(
-      inventoryQuantityDisplay(item.quantity, item.unit),
+      quantityLabel,
       textAlign: TextAlign.end,
-      style: style(12, colors.onSurface),
+      style: quantityStyle,
     );
 
     final chevron = Icon(
@@ -132,11 +136,41 @@ class InventoryCard extends StatelessWidget {
       size: 15,
       color: colors.onSurfaceVariant,
     );
+    final photo = InventoryItemPhoto(
+      reference: item.imageUrl.trim(),
+      fit: listPresentation ? BoxFit.contain : BoxFit.cover,
+      fallback: Icon(
+        inventoryCategoryIcon(item.category),
+        color: colors.primary,
+        size: 19,
+      ),
+    );
+    // Keep the wrapping and height of the previous text layout while the
+    // visible quantity and chevron are aligned to the full card.
+    final quantitySlot = listPresentation
+        ? Opacity(
+            opacity: 0,
+            child: RichText(
+              textScaler: MediaQuery.textScalerOf(context),
+              locale: Localizations.localeOf(context),
+              textAlign: TextAlign.end,
+              text: TextSpan(
+                text: quantityLabel,
+                style: DefaultTextStyle.of(context).style.merge(quantityStyle),
+              ),
+            ),
+          )
+        : quantity;
+    final chevronSlot = listPresentation
+        ? const SizedBox.square(dimension: 15)
+        : chevron;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
-        color: dark
+        color: listPresentation
+            ? (dark ? colors.surfaceContainerLow : colors.surface)
+            : dark
             ? Color.alphaBlend(
                 colors.primary.withValues(alpha: .065),
                 colors.surface,
@@ -145,7 +179,12 @@ class InventoryCard extends StatelessWidget {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: dark
+          side: listPresentation
+              ? BorderSide(
+                  color: colors.outlineVariant.withValues(alpha: .65),
+                  width: .8,
+                )
+              : dark
               ? BorderSide(
                   color: Color.alphaBlend(
                     colors.primary.withValues(alpha: .12),
@@ -162,26 +201,44 @@ class InventoryCard extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
             child: Row(
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: colors.surface,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: colors.outlineVariant),
-                  ),
-                  child: SizedBox.expand(
-                    child: InventoryItemPhoto(
-                      reference: item.imageUrl.trim(),
-                      fallback: Icon(
-                        inventoryCategoryIcon(item.category),
-                        color: colors.primary,
-                        size: 19,
+                if (listPresentation)
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: dark
+                          ? colors.surfaceContainerLow
+                          : Color.alphaBlend(
+                              colors.outlineVariant.withValues(alpha: .1),
+                              colors.surface,
+                            ),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: dark
+                            ? Color.alphaBlend(
+                                colors.outlineVariant.withValues(alpha: .55),
+                                colors.surfaceContainerLow,
+                              )
+                            : colors.outlineVariant,
                       ),
                     ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(7),
+                      child: SizedBox.expand(child: photo),
+                    ),
+                  )
+                else
+                  Container(
+                    width: 38,
+                    height: 38,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
+                    child: SizedBox.expand(child: photo),
                   ),
-                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: LayoutBuilder(
@@ -191,7 +248,7 @@ class InventoryCard extends StatelessWidget {
 
                       final compact = constraints.maxWidth / scale < 210;
 
-                      return Column(
+                      final details = Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -201,13 +258,13 @@ class InventoryCard extends StatelessWidget {
                               children: [
                                 Expanded(child: identity),
                                 const SizedBox(width: 6),
-                                chevron,
+                                chevronSlot,
                               ],
                             ),
                             const SizedBox(height: 4),
                             Align(
                               alignment: Alignment.centerRight,
-                              child: quantity,
+                              child: quantitySlot,
                             ),
                           ] else
                             Row(
@@ -219,14 +276,38 @@ class InventoryCard extends StatelessWidget {
                                   constraints: BoxConstraints(
                                     maxWidth: constraints.maxWidth * .35,
                                   ),
-                                  child: quantity,
+                                  child: quantitySlot,
                                 ),
                                 const SizedBox(width: 5),
-                                chevron,
+                                chevronSlot,
                               ],
                             ),
                           const SizedBox(height: 4),
                           metadata,
+                        ],
+                      );
+                      if (!listPresentation) return details;
+                      return Stack(
+                        children: [
+                          details,
+                          Positioned.fill(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: constraints.maxWidth * .35,
+                                    ),
+                                    child: quantity,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  chevron,
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       );
                     },

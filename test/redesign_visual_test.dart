@@ -228,7 +228,11 @@ void main() {
 
             await capture(entry.key);
             if (entry.key == 'inventory' && size.width == 360) {
-              await tester.tap(find.byTooltip('Filter inventory'));
+              await tester.tap(find.text('Filters'));
+              await tester.pumpAndSettle();
+              await tester.tap(
+                find.widgetWithText(MenuItemButton, 'Category and sort'),
+              );
               await tester.pumpAndSettle();
               expect(find.text('Apply filters'), findsOneWidget);
               final category = find.byKey(

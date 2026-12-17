@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/logic/inventory_quantity_display.dart';
 import 'package:velora/models/inventory_item.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/inventory/add_item/add_item_page.dart';
@@ -38,6 +39,15 @@ class _UnexpectedCreator implements WorkspaceInventoryCreator {
   }
 }
 
+Finder _inventoryThumbnailFrame() => find.ancestor(
+  of: find.byType(InventoryItemPhoto),
+  matching: find.byWidgetPredicate(
+    (widget) =>
+        widget is Container &&
+        widget.constraints?.biggest == const Size.square(38),
+  ),
+);
+
 void main() {
   for (final theme in [AppTheme.light, AppTheme.dark]) {
     testWidgets(
@@ -50,6 +60,8 @@ void main() {
         const prefix = 'https://velora.invalid/inventory-catalog/v1/';
         for (final (reference, expectedProvider) in [
           ('${prefix}fresh-milk', AssetImage),
+          ('${prefix}carrot', AssetImage),
+          ('${prefix}tomato', AssetImage),
           ('${prefix}missing-image', AssetImage),
           ('https://example.test/item.webp', NetworkImage),
           ('', null),
@@ -79,24 +91,278 @@ void main() {
           );
           final thumbnail = find.byType(InventoryItemPhoto);
           expect(tester.getSize(thumbnail), const Size(36, 36));
+          final cardSurface = find.descendant(
+            of: find.byType(InventoryCard),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Material && widget.shape is RoundedRectangleBorder,
+            ),
+          );
+          final center = tester.getCenter(cardSurface).dy;
+          final frame = _inventoryThumbnailFrame();
+          final decoration =
+              tester.widget<Container>(frame).decoration! as BoxDecoration;
+          expect(tester.getSize(cardSurface), const Size(320, 232));
+          expect(tester.getSize(frame), const Size.square(38));
+          expect(decoration.borderRadius, BorderRadius.circular(8));
+          expect((decoration.border! as Border).top.width, 1);
+          expect(
+            tester.widget<InventoryItemPhoto>(thumbnail).fit,
+            BoxFit.contain,
+          );
+          expect(
+            tester
+                .widget<ClipRRect>(
+                  find.descendant(of: frame, matching: find.byType(ClipRRect)),
+                )
+                .borderRadius,
+            BorderRadius.circular(7),
+          );
+          expect(tester.getCenter(thumbnail).dy, closeTo(center, .01));
+          expect(
+            tester.getCenter(find.byIcon(Icons.chevron_right_rounded)).dy,
+            closeTo(center, .01),
+          );
+          expect(
+            tester
+                .getCenter(
+                  find.text(inventoryQuantityDisplay(item.quantity, item.unit)),
+                )
+                .dy,
+            closeTo(center, .01),
+          );
           if (expectedProvider == NetworkImage) {
             final image = tester.widget<Image>(find.byType(Image));
             expect((image.image as NetworkImage).url, reference);
           } else if (expectedProvider != null) {
+            final image = tester.widget<Image>(find.byType(Image));
+            expect(image.image, isA<AssetImage>());
             expect(
-              tester.widget<Image>(find.byType(Image)).image.runtimeType,
-              expectedProvider,
+              (image.image as AssetImage).assetName,
+              'assets/inventory_catalog/photos/${reference.substring(prefix.length)}.webp',
             );
+            if (!reference.endsWith('missing-image')) {
+              await tester.runAsync(
+                () => precacheImage(image.image, tester.element(thumbnail)),
+              );
+            }
           }
           await tester.pumpAndSettle();
-          if (!reference.endsWith('fresh-milk')) {
+          if (expectedProvider != AssetImage ||
+              reference.endsWith('missing-image')) {
             expect(find.byIcon(Icons.water_drop_outlined), findsOneWidget);
+          } else {
+            final decoded = tester.renderObject<RenderImage>(
+              find.byType(RawImage),
+            );
+            expect(decoded.image?.width, 320);
+            expect(decoded.image?.height, 320);
           }
           expect(tester.takeException(), isNull);
         }
       },
     );
   }
+  testWidgets(
+    'Thumbnail raster preserves the frame and fits custom image ratios',
+    (tester) async {
+      const boundaryKey = ValueKey('inventory-thumbnail-raster');
+      const imageColor = Color(0xFF1CFD38);
+      for (final theme in [AppTheme.light, AppTheme.dark]) {
+        for (final size in [
+          const Size(64, 64),
+          const Size(80, 40),
+          const Size(40, 80),
+        ]) {
+          final square = size.width == size.height;
+          final provider = NetworkImage(
+            'https://example.test/${theme.brightness.name}-${size.width}-${size.height}.png',
+          );
+          final decoded = (await tester.runAsync(() async {
+            final recorder = ui.PictureRecorder();
+            final canvas = ui.Canvas(recorder);
+            canvas.drawColor(imageColor, BlendMode.src);
+            if (square) {
+              canvas.drawRect(
+                Rect.fromLTWH(0, 0, size.width / 4, size.height),
+                Paint()..color = Colors.white,
+              );
+            }
+            final picture = recorder.endRecording();
+            try {
+              return await picture.toImage(
+                size.width.toInt(),
+                size.height.toInt(),
+              );
+            } finally {
+              picture.dispose();
+            }
+          }))!;
+          final cache = PaintingBinding.instance.imageCache;
+          cache.putIfAbsent(
+            provider,
+            () => OneFrameImageStreamCompleter(
+              Future.value(ImageInfo(image: decoded)),
+            ),
+          );
+          addTearDown(() => cache.evict(provider));
+          final item = InventoryItem(
+            id: 'custom-photo',
+            name: 'Custom photo',
+            category: 'Other',
+            quantity: 3,
+            expiryDate: DateTime(2030),
+            imageUrl: provider.url,
+            createdAt: DateTime(2026),
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: RepaintBoundary(
+                  key: boundaryKey,
+                  child: InventoryCard(item: item, onTap: () {}),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final rendered = tester.renderObject<RenderImage>(
+            find.byType(RawImage),
+          );
+          expect(rendered.image?.width, size.width);
+          expect(rendered.image?.height, size.height);
+          expect(rendered.fit, BoxFit.contain);
+          final frame = _inventoryThumbnailFrame();
+          final decoration =
+              tester.widget<Container>(frame).decoration! as BoxDecoration;
+          final border = (decoration.border! as Border).top.color;
+          final colors = theme.colorScheme;
+          final dark = theme.brightness == Brightness.dark;
+          final card = dark ? colors.surfaceContainerLow : colors.surface;
+          expect(border.toARGB32(), dark ? 0xFF483C35 : 0xFFE5E7EB);
+          final boundary = find.byKey(boundaryKey);
+          final paint = tester.renderObject<RenderRepaintBoundary>(boundary);
+          final origin = tester.getTopLeft(frame) - tester.getTopLeft(boundary);
+          await tester.runAsync(() async {
+            final image = await paint.toImage(pixelRatio: 2);
+            try {
+              final bytes = (await image.toByteData())!;
+              int pixel(double x, double y) {
+                final point = origin + Offset(x, y);
+                final index =
+                    ((point.dy * 2).floor() * image.width +
+                        (point.dx * 2).floor()) *
+                    4;
+                return Color.fromARGB(
+                  bytes.getUint8(index + 3),
+                  bytes.getUint8(index),
+                  bytes.getUint8(index + 1),
+                  bytes.getUint8(index + 2),
+                ).toARGB32();
+              }
+
+              expect(pixel(.5, .5), card.toARGB32());
+              expect(pixel(.5, 19), border.toARGB32());
+              expect(pixel(19, 19), imageColor.toARGB32());
+              expect(
+                pixel(3, 19),
+                square
+                    ? Colors.white.toARGB32()
+                    : size.width > size.height
+                    ? imageColor.toARGB32()
+                    : decoration.color!.toARGB32(),
+              );
+              expect(
+                pixel(19, 3),
+                size.width > size.height
+                    ? decoration.color!.toARGB32()
+                    : imageColor.toARGB32(),
+              );
+              if (square) {
+                expect(pixel(35, 2), isNot(imageColor.toARGB32()));
+              }
+            } finally {
+              image.dispose();
+            }
+          });
+        }
+      }
+    },
+  );
+  testWidgets('Centered quantity stays separate from long item details', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.reset);
+    final item = InventoryItem(
+      id: 'flour',
+      name: 'Wholegrain Stoneground Wheat Flour',
+      category: 'Bakery',
+      quantity: 1234567,
+      unit: 'g',
+      expiryDate: DateTime(2030),
+      imageUrl: '',
+      createdAt: DateTime(2026),
+    );
+    Widget frame({required bool listPresentation}) => MaterialApp(
+      theme: AppTheme.light,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: const TextScaler.linear(2)),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: InventoryCard(
+          item: item,
+          onTap: () {},
+          listPresentation: listPresentation,
+        ),
+      ),
+    );
+    await tester.pumpWidget(frame(listPresentation: false));
+    expect(
+      tester.widget<InventoryItemPhoto>(find.byType(InventoryItemPhoto)).fit,
+      BoxFit.cover,
+    );
+    final card = find.byType(InventoryCard);
+    final baselineSize = tester.getSize(card);
+    await tester.pumpWidget(frame(listPresentation: true));
+    expect(tester.getSize(card), baselineSize);
+    Iterable<Rect> glyphs(Finder finder) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: finder, matching: find.byType(RichText)),
+      );
+      return paragraph
+          .getBoxesForSelection(
+            TextSelection(
+              baseOffset: 0,
+              extentOffset: paragraph.text.toPlainText().length,
+            ),
+          )
+          .map(
+            (box) => box.toRect().shift(paragraph.localToGlobal(Offset.zero)),
+          );
+    }
+
+    final quantity = find.text('1234.567 kg');
+    final trailing = [
+      ...glyphs(quantity),
+      tester.getRect(find.byIcon(Icons.chevron_right_rounded)),
+    ];
+    for (final text in [
+      find.text(item.name),
+      find.text(item.category),
+      find.textContaining('Exp. '),
+    ]) {
+      for (final glyph in glyphs(text)) {
+        expect(trailing.any(glyph.overlaps), isFalse);
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
   final item = InventoryItem(
     id: 'test-item',
     name: 'Fresh milk for coffee',

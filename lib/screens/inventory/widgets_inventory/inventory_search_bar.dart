@@ -64,7 +64,7 @@ class InventorySearchBar extends StatelessWidget {
         ),
         border: outline(Colors.transparent),
         enabledBorder: outline(Colors.transparent),
-        focusedBorder: outline(colors.primary),
+        focusedBorder: outline(compact ? Colors.transparent : colors.primary),
       ),
     );
     if (!compact) return field;

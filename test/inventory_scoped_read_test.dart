@@ -1,5 +1,6 @@
 import 'item_history_test_reader.dart';
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,8 @@ import 'package:velora/models/inventory_item.dart';
 import 'package:velora/repositories/workspace_inventory_movement_repository.dart';
 import 'package:velora/screens/inventory/stock/stock_history_page.dart';
 import 'package:velora/screens/inventory/utils_inventory/inventory_sort_helper.dart';
+import 'package:velora/screens/inventory/add_item/widgets_add/add_item_text_field.dart'
+    show InventoryItemPhoto;
 import 'package:velora/screens/inventory/widgets_inventory/inventory_card.dart';
 import 'package:velora/services/workspace_inventory_create_service.dart';
 import 'package:velora/services/workspace_inventory_update_service.dart';
@@ -152,8 +155,7 @@ void main() {
           tester.getCenter(find.text(ms ? 'Inventori' : 'Inventory')).dx,
         ),
       );
-      expect(tester.getSize(input).height, greaterThanOrEqualTo(48));
-      expect(tester.getSize(searchSurface).height, inInclusiveRange(36, 40));
+      expect(tester.getSize(searchSurface).height, 38);
       expect(
         tester.widget<DecoratedBox>(searchSurface).decoration,
         isA<BoxDecoration>().having(
@@ -162,21 +164,109 @@ void main() {
           ms ? const Color(0xFF303032) : const Color(0xFFEBEBED),
         ),
       );
-      final filters = find.byTooltip('Filter inventory');
+      expect(find.byTooltip('Filter inventory'), findsNothing);
+      final filterLabel = find.text(ms ? 'Penapis' : 'Filters');
+      final sortLabel = find.text(ms ? 'Susun mengikut' : 'Sort by');
+      final filterTarget = find.ancestor(
+        of: filterLabel,
+        matching: find.byType(InkWell),
+      );
+      final filterSurface = find.ancestor(
+        of: filterLabel,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container && widget.constraints?.minHeight == 32,
+        ),
+      );
+      final material = find.ancestor(
+        of: find.byType(InventoryItemPhoto),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Material && widget.shape is RoundedRectangleBorder,
+        ),
+      );
+      final sortSurface = find.ancestor(
+        of: sortLabel,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container && widget.constraints?.minHeight == 32,
+        ),
+      );
+      final filtersBottom = [
+        tester.getBottomLeft(filterSurface).dy,
+        tester.getBottomLeft(sortSurface).dy,
+      ].reduce((a, b) => a > b ? a : b);
+      final visibleGap = tester.getTopLeft(material).dy - filtersBottom;
+      expect(visibleGap, inInclusiveRange(9.99, 12.01));
+      final listWidth = switch (width) {
+        320 => 292.0,
+        360 => 332.0,
+        393 => 361.0,
+        _ => 398.0,
+      };
+      expect(tester.getSize(material).width, listWidth);
+      expect(tester.getSize(input), Size(listWidth, 48));
+      expect(
+        tester.getSize(find.byType(InventoryItemPhoto)),
+        const Size.square(36),
+      );
+      expect(
+        tester.getTopLeft(input).dy -
+            tester.getBottomLeft(find.byType(AppBar)).dy,
+        24,
+      );
       expect(
         tester.getTopRight(count).dx,
-        closeTo(tester.getTopRight(filters).dx, 1),
+        closeTo(tester.getTopRight(input).dx, 1),
       );
-      expect(tester.getSize(filters).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(filterTarget).height, greaterThanOrEqualTo(48));
       expect(
-        tester.getCenter(filters).dy,
-        closeTo(tester.getCenter(searchSurface).dy, 1),
+        tester.getTopLeft(filterSurface).dy -
+            tester.getBottomLeft(searchSurface).dy,
+        closeTo(11, .01),
       );
+      if (!ms) {
+        expect(tester.getSize(filterSurface).height, 32);
+        expect(
+          tester.getCenter(filterLabel).dy,
+          tester.getCenter(sortLabel).dy,
+        );
+      }
       events.add([_milk(), _item('Green Apple', 5)]);
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(count).data, ms ? '2 item' : '2 items');
       await tester.enterText(input, 'milk');
       await tester.pumpAndSettle();
+      final decorator = tester.widget<InputDecorator>(
+        find.descendant(of: input, matching: find.byType(InputDecorator)),
+      );
+      expect(decorator.isFocused, isTrue);
+      expect(
+        (decorator.decoration.focusedBorder! as OutlineInputBorder)
+            .borderSide
+            .color,
+        Colors.transparent,
+      );
+      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      expect(editable.focusNode.hasFocus, isTrue);
+      expect(
+        editable.cursorColor,
+        Theme.of(tester.element(input)).colorScheme.primary,
+      );
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'milk',
+          selection: TextSelection(baseOffset: 1, extentOffset: 3),
+        ),
+      );
+      await tester.pump();
+      expect(
+        editable.controller.selection,
+        const TextSelection(baseOffset: 1, extentOffset: 3),
+      );
+      expect(tester.getSize(input), Size(listWidth, 48));
+      expect(tester.getSize(searchSurface).height, 38);
       expect(find.text('Green Apple'), findsNothing);
       expect(
         tester.widget<Text>(count).data,
@@ -245,6 +335,19 @@ void main() {
     await tester.pumpWidget(_app(source));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('inventory-sort-order')), findsNothing);
+    await tester.tap(find.text('Filters'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'All Items',
+      'Low Stock',
+      'Near Expiry',
+      'Out of Stock',
+      'Expired',
+    ]) {
+      expect(find.widgetWithText(MenuItemButton, label), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(MenuItemButton, 'All Items'));
+    await tester.pumpAndSettle();
     await _openFilters(tester);
 
     expect(
@@ -256,6 +359,102 @@ void main() {
     expect(find.text('Expiry Soonest'), findsOneWidget);
   });
 
+  for (final language in ['en', 'ms']) {
+    testWidgets(
+      'Inventory edge indicator follows scrolling and fades out ($language)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(language == 'en' ? 1280 : 393, 800);
+        addTearDown(tester.view.reset);
+        final items = StreamController<List<WorkspaceInventoryDocument>>();
+        addTearDown(items.close);
+        final app = _app(_InventorySource(items.stream)) as MaterialApp;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: language == 'en' ? AppTheme.light : AppTheme.dark,
+            locale: Locale(language),
+            supportedLocales: const [Locale('en'), Locale('ms')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: app.builder,
+            home: app.home,
+          ),
+        );
+        items.add([
+          for (var index = 0; index < 24; index++)
+            _item('Ingredient $index', index + 1),
+        ]);
+        await tester.pumpAndSettle();
+        final indicator = find.byType(RawScrollbar);
+        final bar = tester.widget<RawScrollbar>(indicator);
+        expect(bar.thickness, 2);
+        expect(bar.interactive, isFalse);
+        expect(bar.scrollbarOrientation, ScrollbarOrientation.right);
+        expect(
+          tester.getRect(indicator).right,
+          tester.getRect(find.byType(Scaffold)).right,
+        );
+        expect(
+          tester.getRect(find.byType(CustomScrollView)).width,
+          language == 'en' ? 840 : 393,
+        );
+        final painter = tester
+            .widgetList<CustomPaint>(
+              find.descendant(
+                of: indicator,
+                matching: find.byType(CustomPaint),
+              ),
+            )
+            .map((paint) => paint.foregroundPainter)
+            .whereType<ScrollbarPainter>()
+            .single;
+        final scrollable = find.descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        );
+        final position = tester.state<ScrollableState>(scrollable).position;
+        expect(painter.fadeoutOpacityAnimation.value, 0);
+        position.jumpTo(position.maxScrollExtent / 4);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 120));
+        final firstOffset = painter.getThumbScrollOffset();
+        expect(painter.fadeoutOpacityAnimation.value, greaterThan(0));
+        position.jumpTo(position.maxScrollExtent / 2);
+        await tester.pump(const Duration(milliseconds: 120));
+        expect(painter.getThumbScrollOffset(), greaterThan(firstOffset));
+        final size = tester.getSize(indicator);
+        final paintedEdges = await tester.runAsync(() async {
+          final recorder = ui.PictureRecorder();
+          painter.paint(ui.Canvas(recorder), size);
+          final picture = recorder.endRecording();
+          final width = size.width.round();
+          final height = size.height.round();
+          final image = await picture.toImage(width, height);
+          try {
+            final pixels = (await image.toByteData())!;
+            bool paintedAt(int x) => Iterable<int>.generate(
+              height,
+            ).any((y) => pixels.getUint8(4 * (y * width + x) + 3) != 0);
+            return (left: paintedAt(0), right: paintedAt(width - 1));
+          } finally {
+            image.dispose();
+            picture.dispose();
+          }
+        });
+        expect(paintedEdges, (left: false, right: true));
+        expect(painter.hitTest(Offset(size.width - 1, 100)), isFalse);
+        await tester.pumpAndSettle(const Duration(seconds: 1));
+        expect(painter.fadeoutOpacityAnimation.value, 0);
+        items.add([_milk()]);
+        await tester.pumpAndSettle();
+        expect(position.maxScrollExtent, 0);
+        expect(painter.fadeoutOpacityAnimation.value, 0);
+      },
+    );
+  }
   testWidgets('inventory controls fit a 320px screen at doubled text', (
     tester,
   ) async {
@@ -336,7 +535,7 @@ void main() {
 
     await tester.pumpWidget(_app(source));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Low Stock'));
+    await _selectStatus(tester, 'Low Stock');
     await tester.pump();
 
     expect(find.text('below'), findsOneWidget);
@@ -753,11 +952,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await _select(
-      tester,
-      'inventory-sort-order',
-      InventorySortOption.name.label,
-    );
+    await _selectCompactSort(tester, InventorySortOption.name);
     expect(
       tester
           .widgetList<InventoryCard>(find.byType(InventoryCard))
@@ -765,11 +960,7 @@ void main() {
           .first,
       'Apple',
     );
-    await _select(
-      tester,
-      'inventory-sort-order',
-      InventorySortOption.quantity.label,
-    );
+    await _selectCompactSort(tester, InventorySortOption.quantity);
     expect(
       tester
           .widgetList<InventoryCard>(find.byType(InventoryCard))
@@ -780,14 +971,19 @@ void main() {
     await _select(tester, 'inventory-category-filter', 'General');
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Low Stock'));
+    await _selectStatus(tester, 'Low Stock');
+    await tester.tap(find.text('Filters'));
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Low Stock'))
-          .selected,
-      isTrue,
+          .widget<MenuItemButton>(
+            find.widgetWithText(MenuItemButton, 'Low Stock'),
+          )
+          .trailingIcon,
+      isA<Icon>().having((icon) => icon.icon, 'selected', Icons.check),
     );
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Low Stock'));
+    await tester.pumpAndSettle();
     await Scrollable.ensureVisible(
       tester.element(find.byType(TextField)),
       alignment: 0.5,
@@ -947,6 +1143,14 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        final search = find.byType(TextField);
+        expect(
+          (tester.widget<TextField>(search).decoration!.focusedBorder!
+                  as OutlineInputBorder)
+              .borderSide
+              .color,
+          Theme.of(tester.element(search)).colorScheme.primary,
+        );
         await tester.tap(find.text('Fresh Milk'));
         await tester.pumpAndSettle();
         final form = tester.widget<StockAdjustmentPage>(
@@ -990,9 +1194,30 @@ Widget _journey(
 );
 
 Future<void> _openFilters(WidgetTester tester) async {
-  final button = find.byTooltip('Filter inventory');
+  final button = find.text('Filters');
   await tester.ensureVisible(button);
   await tester.tap(button);
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(MenuItemButton, 'Category and sort'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _selectStatus(WidgetTester tester, String status) async {
+  final button = find.text('Filters');
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(MenuItemButton, status));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _selectCompactSort(
+  WidgetTester tester,
+  InventorySortOption sort,
+) async {
+  await tester.tap(find.text('Sort by'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(MenuItemButton, sort.label));
   await tester.pumpAndSettle();
 }
 

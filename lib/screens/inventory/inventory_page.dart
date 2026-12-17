@@ -195,6 +195,219 @@ class _InventoryPageState extends State<InventoryPage> {
     }
   }
 
+  Widget _listMenu(
+    BuildContext context, {
+    required String label,
+    required String selection,
+    required bool active,
+    required List<Widget> choices,
+  }) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(8);
+    final foreground = active ? colors.primary : colors.onSurfaceVariant;
+    return MenuAnchor(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(colors.surface),
+        elevation: const WidgetStatePropertyAll(0),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+        ),
+      ),
+      menuChildren: choices,
+      builder: (context, controller, _) => Semantics(
+        value: selection,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: () {
+            if (!_hasVerifiedContext) return;
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              FocusScope.of(context).unfocus();
+              controller.open();
+            }
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            child: Align(
+              alignment: Alignment.topCenter,
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? colors.primary.withValues(alpha: .08)
+                        : colors.surface,
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: active ? colors.primary : colors.outlineVariant,
+                      width: .8,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: foreground,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 14,
+                        color: foreground,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compactListControls(
+    BuildContext context,
+    List<String> categories, {
+    required bool hasVisibleItems,
+  }) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    String statusLabel(String status) => !ms
+        ? status
+        : switch (status) {
+            'All Items' => 'Semua item',
+            'Low Stock' => 'Stok rendah',
+            'Near Expiry' => 'Hampir luput',
+            'Out of Stock' => 'Kehabisan stok',
+            'Expired' => 'Luput',
+            _ => status,
+          };
+    String sortLabel(InventorySortOption sort) => ms
+        ? switch (sort) {
+            InventorySortOption.name => 'Nama A–Z',
+            InventorySortOption.quantity => 'Kuantiti rendah ke tinggi',
+            InventorySortOption.expiry => 'Tarikh luput terdekat',
+          }
+        : sort.label;
+
+    final hasCategory = _selectedCategory != InventorySortHelper.allCategories;
+    final filterCaption = ms ? 'Penapis' : 'Filters';
+    final sortCaption = ms ? 'Susun mengikut' : 'Sort by';
+    final controls = Wrap(
+      spacing: AppSpacing.sm,
+      children: [
+        _listMenu(
+          context,
+          label: filterCaption,
+          selection: hasCategory
+              ? '${statusLabel(_selectedFilter)}, $_selectedCategory'
+              : statusLabel(_selectedFilter),
+          active: _selectedFilter != 'All Items' || hasCategory,
+          choices: [
+            for (final status in InventoryFilterChips.filters)
+              MenuItemButton(
+                trailingIcon: status == _selectedFilter
+                    ? const Icon(Icons.check, size: 16)
+                    : null,
+                onPressed: () {
+                  if (_hasVerifiedContext) {
+                    setState(() => _selectedFilter = status);
+                  }
+                },
+                child: Text(statusLabel(status)),
+              ),
+            MenuItemButton(
+              onPressed: () => _openFilters(categories),
+              child: Text(ms ? 'Kategori dan susunan' : 'Category and sort'),
+            ),
+          ],
+        ),
+        _listMenu(
+          context,
+          label: sortCaption,
+          selection: sortLabel(_selectedSort),
+          active: _selectedSort != InventorySortOption.expiry,
+          choices: [
+            for (final sort in InventorySortOption.values)
+              MenuItemButton(
+                trailingIcon: sort == _selectedSort
+                    ? const Icon(Icons.check, size: 16)
+                    : null,
+                onPressed: () {
+                  if (_hasVerifiedContext) {
+                    setState(() => _selectedSort = sort);
+                  }
+                },
+                child: Text(sortLabel(sort)),
+              ),
+          ],
+        ),
+      ],
+    );
+    if (!hasVisibleItems) return controls;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const labelChromeWidth = 10.0 + 10 + 4 + 14;
+        Size labelSize(String label) {
+          final painter =
+              TextPainter(
+                text: TextSpan(
+                  text: label,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                textScaler: MediaQuery.textScalerOf(context),
+                textDirection: Directionality.of(context),
+                locale: Localizations.localeOf(context),
+              )..layout(
+                maxWidth: math.max(
+                  0.0,
+                  constraints.maxWidth - labelChromeWidth,
+                ),
+              );
+          final size = painter.size;
+          painter.dispose();
+          return size;
+        }
+
+        final filter = labelSize(filterCaption);
+        final sort = labelSize(sortCaption);
+        final combinedWidth =
+            math.max(48, filter.width + labelChromeWidth) +
+            AppSpacing.sm +
+            math.max(48, sort.width + labelChromeWidth);
+        final lastRowLabelHeight = combinedWidth <= constraints.maxWidth
+            ? math.max(filter.height, sort.height)
+            : sort.height;
+        final buttonHeight = math.max(32.0, lastRowLabelHeight);
+        // The accessible target can already extend below the painted button.
+        final touchClearance = math.max(0.0, 48 - 6 - buttonHeight);
+        return Padding(
+          padding: EdgeInsets.only(bottom: AppSpacing.md - touchClearance),
+          child: controls,
+        );
+      },
+    );
+  }
+
   Future<void> _openFilters(List<String> categories) async {
     if (!_hasVerifiedContext || _filterRoute != null) return;
     FocusScope.of(context).unfocus();
@@ -519,40 +732,42 @@ class _InventoryPageState extends State<InventoryPage> {
         }
         final visibleItems = _applySearchFilterSort(items);
 
-        return scaffold(
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: AppLayout.inventoryMaxWidth,
-              ),
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        AppSpacing.xs,
-                        horizontalPadding,
-                        AppSpacing.md,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (isStockSelection) ...[
-                            const Text('Select an inventory item.'),
-                            const SizedBox(height: AppSpacing.sm),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(
-                                child: InventorySearchBar(
-                                  compact: !isStockSelection,
-                                  controller: _searchController,
-                                  onChanged: (value) {
-                                    setState(() => _searchQuery = value);
-                                  },
-                                ),
+        final list = Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppLayout.inventoryMaxWidth,
+            ),
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      isStockSelection ? AppSpacing.xs : AppSpacing.xl,
+                      horizontalPadding,
+                      isStockSelection || visibleItems.isEmpty
+                          ? AppSpacing.md
+                          : 0,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (isStockSelection) ...[
+                          const Text('Select an inventory item.'),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                        Row(
+                          children: [
+                            Expanded(
+                              child: InventorySearchBar(
+                                compact: !isStockSelection,
+                                controller: _searchController,
+                                onChanged: (value) {
+                                  setState(() => _searchQuery = value);
+                                },
                               ),
+                            ),
+                            if (isStockSelection) ...[
                               const SizedBox(width: AppSpacing.sm),
                               IconButton.outlined(
                                 style: IconButton.styleFrom(
@@ -589,7 +804,9 @@ class _InventoryPageState extends State<InventoryPage> {
                                 selectedIcon: filterIcon(Icons.filter_alt),
                               ),
                             ],
-                          ),
+                          ],
+                        ),
+                        if (isStockSelection) ...[
                           const SizedBox(height: AppSpacing.sm),
                           InventoryFilterChips(
                             selectedFilter: _selectedFilter,
@@ -597,85 +814,114 @@ class _InventoryPageState extends State<InventoryPage> {
                               setState(() => _selectedFilter = value);
                             },
                           ),
-                        ],
-                      ),
+                        ] else
+                          _compactListControls(
+                            context,
+                            categories,
+                            hasVisibleItems: visibleItems.isNotEmpty,
+                          ),
+                      ],
                     ),
                   ),
-                  if (items.isEmpty)
-                    SliverToBoxAdapter(
-                      child: InventoryEmptyState(
-                        onAdd:
-                            !isStockSelection &&
-                                widget.workspaceSession.isActive
-                            ? _goToAddItem
-                            : null,
-                      ),
-                    )
-                  else if (visibleItems.isEmpty)
-                    SliverToBoxAdapter(
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            key: const ValueKey('inventory-no-matches'),
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.search_off_outlined,
-                                size: AppIconSize.standard,
+                ),
+                if (items.isEmpty)
+                  SliverToBoxAdapter(
+                    child: InventoryEmptyState(
+                      onAdd:
+                          !isStockSelection && widget.workspaceSession.isActive
+                          ? _goToAddItem
+                          : null,
+                    ),
+                  )
+                else if (visibleItems.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          key: const ValueKey('inventory-no-matches'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.search_off_outlined,
+                              size: AppIconSize.standard,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              'No matching items found.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
                               ),
-                              const SizedBox(height: AppSpacing.sm),
-                              Text(
-                                'No matching items found.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextButton(
-                                onPressed: _clearListControls,
-                                child: const Text('Clear filters'),
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextButton(
+                              onPressed: _clearListControls,
+                              child: const Text('Clear filters'),
+                            ),
+                          ],
                         ),
                       ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        AppSpacing.xs,
-                        horizontalPadding,
-                        widget.showStandaloneAdd
-                            ? 110 // Clearance for the standalone FAB.
-                            : AppSpacing.xl +
-                                  (widget.reserveBottomNavigationInset
-                                      ? MediaQuery.paddingOf(context).bottom
-                                      : 0),
-                      ),
-                      sliver: SliverList.builder(
-                        itemCount: visibleItems.length,
-                        itemBuilder: (context, index) {
-                          final item = visibleItems[index];
-                          return InventoryCard(
-                            item: item,
-                            onTap: () => _openItem(item),
-                            onHistory: isStockSelection
-                                ? null
-                                : () => _goToStockHistory(item),
-                          );
-                        },
-                      ),
                     ),
-                ],
-              ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      isStockSelection ? AppSpacing.xs : 0,
+                      horizontalPadding,
+                      widget.showStandaloneAdd
+                          ? 110 // Clearance for the standalone FAB.
+                          : AppSpacing.xl +
+                                (widget.reserveBottomNavigationInset
+                                    ? MediaQuery.paddingOf(context).bottom
+                                    : 0),
+                    ),
+                    sliver: SliverList.builder(
+                      itemCount: visibleItems.length,
+                      itemBuilder: (context, index) {
+                        final item = visibleItems[index];
+                        return InventoryCard(
+                          item: item,
+                          listPresentation: !isStockSelection,
+                          onTap: () => _openItem(item),
+                          onHistory: isStockSelection
+                              ? null
+                              : () => _goToStockHistory(item),
+                        );
+                      },
+                    ),
+                  ),
+              ],
             ),
           ),
+        );
+        return scaffold(
+          isStockSelection
+              ? list
+              : ScrollConfiguration(
+                  behavior: ScrollConfiguration.of(
+                    context,
+                  ).copyWith(scrollbars: false),
+                  child: RawScrollbar(
+                    thickness: 2,
+                    radius: const Radius.circular(1),
+                    thumbColor: colors.onSurfaceVariant.withValues(alpha: .35),
+                    interactive: false,
+                    scrollbarOrientation: ScrollbarOrientation.right,
+                    fadeDuration: AppMotion.duration(
+                      context,
+                      AppMotion.progress,
+                    ),
+                    notificationPredicate: (notification) =>
+                        defaultScrollNotificationPredicate(notification) &&
+                        notification.metrics.axis == Axis.vertical,
+                    child: list,
+                  ),
+                ),
           total: items.length,
           visible: visibleItems.length,
         );
