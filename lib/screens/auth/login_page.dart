@@ -268,7 +268,7 @@ class _LoginPageState extends State<LoginPage> {
           enabled: !isLoading && widget.invitationCode == null,
         ),
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 16),
 
         _LoginField(
           label: AppLanguage.label(context, 'Password', 'Kata laluan'),
@@ -283,7 +283,7 @@ class _LoginPageState extends State<LoginPage> {
               hidePassword
                   ? Icons.visibility_off_outlined
                   : Icons.visibility_outlined,
-              size: 20,
+              size: 18,
             ),
             onPressed: () {
               setState(() {
@@ -301,8 +301,8 @@ class _LoginPageState extends State<LoginPage> {
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 12),
               textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
               ),
             ),
             onPressed:
@@ -338,12 +338,21 @@ class _LoginPageState extends State<LoginPage> {
 
         const SizedBox(height: 12),
 
-        SizedBox(
-          height: 56,
-          child: AuthSubmit(
-            label: AppLanguage.label(context, 'Log In', 'Log Masuk'),
-            busy: isLoading,
-            onPressed: loginUser,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Theme(
+            data: Theme.of(context).copyWith(
+              textTheme: Theme.of(context).textTheme.copyWith(
+                labelLarge: Theme.of(
+                  context,
+                ).textTheme.labelLarge?.copyWith(fontSize: 14),
+              ),
+            ),
+            child: AuthSubmit(
+              label: AppLanguage.label(context, 'Log In', 'Log Masuk'),
+              busy: isLoading,
+              onPressed: loginUser,
+            ),
           ),
         ),
       ],
@@ -405,25 +414,23 @@ class _LoginLayout extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Center(
-                              child: VeloraBrandSymbol(
-                                size: compact ? 76 : 120,
-                              ),
+                              child: VeloraBrandSymbol(size: compact ? 60 : 90),
                             ),
 
                             const SizedBox(height: 4),
 
                             Center(
-                              child: VeloraWordmark(height: compact ? 24 : 30),
+                              child: VeloraWordmark(height: compact ? 20 : 24),
                             ),
 
-                            SizedBox(height: compact ? 16 : 24),
+                            SizedBox(height: compact ? 12 : 18),
 
                             Text(
                               'Log In',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.headlineSmall?.copyWith(
-                                fontSize: compact ? 26 : 28,
-                                fontWeight: FontWeight.w700,
+                                fontSize: compact ? 22 : 24,
+                                fontWeight: FontWeight.w600,
                                 height: 1.2,
                                 letterSpacing: -0.5,
                               ),
@@ -435,20 +442,29 @@ class _LoginLayout extends StatelessWidget {
                               'Welcome back to VELORA',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                fontSize: 14,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w400,
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
 
-                            SizedBox(height: compact ? 16 : 24),
+                            SizedBox(height: compact ? 16 : 20),
 
                             ...children,
 
                             if (footer != null) ...[
-                              const SizedBox(height: 20),
-                              const SizedBox(height: 8),
-                              footer!,
+                              const SizedBox(height: 16),
+                              Theme(
+                                data: theme.copyWith(
+                                  textTheme: theme.textTheme.copyWith(
+                                    bodySmall: theme.textTheme.bodySmall
+                                        ?.copyWith(fontSize: 12),
+                                    labelLarge: theme.textTheme.labelLarge
+                                        ?.copyWith(fontSize: 12),
+                                  ),
+                                ),
+                                child: footer!,
+                              ),
                             ],
                           ],
                         ),
@@ -492,6 +508,15 @@ class _LoginField extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    InputBorder? compactBorder(InputBorder? border) {
+      if (border is! OutlineInputBorder) return border;
+
+      return border.copyWith(
+        borderRadius: BorderRadius.circular(10),
+        gapPadding: 0,
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -499,14 +524,14 @@ class _LoginField extends StatelessWidget {
           child: Text(
             label,
             style: theme.textTheme.bodyMedium?.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
               color: theme.colorScheme.onSurface,
             ),
           ),
         ),
 
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
 
         TextField(
           controller: controller,
@@ -521,20 +546,34 @@ class _LoginField extends StatelessWidget {
             labelText: label,
             floatingLabelBehavior: FloatingLabelBehavior.always,
             floatingLabelStyle: const TextStyle(fontSize: 0, height: 0),
+            border: compactBorder(theme.inputDecorationTheme.border),
+            enabledBorder: compactBorder(
+              theme.inputDecorationTheme.enabledBorder,
+            ),
+            focusedBorder: compactBorder(
+              theme.inputDecorationTheme.focusedBorder,
+            ),
+            disabledBorder: compactBorder(
+              theme.inputDecorationTheme.disabledBorder,
+            ),
+            errorBorder: compactBorder(theme.inputDecorationTheme.errorBorder),
+            focusedErrorBorder: compactBorder(
+              theme.inputDecorationTheme.focusedErrorBorder,
+            ),
             hintText: hint,
             hintStyle: theme.textTheme.bodyMedium?.copyWith(
               color: const Color(0xFF79685A),
               fontSize: 14,
               fontWeight: FontWeight.w400,
             ),
-            constraints: const BoxConstraints(minHeight: 56),
+            constraints: const BoxConstraints(minHeight: 48),
             contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 18,
+              horizontal: 14,
+              vertical: 12,
             ),
             prefixIcon: Icon(
               icon,
-              size: 20,
+              size: 18,
               color: theme.colorScheme.onSurfaceVariant,
             ),
             suffixIcon: suffix,

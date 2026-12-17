@@ -39,6 +39,7 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceActivityReader? activityReader;
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
   final bool showStandaloneAdd;
+  final bool reserveBottomNavigationInset;
 
   const InventoryPage({
     super.key,
@@ -53,6 +54,7 @@ class InventoryPage extends StatefulWidget {
     this.activityReader,
     this.lifecycleManager,
     this.showStandaloneAdd = true,
+    this.reserveBottomNavigationInset = false,
   });
 
   /// Used by the opt-in WorkspaceGate handoff with a synthetic read repository.
@@ -651,7 +653,10 @@ class _InventoryPageState extends State<InventoryPage> {
                         horizontalPadding,
                         widget.showStandaloneAdd
                             ? 110 // Clearance for the standalone FAB.
-                            : AppSpacing.xl,
+                            : AppSpacing.xl +
+                                  (widget.reserveBottomNavigationInset
+                                      ? MediaQuery.paddingOf(context).bottom
+                                      : 0),
                       ),
                       sliver: SliverList.builder(
                         itemCount: visibleItems.length,

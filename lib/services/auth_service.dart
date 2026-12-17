@@ -129,21 +129,16 @@ class AuthService {
         // Language preferences must not interrupt registration.
       }
       session.requireCurrent();
-      if (!staff) {
-        if (!await prefs.setBool(_manualLoginKey, false)) {
-          throw const AuthFlowException('Unable to establish the new session.');
+      if (staff) {
+        try {
+          await FirebaseOwnerEmailVerification(
+            pilotPolicy: _pilotPolicy,
+            session: session,
+          ).sendVerification();
+        } catch (_) {
+          // Firebase may have accepted the email request. Keep the account and
+          // let the user check their inbox or resend after manual sign-in.
         }
-        session.requireCurrent();
-        return;
-      }
-      try {
-        await FirebaseOwnerEmailVerification(
-          pilotPolicy: _pilotPolicy,
-          session: session,
-        ).sendVerification();
-      } catch (_) {
-        // Firebase may have accepted the email request. Keep the account and
-        // let the user check their inbox or resend after manual sign-in.
       }
       session.requireCurrent();
       await auth.signOut();
@@ -155,7 +150,7 @@ class AuthService {
       // Only explicit sign-in clears the guard; successful registration does not.
     } catch (_) {
       // Never delete the account or retry account creation behind the user's back.
-      if (!created || session?.isCurrent == true) {
+      if ((staff && !created) || session?.isCurrent == true) {
         try {
           await _auth.signOut();
         } catch (_) {
@@ -170,9 +165,7 @@ class AuthService {
       }
       throw AuthFlowException(
         profileSaved
-            ? (staff
-                  ? 'Your account and profile were created, but sign-out could not be completed. Please return to Login and sign in manually.'
-                  : 'Your account and profile were created. Please return to Login and sign in.')
+            ? 'Your account and profile were created, but sign-out could not be completed. Please return to Login and sign in manually.'
             : 'Your account was created, but profile setup did not finish. Please return to Login and sign in to retry setup.',
       );
     } finally {

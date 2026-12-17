@@ -12,6 +12,8 @@ import 'package:velora/screens/auth/owner_email_verification_page.dart';
 import 'package:velora/screens/auth/signup_page.dart';
 import 'package:velora/screens/auth/splash_page.dart';
 import 'package:velora/screens/auth/welcome_page.dart';
+import 'package:velora/screens/auth/workspace_gate.dart';
+import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/team/staff_invitation_page.dart';
 import 'package:velora/services/auth_service.dart';
 import 'package:velora/services/workspace_resolver.dart';
@@ -34,10 +36,10 @@ class _User extends Fake implements User {
   final Future<void> Function()? onSend;
   String? name;
   final String address;
+  @override
+  String uid = 'registered-user';
   bool verified = false;
   _User(this.events, [this.onSend, this.address = 'owner@example.test']);
-  @override
-  String get uid => 'registered-user';
   @override
   String get email => address;
   @override
@@ -180,19 +182,37 @@ void main() {
     password: 'test-password',
   );
 
-  test(
-    'Owner registration keeps the unverified session and skips verification email',
-    () async {
-      await service.registerOwner(
-        name: 'Cafe Owner',
-        email: 'owner@example.test',
-        password: 'test-password',
-      );
-      expect(events, ['create', 'name', 'profile', 'profileSaved']);
-      expect(auth.currentUser?.emailVerified, isFalse);
-      expect(await service.canRestoreSession(), isTrue);
-    },
-  );
+  test('Owner registration signs out and requires explicit login', () async {
+    await service.registerOwner(
+      name: 'Cafe Owner',
+      email: 'owner@example.test',
+      password: 'test-password',
+    );
+    expect(events, ['create', 'name', 'profile', 'profileSaved', 'signOut']);
+    expect(auth.creates, 1);
+    expect(auth.currentUser, isNull);
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('velora_registration_requires_login'), isTrue);
+
+    // A restarted application must not restore registration credentials.
+    final restarted = AuthService(auth: auth, profiles: profiles);
+    expect(await restarted.canRestoreSession(), isFalse);
+    expect(auth.currentUser, isNull);
+
+    // Explicit login restores normal session persistence.
+    await restarted.signIn(
+      email: 'owner@example.test',
+      password: 'test-password',
+    );
+    expect(auth.currentUser, isNotNull);
+    expect(prefs.getBool('velora_registration_requires_login'), isFalse);
+    expect(await restarted.canRestoreSession(), isTrue);
+
+    // Explicit logout must prevent subsequent restoration.
+    await restarted.signOut();
+    expect(await restarted.canRestoreSession(), isFalse);
+  });
 
   test(
     'Staff registration waits for profile creation before signing out',
@@ -359,6 +379,19 @@ void main() {
     },
   );
 
+  Future<void> submit(WidgetTester tester, String label) async {
+    await tester.pumpAndSettle();
+    final button = find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+    );
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openSignup(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -384,27 +417,79 @@ void main() {
   }
 
   testWidgets(
-    'Owner signup waits for the profile before opening Business Setup',
+    'Owner signup waits for sign-out and opens Login before Business Setup',
     (tester) async {
       final save = Completer<void>();
+      final signOut = Completer<void>();
       profiles.save = () => save.future;
+      auth.onSignOut = () => signOut.future;
       await openSignup(tester);
       expect(find.byType(SignUpPage), findsOneWidget);
       expect(find.byType(BusinessSetupPage), findsNothing);
       save.complete();
-      await tester.pumpAndSettle();
-      expect(events, ['create', 'name', 'profile', 'profileSaved']);
-      expect(auth.currentUser?.emailVerified, isFalse);
+      await tester.pump();
+      expect(events, ['create', 'name', 'profile', 'profileSaved', 'signOut']);
+      expect(find.byType(SignUpPage), findsOneWidget);
       expect(find.byType(LoginPage), findsNothing);
+      signOut.complete();
+      await tester.pumpAndSettle();
+      expect(auth.currentUser, isNull);
+      expect(find.byType(LoginPage), findsOneWidget);
       expect(find.byType(SignUpPage), findsNothing);
-      expect(find.byType(BusinessSetupPage), findsOneWidget);
+      expect(find.byType(WorkspaceGate), findsNothing);
+      expect(find.byType(BusinessSetupPage), findsNothing);
+      expect(find.byType(DashboardPage), findsNothing);
       expect(
-        Navigator.of(tester.element(find.byType(BusinessSetupPage))).canPop(),
+        Navigator.of(tester.element(find.byType(LoginPage))).canPop(),
         isFalse,
       );
+      final fields = find.byType(TextField);
+      await tester.enterText(fields.at(0), 'owner@example.test');
+      await tester.enterText(fields.at(1), 'test-password');
+      await submit(tester, 'Log In');
+      expect(auth.currentUser?.emailVerified, isFalse);
+      expect(events.where((event) => event == 'login'), hasLength(1));
+      expect(find.byType(BusinessSetupPage), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('Owner sign-out failure stays on Sign Up', (tester) async {
+    auth.failSignOut = true;
+    await openSignup(tester);
+    await tester.pumpAndSettle();
+    expect(auth.creates, 1);
+    expect(
+      find.textContaining('sign-out could not be completed'),
+      findsOneWidget,
+    );
+    expect(find.byType(SignUpPage), findsOneWidget);
+    expect(find.byType(LoginPage), findsNothing);
+    expect(find.byType(WorkspaceGate), findsNothing);
+    expect(find.byType(BusinessSetupPage), findsNothing);
+    expect(find.byType(DashboardPage), findsNothing);
+    expect(
+      (await SharedPreferences.getInstance()).getBool(
+        'velora_registration_requires_login',
+      ),
+      isTrue,
+    );
+  });
+
+  test('Owner registration leaves a replacement identity signed in', () async {
+    final replacement = _User(events)..uid = 'replacement-user';
+    profiles.save = () async => auth.user = replacement;
+    await expectLater(
+      service.registerOwner(
+        name: 'Cafe Owner',
+        email: 'owner@example.test',
+        password: 'test-password',
+      ),
+      throwsA(isA<AuthFlowException>()),
+    );
+    expect(auth.currentUser, same(replacement));
+    expect(events, isNot(contains('signOut')));
+  });
 
   testWidgets(
     'Profile error stays on registration without success navigation',
@@ -472,19 +557,6 @@ void main() {
     final input = field(label);
     await tester.ensureVisible(input);
     await tester.enterText(input, value);
-  }
-
-  Future<void> submit(WidgetTester tester, String label) async {
-    await tester.pumpAndSettle();
-    final button = find.ancestor(
-      of: find.text(label),
-      matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
-    );
-    await tester.ensureVisible(button);
-    await tester.pumpAndSettle();
-    expect(button.hitTestable(), findsOneWidget);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
   }
 
   testWidgets('uncertain email delivery keeps registration successful', (

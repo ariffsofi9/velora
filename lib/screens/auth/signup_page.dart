@@ -10,7 +10,11 @@ import '../../widgets/auth/brand_intro.dart';
 import 'login_page.dart';
 import '../../services/auth_service.dart';
 import '../../services/workspace_resolver.dart';
-import 'workspace_gate.dart';
+import 'workspace_gate.dart'
+    show
+        AndroidPilotAuthDependencies,
+        AndroidPilotAuthScope,
+        PilotAccessBlockedPage;
 import '../../services/android_pilot_policy.dart';
 
 class SignUpPage extends StatefulWidget {
@@ -134,23 +138,18 @@ class _SignUpPageState extends State<SignUpPage> {
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(
-          builder: (_) => joining
-              ? LoginPage(
-                  pilot: pilot,
-                  authService: authService,
-                  workspaceResolver: resolver,
-                  joiningWithInvitation: joining,
-                  invitedEmail: email,
-                  invitationCode: code,
-                  message:
-                      'Account created. Check your inbox for a verification email, '
-                      'then log in to check or resend it.',
-                )
-              : WorkspaceGate(
-                  pilot: pilot,
-                  authService: authService,
-                  resolver: resolver,
-                ),
+          builder: (_) => LoginPage(
+            pilot: pilot,
+            authService: authService,
+            workspaceResolver: resolver,
+            joiningWithInvitation: joining,
+            invitedEmail: joining ? email : null,
+            invitationCode: code,
+            message: joining
+                ? 'Account created. Check your inbox for a verification email, '
+                      'then log in to check or resend it.'
+                : null,
+          ),
         ),
         (route) => false,
       );

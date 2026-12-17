@@ -36,6 +36,7 @@ class SetupProgress extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Flexible(
+                    fit: FlexFit.tight,
                     child: Text(
                       setupLabel(
                         context,

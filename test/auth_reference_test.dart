@@ -34,12 +34,12 @@ Widget _app(Widget child, {double scale = 1, double keyboard = 0}) =>
 
 void main() {
   testWidgets(
-    'Auth uses 700 titles, 600 labels/buttons and 400 body/input text',
+    'Login uses 600 titles/buttons, 500 labels and 400 body/input text',
     (tester) async {
       await tester.pumpWidget(_app(const LoginPage()));
       expect(
         tester.widget<Text>(find.text('Log In').first).style?.fontWeight,
-        FontWeight.w700,
+        FontWeight.w600,
       );
       final subtitle = find.text('Welcome back to VELORA');
       final subtitleStyle = DefaultTextStyle.of(
@@ -57,7 +57,7 @@ void main() {
       expect(
         tester
             .widgetList<Text>(label)
-            .any((text) => text.style?.fontWeight == FontWeight.w600),
+            .any((text) => text.style?.fontWeight == FontWeight.w500),
         isTrue,
       );
 

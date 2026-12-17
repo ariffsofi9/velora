@@ -226,268 +226,273 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             final compact = height < 650;
             final keyboard = AppResponsive.keyboardVisible(context);
             final tight = compact || keyboard;
-            final recoveryGap = tight
-                ? 12.0
-                : (height * 0.025).clamp(16.0, 24.0).toDouble();
+            final recoveryGap = tight ? 8.0 : 12.0;
 
-            final horizontal = AppResponsive.horizontalPadding(width);
-            final top = tight ? 8.0 : 24.0;
+            final horizontal = width < 360 ? 16.0 : 20.0;
+            final top = tight ? 8.0 : 12.0;
             final bottom = tight ? 8.0 : 16.0;
-            final minimumHeight = (height - top - bottom)
-                .clamp(0.0, double.infinity)
-                .toDouble();
 
             return SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: EdgeInsets.fromLTRB(horizontal, top, horizontal, bottom),
               child: Center(
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: 400,
-                    minHeight: minimumHeight,
-                  ),
-                  child: IntrinsicHeight(
-                    child: Form(
-                      key: _form,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child: VeloraBrandSymbol(
-                              size: ultraCompact ? 32 : (tight ? 48 : 64),
-                            ),
+                  constraints: BoxConstraints(maxWidth: 400),
+                  child: Form(
+                    key: _form,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: VeloraBrandSymbol(
+                            size: ultraCompact ? 48 : (tight ? 64 : 84),
                           ),
-                          const SizedBox(height: 4),
-                          Center(
-                            child: VeloraWordmark(
-                              height: ultraCompact ? 18 : 22,
-                            ),
-                          ),
-                          SizedBox(height: tight ? 20 : 32),
+                        ),
+                        const SizedBox(height: 4),
+                        Center(
+                          child: VeloraWordmark(height: ultraCompact ? 18 : 22),
+                        ),
+                        SizedBox(height: tight ? 16 : 24),
 
-                          Semantics(
-                            header: true,
-                            child: Text(
-                              _sent
-                                  ? AppLanguage.label(
-                                      context,
-                                      'Check your email',
-                                      'Semak e-mel anda',
-                                    )
-                                  : AppLanguage.label(
-                                      context,
-                                      'Forgot password?',
-                                      'Lupa kata laluan?',
-                                    ),
-                              style: text.headlineSmall?.copyWith(
-                                fontSize: ultraCompact ? 20 : 22,
-                                fontWeight: FontWeight.w600,
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            _sent
+                                ? AppLanguage.label(
+                                    context,
+                                    'Check your email',
+                                    'Semak e-mel anda',
+                                  )
+                                : AppLanguage.label(
+                                    context,
+                                    'Forgot password?',
+                                    'Lupa kata laluan?',
+                                  ),
+                            style: text.headlineSmall?.copyWith(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+
+                        if (!_sent)
+                          Text(
+                            AppLanguage.label(
+                              context,
+                              'Enter your registered email address. '
+                                  "We'll send you a password reset link.",
+                              'Masukkan alamat e-mel berdaftar anda. '
+                                  'Kami akan menghantar pautan tetapan semula kata laluan.',
+                            ),
+                            style: text.bodyMedium?.copyWith(
+                              fontSize: 12,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+
+                        if (!_allowed || _feedback != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                !_allowed
+                                    ? _unavailable
+                                    : _feedback ==
+                                          ForgotPasswordPage.confirmationMessage
+                                    ? AppLanguage.label(
+                                        context,
+                                        ForgotPasswordPage.confirmationMessage,
+                                        'Jika akaun wujud untuk e-mel ini, pautan tetapan semula kata laluan akan dihantar.',
+                                      )
+                                    : _feedback!,
+                                style: text.bodyMedium?.copyWith(
+                                  fontSize: 12,
+                                  color: _feedbackError
+                                      ? colors.error
+                                      : colors.onSurface,
+                                ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 8),
 
-                          if (!_sent)
-                            Text(
-                              AppLanguage.label(
-                                context,
-                                'Enter your registered email address. '
-                                    "We'll send you a password reset link.",
-                                'Masukkan alamat e-mel berdaftar anda. '
-                                    'Kami akan menghantar pautan tetapan semula kata laluan.',
-                              ),
-                              style: text.bodyMedium?.copyWith(
-                                fontSize: 14,
-                                color: colors.onSurfaceVariant,
-                              ),
+                        if (_sent) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'Check your inbox and spam folder.',
+                            style: text.bodySmall?.copyWith(
+                              fontSize: 12,
+                              color: colors.onSurfaceVariant,
                             ),
+                          ),
+                        ],
 
-                          if (!_allowed || _feedback != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 12),
-                              child: Semantics(
-                                liveRegion: true,
+                        SizedBox(height: tight ? 12 : 16),
+
+                        Visibility(
+                          visible: !_sent,
+                          maintainState: true,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ExcludeSemantics(
                                 child: Text(
-                                  !_allowed
-                                      ? _unavailable
-                                      : _feedback ==
-                                            ForgotPasswordPage
-                                                .confirmationMessage
-                                      ? AppLanguage.label(
-                                          context,
-                                          ForgotPasswordPage
-                                              .confirmationMessage,
-                                          'Jika akaun wujud untuk e-mel ini, pautan tetapan semula kata laluan akan dihantar.',
-                                        )
-                                      : _feedback!,
+                                  'Email address',
                                   style: text.bodyMedium?.copyWith(
-                                    fontSize: 14,
-                                    color: _feedbackError
-                                        ? colors.error
-                                        : colors.onSurface,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ),
-                            ),
-
-                          if (_sent) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              'Check your inbox and spam folder.',
-                              style: text.bodySmall?.copyWith(
-                                fontSize: 13,
-                                color: colors.onSurfaceVariant,
+                              const SizedBox(height: 4),
+                              TextFormField(
+                                controller: _email,
+                                enabled: !_loading && _allowed,
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.done,
+                                autofillHints: const [AutofillHints.email],
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                validator: (value) =>
+                                    AuthService.isValidResetEmail(value ?? '')
+                                    ? null
+                                    : 'Please enter a valid email address.',
+                                onFieldSubmitted: (_) => _send(),
+                                onChanged: (_) {
+                                  if (_feedback != null) {
+                                    setState(() => _feedback = null);
+                                  }
+                                },
+                                style: const TextStyle(fontSize: 13),
+                                decoration: const InputDecoration(
+                                  labelText: 'Email address',
+                                  floatingLabelBehavior:
+                                      FloatingLabelBehavior.always,
+                                  floatingLabelStyle: TextStyle(
+                                    fontSize: 0,
+                                    height: 0,
+                                  ),
+                                  hintText: 'Enter your email',
+                                  hintStyle: TextStyle(fontSize: 13),
+                                  prefixIcon: Icon(
+                                    Icons.mail_outline,
+                                    size: 20,
+                                    color: Color(0xFF734627),
+                                  ),
+                                  constraints: BoxConstraints(minHeight: 48),
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 12,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
-
-                          SizedBox(height: tight ? 16 : 24),
-
-                          Visibility(
-                            visible: !_sent,
-                            maintainState: true,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                ExcludeSemantics(
-                                  child: Text(
-                                    'Email address',
-                                    style: text.bodyMedium?.copyWith(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                TextFormField(
-                                  controller: _email,
-                                  enabled: !_loading && _allowed,
-                                  keyboardType: TextInputType.emailAddress,
-                                  textInputAction: TextInputAction.done,
-                                  autofillHints: const [AutofillHints.email],
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  validator: (value) =>
-                                      AuthService.isValidResetEmail(value ?? '')
-                                      ? null
-                                      : 'Please enter a valid email address.',
-                                  onFieldSubmitted: (_) => _send(),
-                                  onChanged: (_) {
-                                    if (_feedback != null) {
-                                      setState(() => _feedback = null);
-                                    }
-                                  },
-                                  style: const TextStyle(fontSize: 14),
-                                  decoration: const InputDecoration(
-                                    labelText: 'Email address',
-                                    floatingLabelBehavior:
-                                        FloatingLabelBehavior.always,
-                                    floatingLabelStyle: TextStyle(
-                                      fontSize: 0,
-                                      height: 0,
-                                    ),
-                                    hintText: 'Enter your email',
-                                    hintStyle: TextStyle(fontSize: 14),
-                                    prefixIcon: Icon(
-                                      Icons.mail_outline,
-                                      size: 20,
-                                      color: Color(0xFF734627),
-                                    ),
-                                    constraints: BoxConstraints(minHeight: 48),
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 16,
-                                      vertical: 12,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            ],
                           ),
+                        ),
 
-                          SizedBox(height: tight ? 8 : 16),
+                        SizedBox(height: tight ? 8 : 12),
 
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(52),
-                              textStyle: Theme.of(context).textTheme.labelLarge
-                                  ?.copyWith(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            onPressed: !_allowed || _loading || _cooldown > 0
+                            textStyle: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                          ),
+                          onPressed: !_allowed || _loading || _cooldown > 0
+                              ? null
+                              : _send,
+                          child: Text(
+                            _loading
+                                ? 'Sending Reset Link'
+                                : _cooldown > 0
+                                ? 'Send again in $countdown'
+                                : _sent
+                                ? 'Resend Link'
+                                : 'Send Reset Link',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+
+                        if (_sent)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(48, 48),
+                              textStyle: text.labelLarge?.copyWith(
+                                fontSize: 12,
+                              ),
+                            ),
+                            onPressed: _loading || !_allowed
                                 ? null
-                                : _send,
-                            child: Text(
-                              _loading
-                                  ? 'Sending Reset Link'
-                                  : _cooldown > 0
-                                  ? 'Send again in $countdown'
-                                  : _sent
-                                  ? 'Resend Link'
-                                  : 'Send Reset Link',
-                              textAlign: TextAlign.center,
-                            ),
+                                : () {
+                                    setState(() {
+                                      _sent = false;
+                                      _feedback = null;
+                                      _feedbackError = false;
+                                    });
+                                  },
+                            child: const Text('Use another email'),
                           ),
 
-                          if (_sent)
-                            TextButton(
-                              onPressed: _loading || !_allowed
-                                  ? null
-                                  : () {
-                                      setState(() {
-                                        _sent = false;
-                                        _feedback = null;
-                                        _feedbackError = false;
-                                      });
-                                    },
-                              child: const Text('Use another email'),
+                        if (!_sent) ...[
+                          SizedBox(height: tight ? 8 : 12),
+                          const Divider(height: 8),
+                          SizedBox(height: tight ? 6 : 8),
+                          Text(
+                            'Having trouble?',
+                            style: text.bodyMedium?.copyWith(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                             ),
+                          ),
+                          SizedBox(height: recoveryGap),
+                          const _RecoveryInformationRow(
+                            icon: Icons.mail_outline,
+                            title: 'Check your inbox',
+                            description:
+                                'Look in your spam or junk folder too.',
+                          ),
+                          SizedBox(height: recoveryGap),
+                          const _RecoveryInformationRow(
+                            icon: Icons.schedule_outlined,
+                            title: 'Allow a little time',
+                            description:
+                                'Email delivery may take a few minutes.',
+                          ),
+                          SizedBox(height: recoveryGap),
+                          const _RecoveryInformationRow(
+                            icon: Icons.lock_outline,
+                            title: 'Keep your account secure',
+                            description:
+                                'Never share your password reset link.',
+                          ),
+                        ],
 
-                          if (!_sent) ...[
-                            SizedBox(height: tight ? 8 : 16),
-                            const Divider(height: 8),
-                            SizedBox(height: tight ? 6 : 8),
-                            Text(
-                              'Having trouble?',
-                              style: text.bodyMedium?.copyWith(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                        SizedBox(height: tight ? 12 : 20),
+
+                        Theme(
+                          data: theme.copyWith(
+                            textTheme: text.copyWith(
+                              bodySmall: text.bodySmall?.copyWith(fontSize: 12),
+                              labelLarge: text.labelLarge?.copyWith(
+                                fontSize: 12,
                               ),
                             ),
-                            SizedBox(height: recoveryGap),
-                            const _RecoveryInformationRow(
-                              icon: Icons.mail_outline,
-                              title: 'Check your inbox',
-                              description:
-                                  'Look in your spam or junk folder too.',
-                            ),
-                            SizedBox(height: recoveryGap),
-                            const _RecoveryInformationRow(
-                              icon: Icons.schedule_outlined,
-                              title: 'Allow a little time',
-                              description:
-                                  'Email delivery may take a few minutes.',
-                            ),
-                            SizedBox(height: recoveryGap),
-                            const _RecoveryInformationRow(
-                              icon: Icons.lock_outline,
-                              title: 'Keep your account secure',
-                              description:
-                                  'Never share your password reset link.',
-                            ),
-                          ],
-
-                          SizedBox(height: tight ? 16 : 28),
-
-                          AuthAccountLink(
+                          ),
+                          child: AuthAccountLink(
                             prompt: 'Remember your password?',
                             label: 'Back to Login',
                             onPressed: _loading ? null : _backToLogin,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -531,7 +536,7 @@ class _RecoveryInformationRow extends StatelessWidget {
               Text(
                 title,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -539,7 +544,7 @@ class _RecoveryInformationRow extends StatelessWidget {
               Text(
                 description,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  fontSize: 12,
+                  fontSize: 11,
                   height: 1.45,
                   color: colors.onSurfaceVariant,
                 ),

@@ -130,16 +130,17 @@ class _SplashBrand extends StatelessWidget {
               ? Duration.zero
               : const Duration(milliseconds: 1400),
           builder: (context, value, child) {
-            final t = Curves.easeInOutCubic.transform(value);
-            final lift = value < 0.5 ? value * 2 : (1 - value) * 2;
+            final entrance = Curves.easeOutCubic.transform(
+              (value / 0.75).clamp(0.0, 1.0).toDouble(),
+            );
+            final opacity = Curves.easeOut.transform(
+              (value / 0.35).clamp(0.0, 1.0).toDouble(),
+            );
             return Transform.translate(
-              offset: Offset(0, -18 * lift),
+              offset: Offset(0, 16 * (1 - entrance)),
               child: Transform.scale(
-                scale: 1.45 - (0.45 * t),
-                child: Opacity(
-                  opacity: (value * 4).clamp(0.0, 1.0).toDouble(),
-                  child: child,
-                ),
+                scale: 0.90 + (0.10 * entrance),
+                child: Opacity(opacity: opacity, child: child),
               ),
             );
           },
@@ -152,13 +153,12 @@ class _SplashBrand extends StatelessWidget {
               ? Duration.zero
               : const Duration(milliseconds: 1800),
           builder: (context, value, child) {
-            final reveal = ((value - 0.35) / 0.65).clamp(0.0, 1.0).toDouble();
-            return ClipRect(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                widthFactor: reveal,
-                child: child,
-              ),
+            final reveal = Curves.easeOutCubic.transform(
+              ((value - 0.35) / (8 / 9 - 0.35)).clamp(0.0, 1.0).toDouble(),
+            );
+            return Transform.translate(
+              offset: Offset(0, 8 * (1 - reveal)),
+              child: Opacity(opacity: reveal, child: child),
             );
           },
           onEnd: onIntroFinished,

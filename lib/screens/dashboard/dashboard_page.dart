@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_activity_repository.dart';
@@ -70,6 +71,7 @@ class _DashboardPageState extends State<DashboardPage> {
   late Stream<List<InventoryItem>> _inventoryStream;
   int _activityRefreshRevision = 0;
   List<InventoryItem>? _lastActivityInventory;
+  Future<bool>? _firstDashboardVisit;
 
   late WorkspaceActivityRepository _activityRepository;
   MaterialPageRoute<void>? _discoverRoute;
@@ -83,6 +85,9 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void didUpdateWidget(covariant DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.workspaceSession, widget.workspaceSession)) {
+      _firstDashboardVisit = null;
+    }
     if (!identical(oldWidget.aiService, widget.aiService) ||
         !identical(oldWidget.cookNow, widget.cookNow) ||
         !identical(oldWidget.workspaceSession, widget.workspaceSession) ||
@@ -103,6 +108,23 @@ class _DashboardPageState extends State<DashboardPage> {
         oldWidget.activityRepository != widget.activityRepository ||
         oldWidget.firestore != widget.firestore) {
       _configure();
+    }
+  }
+
+  Future<bool> _recordDashboardVisit(WorkspaceSession session) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted ||
+          !identical(session, widget.workspaceSession) ||
+          !session.canReadCached) {
+        return false;
+      }
+      final key = 'velora_dashboard_visited_${session.uid}';
+      if (prefs.getBool(key) ?? false) return false;
+      return await prefs.setBool(key, true);
+    } catch (_) {
+      // A local preferences failure must not block the Dashboard.
+      return false;
     }
   }
 
@@ -267,6 +289,8 @@ class _DashboardPageState extends State<DashboardPage> {
                     pilot.policy.state == AndroidPilotState.normal);
 
             return DashboardContent(
+              firstDashboardVisit: _firstDashboardVisit ??=
+                  _recordDashboardVisit(widget.workspaceSession),
               firstName: user?.displayName,
               photoUrl: null,
               avatar: showAvatar

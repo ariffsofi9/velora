@@ -107,7 +107,9 @@ class AppLanguage {
 }
 
 class AppLanguageSelector extends StatelessWidget {
-  const AppLanguageSelector({super.key});
+  const AppLanguageSelector({super.key, this.compact = false});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -144,35 +146,49 @@ class AppLanguageSelector extends StatelessWidget {
           child: const Text('Bahasa Melayu'),
         ),
       ],
-      child: Container(
+      child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.language_rounded,
-              size: 18,
-              color: theme.colorScheme.primary,
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Container(
+            constraints: BoxConstraints(
+              minHeight: compact ? 38 : 48,
+              minWidth: 48,
             ),
-            const SizedBox(width: 6),
-            Text(
-              ms ? 'BM' : 'EN',
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: theme.colorScheme.primary,
-              ),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 10 : 12,
+              vertical: compact ? 6 : 8,
             ),
-            const SizedBox(width: 4),
-            Icon(
-              Icons.keyboard_arrow_down_rounded,
-              size: 16,
-              color: theme.colorScheme.primary,
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+              borderRadius: BorderRadius.circular(24),
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.language_rounded,
+                  size: compact ? 16 : 18,
+                  color: theme.colorScheme.primary,
+                ),
+                SizedBox(width: compact ? 4 : 6),
+                Text(
+                  ms ? 'BM' : 'EN',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontSize: compact ? 12 : null,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+                SizedBox(width: compact ? 3 : 4),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: compact ? 14 : 16,
+                  color: theme.colorScheme.primary,
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -575,6 +575,8 @@ void main() {
     final inventory = find.byType(InventoryPage);
     final discover = find.byType(SuggestionsPage, skipOffstage: false);
     final bar = find.byType(VeloraBottomBar);
+    final shell = find.ancestor(of: bar, matching: find.byType(Scaffold));
+    expect(tester.widget<Scaffold>(shell).extendBody, isTrue);
     Future<void> select(String label) async {
       await tester.tap(find.descendant(of: bar, matching: find.text(label)));
       await tester.pumpAndSettle();
@@ -585,6 +587,10 @@ void main() {
     expect(discover, findsNothing);
     await select('Inventory');
     final inventoryState = tester.state(inventory);
+    expect(
+      tester.widget<InventoryPage>(inventory).reserveBottomNavigationInset,
+      isTrue,
+    );
     final inventoryScroll = PrimaryScrollController.of(
       tester.element(inventory),
     );

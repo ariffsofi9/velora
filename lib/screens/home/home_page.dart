@@ -606,6 +606,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       InventoryPage(
         showStandaloneAdd: false,
+        reserveBottomNavigationInset: true,
         workspaceSession: widget.workspaceSession,
         mutationsUnavailableMessage: _inventoryUnavailableMessage,
         repository: _inventoryRepository,
@@ -767,6 +768,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           )
         : const Center(child: Text('Workspace access could not be verified.'));
     return Scaffold(
+      extendBody: true,
       body: KeyedSubtree(
         key: const ValueKey('workspace-content'),
         child: content,

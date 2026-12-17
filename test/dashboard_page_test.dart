@@ -70,6 +70,57 @@ Widget app(Widget child, {double scale = 1, NavigatorObserver? observer}) =>
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('Dashboard visits stay stable and are isolated by user', (
+    tester,
+  ) async {
+    final secondUser = WorkspaceSession.fromVerified(
+      const CafeWorkspace(
+        cafeId: 'dashboard-cafe',
+        uid: 'staff-b',
+        ownerUid: 'owner-a',
+        role: CafeRole.staff,
+      ),
+    );
+    final firestore = dashboardFirestore();
+    Future<void> show(WorkspaceSession session, String greeting) async {
+      final inventory = WorkspaceInventoryRepository(
+        session: session,
+        dataSource: DashboardInventorySource(Stream.value(const [])),
+      );
+      final tab = ValueNotifier(0);
+      addTearDown(tab.dispose);
+      await tester.pumpWidget(
+        app(
+          ValueListenableBuilder<int>(
+            valueListenable: tab,
+            child: DashboardPage(
+              workspaceSession: session,
+              inventoryRepository: inventory,
+              firestore: firestore,
+            ),
+            builder: (context, index, dashboard) => IndexedStack(
+              index: index,
+              children: [dashboard!, const SizedBox()],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(greeting), findsOneWidget);
+      tab.value = 1;
+      await tester.pump();
+      tab.value = 0;
+      await tester.pumpAndSettle();
+      expect(find.text(greeting), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+
+    await show(dashboardSession, 'Welcome to Velora.');
+    await show(dashboardSession, 'Welcome back.');
+    await show(secondUser, 'Welcome to Velora.');
+    await show(secondUser, 'Welcome back.');
+  });
+
   testWidgets(
     'Dashboard refreshes recent activity after inventory stream changes',
     (tester) async {
@@ -115,6 +166,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('recent-before')), findsOneWidget);
+      expect(find.text('Welcome to Velora.'), findsOneWidget);
 
       // Ordinary widget rebuild must not issue another activity query.
       await tester.pumpWidget(screen());
@@ -134,6 +186,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('recent-after')), findsOneWidget);
       expect(find.byKey(const ValueKey('recent-before')), findsNothing);
+      expect(find.text('Welcome to Velora.'), findsOneWidget);
       expect(activity.paths, [
         'cafes/dashboard-cafe/activities',
         'cafes/dashboard-cafe/activities',
@@ -320,16 +373,7 @@ void main() {
         if (entry.value == 'Welcome back') {
           expect(find.text(entry.value), findsOneWidget);
         } else {
-          expect(
-            find.textContaining(
-              RegExp(
-                r'^Good (morning|afternoon|evening), ' +
-                    RegExp.escape(entry.value) +
-                    r'\.$',
-              ),
-            ),
-            findsOneWidget,
-          );
+          expect(find.text('Welcome back, ${entry.value}.'), findsOneWidget);
         }
         if (entry.value == 'ariff sofi') {
           expect(find.text('ariff'), findsNothing);

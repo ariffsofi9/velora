@@ -23,6 +23,8 @@ void main() {
         (tester) async {
           await tester.binding.setSurfaceSize(Size(width, 550));
           addTearDown(() => tester.binding.setSurfaceSize(null));
+          const name = 'Nur Aisyah Ahmad';
+          const business = 'Kopi Â· Sore';
           await tester.pumpWidget(
             MaterialApp(
               theme: enlarged ? AppTheme.dark : AppTheme.light,
@@ -37,8 +39,8 @@ void main() {
               ),
               home: Scaffold(
                 body: DashboardContent(
-                  firstName: 'Nur Aisyah Ahmad',
-                  businessIdentity: 'Kopi Â· Sore',
+                  firstName: name,
+                  businessIdentity: business,
                   totalItems: 2,
                   nearExpiry: 1,
                   lowStock: 1,
@@ -76,8 +78,14 @@ void main() {
           );
           expect(find.byIcon(Icons.person_outline), findsOneWidget);
           expect(tester.widget<Text>(find.text('VELORA')).style?.fontSize, 14);
-          expect(find.text('Kopi Â· Sore'), findsOneWidget);
-          expect(find.textContaining(', Nur Aisyah Ahmad.'), findsOneWidget);
+          final businessTitle = find.text(business);
+          final personalizedGreeting = find.text(
+            enlarged ? 'Selamat kembali, $name.' : 'Welcome back, $name.',
+          );
+          expect(businessTitle, findsOneWidget);
+          expect(personalizedGreeting, findsOneWidget);
+          expect(tester.widget<Text>(businessTitle).style?.fontSize, 22);
+          expect(tester.widget<Text>(personalizedGreeting).style?.fontSize, 12);
           expect(
             find.text(enlarged ? 'Ringkasan Inventori' : 'Inventory Overview'),
             findsOneWidget,
@@ -87,6 +95,27 @@ void main() {
             findsOneWidget,
           );
           final greeting = find.byType(DashboardGreeting);
+          final cardContext = tester.element(greeting);
+          final date = find.text(
+            MaterialLocalizations.of(
+              cardContext,
+            ).formatFullDate(DateTime.now()),
+          );
+          expect(tester.widget<Text>(date).style?.fontSize, 11);
+          final card = tester.widget<Container>(
+            find.descendant(of: greeting, matching: find.byType(Container)),
+          );
+          final decoration = card.decoration! as BoxDecoration;
+          expect(
+            decoration.color,
+            Theme.of(cardContext).colorScheme.primaryContainer,
+          );
+          expect(decoration.borderRadius, BorderRadius.circular(12));
+          expect(decoration.gradient, isNull);
+          expect(decoration.boxShadow, isNull);
+          if (!enlarged && width >= 768) {
+            expect(tester.getSize(greeting).height, inInclusiveRange(90, 100));
+          }
           final initialGreetingY = tester.getTopLeft(greeting).dy;
           final scrollable = tester.state<ScrollableState>(
             find.byType(Scrollable),
@@ -289,6 +318,44 @@ void main() {
       );
     },
   );
+
+  testWidgets('First-visit card expands for long Malay text at 320dp', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 550));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const name = 'Nur Aisyah Ahmad Binti Abdul Rahman Muhammad Ismail';
+    const business = 'Kedai Kopi dan Dapur Keluarga Seri Taman Bahagia';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        locale: const Locale('ms'),
+        supportedLocales: const [Locale('en'), Locale('ms')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.5)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: DashboardGreeting(
+            firstName: name,
+            businessIdentity: business,
+            firstDashboardVisit: Future.value(true),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(business), findsOneWidget);
+    expect(find.text('Selamat datang ke Velora, $name.'), findsOneWidget);
+    expect(
+      tester.getSize(find.byType(DashboardGreeting)).height,
+      greaterThan(100),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Bell uses a safe injected Alerts destination', (tester) async {
     var taps = 0;

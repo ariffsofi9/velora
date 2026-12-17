@@ -9,6 +9,7 @@ import 'inventory_health_card.dart';
 
 /// Presentation only; live values, streams and navigation stay with the page.
 class DashboardContent extends StatelessWidget {
+  final Future<bool>? firstDashboardVisit;
   final String? firstName;
   final String? photoUrl;
   final Widget? avatar;
@@ -30,6 +31,7 @@ class DashboardContent extends StatelessWidget {
   final bool showInventoryHealth;
   const DashboardContent({
     super.key,
+    this.firstDashboardVisit,
     this.firstName,
     this.photoUrl,
     this.avatar,
@@ -199,6 +201,7 @@ class DashboardContent extends StatelessWidget {
                     ),
                     children: [
                       DashboardGreeting(
+                        firstDashboardVisit: firstDashboardVisit,
                         firstName: firstName,
                         businessIdentity: businessIdentity,
                       ),
