@@ -2,24 +2,217 @@
 
 This document describes the current application design and the boundaries for planned extensions. The [specification](SPEC.md) defines product behavior, [project status](PROJECT_STATUS.md) records verified evidence, and the [roadmap](ROADMAP.md) sets sequencing.
 
+## Current approved baseline
+
+| Field | Status |
+| --- | --- |
+| Application | VELORA |
+| Accepted release | V22 |
+| Android package | com.example.velora |
+| Version | 1.0.0, build 22 |
+| Source checkpoint | 80e7e7cbe3ee4b56ffe745d08aa37b80db7dd749 |
+| Repository | ariffsofi9/velora |
+| Branch | main |
+| Source synchronization | V22 checkpoint verified |
+| Physical Android acceptance | 6/6 passed |
+| V22 regression tests | 271 passed |
+| Protected checkpoint hashes | 923 verified |
+| Global UI/UX | APPROVED AND LOCKED |
+| Existing working functionality | LOCKED |
+| Development | ON HOLD |
+| Current activity | FYP report writing |
+
+Accepted APK: VELORA-V22.apk
+
+SHA-256:
+F96FD9A7AA3CB63C87CE8D53F5C84C4D5A687FBA68E21D5A5DD08A0DF8E04D30
+
+Android smartphones are the primary platform. Android tablets are an approved supported target with physical acceptance pending. iOS is cancelled. Web is excluded from FYP deliverables. Chrome is for internal development preview and testing only.
+
+This baseline records the accepted application source checkpoint. The APK identity is taken from the existing record. APK bytes, signature and accepted build flags were not reverified.
+Later documentation-only commits do not change the accepted APK.
+
+## Mandatory documentation maintenance
+
+The latest approved Master Plan and explicit Owner decisions define
+the authorized project scope. This document records the current
+technical architecture, approved decisions and verified progress.
+
+Update this document with every approved plan change, implementation
+batch, removal, acceptance decision and checkpoint.
+
+Record ADD, MODIFY, MERGE, CANCEL, REMOVE, KEEP, LEGACY, LOCK,
+VERIFY, PROGRESS and CHECKPOINT where applicable.
+
+Distinguish planned changes from implemented and verified results.
+Cancellation is not evidence of physical source removal.
+Never describe an unverified feature as completed.
+
+Preserve relevant historical contracts and identify conflicting
+documentation explicitly. Do not restore superseded decisions.
+
+## Approved module and functionality registry
+
+| Module | Current approved scope | Status |
+| --- | --- | --- |
+| Authentication | Splash, login, signup, password reset, verification and onboarding | UI/UX locked |
+| Business Setup | Business information, inventory preferences and workspace creation | UI/UX locked |
+| Dashboard | Overview, inventory health, quick actions, activity and navigation | UI/UX locked |
+| Inventory | Item list, search, filters, details, add/edit, photo catalog, stock adjustments and history | UI/UX and working functionality locked |
+| Discover AI | Integrated generation results, loading, cache, errors and empty states | UI/UX locked; AI refinement pending |
+| Restock Suggestions | Integrated collapsible compact cards | Locked |
+| Recipe Details | Shared generated and saved recipe details, ingredients and instructions | Locked |
+| Saved Recipes | Searchable compact list and existing save/delete workflow | Locked |
+| Cook Now | Bottom sheet and existing stock deduction | Working functionality protected |
+| Alerts | Approved notification bottom-sheet presentation | Locked; delivery verification remains separate |
+| Team Management | Shared Owner/Staff directory, pending invitations and role-based actions | Locked |
+| Staff Invitation | Existing invitation flow and V22 workspace identity presentation | Locked |
+| Profile and Settings | Existing settings, appearance, language and profile workflows | Locked |
+
+All approved responsive layouts, cinnamon branding, Light/Dark
+Mode, English/Malay support, animations and working functionality
+must be preserved.
+
+## V15-V22 verified change history
+
+| Version | Change | Result |
+| --- | --- | --- |
+| V15 | MODIFY Restock Suggestions cards | Compact cards and inventory thumbnails |
+| V16 | MODIFY thumbnail containers and card colors | Theme-aware neutral borders |
+| V17 | MODIFY shared Recipe Details and photo matching | Ingredient cards and shared photo catalog; presentation superseded by later refinements |
+| V18 | MERGE Discover presentation and REMOVE redundant Available Ingredients presentation | Integrated collapsible Restock, minimal recipe tabs and improved empty state |
+| V19 | MODIFY Team Management and Invite Staff | Compact role-based directory and invitation sheet |
+| V20 | MODIFY recipe ingredient presentation | Compact cards, View All/Show Less and clearer stock wording |
+| V21 | MODIFY saved recipe loading, Discover and Team presentation | Approved compact layout and empty states |
+| V22 | MODIFY Business identity and Account role arrangement | Physical Android acceptance passed |
+
+V15-V22 were synchronized in one consolidated source commit:
+80e7e7cbe3ee4b56ffe745d08aa37b80db7dd749.
+
+The checkpoint modified 18 existing files, including presentation
+source and regression tests. No new repository files were introduced
+by that checkpoint. The runtime cache was excluded.
+
+## Scope reduction and removal registry
+
+| Component | Decision | Implementation evidence |
+| --- | --- | --- |
+| Standalone Menu | CANCEL | Menu-specific files absent from supplied V22 source listing; complete dependency reconciliation pending |
+| Batch Management | CANCEL | Legacy batch logic remains in source inventory |
+| Automatic FEFO | CANCEL | Preserve ordinary expiry validation; complete cleanup pending |
+| Standalone Restock page | MERGE | Restock integrated into Discover |
+| Separate Generated/Saved Recipe Details | MERGE | Shared approved presentation; historical detail files remain |
+| Saved Recipes grid and advanced filters | REMOVE from approved UI | Complete obsolete-code cleanup pending |
+| Discover Available Ingredients strip | REMOVE from approved UI | Removed during V18 refinement |
+| Standalone Cook Now presentation | MERGE | Approved bottom-sheet workflow |
+| Notification Preferences page | CANCEL | Final source reconciliation pending |
+| Redundant notification pages | CANCEL | Preserve approved Alerts presentation and required notification infrastructure |
+| Gemini | CANCEL / INACTIVE | Not an approved provider |
+| DeepSeek | CANCEL / INACTIVE | Groq-only routing supersedes the earlier fallback plan |
+| Cross-provider fallback | CANCEL | The user reported recipe generation and fallback reliability problems. Canonical routing makes one Groq call on a normal admitted cache miss |
+| Firebase Cloud Functions | REPLACE | Cloudflare Workers HTTPS REST preserves privileged operations within the Spark-only and no-billing constraints |
+| Cloud Run | RETIRE | Historical candidate. Cloudflare is the selected host |
+| Firebase Emulator workflow | RETIRE | Offline doubles, Node tests and Rules source contracts are the routine verification path |
+| Demo profiles | RETIRE | Android uses the approved REAL Firebase profile |
+| Inventory CSV export | REMOVE | Optional export retired in REAL-only cleanup commit `8b6b7d4` |
+| Dedicated timers and cooking sessions | CANCEL | Cook Now uses one bottom sheet and existing stock and activity history |
+| Dedicated Inventory Recovery UI | REMOVE | Commit `82ebe22b91caf8575b0a22387d5051e876a429d7` removed the manual sheet. Automatic recovery remains active |
+| Legacy global inventory | REPLACE | Canonical cafe membership and workspace-scoped paths isolate independent businesses |
+| iOS | CANCEL | Android is the approved mobile platform |
+| Web deliverable | EXCLUDE | Chrome remains internal preview and testing only |
+| Spark TEST and staging application profiles | RETIRED | REAL-only supported Firebase project |
+
+No cancelled feature may be restored without explicit Owner approval.
+
+## Approved AI architecture and unresolved functionality
+
+The Worker routes generation to Groq only and configures model `openai/gpt-oss-20b`. V22 already selects expiry-aware inventory context, validates structured results against usable stock, keeps valid sibling recipes, and uses local recipe photo matching with a neutral fallback. Smart Cache can reuse eligible workspace-session results without a provider call, and workspace recipe history supports diversity. The separate counters track issued tickets, admitted provider slots and successful recipes. V22 caps issued tickets at 40 per user and 60 per workspace, and admitted slots and successful recipes at 20 per user and 30 per workspace each. A normal admitted cache miss uses one provider slot and can return up to three successful recipes. The day resets at 00:00 UTC / 08:00 MYT. An exact limit of 20 daily generations remains a V23 requirement.
+
+The existing source inventory includes:
+
+- functions/runtime/discover-provider-router.mjs
+- functions/runtime/discover-groq-dependencies.mjs
+- functions/https/ai-http.mjs
+- functions/src/secure-groq-handler.js
+- functions/src/ai-quota.js
+- lib/services/secure_ai_service.dart
+- lib/services/secure_ai_https_transport.dart
+- lib/core/localization/recipe_title.dart
+- lib/screens/suggestions/workspace_recipe_details.dart
+- lib/screens/suggestions/logic_suggestions/cook_now_deduction_service.dart
+
+These paths identify existing implementation components, not a
+new architecture or certification of every runtime consumer.
+
+Remaining approved requirements:
+
+- Accurate and practical recipe generation.
+- Natural dish names without forced translation.
+- Preserve recognized names such as Nasi Lemak and Chicken Chop
+  in both English and Malay.
+- Prioritize usable near-expiry ingredients.
+- Exclude expired ingredients from usable inventory context.
+- Daily AI generation limit of 20 with exact remaining quota.
+- Correct ingredient matching, recipe photos and cache behavior.
+- Preserve existing Cook Now and stock deduction behavior.
+
+The exact generation-count policy and final quota display remain V23 acceptance requirements.
+
+Expiry-aware recipe selection must not restore Automatic FEFO
+or Batch Management.
+
+## Legacy source and documentation reconciliation
+
+The following paths remain in the supplied V22 source inventory.
+Their active consumers and removal safety have not been fully audited:
+
+- lib/logic/inventory_batch_mutations.dart
+- lib/logic/inventory_batch_policy.dart
+- lib/screens/suggestions/recipe_detail_page.dart
+- lib/screens/suggestions/recipe_detail_dialogs.dart
+- lib/screens/suggestions/recipe_detail_hero.dart
+- lib/screens/suggestions/recipe_detail_ingredients.dart
+- lib/screens/suggestions/recipe_detail_sections.dart
+- lib/screens/suggestions/recipe_detail_state.dart
+- lib/services/firebase_secure_ai_transport.dart
+- lib/services/ai1_mock_recipe_client.dart
+- lib/services/fake_recipe_client.dart
+- functions/ai1/
+- functions/feasibility/shared-backend/
+
+Some historical modules may still support active contracts, tests,
+fallbacks or shared runtime infrastructure. Do not delete them
+based on filenames alone.
+
+The current approved provider decision is Groq only. Older provider plans are historical evidence.
+
+Historical roadmap, specification and status documents must be
+checked against this approved baseline before being used as current
+implementation evidence.
+
+## Development status
+
+V22 is frozen during FYP Report Writing. The [roadmap](ROADMAP.md) records the ordered V23 and final-release work on hold.
+
 ## System and client
 
 ```mermaid
 flowchart LR
-  App["Shared Flutter app<br/>Android phone, tablet, Web"] --> Auth["Firebase Authentication"]
+  App["Flutter and Dart mobile app<br/>Android phone and tablet"] --> Auth["Firebase Authentication"]
   App -->|"Scoped reads and SDK inventory transactions"| Data["Cloud Firestore"]
   App -->|"Protected REST with Firebase ID token"| Worker["Cloudflare Worker rest-api"]
   Worker --> Auth
   Worker --> Data
   Worker --> Admission["Admission Coordinator Durable Object"]
   Worker --> Brevo["Brevo transactional REST API"]
-  Worker -.-> Groq["Planned Groq REST activation"]
-  Pages["Planned Cloudflare Pages Free hosting"] -.-> App
+  Worker --> Groq["Groq REST - sole approved AI provider"]
 ```
 
-`lib/main.dart` validates the Firebase startup profile before initialization. Normal REAL startup admits unflavored Android and the supported Web profile. The Spark TEST Web and staging application profiles are retired. REAL is the only supported Firebase project. Legacy emulator, staging, demo and AI defines fail closed, including explicitly supplied false values. Stateful widgets, streams and the `WorkspaceSession` notifier manage UI and session state. Auth screens hand off to `WorkspaceGate`, which resolves workspace membership and routes to setup or verified home. `HomePage` composes business-scoped repositories and services for dashboard, inventory, histories and settings. Screens and reusable widgets live in `lib/screens` and `lib/widgets`. Models, domain logic, repositories and services keep data and mutation behavior outside presentation.
+`lib/main.dart` validates the Firebase startup profile before initialization. The Android FYP build uses the unflavored REAL profile. Spark TEST, staging and demo profiles are retired. REAL is the only supported Firebase project. Legacy emulator, staging, demo and AI defines fail closed, including explicitly supplied false values. Stateful widgets, streams and the `WorkspaceSession` notifier manage UI and session state. Auth screens hand off to `WorkspaceGate`, which resolves workspace membership and routes to setup or verified home. `HomePage` composes business-scoped repositories and services for dashboard, inventory, histories and settings. Screens and reusable widgets live in `lib/screens` and `lib/widgets`. Models, domain logic, repositories and services keep data and mutation behavior outside presentation.
 
 Firebase Authentication manages individual accounts, email verification and password reset. On cold start the app resolves membership online. The verified user ID and canonical active membership determine business access. Validate the business, both membership links and Owner consistency, including membership generations where applicable. Client-provided IDs and profile roles carry no authority. The system fails closed when membership cannot be verified.
+
+The Android application uses Kotlin for native integration and Gradle for builds. Flutter supplies responsive smartphone and tablet layouts, Light/Dark Mode, English and Bahasa Melayu, and locally bundled ingredient and recipe photo catalogs. Shared Preferences stores local settings. The JavaScript Worker uses the existing SQLite-backed Durable Object for admission control. The Durable Object and Android journal are separate stores.
 
 ## Firestore data and authorization
 
@@ -37,7 +230,7 @@ The internal key is `cafeId`. User-facing **Workspace** is a category label, and
 | `workspace_invitations/{invitationId}` | Backend-managed business and recipient binding, expiry, status and credential hash. |
 | `workspace_invite_requests/{id}`, `workspace_invite_limits/{id}` | Backend issuance receipts, duplicate guard and rate counters. |
 | `cafes/{cafeId}/membership_requests/{requestHash}`, `cafes/{cafeId}/membership_events/{eventId}` | Backend receipts and events for membership changes. |
-| `cafes/{cafeId}/saved_recipes/{recipeId}`, `cafes/{cafeId}/saved_recipe_requests/{requestHash}` | Shared Saved Recipes data and receipts defined in source. Production feature activation remains planned. |
+| `cafes/{cafeId}/saved_recipes/{recipeId}`, `cafes/{cafeId}/saved_recipe_requests/{requestHash}` | Shared Saved Recipes data and request receipts. The V22 client workflow is implemented; final production contract verification remains pending. |
 
 Firestore Rules enforce client scope. Worker code derives identity from Firebase tokens, rechecks current authorization, and enforces validated domain transactions because its trusted Firestore access has its own authority. Active verified Owners and Staff share standard inventory access. Membership administration remains Owner-only. Preserve scoped storage and keep legacy global data access disabled.
 
@@ -62,7 +255,7 @@ REAL clients default to SDK inventory. `VELORA_FIRESTORE_INVENTORY=false` select
 
 `functions/runtime/worker-entry.mjs` composes the Worker. `functions/backend/application.mjs` binds HTTP, Firebase identity and Firestore adapters to the domain logic in `functions/src`. The Worker serves business creation through `/workspace/create`, including the initial business preferences. Scoped reads use canonical membership. A separate post-setup business-settings mutation route is unverified in the current router. Any future shared settings writes require verified Owner authority.
 
-The Worker serves Team Management through `/staff/list`, invitation issue, redeem, revoke and reconcile through `/staff/*`, and removal through `/staff/remove`. Google access comes from the private `VELORA_GOOGLE_TOKEN_SOURCE` binding. The admission coordinator uses a SQLite Durable Object for project, pre-authentication and per-account limits. Pre-authentication and aged attributed permits have different reclamation windows. Preserve tracked OAuth settlement, the namespace and migration tag. Business Setup creates workspaces through the REAL Worker and keeps pending creation state in its recovery journal. The shared domains under `functions/src/` support the Worker and offline tests. Firebase callable entrypoints have been retired. The Menu UI remains gated while its Worker routes are retained.
+The Worker serves Team Management through `/staff/list`, invitation issue, redeem, revoke and reconcile through `/staff/*`, and removal through `/staff/remove`. Google access comes from the private `VELORA_GOOGLE_TOKEN_SOURCE` binding. The admission coordinator uses a SQLite Durable Object for project, pre-authentication and per-account limits. Pre-authentication and aged attributed permits have different reclamation windows. Preserve tracked OAuth settlement, the namespace and migration tag. Business Setup creates workspaces through the REAL Worker and keeps pending creation state in its recovery journal. The shared domains under `functions/src/` support the Worker and offline tests. Firebase callable entrypoints have been retired. Standalone Menu is cancelled. Menu-specific HTTP and domain files are absent from the V22 source inventory. Residual route references and shared consumers require final reconciliation before complete removal can be certified.
 
 ```mermaid
 sequenceDiagram
@@ -84,21 +277,23 @@ Brevo sends the credential for the existing redemption flow. A provider acknowle
 
 Staff removal atomically revokes both membership links and creates a matching audit event and receipt. The client records the original request in the platform journal before sending it. An unconfirmed request uses the Owner-scoped, read-only `/staff/remove/reconcile` endpoint. An absent receipt leaves the operation unconfirmed. The committed transaction's new receipt grants one Brevo attempt using the Staff UID's verified Firebase email and the canonical business name. Provider outcomes are logged without identifying details, and retries and reconciliation leave delivery alone. A Staff session fences workspace access as authority disappears and routes to Login when a canonical removal is confirmed.
 
-## Planned integrations
+## AI, Saved Recipes and remaining integrations
 
 ```mermaid
 flowchart LR
   User["Verified Owner or Staff"] --> Ask["Flutter recipe request"]
-  Ask --> API["Planned activation of protected AI routes"]
+  Ask --> API["Protected AI routes"]
   API --> Scope["Validate membership and pick scoped inventory context"]
   Scope --> Provider["Groq REST"]
   Provider --> Validate["Validate suggestion and return to Flutter"]
   Validate --> Save["Optional explicit save to the business library"]
 ```
 
-AI and Shared Saved Recipes have gated source paths. Production activation is planned. Use the [Saved Recipes contract](architecture/saved-recipes-contract.md) for roles, records, idempotency and lifecycle behavior.
+Discover AI and Shared Saved Recipes have implemented client workflows and protected backend source paths. Groq is the sole approved provider. Final live AI correctness, quota enforcement and production integration acceptance remain pending. Use the [Saved Recipes contract](architecture/saved-recipes-contract.md) for roles, records, idempotency and lifecycle behavior.
 
-Firebase Cloud Messaging and device-local notifications are planned for Smart Notifications. The repository includes local notification code, but end-to-end stock and membership delivery is unverified. Triggering push from direct Firestore mutations without Cloud Functions remains an open design decision. Cloudflare Pages Free is the planned HTTPS Web host.
+Foreground Alerts derive stock and expiry notices from scoped inventory. Background push delivery remains unverified.
+
+Cook Now deducts through the Worker’s protected recipe stock-out route when the Android client enables production qualification, the SDK server preflight and durable journal are available, and the Worker enables the matching route. The tracked Worker configuration specifies production; the README's four-flag Android build command omits the independent client qualification define. This source configuration does not establish the accepted APK flags or deployed Worker settings.
 
 ## Limited Offline Mode
 
@@ -114,26 +309,28 @@ flowchart LR
   Reconnect -->|Access invalid| Closed["Clear cached access"]
 ```
 
-The cache belongs to the verified session. Protected mutations require online authority. Android stores durable recovery in SQLite, and Web stores it in origin-scoped IndexedDB. Inventory and workspace-creation journals survive restart where supported. Recovery checks original evidence after verified resume or reconnect without automatically replaying an uncertain mutation. Signed-out or invalid sessions lose access to cached business data.
+Keep Android SQLite and compatibility code. `MainActivity` registers `AndroidSqliteJournalPlugin`, and Flutter uses the platform journal integration with `noBackupFilesDir/inventory-journal-v1.sqlite`. The journal persists pending operation identities before dispatch for Add Item, Edit Item, Stock In, Stock Out, inventory archive/restore, Saved Recipes mutations, Business Setup and journal-backed Staff operations. Cook Now uses it when production qualification is satisfied. Recovery checks original SDK evidence or protected REST outcomes during verified workspace and app lifecycle events. Commit `82ebe22b91caf8575b0a22387d5051e876a429d7` removed the dedicated Inventory Recovery button, bottom sheet and manual Check outcome workflow.
+
+Cloud Firestore remains the authoritative business database. SQLite stores operation recovery records. Limited Offline Mode allows read-only access to previously confirmed data within a verified session. Direct inspection of the accepted APK’s SQLite database and interrupted transaction recovery remain unverified.
 
 ## Configuration and development tools
 
-Public client configuration includes `VELORA_FIREBASE_PROJECT`, `VELORA_PUBLIC_ORIGIN`, `VELORA_FIRESTORE_INVENTORY` and `VELORA_PROFILE_AVATAR_UPLOAD`. Keep all four canonical release flags in the README. The approved local Web profile uses the explicit localhost opt-in for `http://localhost:58561`. Keep production frontend origin policy separate from local acceptance configuration.
+Public Android configuration includes the Firebase project, Worker origin, direct inventory toggle and avatar upload toggle. The README records the baseline build command and separate Cook Now qualification. Chrome is an internal development profile.
 
 - `BREVO_API_KEY` is a Worker Secret. `BREVO_SENDER_EMAIL` and `BREVO_SENDER_NAME` are server-side sender settings.
-- The planned Groq API key (`GROQ_API_KEY` in requirements) is read by the existing gated adapter as `VELORA_GROQ_API_KEY`. Resolve the exact operational binding name before activation and keep the value in Worker Secrets.
+- Groq credentials belong exclusively in server-side Worker Secrets. The tracked adapter reads the VELORA_GROQ_API_KEY binding. Deployed binding parity remains a separate live check. Never expose credential values.
 - Provider secrets and Google service credentials belong server-side. The user configures them manually.
 
 For local verification, use strict Flutter Analyze, offline Flutter test doubles, the default Node regression and targeted offline Worker and HTTP tests. Emulator launchers and direct client workspace bootstrap tools belong to historical qualification. The static recipe presentation and explicit offline recipe test doubles do not select a provider.
 
-## Future repository layout (proposal, not current paths)
+## Historical repository layout proposal (ON HOLD; not current paths)
 
-This is the agreed target for the [repository maintenance milestones](ROADMAP.md#agreed-repository-maintenance-plan). Existing source paths and entrypoints remain authoritative until a batch is approved and verified.
+This historical proposal is retained for reference only. Repository restructuring is on hold and is not authorized by this document. Existing source paths and entrypoints remain authoritative.
 
 | Area | Future organization |
 | --- | --- |
 | Flutter | Keep `lib/main.dart`. Use `lib/app/` for bootstrap and navigation and `lib/features/` for Auth, Workspace, Dashboard, Inventory and Stock, Team and Staff invitations, Suggestions and Saved Recipes, Notifications, and Settings. Keep shared theme, Firebase startup and recovery infrastructure in `lib/core/`. Favor flat feature folders until a split helps navigation. |
-| Backend | Group domains and their HTTP handlers by workspace, inventory, staff, menu and recipes under `functions/features/`. Keep Worker entrypoints and configs under `functions/runtime/`, shared adapters under `functions/backend/`, and preserve the retained release tooling and runtime contracts. |
+| Backend | Group domains and their HTTP handlers by workspace, inventory, staff and recipes under `functions/features/`. Keep Worker entrypoints and configs under `functions/runtime/`, shared adapters under `functions/backend/`, and preserve the retained release tooling and runtime contracts. |
 | Tests | Mirror feature ownership under `test/` and `functions/test/`. Keep shared helpers and fixtures recognizable and distinguish offline contract tests from browser, device and historical emulator qualification. |
 | Assets | Keep shipped images under `assets/images/` and approved design references outside the bundle, such as under `docs/design/`. Preserve launcher inputs and platform icons. |
 | Docs and tools | Keep canonical paths stable. Keep Firebase runbooks in `docs/firebase/` and design contracts in `docs/architecture/`. Group `tool/` scripts by purpose when their consumers can move with them. |

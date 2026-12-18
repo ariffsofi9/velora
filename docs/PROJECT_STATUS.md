@@ -1,12 +1,33 @@
 # VELORA project status
 
+## Current V22 checkpoint
+
+- V22 source: `80e7e7cbe3ee4b56ffe745d08aa37b80db7dd749`, `ariffsofi9/velora` main. The application checkpoint was previously synchronized.
+- Core workflows are implemented. Global UI/UX and the V22 Invite Staff refinement are approved and locked.
+- Recorded V22 results: **6/6 physical Android acceptance checks** and **271 regression tests passed**. These are existing checkpoint records.
+- The FYP technical reference audit, platform decision and SQLite source dependency audit are complete.
+- Foreground Alerts are implemented; background push and deployed source parity remain unverified. Cook Now deductions require client and Worker production qualification.
+- V22 is frozen. FYP Report Writing is current and V23 is on hold. [Roadmap](ROADMAP.md) records the remaining final-release work.
+
+Android smartphones are the primary platform. Android tablets are an approved supported target with physical acceptance pending. iOS is cancelled. Web is excluded from FYP deliverables. Chrome is for internal development preview and testing only.
+
+Accepted APK record: `VELORA-V22.apk`, `com.example.velora`, version `1.0.0`, build `22`, SHA-256 `F96FD9A7AA3CB63C87CE8D53F5C84C4D5A687FBA68E21D5A5DD08A0DF8E04D30`. The documentation reconciliation did not reverify APK bytes, signer or embedded build flags.
+
+## User-confirmed physical Android inventory and offline test
+
+The user confirmed **10 passed, 0 failed** for the physical Android Inventory Persistence & Limited Offline Consistency Test. Login succeeded. The user added 10 pcs, recorded one Stock History transaction for Stock Out of 2 pcs, and confirmed a final balance of 8 pcs. The app restarted successfully and still showed 8 pcs. Limited Offline Mode and internet reconnection worked, and inventory and history remained consistent. This evidence covers persistence and offline consistency. Direct SQLite inspection and interrupted transaction recovery remain unverified.
+
+## Dated historical records
+
+The following results relate to earlier checkpoints and artifacts. They preserve earlier requirements, implementation and verification history. The current V22 scope, APK identity and acceptance appear above.
+
 ## Module 08 global typography, 2026-12-13 MYT
 
 Plus Jakarta Sans is the global application font in Light and Dark Mode. Flutter bundles the original Regular (400), Medium (500) and Semibold (600) TrueType files and their SIL Open Font License 1.1 copyright notice. The files come from the [pinned Tokotype upstream source](https://github.com/tokotype/PlusJakartaSans/tree/163c006ff169bbb932757276b98a26f36a1409d8).
 
 Manual Chrome acceptance covers English and Malay, mobile widths, enlarged text, keyboard insets, dialogs and bottom sheets, and the signed-in Owner and Staff paths. Cook Now confirmation remains disabled pending live qualification.
 
-## Current checkpoint, 2026-12-03 MYT
+## Historical checkpoint, 2026-12-03 MYT
 
 | Checkpoint | Observed state |
 | --- | --- |
@@ -17,7 +38,7 @@ Manual Chrome acceptance covers English and Malay, mobile widths, enlarged text,
 | Firestore Rules | The tracked local source uses the recorded `3ed9aa40-01b6-42d4-b490-5be6bf509376` candidate plus verified-email checks for general workspace reads and membership-mapping reads. Owner bootstrap remains on the Worker. Local source SHA-256 `D6B3E0EE56AE314B39E6EA2E6ABF7487AFDD980663262CA3AB437551676E6702`. Production parity requires separately approved publication and acceptance. |
 | Current and next milestones | Complete manual legacy retirement and offline source verification, then save the cleanup checkpoint to GitHub. Groq, DeepSeek, Shared Saved Recipes, Smart Notifications and final smartphone acceptance remain separate milestones. |
 
-The [master roadmap](ROADMAP.md#development-sequence) records the release order and deferred platforms.
+The [master roadmap](ROADMAP.md#on-hold) records the release order and deferred platforms.
 
 The shared Flutter app uses Firebase Authentication, business-scoped Firestore and SDK inventory transactions. It includes setup, dashboard, inventory search, filters and sorting, stock and activity histories, profile, verified Team Management and Limited Offline Mode. The Worker handles protected provisioning and Staff operations, Brevo sends transactional invitations, and journals preserve uncertain outcomes. See the [architecture](ARCHITECTURE.md), [specification](SPEC.md) and [roadmap](ROADMAP.md).
 
@@ -29,7 +50,7 @@ The user reported completing Brevo sender verification, key generation and Dashb
 
 The supported startup rejects retired Firebase Emulator and demo settings before initialization. Business Setup uses the protected Worker for REAL workspace creation. Offline recipe tests use injected fixtures and the app retains a static sample preview. The indexed journal and the direct Firestore inventory path remain part of the shared application.
 
-The workspace, Staff and Team emulator deletions predate this pass. Linked AI1, AI1 Mock and Recipe Connectivity harness files await manual retirement. Flutter uses explicit transport injection for retained offline adapter tests. The Flutter callable plugin and the Node Rules emulator test dependency have been removed from the tracked package graphs. The legacy Node callable entry point still has SDK and test consumers. See the [roadmap](ROADMAP.md#agreed-repository-maintenance-plan).
+The workspace, Staff and Team emulator deletions predate this pass. Linked AI1, AI1 Mock and Recipe Connectivity harness files await manual retirement. Flutter uses explicit transport injection for retained offline adapter tests. The Flutter callable plugin and the Node Rules emulator test dependency have been removed from the tracked package graphs. The legacy Node callable entry point still has SDK and test consumers. See the [roadmap](ROADMAP.md#earlier-repository-maintenance-plan).
 
 Strict Flutter Analyze passed. The affected Flutter regression passed 1,806 tests with zero failures and zero skips. The default offline Node regression passed 387 tests, and the targeted Worker and HTTP regression passed 545 tests. Both Node runs had zero failures and zero skips. These results cover the local source. A fresh Android release build and final smartphone acceptance remain pending.
 

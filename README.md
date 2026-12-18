@@ -1,13 +1,15 @@
 # VELORA
 
-VELORA is a Flutter and Dart inventory application for cafés, bakeries and restaurants. Android smartphones are the primary release target. Tablet acceptance is deferred, and Web and iOS are optional release targets.
+VELORA is a Flutter and Dart AI smart inventory mobile application for food and beverage businesses. Android smartphones are the primary platform. Android tablets are an approved supported target with physical acceptance pending. iOS is cancelled. Web is excluded from FYP deliverables. Chrome is for internal development preview and testing only.
 
 ## Current application
 
-- Verified Owners and Staff manage workspace inventory, stock changes and histories. The app also provides a dashboard, profile and Limited Offline Mode.
-- Firebase Authentication and Firestore run on the Spark plan. Firestore SDK transactions are the default for REAL inventory writes. The protected HTTPS rollback path and persistent recovery journals preserve the original operation identity and transport.
-- The Cloudflare Worker handles protected workspace creation and Staff management, including invitations and removal. Brevo delivers transactional email. Active Worker source and shared domains live in `functions/`.
-- Discover, provider-backed recipe generation and Shared Saved Recipes remain gated. The local recipe preview and inventory insights are available independently. Menu remains gated.
+- V22 UI/UX and approved functionality are locked. FYP Report Writing is current and V23 development is on hold.
+- Firebase Authentication and Cloud Firestore use the approved Spark architecture. Canonical Owner and Staff membership isolates workspace records. Ordinary inventory changes use direct Firestore SDK transactions.
+- Cloudflare Workers hosts the protected JavaScript HTTPS REST API with Durable Object admission control. It handles workspace creation, Staff management, Groq generation and Shared Saved Recipes. Brevo sends transactional email.
+- Discover uses Groq model `openai/gpt-oss-20b`, Smart Cache, recipe history and integrated Restock Suggestions. Local ingredient and recipe catalogs provide photos. Foreground Alerts are implemented; background push delivery remains unverified.
+- Kotlin integrates the Android SQLite journal for durable recovery. Cloud Firestore holds authoritative business data and Limited Offline Mode is read-only. Flutter supports Light and Dark Mode and English and Bahasa Melayu, with Shared Preferences for local settings.
+
 
 ## Local verification
 
@@ -21,9 +23,9 @@ Firebase Emulator and demo profiles are retired. The historical runbooks documen
 - [Release roadmap](docs/ROADMAP.md)
 - [Product specification](docs/SPEC.md)
 
-## Canonical REAL Android build
+## REAL Android development build
 
-Use all four accepted build configuration flags.
+Use the existing Flutter SDK and dependencies with the Android Gradle toolchain. The command below records the four baseline public configuration flags.
 Omitting the avatar upload flag selects the legacy profile editor.
 
     flutter build apk --release --no-pub --dart-define=VELORA_FIREBASE_PROJECT=velora-73222 --dart-define=VELORA_PUBLIC_ORIGIN=https://rest-api.velora-smart-inventory.workers.dev --dart-define=VELORA_FIRESTORE_INVENTORY=true --dart-define=VELORA_PROFILE_AVATAR_UPLOAD=true
@@ -32,6 +34,6 @@ Firebase Spark, direct Firestore inventory and Cloudflare Workers REST remain th
 
 Keep the profile avatar flag enabled for the improved profile editor and dashboard avatars.
 Never place provider API keys in Dart defines or mobile source code.
-Do not enable unapproved AI flags.
+Discover and Saved Recipes use their supported REAL configuration. The baseline command omits the independent Cook Now client flag. A qualified production Cook Now build requires `VELORA_COOK_NOW_QUALIFICATION=production`, direct SDK preflight, durable storage and a matching Worker configuration. Check the approved build record before reproducing an APK; the accepted V22 embedded flags and signer were not reverified.
 Preserve a verified working APK before rebuilding.
 Use in-place installation without uninstalling or clearing app data.

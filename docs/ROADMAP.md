@@ -1,21 +1,41 @@
 # VELORA roadmap
 
-Use the [specification](SPEC.md) for release requirements, the [architecture](ARCHITECTURE.md) for boundaries, and [project status](PROJECT_STATUS.md) for verified builds, deployment and acceptance.
+Android smartphones are the primary platform. Android tablets are an approved supported target with physical acceptance pending. iOS is cancelled. Web is excluded from FYP deliverables. Chrome is for internal development preview and testing only.
 
-## Development sequence
+## Completed and locked
 
-The REAL Android smartphone is the first release and UAT target. Firebase Spark provides Auth and direct Firestore inventory transactions, with Limited Offline Mode for supported read and recovery workflows. The Cloudflare REST API remains the trusted backend for protected operations.
+- Core Application Development, Global UI/UX Refinement and V22 Invite Staff Refinement.
+- V22 Physical Android Acceptance and V22 GitHub Checkpoint.
+- FYP Technical Reference Audit, Final Platform Scope Decision and SQLite & Recovery Dependency Audit.
+- Physical Inventory & Offline Consistency Test.
 
-1. **Stable checkpoint reconciliation and manual GitHub save.** Use the existing user-reported REAL smartphone functional acceptance as the checkpoint baseline. Review Rules source parity and the exact staging manifest.
-2. **Manual cleanup, reference repair and validation.** Finish the linked legacy retirement batch and verify the narrowed dependency graph. Preserve release evidence and journals, then manually save the validated cleanup.
-3. **Groq primary, DeepSeek fallback and Shared Saved Recipes.** Complete Discover using authorized workspace inventory, the existing Worker issue and generate flow, explicit recipe saves, and Owner archive and restore.
-4. **Smart Notifications and final optimization.** Verify low stock, out of stock, near expiry, expired items and delivery. Use locally bundled Plus Jakarta Sans for global typography in both themes. Refine startup responsiveness, UI polish and API and Firestore usage.
-5. **Final REAL Android smartphone acceptance.** Verify Auth, Owner and Staff lifecycle, workspace isolation, inventory, both providers, Saved Recipes, notifications, Profile, offline behavior, startup and themes.
-6. **UAT, survey and FYP completion.** Prepare the stable Android APK, installation instructions, UAT scenarios, survey, feedback analysis and FYP documentation.
+## Current
 
-Tablet acceptance is deferred. iOS and Web are optional. Public app-store publication, advanced forecasting and costing are deferred.
+FYP Report Writing is the current priority. This documentation checkpoint covers Final V22 Documentation Reconciliation and documentation-only GitHub synchronization. Synchronization is complete once the documentation commit is verified on remote `main`. Final-release GitHub synchronization remains on hold.
 
-### Hallmark design foundation and review
+## On hold
+
+1. V23 AI Logic & Groq Prompt Audit.
+2. Natural Recipe Naming in English and Malay.
+3. Recipe Accuracy & Ingredient Validation.
+4. Near-expiry Ingredient Priority.
+5. Exact Daily AI Quota of 20 Generations.
+6. Recipe Photo Matching & Coverage.
+7. Smart Cache & Quota Efficiency.
+8. Final AI Functionality Acceptance.
+9. Architecture & Repository Reconciliation.
+10. Obsolete Code, Assets & Dependencies Cleanup.
+11. Approved Firebase & Database Cleanup.
+12. Final Regression & Security Verification.
+13. Final Smartphone & Tablet Physical Acceptance.
+14. Final GitHub Synchronization.
+15. Final FYP APK & Simplified Handover.
+
+## Historical design, maintenance and verification records
+
+These records preserve earlier decisions and observations. Platform release proposals, provider fallback, historical Inventory Recovery controls and rollout actions in this section are superseded by the current V22 scope. They remain here as dated project history.
+
+## Hallmark design foundation and review
 
 Material Design 3, the VELORA theme tokens and the responsive sizing and density contract guide Stage A. Use local Flutter layout constraints, accessible touch targets, text scaling and real F&B workflows to set proportions. The warm-brown reference may inform color and mood only. The warm mocha, soft beige and neutral palette remains the design direction.
 
@@ -34,16 +54,16 @@ Review Login, Dashboard, Inventory and Appearance before extending the redesign.
 
 Use Matt Pocock Skills for later architecture, maintainability and handover. Reserve Flutter Trim for cleanup analysis. Simplify Codebase remains optional.
 
-## Agreed repository maintenance plan
+### Earlier repository maintenance plan
 
-Place new code with its owning feature and follow existing conventions. Keep the active Flutter and Worker layout while it serves its current callers. Treat the [future layout](ARCHITECTURE.md#future-repository-layout) as historical planning for larger changes.
+Place new code with its owning feature and follow existing conventions. Keep the active Flutter and Worker layout while it serves its current callers. Treat the [future layout](ARCHITECTURE.md#historical-repository-layout-proposal-on-hold-not-current-paths) as historical planning for larger changes.
 
 1. Keep the completed unused Dart-file deletions, design asset moves and workspace, Staff and Team emulator retirement. Preserve the active Recent Activity card and canonical expiry policy.
 2. Retire the remaining AI1, AI1 Mock and Recipe Connectivity tooling together. The AI1 Mock test consumes the Recipe Connectivity Web smoke harness. Keep shared recipe validation, portable smoke checks and offline presentation tests.
 3. Retire remaining callable wrappers only after migrating their offline consumers and reviewing the Firebase deployment configuration. Keep active Worker routes, dependency manifests, Rules and recovery data.
 4. Verify the post-retirement source, package graph and Android release separately. Preserve historical progress and final acceptance evidence. Review unrelated local artifacts after smartphone acceptance and GitHub verification.
 
-## Platform scope and prior acceptance evidence
+### Earlier platform planning and acceptance evidence
 
 Use the shared Flutter source for supported targets and retain platform adapters for storage, lifecycle and notifications. For optional Web work, the local REAL Chrome workspace profile may explicitly opt in to `http://localhost:58561`. Keep that opt-in disabled in production Web builds.
 
@@ -64,7 +84,7 @@ The user reported REAL Chrome invitation issuance and inbox delivery. The latest
 
 ## Historical approval and planning notes
 
-The notes below preserve earlier sequencing and phase assessments. Use the development sequence above for current plans.
+The notes below preserve earlier sequencing and phase assessments. Use the current V22 milestones above for sequencing.
 
 ### Approved Firebase-first direction, 2026-11-28
 

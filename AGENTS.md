@@ -15,7 +15,7 @@ VELORA is a Flutter-based smart inventory and AI recipe recommendation applicati
 - Backend: Cloudflare Worker
 - Worker name: rest-api
 - Worker endpoint: https://rest-api.velora-smart-inventory.workers.dev
-- AI providers: Gemini primary, Groq conditional fallback
+- AI provider: Groq only, with model openai/gpt-oss-20b. Gemini, DeepSeek and cross-provider fallback are cancelled.
 - Email provider: Brevo
 
 Keep the application practical, maintainable, secure and suitable for FYP requirements. Avoid unnecessary enterprise-level complexity, paid infrastructure and architectural expansion.
@@ -132,6 +132,12 @@ Do not restore legacy global inventory services.
 
 Batch Management and Automatic FEFO are cancelled features. Preserve necessary expiry validation and existing shared dependencies until obsolete implementations can be safely removed.
 
+### Android recovery
+
+Keep Android SQLite and compatibility code. `MainActivity` registers `AndroidSqliteJournalPlugin`, and Flutter uses the platform journal integration with `noBackupFilesDir/inventory-journal-v1.sqlite`. The journal persists pending operation identities before dispatch for Add Item, Edit Item, Stock In, Stock Out, inventory archive/restore, Saved Recipes mutations, Business Setup and journal-backed Staff operations. Cook Now uses it when production qualification is satisfied. Recovery checks original SDK evidence or protected REST outcomes during verified workspace and app lifecycle events. Commit `82ebe22b91caf8575b0a22387d5051e876a429d7` removed the dedicated Inventory Recovery button, bottom sheet and manual Check outcome workflow.
+
+Cloud Firestore remains the authoritative business database. SQLite stores operation recovery records. Limited Offline Mode allows read-only access to previously confirmed data within a verified session. Direct inspection of the accepted APK’s SQLite database and interrupted transaction recovery remain unverified.
+
 ## 7. UI/UX Design System
 
 Follow the approved VELORA design system:
@@ -192,9 +198,9 @@ Do not restore rejected designs or obsolete pages as default implementations.
 
 Discover AI uses the existing secure, workspace-scoped backend implementation.
 
-Gemini is the primary provider.
+Groq is the sole approved AI provider.
 
-Groq is the conditional fallback only after a confirmed Gemini HTTP 429 response and fresh authorized fallback admission.
+Do not restore dual-provider routing or automatic cross-provider fallback.
 
 Preserve:
 
@@ -204,7 +210,7 @@ Preserve:
 - Actual inventory ingredient matching.
 - Valid ingredient IDs, quantities and units.
 - Available stock and expiry validation.
-- Shared recipe validation across providers.
+- Canonical recipe validation for Groq responses.
 - Valid sibling recipes when other generated recipes are invalid.
 - Secure quota accounting.
 - Smart Cache.
@@ -214,29 +220,22 @@ Preserve:
 - Saved Recipes with simple list, search and deletion.
 - Integrated Restock Suggestions.
 
-Do not introduce DeepSeek or another provider without explicit approval.
+Gemini and DeepSeek are cancelled. Do not restore them or introduce another provider without explicit approval.
 
 Do not automatically retry unknown or uncertain provider failures.
 
-Do not use Groq fallback for arbitrary timeouts, authentication failures or validation failures.
+Preserve secure failure handling, quota settlement and request recovery. Do not automatically retry uncertain failures.
 
 Never expose provider credentials in Flutter source code, client configuration, APK files, logs or GitHub.
 
 ### Current Discover AI Status
 
-- Secure generation implementation: IMPLEMENTED
-- Generate 1–3: IMPLEMENTED
-- Smart Cache: IMPLEMENTED
-- Recipe Diversity: IMPLEMENTED
-- Recipe Photos: IMPLEMENTED
-- Live generation: BLOCKED
-- Live cache, diversity and photo acceptance: PENDING
-
-The current reported blocker is HTTP 404 from the AI issue and generation endpoints.
-
-Inspect Worker runtime configuration, route registration, feature gates and secret binding names before replacing credentials or changing providers.
-
-Do not assume that the existing API keys are invalid or that provider quota has been exhausted.
+- Approved provider architecture: Groq only.
+- Accepted application baseline: V22.
+- Remaining refinement and acceptance must follow the latest approved roadmap.
+- Historical HTTP 404 and Gemini runtime blockers must not be treated as current without fresh evidence.
+- Verify actual provider routing, recipe generation, Smart Cache, diversity, photos and related acceptance evidence before assigning completion.
+- Preserve existing working functionality and do not repeat completed repairs without a confirmed defect.
 
 ## 10. Smart Cache and AI Quota
 
@@ -255,12 +254,14 @@ Preserve:
 Expected provider usage:
 
 - Eligible cache hit: zero provider requests.
-- Normal generation: one Gemini request.
-- Authorized HTTP 429 fallback: one Gemini request and one Groq request.
+- Normal generation: one authorized Groq request, subject to the verified runtime contract.
+- Cross-provider fallback: cancelled. Preserve approved quota and failure handling.
 
 Do not regenerate recipes unnecessarily.
 
 Do not consume production AI quota for routine automated tests.
+
+V22 uses separate issued-ticket, admitted provider-slot and successful-recipe counters, with reset at 00:00 UTC / 08:00 MYT. Exact 20 daily generations remains on hold for V23. Foreground Alerts are implemented; background push delivery remains unverified.
 
 ## 11. Recipe Photos
 
@@ -278,9 +279,9 @@ Do not add unnecessary runtime image APIs, paid image services or AI image gener
 
 ## 12. Simplified Cook Now
 
-Status: APPROVED SCOPE — IMPLEMENTATION UPCOMING.
+Status: approved bottom-sheet workflow. Deduction requires the Android production qualification, an SDK preflight, durable storage and the qualified Worker REST route. The accepted APK flags and deployed configuration require separate verification.
 
-Implement only after Discover AI live acceptance.
+Preserve the existing Cook Now implementation. Reopen only confirmed defects or explicitly authorized refinements.
 
 Use a single bottom sheet with:
 
@@ -320,6 +321,11 @@ Do not restore:
 - Retired demo and staging application profiles.
 
 Remove obsolete implementations only after verifying references, dependencies and regression coverage.
+
+- Standalone Menu Management and dedicated cooking timers are cancelled.
+- Inventory CSV export and the redundant Available Ingredients strip were removed from the approved UI.
+
+The Worker replaces the Firebase Cloud Functions deployment for privileged operations under the Spark-only billing constraint. Cloud Run is retired as an active host candidate.
 
 ## 14. Firebase and Backend Policies
 
@@ -403,7 +409,7 @@ A pattern-based secret scan is not a complete Git history or credential audit.
 
 ## 17. Final Cleanup
 
-Perform cleanup after remaining functionality and global verification are completed.
+Perform scoped cleanup after relevant functionality is verified. Final repository cleanup follows remaining acceptance and global verification.
 
 Cleanup scope includes:
 
@@ -426,88 +432,56 @@ Keep AGENTS.md, docs/PROJECT_STATUS.md, docs/ROADMAP.md and README.md accurate.
 
 Remove VELORA_PROGRESS.md after confirming that no active tooling depends on it.
 
-## 18. Latest Verified Development Checkpoint
+## 18. Latest verified implementation and acceptance checkpoint
 
-Date: 14 December 2026
+V22 application source checkpoint: `80e7e7cbe3ee4b56ffe745d08aa37b80db7dd749` on `ariffsofi9/velora` main. The V22 GitHub checkpoint was synchronized. The recorded V22 outcomes are 6/6 physical Android checks and 271 regression passes. The separate user-confirmed inventory and offline consistency test recorded 10 passes and zero failures. See [Project Status](docs/PROJECT_STATUS.md) for attribution and limits.
 
-GitHub repository: ariffsofi9/velora
+Accepted APK record: `VELORA-V22.apk`, `com.example.velora`, version `1.0.0`, build `22`, SHA-256 `F96FD9A7AA3CB63C87CE8D53F5C84C4D5A687FBA68E21D5A5DD08A0DF8E04D30`. The documentation reconciliation did not reverify APK bytes, signer or embedded build flags.
 
-Branch: main
+Preserve the accepted APK and existing unrelated work, including the local Wrangler cache.
 
-Verified commit:
+## 19. Master plan and documentation maintenance
 
-b712636f6bb40c7e2ae95a6f1592f7a08ed09e7d
+[Roadmap](docs/ROADMAP.md) records completed milestones and the ordered on-hold work. FYP Report Writing is current. V22 remains frozen and V23 is on hold. Treat documentation synchronization and eventual final-release synchronization as separate milestones.
 
-Checkpoint results:
+Update the relevant existing documents for every approved scope, architecture or progress change. Use AGENTS.md for constraints, Architecture for implementation and decision history, Project Status for evidence, Roadmap for milestones, Specification for mobile requirements, and README for the overview and setup.
 
-- Files committed: 195
-- Flutter Analyzer: PASS
-- Staged whitespace check: PASS
-- Scoped secret scan: PASS
-- Blocked credential matches: 0
-- GitHub push and remote verification: PASS
-- Release APK build: PASS
-- Staff Onboarding: LOCKED
-- Firebase deployment: NONE
-- Cloudflare deployment: NONE
-- Firebase Rules changes: EXCLUDED
-
-APK location:
-
-C:\Users\23000\OneDrive\Desktop\VELORA.apk
-
-APK size: 65.54 MB
-
-APK SHA256:
-
-F1CBD6E7F6A045004B6D2B3CC0CDB6FCF1E795D752B8EA650BFB766BC2492167
-
-Checkpoint backup:
-
-C:\Users\23000\AppData\Local\VELORA-Checkpoints\20261214-080830-321
-
-This is a development checkpoint, not the final production release.
-
-The local worktree still contains uncommitted changes. Preserve and inspect them before further development.
-
-## 19. Remaining Master Plan
-
-Continue in the following approved order:
-
-1. Gemini Runtime Fix.
-2. Discover AI Live Acceptance.
-3. Smart Cache, Recipe Diversity and Recipe Photo live verification.
-4. Simplified Cook Now implementation and verification.
-5. Final Global UI/UX and Functional Verification.
-6. Final Bug Fixing and Regression Testing.
-7. Final Codebase Cleanup.
-8. Backend Cleanup.
-9. GitHub Repository Cleanup.
-10. Computer Cleanup.
-11. Final GitHub Commit and Push.
-12. Final VELORA.apk Build.
-13. Android Real Device Acceptance.
-14. User Acceptance Testing and User Survey.
-15. FYP Documentation and Final Submission.
-
-Do not reopen completed design reviews or locked functionality unnecessarily.
 
 ## 20. Communication and Reporting
 
-Provide concise, practical instructions suitable for manual PowerShell execution.
+Development uses manual PowerShell through VS Code Terminal. Codex is no longer part of the approved development workflow.
 
-Prefer one consolidated command for multiple related tasks when safe.
+Prefer consolidated commands covering related changes when safe.
 
-After each execution report:
+Before implementation:
 
-- Identify confirmed successes and failures.
-- Update the master plan.
-- Distinguish implementation from live verification.
-- Report remaining blockers and verification limitations.
-- Preserve approved scope decisions.
-- Wait for the user's instruction before starting the next implementation phase.
+- Read the latest approved Master Plan and docs/ARCHITECTURE.md.
+- Read AGENTS.md, docs/PROJECT_STATUS.md and docs/ROADMAP.md.
+- Inspect actual source and the latest verified terminal reports.
+- Report conflicts before proceeding.
+- Protect unrelated files and preserve the accepted APK.
+- Use verified backups and scoped rollback protection.
 
-Never invent progress, conceal errors or claim that local source and deployed runtime are identical without verification.
+After every development execution, report:
+
+- MODIFY: Exact files and reasons.
+- REMOVE: Exact obsolete components and reasons.
+- ADD: Approved additions.
+- KEEP: Protected functionality, UI/UX and architecture.
+- GITHUB: Repository and synchronization status.
+- FIREBASE & BACKEND: Database, security and deployment impact.
+- RISKS & BLOCKERS: Unresolved issues and limitations.
+- ROLLBACK: Verified recovery procedure.
+
+Maintain docs/ARCHITECTURE.md and AGENTS.md whenever approved plans, architecture, scope, implementation status or development progress changes.
+
+Record previous decisions, replacement decisions, additions, modifications, cancellations, removals and reasons. Keep planned changes separate from verified results.
+
+Reconcile docs/PROJECT_STATUS.md, docs/ROADMAP.md and README.md when their documented status becomes outdated.
+
+Continue with the next appropriate scoped command unless explicit approval, clarification or physical acceptance is required.
+
+Never invent progress, conceal errors or assume deployed runtime matches local source.
 
 ## Strict UI/UX and Functional Lock Policy
 
@@ -527,20 +501,9 @@ Never invent progress, conceal errors or claim that local source and deployed ru
 - Preserve authentication, workspace isolation, stock integrity,
   transaction atomicity, and idempotency.
 
-### Current authorized repair scope
+### Current execution scope
 
-- Exact confirmed automated regression failures.
-- Item History automatic quantity display.
-- Remaining confirmed quantity display inconsistencies.
-- AI ingredient quantity validation.
-- Invalid saved recipe handling without silently changing quantities.
-- Cook Now production transaction diagnosis and repair.
-
-All unrelated approved components remain LOCKED.
-Discover AI live generation and recipe thumbnail recovery remain deferred.
-Android APK distribution uses manual WhatsApp installation.
-ADB is not required for the approved acceptance workflow.
-
+V22 application development is frozen during FYP Report Writing. Source repairs, cleanup and V23 development require a separately approved scope.
 
 ## Strict Codebase Simplification Policy
 
