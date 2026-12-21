@@ -108,7 +108,13 @@ V23-G consolidates the V23-F through V23-F3 evidence in the six existing documen
 
 - Canonical backend regression passed 776/776. The separate three-version fake-store transition test passed 1/1. All three Wrangler 4.173.1 dry-run builds passed. Syntax checks passed. The initial request-budget failure was resolved by including the control in the existing batch read.
 - `functions/test/ai-quota.test.js` covers invalid control state, atomic closure, generation fencing, reopening and legacy overlap. `functions/test/shared-application.test.mjs` verifies zero charge and dispatch on closure, original result recovery and continued Saved Recipes and Staff access.
-- GitHub publication is pending remote verification. No production control record, operator route, upload or deployment was created. FYP Report Writing remains open and final release remains on hold.
+- V23-I GitHub publication was verified at `0682ade206337f0dabab08e078a561e5d1deec36`. No production control record, operator route, upload or deployment was created. FYP Report Writing remains open and final release remains on hold.
+
+## V23-J production cutover checkpoint
+
+- Repository and external artifacts verified. Production metadata readback matched the existing deployment and its 100 percent allocation.
+- Task 03 blocked. No supported production operator invocation for the generation-checked setter was established. Control state, generation and fresh opening-day quota remain unknown. Tasks 04 through 13 were not executed. No production quota was consumed.
+- V23-J documentation publication awaits remote verification. Production cutover, physical acceptance and final release remain on hold.
 
 ## User-confirmed physical Android inventory and offline test
 

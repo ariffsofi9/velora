@@ -262,6 +262,12 @@ First qualify and install a compatible bridge under separate approval, prove unc
 
 The external workspace `C:/Users/23000/AppData/Local/VELORA/Backups/velora-v23i-02e66bd3-476b-4140-a618-38f4cff2a338` includes reproducible source patches against `0c3b5bafdc65d65d50f48ca5785cde5c3b9f20d5`, verified input and output manifests, and Wrangler 4.173.1 dry-run bundles. Worker module hashes are `9fdad053cbb7a4a0a981fc9d0a949d18895adffc104f39652e403919162370be` (canonical), `595d79345e633e792c8fbf5c5cf11386b30ec21a6baff3aad4c02f18ac153eda` (bridge) and `b8417c66ba8f3f4161c050a8c8d2a70d9da0e993e824cfebbc756eae4dac632b` (rollback).
 
+### V23-J operator gate
+
+**KEEP / LOCK** the existing production deployment. Cloudflare readback showed `rest-api` in `real` at 100% on version `1c72699d-347b-4e7b-85ce-eb83314f1596`, deployment `b8e9dfd0-b2ad-4eb2-a6b2-8ee21721fcfc` created 2026-12-16T08:39:52.292587Z. Compatibility settings, the existing AdmissionCoordinator namespace, Google token-source service, Firebase project, Groq secret binding presence and Discover, Saved Recipes and Cook Now feature gates matched the expected target. The three V23-I module hashes and archived input manifests passed verification.
+
+**DEFER** production mutation. `functions/src/ai-quota.js:147` implements a trusted library setter. No supported authorized production caller was identified. Firebase Console read access does not prove generation-checked write authority. The control record state and generation remain unknown. No bridge or candidate was uploaded, no traffic was switched and no fresh quota or receipt snapshot was requested. First qualify an approved existing trusted execution and readback path bound to the production project and verified operator. Then resume initialization, convergence, closure, exact quota reconciliation and activation gates in order. No unrelated settings or recovery paths changed.
+
 ## Legacy source and documentation reconciliation
 
 The following paths remain in the supplied V22 source inventory.
