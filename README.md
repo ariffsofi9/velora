@@ -15,6 +15,8 @@ The scoped final cleanup removed an unreferenced Dashboard style helper. Existin
 
 Final system verification at `ac294924a8518f21498f3da36285359ff3f8821a` recorded 1134 Flutter passes, 4 opt-in screenshot skips, 1,294 backend passes and clean Flutter analysis. Approved UI/UX, functionality and architecture remain under permanent full lock. These are local results. Production AI acceptance is deferred and final release is on hold.
 
+The read-only production AI compatibility checkpoint confirmed the existing Worker at 100% traffic. Version metadata does not establish V23 locale, one-serving, quota or receipt parity. The V23 APK remains on hold pending backend compatibility.
+
 ## Local verification
 
 Use the installed SDK and dependencies. Run `flutter analyze --no-pub --fatal-infos --fatal-warnings` from the repository root, and `flutter test --no-pub` with the desired offline test files. Run `npm test` from `functions/` for the default Node regression. The Worker and HTTP tests can also be run explicitly with `node --test` and their offline test paths.

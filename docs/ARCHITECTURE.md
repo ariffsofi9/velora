@@ -300,6 +300,12 @@ Source and mocked tests support locale binding, one-serving declarations, struct
 
 **KEEP / FULL LOCK** approved UI/UX, functionality and architecture. Source readback confirmed the Android SQLite journal registration and no-backup database path, Web recovery consumer imports, inventory quantity policy compatibility, tracked Firestore Rules, canonical Groq model and Malaysia-day quota. Existing protected REST, workspace identity and recovery contracts were exercised using local fixtures. No source, test, configuration, asset or golden changed. Conditional screenshot capture stayed disabled. Production AI, deployed quota and device recovery acceptance require separate evidence.
 
+### Production AI compatibility checkpoint
+
+**KEEP / FULL LOCK**. Cloudflare metadata again showed `rest-api` in `real` at 100% on version `1c72699d-347b-4e7b-85ce-eb83314f1596`, deployment `b8e9dfd0-b2ad-4eb2-a6b2-8ee21721fcfc` created 2026-12-16T08:39:52.292587Z. Compatibility date 2026-06-11, nodejs_compat, enable_request_signal, Firebase velora-73222, the AdmissionCoordinator namespace and Google token source matched prior readback. Discover v1, Saved Recipes v1, Cook Now production and Groq secret binding presence were observed. Version metadata had no source tag, message or comparable module hash.
+
+**DEFER / BLOCKED** V23 APK readiness. In the historical V22 source at `80e7e7c`, `functions/src/secure-groq-handler.js` rejects unexpected locale fields and permits practical batch yield wording. V23 HTTPS sends locale and the local handler validates localized one-serving declarations. The legacy per-UTC-day workspace cap and the canonical shared 20 attempts per Malaysia day are different contracts. The unchanged active version is not a verified V23 artifact. Binding presence establishes configuration, not runtime locale, schema, provider, quota, recovery, Saved Recipes or Cook Now behavior. Smart Cache and catalog matching remain locally verified. No application endpoints, control state or production records were accessed.
+
 ## Legacy source and documentation reconciliation
 
 The following paths remain in the supplied V22 source inventory.

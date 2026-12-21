@@ -146,6 +146,12 @@ V23-G consolidates the V23-F through V23-F3 evidence in the six existing documen
 - Existing V22 physical acceptance and the previously reported ten inventory/offline checks remain historical evidence. No device or live verification was executed in this batch. Production AI acceptance is deferred. FYP Report Writing is open and final release remains on hold.
 - Exact commands and logs are in `C:/Users/23000/AppData/Local/Temp/velora-final-verification-4100f613-7add-4bd4-8f12-c2348db80077`. Source, tests, assets, configuration and golden references remain under permanent full lock.
 
+## Production AI compatibility readback
+
+- GitHub and local baseline matched `46d9e972061db013412fa20b6f9677b9506d3bd1`. Cloudflare deployment, settings and version metadata confirmed the prior version and 100 percent traffic allocation, without source or module hash parity evidence.
+- V22 historical and V23 source contracts differ for locale handling and quota. V23 APK readiness remains blocked. Neither deployed recipe quality nor deployed recovery and quota behavior was independently exercised.
+- Reused final verification evidence: 2,428 passes, four screenshot skips, zero failures and clean Flutter analysis. No suites were rerun. No production quota was consumed. FYP Report Writing is open and final release is on hold.
+
 ## User-confirmed physical Android inventory and offline test
 
 The user confirmed **10 passed, 0 failed** for the physical Android Inventory Persistence & Limited Offline Consistency Test. Login succeeded. The user added 10 pcs, recorded one Stock History transaction for Stock Out of 2 pcs, and confirmed a final balance of 8 pcs. The app restarted successfully and still showed 8 pcs. Limited Offline Mode and internet reconnection worked, and inventory and history remained consistent. This evidence covers persistence and offline consistency. Direct SQLite inspection and interrupted transaction recovery remain unverified.

@@ -489,7 +489,7 @@ Never invent progress, conceal errors or assume deployed runtime matches local s
 
 ## Strict UI/UX and Functional Lock Policy
 
-Permanent FULL LOCK applies to approved UI/UX, functionality and architecture, including active pages, navigation, themes, localization, assets, typography, animations, responsive layouts, authorization, backend contracts and data integrity. Final system verification is read-only for source, tests and configuration. Report confirmed defects before any separately approved repair.
+Production metadata verification confirmed the existing Worker version and bindings. V23 APK readiness remains blocked pending backend contract compatibility evidence. Permanent FULL LOCK applies to approved UI/UX, functionality and architecture, including active pages, navigation, themes, localization, assets, typography, animations, responsive layouts, authorization, backend contracts and data integrity. Final system verification is read-only for source, tests and configuration. Report confirmed defects before any separately approved repair.
 
 - All approved UI/UX and verified working functionality are LOCKED.
 - Modify only the exact issue or component explicitly authorized.
