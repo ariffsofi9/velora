@@ -11,7 +11,7 @@ Android smartphones are the primary platform. Android tablets are an approved su
 
 ## Current
 
-FYP Report Writing remains open. V23-A source audit is complete. V23-B implements the scoped AI repairs in existing files. V23-C publication is verified at `851b4c219a60481eaa13b2239888b6977613ad62`. Local documentation synchronization includes both batches. Publishing, deployment and APK acceptance are separate approval gates. Final-release GitHub synchronization remains on hold.
+Production completion, final APK, physical acceptance and handover take priority, in that order. FYP Report Writing remains open and resumes afterward. V23-A source audit is complete. V23-B implements the scoped AI repairs in existing files. V23-C publication is verified at `851b4c219a60481eaa13b2239888b6977613ad62`. Local documentation synchronization includes both batches. Publishing, deployment and APK acceptance are separate approval gates. Final-release GitHub synchronization remains on hold.
 
 ## On hold
 

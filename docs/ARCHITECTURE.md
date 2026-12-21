@@ -337,7 +337,7 @@ implementation evidence.
 
 ## Development status
 
-V22 remains frozen during FYP Report Writing. V23-A records source evidence. V23-B records local implementation and the remaining runtime acceptance gates. See the [roadmap](ROADMAP.md).
+V22 remains frozen under FULL LOCK. Prioritize production completion, final APK, physical acceptance and handover before resuming FYP Report Writing. The report remains open. V23-A records source evidence. V23-B records local implementation and the remaining runtime acceptance gates. See the [roadmap](ROADMAP.md).
 
 ## System and client
 

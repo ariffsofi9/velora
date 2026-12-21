@@ -17,6 +17,8 @@ Final system verification at `ac294924a8518f21498f3da36285359ff3f8821a` recorded
 
 The read-only production AI compatibility checkpoint confirmed the existing Worker at 100% traffic. Version metadata does not establish V23 locale, one-serving, quota or receipt parity. The V23 APK remains on hold pending backend compatibility.
 
+Prioritize production completion, final APK, physical acceptance and handover before resuming FYP Report Writing. The report remains open. Production remains blocked on an existing authorized admission-control setter and committed-state readback.
+
 ## Local verification
 
 Use the installed SDK and dependencies. Run `flutter analyze --no-pub --fatal-infos --fatal-warnings` from the repository root, and `flutter test --no-pub` with the desired offline test files. Run `npm test` from `functions/` for the default Node regression. The Worker and HTTP tests can also be run explicitly with `node --test` and their offline test paths.

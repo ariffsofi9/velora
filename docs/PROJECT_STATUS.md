@@ -152,6 +152,10 @@ V23-G consolidates the V23-F through V23-F3 evidence in the six existing documen
 - V22 historical and V23 source contracts differ for locale handling and quota. V23 APK readiness remains blocked. Neither deployed recipe quality nor deployed recovery and quota behavior was independently exercised.
 - Reused final verification evidence: 2,428 passes, four screenshot skips, zero failures and clean Flutter analysis. No suites were rerun. No production quota was consumed. FYP Report Writing is open and final release is on hold.
 
+## Lightweight production readiness
+
+The existing setter remains a trusted library function without a newly identified authorized production caller or committed-state readback. Prior verification evidence was reused. Prioritize production completion, final APK, physical acceptance and handover before resuming FYP Report Writing. The report remains open.
+
 ## User-confirmed physical Android inventory and offline test
 
 The user confirmed **10 passed, 0 failed** for the physical Android Inventory Persistence & Limited Offline Consistency Test. Login succeeded. The user added 10 pcs, recorded one Stock History transaction for Stock Out of 2 pcs, and confirmed a final balance of 8 pcs. The app restarted successfully and still showed 8 pcs. Limited Offline Mode and internet reconnection worked, and inventory and history remained consistent. This evidence covers persistence and offline consistency. Direct SQLite inspection and interrupted transaction recovery remain unverified.

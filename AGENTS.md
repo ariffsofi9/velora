@@ -446,7 +446,7 @@ Preserve the accepted APK and existing unrelated work, including the local Wrang
 
 ## 19. Master plan and documentation maintenance
 
-[Roadmap](docs/ROADMAP.md) records completed milestones and the ordered on-hold work. FYP Report Writing remains open. V23-A is the completed read-only audit. V23-B is the approved local AI repair and verification scope. V22 remains frozen outside that scope. GitHub synchronization, deployment and APK acceptance require separate approval. Treat documentation synchronization and eventual final-release synchronization as separate milestones.
+[Roadmap](docs/ROADMAP.md) records completed milestones and the ordered on-hold work. FYP Report Writing remains open and is deferred until production completion, final APK, physical acceptance and handover. V23-A is the completed read-only audit. V23-B is the approved local AI repair and verification scope. V22 remains frozen outside that scope. GitHub synchronization, deployment and APK acceptance require separate approval. Treat documentation synchronization and eventual final-release synchronization as separate milestones.
 
 Update the relevant existing documents for every approved scope, architecture or progress change. Use AGENTS.md for constraints, Architecture for implementation and decision history, Project Status for evidence, Roadmap for milestones, Specification for mobile requirements, and README for the overview and setup.
 
@@ -509,7 +509,7 @@ Production metadata verification confirmed the existing Worker version and bindi
 
 ### Current execution scope
 
-V22 application development remains frozen during FYP Report Writing. V23-B authorizes the scoped AI repairs in existing files. Cleanup and subsequent release work require separate approval.
+Approved V22 application development remains frozen under the full lock. V23-B authorizes the scoped AI repairs in existing files. Cleanup and subsequent release work require separate approval.
 
 ## Strict Codebase Simplification Policy
 
