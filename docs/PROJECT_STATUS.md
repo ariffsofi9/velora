@@ -54,7 +54,50 @@ Accepted APK record: `VELORA-V22.apk`, `com.example.velora`, version `1.0.0`, bu
 
 ## V23-E publication checkpoint
 
-Publication of the eight approved test and documentation files is pending remote verification. The previous V23-D1 run passed 258 focused tests. V23-D3 passed 158/158 canonical integration checks and 551/551 candidate checks, comprising 158 integration and 393 focused and transition checks. Final runs had zero failures or skips. V23-E verified artifact and regression-file hashes and preserved the evidence without rerunning the suites. Production readiness and physical acceptance remain pending.
+V23-E publication of all eight approved files was verified on GitHub main at `930fcc693b5a591cde3989e7e0bfd8b03442e608`. The previous V23-D1 run passed 258 focused tests. V23-D3 passed 158/158 canonical integration checks and 551/551 candidate checks, comprising 158 integration and 393 focused and transition checks. Final runs had zero failures or skips. V23-E verified artifact and regression-file hashes and preserved the evidence without rerunning the suites. Production readiness and physical acceptance remain pending.
+
+## V23-F production candidate qualification
+
+- GitHub and durable candidate artifacts passed identity checks. Cloudflare readback confirmed the existing Worker version at 100% with its expected production bindings.
+- Upload stopped before mutation because live quota, tickets, leases and receipts could not be inspected through a verified read-only path. Exact opening-day capacity remains unknown. No candidate version was created and no production quota was spent.
+- Local regression evidence from V23-D3 remains historical. Activation, live AI quality and physical acceptance remain pending.
+
+## V23-F1 read-only access resolution
+
+- Verified the published baseline and inspected Firestore Rules, quota/status contracts, token-source RPCs and the private Durable Object drain source. The redacted Cloudflare namespace object listing exposed metadata only. No supported read-only production Firestore path or authorized drain operator route was established.
+- No quota values, tickets, leases, receipt states or active permit counts were verified. No production state was modified or quota consumed. Inactive upload and activation remain pending. Approved UI/UX, unrelated functionality and the accepted APK remain locked.
+
+## V23-F2 user-supplied manual Firestore evidence
+
+On 21 December 2026, the authorized operator inspected the default Firestore database in `velora-73222` through Firebase Console. Workspace usage, generation requests and tickets were inspected. User usage was visible without inspection of individual records. No credential, permission, Rules or data changes were reported. These are user-supplied screenshots, not independently executed production queries.
+
+| Workspace label | admitted | day | issued | lock |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 2 | 20801 | 2 | null |
+| 2 | 1 | 20800 | 1 | present |
+| 3 | 20 | 20803 | 20 | null |
+| 4 | 7 | 20793 | 7 | present |
+| 5 | 2 | 20792 | 2 | null |
+
+All five showed schemaVersion 1. No malaysiaAttempts field was visible. Record 3 showed successful 13. Totals of 32 admitted and 32 issued span historical days. Locks 2 and 4 expired before inspection at 1797180468112 and 1796542115150 respectively. Keep them for normal recovery.
+
+The unfiltered request query returned 89 documents at limit 100. Visible outcomes included success, unknown and invalid-output. Visible summaries identified Groq with zero to three recipes. Some records showed providerCalls. Historical unknowns do not establish active work or complete settlement.
+
+All filtered queries used numeric comparisons, limit 100 and returned zero matches:
+
+- `ai_generation_requests` with `admittedAt >= 1797782400000` and `admittedAt < 1797868800000`. This is 21 December 00:00 MYT through before 22 December 00:00 MYT, or 20 December 16:00 UTC through before 21 December 16:00 UTC. Legacy UTC buckets are 20807 and 20808. None of the five visible workspace records used them.
+- `ai_generation_requests` with `leaseUntil > 1797847802239` (21 December 18:10:02.239 MYT).
+- `ai_generation_tickets` with `expiresAt > 1797847912952` (21 December 18:11:52.952 MYT).
+
+The screenshots do not establish exact opening-day balance, complete collection coverage, complete receipt settlement, Durable Object quiescence or future inactivity.
+
+## V23-F3 local admission barrier qualification
+
+Seven targeted fake-state Node tests passed, including private route absence, reservation and attribution fencing, restart persistence and both OAuth drain race orders. The operator and production qualification gate remains blocked. No production query was executed for the screenshot data, no barrier was invoked and no quota was consumed.
+
+## V23-G documentation synchronization
+
+V23-G consolidates the V23-F through V23-F3 evidence in the six existing documents. V23-F3 recorded seven focused Node passes with zero failures or skips and 917 matching protected hashes. The Firebase Console counts and filters above remain user-supplied point-in-time evidence. There has been no production drain activation or candidate upload. Publication awaits remote verification. AI-only barrier feasibility is proposed. FYP Report Writing remains open and final release is on hold.
 
 ## User-confirmed physical Android inventory and offline test
 
