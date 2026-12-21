@@ -23,8 +23,8 @@ FYP Report Writing remains open. V23-A source audit is complete. V23-B implement
 6. Review recipe photo coverage using the existing catalog and neutral fallback.
 7. Confirm Smart Cache locale isolation and freshness in the qualified build.
 8. Final AI Functionality Acceptance.
-9. Architecture & Repository Reconciliation.
-10. Obsolete Code, Assets & Dependencies Cleanup.
+9. Scoped architecture reconciliation and unused Dashboard helper cleanup completed locally.
+10. Further compatibility, asset and dependency retirement is deferred where active, tested or historical consumers remain.
 11. Approved Firebase & Database Cleanup.
 12. Final Regression & Security Verification.
 13. Final Smartphone & Tablet Physical Acceptance.

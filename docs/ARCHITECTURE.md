@@ -286,6 +286,16 @@ Source and mocked tests support locale binding, one-serving declarations, struct
 
 **REPLACE / CANCEL** the previous V23-L tooling approval. Retain it only as superseded history. Google Cloud CLI installation, Google ADC setup and additional Firestore SDK operator tooling were neither installed nor used during simplified finalization and are excluded from approved requirements. **DEFER** complex production cutover. **KEEP / LOCK** existing Groq, Cloudflare Workers, Firebase, Flutter, transactional security, recovery and approved UI/UX. Resolve confirmed defects within existing source and infrastructure. New technology or infrastructure requires explicit approval.
 
+### Scoped final architecture and cleanup
+
+**REMOVE** `lib/widgets/dashboard/dashboard_style.dart`. Its sole declaration, `DashboardStyle`, had no tracked imports, exports, parts or symbol consumers. Dashboard continues to use `dashboard_content.dart`, `dashboard_header.dart`, `inventory_health_card.dart` and the existing theme tokens. No route, layout or runtime implementation was replaced.
+
+**KEEP / LOCK** `lib/logic/inventory_batch_policy.dart` for `inventory_quantity_codec.dart` and tests. Retain `lib/logic/inventory_batch_mutations.dart` for its offline test consumer. `lib/services/firebase_secure_ai_transport.dart` remains an injected adapter exercised by its contract tests. The disabled `cook_now_deduction_service.dart` remains referenced by Recipe Details state and containment tests. The Android SQLite plugin remains registered by MainActivity. `lib/services/indexed_db_journal_engine.dart` remains shared by Web inventory and invitation journals and recovery tests. Historical provider tags remain required by saved recipe, history and receipt parsers, while the live router stays Groq-only.
+
+**KEEP** verified image catalogs, dynamic asset paths, branding and fallbacks. Retain Android Google Services and desugaring and the nested Worker feasibility dependencies used for offline qualification. `docs/FIREBASE_STAGING.md` remains historical evidence. `VELORA_PROGRESS.md` was already absent. Existing Menu, Batch Management, FEFO, CSV, redundant notification pages, dedicated cooking sessions and retired recipe UI cancellations remain in force. Historical fixture and compatibility paths have no newly authorized runtime role.
+
+**CANCEL / DEFER** Google Cloud CLI installation, ADC setup and additional Firestore SDK operator tooling remain canceled. Defer production AI acceptance, compatibility retirement that would remove required consumers, and final release. **MODIFY** six existing documents. No new files, dependencies, routes or abstractions were added or merged.
+
 ## Legacy source and documentation reconciliation
 
 The following paths remain in the supplied V22 source inventory.

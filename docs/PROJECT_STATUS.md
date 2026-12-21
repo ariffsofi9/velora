@@ -133,6 +133,12 @@ V23-G consolidates the V23-F through V23-F3 evidence in the six existing documen
 - Prior evidence remains 212 Flutter passes, eight Node passes, clean targeted Dart analysis and 915 matching protected hashes. The exact photo matcher accepts quoted catalog titles. Existing assets, layout and the accepted V22 APK are preserved. The shared 20-attempt Malaysia-midnight quota remains locally verified. Production quota, live recipe quality, backend compatibility and physical acceptance remain pending.
 - Publication of the two verified Dart files and six documents awaits remote verification. FYP Report Writing remains open and final release remains on hold.
 
+## Scoped final architecture and cleanup
+
+- Removed only `lib/widgets/dashboard/dashboard_style.dart` after checking its path and sole symbol across tracked files. Focused Dashboard, premium Dashboard and avatar tests passed 65/65, and targeted Dart analysis reported no issues.
+- Git-visible working-tree files present went from 923 to 922. Tracked asset files stayed at 225. Direct Flutter dependencies stayed at 10 runtime and three development entries, root Node dependencies at zero, and the nested Worker feasibility package at three development dependencies. Android dependency declarations and all manifests and lockfiles were preserved.
+- Existing UI, routes, assets, production source and recovery contracts were preserved. Production AI acceptance remains deferred, FYP Report Writing remains open and final release remains on hold.
+
 ## User-confirmed physical Android inventory and offline test
 
 The user confirmed **10 passed, 0 failed** for the physical Android Inventory Persistence & Limited Offline Consistency Test. Login succeeded. The user added 10 pcs, recorded one Stock History transaction for Stock Out of 2 pcs, and confirmed a final balance of 8 pcs. The app restarted successfully and still showed 8 pcs. Limited Offline Mode and internet reconnection worked, and inventory and history remained consistent. This evidence covers persistence and offline consistency. Direct SQLite inspection and interrupted transaction recovery remain unverified.

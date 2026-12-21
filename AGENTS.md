@@ -434,7 +434,7 @@ Do not delete production Firebase collections or user data without explicit appr
 
 Keep AGENTS.md, docs/PROJECT_STATUS.md, docs/ROADMAP.md and README.md accurate.
 
-Remove VELORA_PROGRESS.md after confirming that no active tooling depends on it.
+`VELORA_PROGRESS.md` is absent from the repository. Keep project status in the existing documentation. The final cleanup pass removed only the unreferenced Dashboard style file and retained compatibility, recovery and test consumers.
 
 ## 18. Latest verified implementation and acceptance checkpoint
 

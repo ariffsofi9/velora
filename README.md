@@ -11,6 +11,8 @@ VELORA is a Flutter and Dart AI smart inventory mobile application for food and 
 - Kotlin integrates the Android SQLite journal for durable recovery. Cloud Firestore holds authoritative business data and Limited Offline Mode is read-only. Flutter supports Light and Dark Mode and English and Bahasa Melayu, with Shared Preferences for local settings.
 
 
+The scoped final cleanup removed an unreferenced Dashboard style helper. Existing catalogs, runtime dependencies and compatibility and recovery paths are retained. Google Cloud CLI installation, ADC setup and additional Firestore SDK operator tooling remain canceled. Production AI acceptance is deferred and final release is on hold.
+
 ## Local verification
 
 Use the installed SDK and dependencies. Run `flutter analyze --no-pub --fatal-infos --fatal-warnings` from the repository root, and `flutter test --no-pub` with the desired offline test files. Run `npm test` from `functions/` for the default Node regression. The Worker and HTTP tests can also be run explicitly with `node --test` and their offline test paths.
