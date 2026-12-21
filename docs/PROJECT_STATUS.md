@@ -97,7 +97,18 @@ Seven targeted fake-state Node tests passed, including private route absence, re
 
 ## V23-G documentation synchronization
 
-V23-G consolidates the V23-F through V23-F3 evidence in the six existing documents. V23-F3 recorded seven focused Node passes with zero failures or skips and 917 matching protected hashes. The Firebase Console counts and filters above remain user-supplied point-in-time evidence. There has been no production drain activation or candidate upload. Publication awaits remote verification. AI-only barrier feasibility is proposed. FYP Report Writing remains open and final release is on hold.
+V23-G consolidates the V23-F through V23-F3 evidence in the six existing documents. V23-F3 recorded seven focused Node passes with zero failures or skips and 917 matching protected hashes. The Firebase Console counts and filters above remain user-supplied point-in-time evidence. There has been no production drain activation or candidate upload. GitHub main verification completed at `0c3b5bafdc65d65d50f48ca5785cde5c3b9f20d5`. AI-only barrier feasibility is proposed. FYP Report Writing remains open and final release is on hold.
+
+## V23-H AI-only admission barrier feasibility
+
+- No supported AI-only barrier was found. The existing feature flag removes recovery routes and the shared drain affects locked non-AI functionality. A Firestore transaction-level admission gate is proposed. The current legacy Worker does not honor such a gate.
+- Eight existing focused Node tests passed with zero failures or skips. They cover current races, expiry, rollback counterexamples and midnight settlement. No proposed barrier was implemented or tested. Production cutover and final release remain on hold.
+
+## V23-I local backend completion
+
+- Canonical backend regression passed 776/776. The separate three-version fake-store transition test passed 1/1. All three Wrangler 4.173.1 dry-run builds passed. Syntax checks passed. The initial request-budget failure was resolved by including the control in the existing batch read.
+- `functions/test/ai-quota.test.js` covers invalid control state, atomic closure, generation fencing, reopening and legacy overlap. `functions/test/shared-application.test.mjs` verifies zero charge and dispatch on closure, original result recovery and continued Saved Recipes and Staff access.
+- GitHub publication is pending remote verification. No production control record, operator route, upload or deployment was created. FYP Report Writing remains open and final release remains on hold.
 
 ## User-confirmed physical Android inventory and offline test
 

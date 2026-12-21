@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign, X509Certificate} from 'node:crypto';
 import {createApplication} from '../backend/application.mjs';
+import quotaDomain from '../src/ai-quota.js';
 import {createPreAuthSettlement} from '../backend/pre-auth-settlement.mjs';
 import {CERTIFICATE_URL, OAUTH_URL} from '../backend/google-http.mjs';
 import {createWorkloadAccessToken} from '../backend/workload-access-token.mjs';
@@ -52,7 +53,9 @@ function records(generation, inventoryQuantity = 5) {
 function fixture({generation = 0, real = false, operation, ...overrides} = {}) {
   const projectId = real ? REAL_PROJECT_ID : 'velora-spark-test';
   let time = initial;
-  const fake = createRestFake(records(generation, operation === 'lifecycle' ? 0 : 5), projectId), wireCalls = [], accounts = Object.fromEntries(
+  const seed = records(generation, operation === 'lifecycle' ? 0 : 5);
+  if (real) seed[quotaDomain.AI_ADMISSION_CONTROL_PATH] = {schemaVersion: 1, generation: 0, closed: false};
+  const fake = createRestFake(seed, projectId), wireCalls = [], accounts = Object.fromEntries(
     ['owner', 'staff', 'joiner', 'outsider'].map(uid => [uid, {localId: uid, email: `${uid}@example.test`,
       emailVerified: true, disabled: false, validSince: String(initial / 1000 - 1)}]));
   const hooks = {};
@@ -1769,4 +1772,22 @@ test('REAL History REST excludes expired recipes', async () => {
   assert.deepEqual(result.body.entries, []);
   assert.equal(f.providerCalls.length, 1);
   assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('closed AI admission preserves status, quota, and unrelated protected requests', async () => {
+  const f = aiFixture({real: true, enableSavedRecipes: true});
+  const prior = (await f.issueAi()).body.ticketId;
+  const generated = await f.generateAi(prior);
+  assert.equal(generated.status, 200);
+  const outstanding = (await f.issueAi()).body.ticketId;
+  f.fake.replace(quotaDomain.AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 1, closed: true});
+  const before = f.fake.snapshot();
+  assert.deepEqual(await f.generateAi(outstanding),
+    {status: 429, body: {error: 'resource-exhausted', reason: 'workspace-busy'}});
+  assert.equal(f.providerCalls.length, 1);
+  assert.deepEqual(f.fake.snapshot(), before);
+  assert.deepEqual(await f.call('/ai/status', {...f.context, ticketId: prior}), generated);
+  assert.equal((await f.call('/ai/quota', f.context)).body.remaining, 19);
+  assert.equal((await f.call('/recipes/list', {...f.context, mode: 'active', limit: 20, cursor: null})).status, 200);
+  assert.equal((await f.call('/staff/list', f.context)).status, 200);
 });

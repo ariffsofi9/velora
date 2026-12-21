@@ -3,7 +3,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createAiQuota, adminQuotaStore, AiQuotaError} = require('../src/ai-quota');
+const {createAiQuota, adminQuotaStore, AiQuotaError, AI_ADMISSION_CONTROL_PATH} = require('../src/ai-quota');
 
 // Optimistic, versioned snapshots: no callback serialization, reads precede writes,
 // commit validates read versions, conflicts rerun callback, failed commits are atomic.
@@ -600,4 +600,71 @@ test('mirroring V23 spend into the legacy UTC bucket cannot make rollback safe',
   await legacy.complete({...nextLease, outcome: 'provider-rejected'});
   assert.equal(f.store.docs.get(workspacePath).admitted, 1);
   await assert.rejects(f.issue(), code('resource-exhausted'));
+});
+
+test('AI admission control fails closed, fences operators and admits only after reopening', async () => {
+  const f = fixture({enforceAdmissionControl: true, workspaceAttemptQuota: true});
+  const {ticketId} = await f.issue();
+  const before = structuredClone(f.store.docs);
+  await assert.rejects(f.admit(ticketId), code('unavailable'));
+  assert.deepEqual(f.store.docs, before);
+  f.store.put(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 2, generation: 0, closed: false});
+  await assert.rejects(f.admit(ticketId), code('unavailable'));
+  await assert.rejects(f.q.setAdmissionControl({expectedGeneration: 0, closed: true}), code('unavailable'));
+  f.store.put(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 0, closed: 'false'});
+  await assert.rejects(f.admit(ticketId), code('unavailable'));
+  f.store.remove(AI_ADMISSION_CONTROL_PATH);
+  const closed = await f.q.setAdmissionControl({expectedGeneration: null, closed: true});
+  assert.deepEqual(closed, {schemaVersion: 1, generation: 0, closed: true});
+  assert.deepEqual(await f.q.setAdmissionControl({expectedGeneration: 0, closed: true}), closed);
+  const outcomes = await Promise.allSettled([
+    f.q.setAdmissionControl({expectedGeneration: 0, closed: false}),
+    f.service().setAdmissionControl({expectedGeneration: 0, closed: false}),
+  ]);
+  assert.equal(outcomes.filter(x => x.status === 'fulfilled').length, 1);
+  assert.ok(outcomes.some(x => x.status === 'rejected' && code('aborted')(x.reason)));
+  const lease = await f.admit(ticketId);
+  assert.equal(lease.admitted, true);
+  await f.q.setAdmissionControl({expectedGeneration: 1, closed: true});
+  assert.equal((await f.admit(ticketId)).admitted, false);
+  await f.dispatch(lease);
+  await f.q.complete({...lease, outcome: 'provider-rejected'});
+  assert.equal(f.store.docs.get('ai_usage_workspaces/a').malaysiaAttempts, 1);
+});
+
+test('concurrent closure retries admission and leaves an outstanding ticket uncharged', async () => {
+  const f = fixture({enforceAdmissionControl: true, workspaceAttemptQuota: true});
+  await f.q.setAdmissionControl({expectedGeneration: null, closed: false});
+  const {ticketId} = await f.issue();
+  const before = structuredClone(f.store.docs);
+  // Simulate the concurrent closure write becoming visible before commit.
+  f.store.beforeCommit = () =>
+    f.store.put(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 1, closed: true});
+  await assert.rejects(f.admit(ticketId), code('resource-exhausted'));
+  before.set(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 1, closed: true});
+  assert.deepEqual(f.store.docs, before);
+  assert.equal(f.store.conflicts, 1);
+});
+
+test('legacy bridge and V23 modes share closure across UTC rollover and preserve legacy spend', async () => {
+  const f = fixture({enforceAdmissionControl: true});
+  f.advance(-5 * 60 * 60 * 1000);
+  await f.q.setAdmissionControl({expectedGeneration: null, closed: false});
+  await f.cycle('owner-a', 'provider-rejected');
+  const outstanding = await f.issue();
+  await f.q.setAdmissionControl({expectedGeneration: 0, closed: true});
+  const v23 = f.service({workspaceAttemptQuota: true});
+  const candidate = f.service({workspaceAttemptQuota: true});
+  const request = {auth: auth('a-staff-0'), expected, ticketId: outstanding.ticketId};
+  for (const writer of [f.q, v23, candidate, f.q]) {
+    await assert.rejects(writer.admit(request), code('resource-exhausted'));
+  }
+  assert.equal((await v23.inspectDailyQuota(request)).remaining, 0);
+  f.advance(9 * 60 * 60 * 1000);
+  assert.equal((await candidate.inspectDailyQuota(request)).remaining, 19);
+  await candidate.setAdmissionControl({expectedGeneration: 1, closed: false});
+  const next = await v23.issue(request);
+  const lease = await candidate.admit({...request, ticketId: next.ticketId});
+  assert.equal(lease.admitted, true);
+  assert.equal((await v23.inspectDailyQuota(request)).remaining, 18);
 });

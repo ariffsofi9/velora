@@ -3,6 +3,7 @@
 const {randomBytes} = require('node:crypto');
 const {activeMembershipGeneration} = require('./membership-generation');
 const {mutationEpisode, assertMutationEpisode} = require('./mutation-episode');
+const AI_ADMISSION_CONTROL_PATH = 'ai_admission_control/current';
 const DAY = 86400000;
 const MALAYSIA_OFFSET = 8 * 60 * 60 * 1000;
 const WORKSPACE_ATTEMPT_LIMIT = 20;
@@ -125,7 +126,8 @@ function adminQuotaStore(db) {
 
 // Trusted backend library only. No provider, callable, credentials, timers or network access.
 function createAiQuota({store, now = Date.now, random = () => randomBytes(32).toString('hex'),
-  requirePayloadDigest = false, recoverOnIssue = false, workspaceAttemptQuota = false}) {
+  requirePayloadDigest = false, recoverOnIssue = false, workspaceAttemptQuota = false,
+  enforceAdmissionControl = false}) {
   const transaction = async operation => {
     try { return await store.runTransaction(operation); }
     catch (error) {
@@ -134,6 +136,30 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       fail('unavailable');
     }
   };
+  const parseAdmissionControl = control => {
+    if (control === null || control === undefined) return null;
+    if (control.schemaVersion !== 1 || !integer(control.generation) ||
+        typeof control.closed !== 'boolean') fail('unavailable');
+    return control;
+  };
+
+  // Trusted server library only. No HTTP route or client identity grants access.
+  async function setAdmissionControl({expectedGeneration, closed}) {
+    if ((expectedGeneration !== null && !integer(expectedGeneration)) ||
+        typeof closed !== 'boolean') fail('invalid-argument');
+    return transaction(async tx => {
+      const current = parseAdmissionControl(await tx.get(AI_ADMISSION_CONTROL_PATH));
+      if ((current?.generation ?? null) !== expectedGeneration) fail('aborted');
+      if (current?.closed === closed) return current;
+      const generation = current ? current.generation + 1 : 0;
+      if (!integer(generation)) fail('failed-precondition');
+      const next = {schemaVersion: 1, generation, closed};
+      if (current) tx.update(AI_ADMISSION_CONTROL_PATH, next);
+      else tx.create(AI_ADMISSION_CONTROL_PATH, next);
+      return next;
+    });
+  }
+
   const clock = () => {
     const time = now();
     if (!integer(time) || time > Number.MAX_SAFE_INTEGER - RETAIN_MS - TICKET_MS) fail('failed-precondition');
@@ -194,8 +220,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     if (!nonce(ticketId) || !(workspaceAttemptQuota ? slots === 1 : [1, 2].includes(slots))) fail('invalid-argument');
     const fence = fresh();
     return transaction(async tx => {
-      const {current, cafe, records: [ticket, receipt, oldUser, oldWorkspace]} = await authority(tx, auth, expected,
-        (uid, cafeId) => [ticketPath(ticketId), receiptPath(ticketId), userPath(uid), workspacePath(cafeId)]);
+      const {current, cafe, records: [ticket, receipt, oldUser, oldWorkspace, controlRecord]} = await authority(
+        tx, auth, expected, (uid, cafeId) => [ticketPath(ticketId), receiptPath(ticketId),
+          userPath(uid), workspacePath(cafeId), ...(enforceAdmissionControl ? [AI_ADMISSION_CONTROL_PATH] : [])]);
       const time = clock(); const day = Math.floor(time / DAY);
       validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
       if (ticket.state !== 'issued') {
@@ -205,6 +232,11 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       }
       if (time >= ticket.expiresAt) fail('failed-precondition', 'ticket-expired');
       if (receipt || time < ticket.issuedAt) fail('failed-precondition');
+      if (enforceAdmissionControl) {
+        const control = parseAdmissionControl(controlRecord);
+        if (!control) fail('unavailable');
+        if (control.closed) fail('resource-exhausted', 'workspace-busy');
+      }
       const up = userPath(current.uid); const wp = workspacePath(current.cafeId);
       if (!oldUser || !oldWorkspace) fail('failed-precondition');
       const user = usage(oldUser, day, current.uid); const workspace = usage(oldWorkspace, day, current.cafeId);
@@ -491,9 +523,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
+  return {issue, admit, setAdmissionControl, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};
 }
-module.exports = {createAiQuota, adminQuotaStore, AiQuotaError};
+module.exports = {createAiQuota, adminQuotaStore, AiQuotaError, AI_ADMISSION_CONTROL_PATH};
