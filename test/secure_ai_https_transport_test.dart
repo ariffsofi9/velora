@@ -196,6 +196,30 @@ class _InputProbe extends MapBase<String, Object> {
 
 void main() {
   test(
+    'locale is forwarded and mismatch cannot dispatch an issued ticket',
+    () async {
+      final f = _Fixture(real: true);
+      await expectLater(
+        f.transport.call({...f.data('issue'), 'locale': 'fr'}),
+        throwsA(failure(code: 'invalid-argument')),
+      );
+      await f.transport.call({...f.data('issue'), 'locale': 'ms'});
+      await expectLater(
+        f.transport.call({...f.data('generate'), 'locale': 'en'}),
+        throwsA(failure(code: 'failed-precondition')),
+      );
+      expect(f.client.calls, hasLength(1));
+      await f.transport.call({...f.data('generate'), 'locale': 'ms'});
+      expect(
+        f.client.calls.map(
+          (request) => jsonDecode((request as http.Request).body)['locale'],
+        ),
+        ['ms', 'ms'],
+      );
+    },
+  );
+
+  test(
     'manual Generate recovers the original REAL request even when count changes',
     () async {
       final f = _Fixture(real: true);

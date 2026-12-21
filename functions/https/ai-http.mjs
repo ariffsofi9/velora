@@ -16,8 +16,8 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
       typeof now !== 'function' || !validBudget(accountTimeoutMs)) {
     throw Error('Explicit AI dependencies required');
   }
-  const quota = quotaDomain.createAiQuota({store, now, requirePayloadDigest: true, recoverOnIssue: !!realWorker});
-  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, timeoutMs, historyEnabled: !!realWorker,
+  const quota = quotaDomain.createAiQuota({store, now, requirePayloadDigest: true, recoverOnIssue: !!realWorker, workspaceAttemptQuota: !!realWorker});
+  const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, timeoutMs, historyEnabled: !!realWorker, workspaceAttemptQuota: !!realWorker,
     diagnose: realWorker ? (stage, category) => console.info({event: 'recipe-generation-failure', stage, category}) : undefined,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
   return createAuthenticatedJsonHttp({projectId, storeProjectId, verifyIdentity,

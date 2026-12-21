@@ -40,7 +40,7 @@ class Store {
 const expected = {expectedCafeId: 'a', expectedMembershipGeneration: 0};
 const auth = uid => ({uid, token: {email_verified: true}});
 const code = value => error => error instanceof AiQuotaError && error.code === value;
-function fixture() {
+function fixture(options = {}) {
   const store = new Store(); let time = Date.UTC(2026, 10, 6, 12);
   for (const cafeId of ['a', 'b']) {
     const ownerUid = 'owner-' + cafeId;
@@ -51,7 +51,7 @@ function fixture() {
       store.put(`cafes/${cafeId}/members/${uid}`, {...link, role: uid === ownerUid ? 'owner' : 'staff'});
     }
   }
-  const service = () => createAiQuota({store, now: () => time});
+  const service = () => createAiQuota({store, now: () => time, ...options});
   const q = service();
   const issue = (uid = 'a-staff-0', exp = expected) => q.issue({auth: auth(uid), expected: exp});
   const admit = (ticketId, uid = 'a-staff-0', exp = expected) => q.admit({auth: auth(uid), expected: exp, ticketId});
@@ -521,4 +521,51 @@ test('daily quota rejects removed membership', async () => {
     auth: auth('a-staff-0'), expected
   }));
   assert.deepEqual(f.store.docs, before);
+});
+
+test('Malaysia quota admits twenty attempts shared across roles and resets without charging settlement', async () => {
+  const f = fixture({workspaceAttemptQuota: true});
+  const quota = (uid = 'owner-a', exp = expected) =>
+    f.q.inspectDailyQuota({auth: auth(uid), expected: exp});
+  f.advance(4 * 60 * 60 * 1000 - 1000);
+  for (let index = 0; index < 19; index++) {
+    await f.cycle(index % 2 ? 'owner-a' : 'a-staff-0', 'provider-rejected');
+  }
+  assert.equal((await quota('a-staff-0')).remaining, 1);
+  const {ticketId} = await f.issue('owner-a');
+  const extra = await f.issue('a-staff-0');
+  const lease = await f.admit(ticketId, 'owner-a');
+  await f.dispatch(lease, 'owner-a');
+  assert.equal((await f.admit(ticketId, 'owner-a')).admitted, false);
+  assert.equal((await quota()).remaining, 0);
+  assert.equal((await quota()).resetAt, Date.UTC(2026, 10, 6, 16));
+  assert.equal((await quota('owner-b', {expectedCafeId: 'b', expectedMembershipGeneration: 0})).remaining, 20);
+  await f.q.complete({...lease, outcome: 'success'});
+  await assert.rejects(f.admit(extra.ticketId), code('resource-exhausted'));
+  f.advance(1000);
+  assert.equal((await quota()).remaining, 20);
+  f.advance(24 * 60 * 60 * 1000 - 1000);
+  const last = await f.issue();
+  const previousDay = await f.admit(last.ticketId);
+  await f.dispatch(previousDay);
+  f.advance(1000);
+  await f.q.complete({...previousDay, outcome: 'success'});
+  assert.equal((await quota()).remaining, 20);
+});
+
+test('Malaysia quota conservatively carries overlapping UTC records until rollover', async () => {
+  const f = fixture({workspaceAttemptQuota: true});
+  f.advance(-5 * 60 * 60 * 1000);
+  f.store.put('ai_usage_workspaces/a', {schemaVersion: 1, subject: 'a',
+    day: Math.floor(Date.UTC(2026, 10, 6, 7) / 86400000), admitted: 17,
+    issued: 18, successful: 19, lock: null});
+  const quota = () => f.q.inspectDailyQuota({auth: auth('owner-a'), expected});
+  assert.equal((await quota()).remaining, 0);
+  const previousUtcDay = Math.floor(Date.UTC(2026, 10, 5, 23) / 86400000);
+  f.store.put('ai_usage_workspaces/a', {...f.store.docs.get('ai_usage_workspaces/a'), day: previousUtcDay});
+  assert.equal((await quota()).remaining, 3);
+  await f.cycle();
+  assert.equal((await quota()).remaining, 2);
+  f.advance(9 * 60 * 60 * 1000);
+  assert.equal((await quota()).remaining, 20);
 });

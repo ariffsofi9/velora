@@ -52,8 +52,9 @@ abstract interface class SecureAiQuotaReader {
 abstract interface class SecureAiResultRecovery {
   Future<SecureAiResult?> recoverPending(
     WorkspaceSession session,
-    int maxRecipes,
-  );
+    int maxRecipes, {
+    String? locale,
+  });
 }
 
 class UnavailableSecureAiTransport implements SecureAiTransport {
@@ -142,7 +143,8 @@ class SecureAiRequest {
   final String expectedCafeId;
   final int expectedMembershipGeneration;
   final int maxRecipes;
-  SecureAiRequest(WorkspaceSession session, this.maxRecipes)
+  final String? locale;
+  SecureAiRequest(WorkspaceSession session, this.maxRecipes, {this.locale})
     : expectedCafeId = session.cafeId,
       expectedMembershipGeneration = session.membershipGeneration;
   Map<String, Object> issueData() => {
@@ -150,6 +152,7 @@ class SecureAiRequest {
     'expectedCafeId': expectedCafeId,
     'expectedMembershipGeneration': expectedMembershipGeneration,
     'maxRecipes': maxRecipes,
+    'locale': ?locale,
   };
   Map<String, Object> generateData(String ticketId) => {
     ...issueData(),
@@ -421,14 +424,15 @@ class SecureAiService {
       session.canReadCached &&
       identical((_currentCacheSession ?? currentSession)(), session);
 
-  String _cacheKey(WorkspaceSession session) =>
-      'discover-results.v2.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration, session.businessType])}';
+  String _cacheKey(WorkspaceSession session, String? locale) =>
+      'discover-results.v3.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration, session.businessType, locale])}';
 
   Future<({SecureAiResult result, int requested})?> restoreCached(
-    WorkspaceSession session,
-  ) async {
+    WorkspaceSession session, {
+    String? locale,
+  }) async {
     if (cacheProjectId == null || !canReadCached(session)) return null;
-    final key = _cacheKey(session);
+    final key = _cacheKey(session, locale);
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!canReadCached(session)) return null;
@@ -436,10 +440,21 @@ class SecureAiService {
       if (encoded == null || encoded.length > secureAiMaxResponseBytes + 2048) {
         return null;
       }
-      final data = _map(jsonDecode(encoded), {'scope', 'requested', 'result'});
+      final data = _map(jsonDecode(encoded), {
+        'scope',
+        'requested',
+        'result',
+        'storedAt',
+      });
       final requested = data['requested'];
       final raw = data['result'];
-      if (data['scope'] != key ||
+      final storedAt = data['storedAt'];
+      final age = storedAt is int
+          ? DateTime.now().millisecondsSinceEpoch - storedAt
+          : -1;
+      if (age < 0 ||
+          age >= const Duration(hours: 12).inMilliseconds ||
+          data['scope'] != key ||
           requested is! int ||
           requested < 1 ||
           requested > 3 ||
@@ -467,17 +482,19 @@ class SecureAiService {
   Future<void> cacheSuccessfulResult(
     WorkspaceSession session,
     SecureAiResult result,
-    int requested,
-  ) async {
+    int requested, {
+    String? locale,
+  }) async {
     if (cacheProjectId == null || result.isDemo || !canReadCached(session)) {
       return;
     }
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!session.isActive || !identical(currentSession(), session)) return;
-      final key = _cacheKey(session);
+      final key = _cacheKey(session, locale);
       final value = jsonEncode({
         'scope': key,
+        'storedAt': DateTime.now().millisecondsSinceEpoch,
         'requested': requested,
         'result': {
           'schemaVersion': 2,
@@ -533,7 +550,7 @@ class SecureAiService {
     }
   }
 
-  Future<SecureAiResult> generate({int maxRecipes = 1}) async {
+  Future<SecureAiResult> generate({int maxRecipes = 1, String? locale}) async {
     if (!_policyAllowed) throw const SecureAiPilotPolicyException();
     if (_busy) throw const SecureAiException(SecureAiFailure.busy);
     final session = currentSession();
@@ -543,7 +560,9 @@ class SecureAiService {
         !_integer(session.membershipGeneration)) {
       throw const SecureAiException(SecureAiFailure.workspaceChanged);
     }
-    if (maxRecipes < 1 || maxRecipes > 3) {
+    if (maxRecipes < 1 ||
+        maxRecipes > 3 ||
+        (locale != null && locale != 'en' && locale != 'ms')) {
       throw const SecureAiException(SecureAiFailure.invalidResponse);
     }
     if (!available) throw const SecureAiException(SecureAiFailure.unavailable);
@@ -552,12 +571,12 @@ class SecureAiService {
     try {
       if (transport case final SecureAiResultRecovery recovery) {
         final recovered = await recovery
-            .recoverPending(session, maxRecipes)
+            .recoverPending(session, maxRecipes, locale: locale)
             .timeout(timeout);
         _check(session, authorityRevision);
         if (recovered != null) return recovered;
       }
-      final request = SecureAiRequest(session, maxRecipes);
+      final request = SecureAiRequest(session, maxRecipes, locale: locale);
       final issued = _map(
         await transport.call(request.issueData()).timeout(timeout),
         {'schemaVersion', 'ticketId', 'expiresAt'},

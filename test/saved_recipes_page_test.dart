@@ -284,7 +284,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Roti Pisang'), findsOneWidget);
+      expect(find.text('Banana Bread'), findsOneWidget);
       expect(find.text('Recipe 2'), findsOneWidget);
       final row = find.byKey(ValueKey('saved-row-${id(1)}'));
       expect(
@@ -300,15 +300,15 @@ void main() {
       );
       await tester.enterText(
         find.byKey(const ValueKey('saved-recipe-search')),
-        'roti pisang',
+        'banana bread',
       );
       await tester.pumpAndSettle();
       expect(row, findsOneWidget);
       expect(find.text('Recipe 2'), findsNothing);
-      await tester.tap(find.text('Roti Pisang'));
+      await tester.tap(find.text('Banana Bread'));
       await tester.pumpAndSettle();
       expect(find.text('Butiran Resipi'), findsOneWidget);
-      expect(find.text('Roti Pisang'), findsOneWidget);
+      expect(find.text('Banana Bread'), findsOneWidget);
       expect(f.ports.calls.last['request'], containsPair('recipeId', id(1)));
       expect((saved['recipe'] as Map)['title'], 'Banana Bread');
     },

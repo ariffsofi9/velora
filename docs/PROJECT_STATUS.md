@@ -7,11 +7,26 @@
 - Recorded V22 results: **6/6 physical Android acceptance checks** and **271 regression tests passed**. These are existing checkpoint records.
 - The FYP technical reference audit, platform decision and SQLite source dependency audit are complete.
 - Foreground Alerts are implemented; background push and deployed source parity remain unverified. Cook Now deductions require client and Worker production qualification.
-- V22 is frozen. FYP Report Writing is current and V23 is on hold. [Roadmap](ROADMAP.md) records the remaining final-release work.
+- V22 is frozen. FYP Report Writing remains open. V23-A is the completed source audit. V23-B is the current local AI repair checkpoint. Deployment, physical acceptance and release remain pending. [Roadmap](ROADMAP.md) records the remaining final-release work.
 
 Android smartphones are the primary platform. Android tablets are an approved supported target with physical acceptance pending. iOS is cancelled. Web is excluded from FYP deliverables. Chrome is for internal development preview and testing only.
 
 Accepted APK record: `VELORA-V22.apk`, `com.example.velora`, version `1.0.0`, build `22`, SHA-256 `F96FD9A7AA3CB63C87CE8D53F5C84C4D5A687FBA68E21D5A5DD08A0DF8E04D30`. The documentation reconciliation did not reverify APK bytes, signer or embedded build flags.
+
+## V23-A source audit
+
+- Local main and the locally recorded origin/main both resolve to `9311e05029115e2c9c97a17cfa80d513d0f028bc`. A live remote ref query was blocked by connectivity.
+- Groq-only Worker routing, expiry-aware candidate selection, structured ingredient checks, independent sibling validation and separate quota counters were traced in source.
+- Confirmed gaps include absent generation locale, a language-dependent Banana Bread/Roti Pisang display rewrite, title-only duplicate comparison and no structured base yield. The exact cause of any previously observed generated title requires the original response or a reproducible example.
+- The naming direction is approved. Repairs, quota policy selection, focused regression and live Worker/Android acceptance remain pending. V22 acceptance evidence below remains historical.
+
+## V23-B local AI repair
+
+- Groq remains the sole active provider. Locale is bound from Discover through ticket generation, receipt lookup and cache. Stored titles display consistently. New localized provider output must declare one base serving, while saved recipe quantities retain their historical representation.
+- The canonical Worker meters 20 admitted attempts per workspace per Malaysia day. Owner and Staff share that counter. Valid admission survives provider failure without refund, and duplicate submissions, receipt recovery and cache reuse avoid additional charges. No Firebase migration was executed.
+- Focused Node verification passed 407/407, including expiry ordering, stock rejection before admission, locale binding, partial results, lifetime of a shared quota and settlement and recovery across Malaysia midnight. Focused Flutter verification passed 306/306, including the existing three-minute recovery cooldown, with zero final failures or skips across 713 tests. Focused Dart analysis reported no issues. Earlier runs exposed stale title expectations and a transport test fixture type error, both corrected before the final pass.
+- Source inspection and fake tests establish local behavior. GitHub ref verification was blocked by connectivity. Worker deployment, provider output quality, accepted APK and physical device behavior remain unverified in V23-B.
+- The implementation uses existing source, tests, documentation and asset catalog. Additional source, APIs, dependencies and architectural layers require separate approval. No photos were downloaded, renamed or added. Protected hashes matched for 903 files, all 20 changed files matched their pre-edit external backups, and the Git-visible file inventory was unchanged. Diff whitespace and the added-line credential-pattern scan passed.
 
 ## User-confirmed physical Android inventory and offline test
 

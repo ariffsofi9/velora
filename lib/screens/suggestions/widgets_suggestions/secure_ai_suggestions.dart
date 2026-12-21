@@ -112,8 +112,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   final _openDetails = <ValueNotifier<bool>>{};
   final _inventoryViews = <ValueNotifier<Map<String, InventoryItem>?>>{};
   final _resultsAnchor = GlobalKey();
-  static const _cacheKey = 'discover-recipe-results';
   static const _previewCacheKey = 'discover-recipe-preview';
+  String? _recipeLocale;
   static const _candidateCacheKey = 'discover-recipe-candidates';
 
   bool get _canGenerate =>
@@ -128,8 +128,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     _restoredFromDisk = false;
     _restoredFromCache = false;
     if (widget.canonical && session != null && service.canReadCached(session)) {
-      final cached = session.cached<_DiscoverPreview>(_previewCacheKey);
-      _result = cached?.result ?? session.cached<SecureAiResult>(_cacheKey);
+      final cached = session.cached<_DiscoverPreview>((
+        _previewCacheKey,
+        _recipeLocale,
+      ));
+      _result = cached?.result;
       _restoredFromCache = _result != null;
       _resultInventory = cached?.inventory;
       _resultRequested = cached?.requested;
@@ -150,7 +153,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     WorkspaceSession session,
     int epoch,
   ) async {
-    final cached = await service.restoreCached(session);
+    final cached = await service.restoreCached(session, locale: _recipeLocale);
     if (!mounted ||
         epoch != _restoreEpoch ||
         _result != null ||
@@ -232,7 +235,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       restoredFromDisk: _restoredFromDisk,
       bookmarks: Map.unmodifiable(_saved),
     );
-    session!.remember(_previewCacheKey, cached);
+    session!.remember((_previewCacheKey, _recipeLocale), cached);
   }
 
   @override
@@ -242,8 +245,27 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     widget.restoredRecipe?.addListener(_recipeRestored);
     widget.workspaceSession?.addListener(_reconcileRestoredBookmarks);
     widget.workspaceSession?.addListener(_quotaAuthorityChanged);
-    _restoreResult();
     unawaited(_refreshQuota());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final language = Localizations.localeOf(context).languageCode;
+    final locale = language == 'ms' ? 'ms' : 'en';
+    if (_recipeLocale == locale) return;
+    _recipeLocale = locale;
+    _revision++;
+    _loading = false;
+    _cancelled = false;
+    _message = null;
+    _invalidateDetails();
+    _bookmarkEpoch++;
+    _saved.clear();
+    _result = null;
+    _resultInventory = null;
+    _resultRequested = null;
+    _restoreResult();
   }
 
   void _quotaAuthorityChanged() {
@@ -290,11 +312,19 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
 
   Set<String> _recipeTitles(SecureAiResult result) => {
     for (final recipe in result.recipes)
-      DiscoverRecipePhotoCatalog.normalize(recipe.title),
+      switch (DiscoverRecipePhotoCatalog.normalize(recipe.title)) {
+        'roti pisang' => 'banana bread',
+        'pulled milk tea' => 'teh tarik',
+        final title => title,
+      },
   };
 
-  Object _candidateScope(WorkspaceSession session) =>
-      (_candidateCacheKey, session.businessType, session.authorityRevision);
+  Object _candidateScope(WorkspaceSession session) => (
+    _candidateCacheKey,
+    session.businessType,
+    session.authorityRevision,
+    _recipeLocale,
+  );
 
   SecureAiResult? _chooseCachedResult(WorkspaceSession session, int count) {
     final stock = widget.ingredients;
@@ -320,6 +350,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       if (entry.result.recipes.length != count ||
           titles.length != count ||
           titles.any(recent.contains) ||
+          entry.generatedAt.isAfter(now) ||
           now.difference(entry.generatedAt) >= const Duration(hours: 12)) {
         continue;
       }
@@ -823,7 +854,12 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _showResultCount = false;
     });
     try {
-      final result = cached ?? await service.generate(maxRecipes: requested);
+      final result =
+          cached ??
+          await service.generate(
+            maxRecipes: requested,
+            locale: widget.canonical ? _recipeLocale : null,
+          );
       if (!mounted ||
           revision != _revision ||
           _cancelled ||
@@ -859,6 +895,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                   session,
                   result,
                   result.requested,
+                  locale: _recipeLocale,
                 ),
               );
               final titles = _recipeTitles(result);
@@ -1194,8 +1231,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           const SizedBox(height: AppSpacing.xs),
           Text(
             ms
-                ? 'Kuota AI harian: Baki ${quota.remaining}/${quota.dailyLimit}'
-                : 'Daily AI quota: ${quota.remaining}/${quota.dailyLimit} remaining',
+                ? 'Kuota AI ruang kerja: Baki ${quota.remaining}/${quota.dailyLimit}'
+                : 'Workspace AI quota: ${quota.remaining}/${quota.dailyLimit} remaining',
             textAlign: TextAlign.center,
             style: compactStatus,
           ),

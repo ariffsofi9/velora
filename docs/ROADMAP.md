@@ -11,17 +11,17 @@ Android smartphones are the primary platform. Android tablets are an approved su
 
 ## Current
 
-FYP Report Writing is the current priority. This documentation checkpoint covers Final V22 Documentation Reconciliation and documentation-only GitHub synchronization. Synchronization is complete once the documentation commit is verified on remote `main`. Final-release GitHub synchronization remains on hold.
+FYP Report Writing remains open. V23-A source audit is complete. V23-B implements the scoped AI repairs in existing files. The prior published checkpoint is recorded at `9311e050`. Local documentation synchronization includes both batches. Publishing, deployment and APK acceptance are separate approval gates. Final-release GitHub synchronization remains on hold.
 
 ## On hold
 
-1. V23 AI Logic & Groq Prompt Audit.
-2. Natural Recipe Naming in English and Malay.
-3. Recipe Accuracy & Ingredient Validation.
-4. Near-expiry Ingredient Priority.
-5. Exact Daily AI Quota of 20 Generations.
-6. Recipe Photo Matching & Coverage.
-7. Smart Cache & Quota Efficiency.
+1. V23-C GitHub publication is authorized and in progress pending remote verification.
+2. Verify Worker cutover, old-client compatibility, and first-day quota transition before deployment approval.
+3. Accept authentic names, English/Malay content and one-serving scaling on Android.
+4. Accept recipe accuracy, ingredient validation and near-expiry ordering with designated data.
+5. Accept the shared 20-attempt Malaysia-day quota, zero-cost reuse and receipt recovery.
+6. Review recipe photo coverage using the existing catalog and neutral fallback.
+7. Confirm Smart Cache locale isolation and freshness in the qualified build.
 8. Final AI Functionality Acceptance.
 9. Architecture & Repository Reconciliation.
 10. Obsolete Code, Assets & Dependencies Cleanup.

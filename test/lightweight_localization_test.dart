@@ -12,8 +12,8 @@ void main() {
   test(
     'only verified titles are translated and unknown titles stay verbatim',
     () {
-      expect(recipeTitleForDisplay('Banana Bread', 'ms'), 'Roti Pisang');
-      expect(recipeTitleForDisplay('Roti Pisang', 'en'), 'Banana Bread');
+      expect(recipeTitleForDisplay('Banana Bread', 'ms'), 'Banana Bread');
+      expect(recipeTitleForDisplay('Roti Pisang', 'en'), 'Roti Pisang');
       expect(recipeTitleForDisplay('Banana Bread', 'en'), 'Banana Bread');
       expect(
         recipeTitleForDisplay('Banana Bread with Walnuts', 'ms'),

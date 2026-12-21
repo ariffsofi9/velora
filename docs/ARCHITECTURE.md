@@ -20,7 +20,7 @@ This document describes the current application design and the boundaries for pl
 | Global UI/UX | APPROVED AND LOCKED |
 | Existing working functionality | LOCKED |
 | Development | ON HOLD |
-| Current activity | FYP report writing |
+| Current activity | FYP report writing and V23-C source publication |
 
 Accepted APK: VELORA-V22.apk
 
@@ -156,10 +156,31 @@ Remaining approved requirements:
 - Correct ingredient matching, recipe photos and cache behavior.
 - Preserve existing Cook Now and stock deduction behavior.
 
-The exact generation-count policy and final quota display remain V23 acceptance requirements.
+The V23-B policy and local implementation are recorded below. Runtime acceptance remains pending.
 
 Expiry-aware recipe selection must not restore Automatic FEFO
 or Batch Management.
+
+### V23-A source findings and decisions
+
+- **KEEP / LOCK** — The canonical request runs through `lib/services/secure_ai_service.dart`, `lib/services/secure_ai_https_transport.dart`, `functions/runtime/worker-entry.mjs`, `functions/runtime/discover-provider-router.mjs`, `functions/https/ai-http.mjs` and `functions/src/secure-groq-handler.js`. Worker wiring selects Groq alone. Older provider tags support stored data and compatibility tests. Keep canonical authority, bounded requests, no automatic provider retry and independent valid-sibling selection.
+- **MODIFY / REPLACE, pending** — The current prompt already asks for established menu names. Request payloads lack a recipe locale, and `lib/core/localization/recipe_title.dart` rewrites the Banana Bread/Roti Pisang pair according to locale. Pass a bounded locale through the existing request and ticket/recovery contract, preserve established titles and localize prose. Include locale in compatible reuse and recovery identity. Review `lib/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart` for candidate and preview scope and preserve legacy titles in storage. No general runtime naming cause was established.
+- **MODIFY, proposed** — `functions/src/recipe-validation.js` enforces ingredient IDs, exact stock units after normalization, precision and maximum stock. `functions/src/recipe-missing-ingredients.js` permits up to two explicitly unavailable ingredients. Title-to-ingredient consistency and declared yield are prompt-only. The prompt allows small batches while `lib/screens/suggestions/workspace_recipe_details.dart` scales the ingredient list from a base of one. Define the base quantity contract before changes to validation or deduction. Keep legacy viewing and existing Cook Now safety gates.
+- **KEEP / DEFER** — Eligible stock is positive, active and unexpired in the Malaysia business day. The handler sends up to 20 items ordered by expiry and ranks valid results by earliest ingredient expiry. Broad inventory can be excluded by the 20-item context cap or rejected above the 100-document capacity. Assess coverage with offline fixtures before adjusting selection. Automatic FEFO and Batch Management remain cancelled.
+- **DEFER** — Daily accounting separates issue, admission and success. The quota endpoint can report positive recipe balance while denying issuance after the provider-slot cap. Decide whether 20 counts provider attempts, completed requests or recipes, whether it applies to each user or workspace, and how failures, partials, cache hits and day rollover affect the display. Keep transactional admission and receipt recovery.
+- **MODIFY, proposed** — The cache in `lib/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart` can reuse older candidates for 12 hours after title, count and stock checks. The persistent preview has no stored timestamp and neither reuse path keys by locale. `functions/src/recipe-history.js` gives recent-title filtering a 24-hour window. Case and punctuation normalization cannot establish equivalence across translations, reordered words or synonyms. Audit existing exact aliases in `assets/recipe_catalog/recipes.json` and the shared resolver in `lib/screens/suggestions/widgets_suggestions/discover_recipe_thumbnail.dart` before extending identity matching. Keep neutral photo fallback.
+- **CANCEL** — Cross-provider generation and fallback remain cancelled. **REMOVE / MERGE** — No code removal or module merge is part of V23-A.
+
+Source inspection establishes the local contract. Worker deployment, actual provider output and accepted APK behavior require separate verification.
+
+### V23-B approved repair and cutover
+
+- **MODIFY / REPLACE** ? `lib/services/secure_ai_service.dart`, `lib/services/secure_ai_https_transport.dart`, `lib/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart`, `lib/core/localization/recipe_title.dart` and `functions/src/secure-groq-handler.js` bind English or Malay through the existing request, ticket hash, receipt and cache. The former display rewrite is replaced with the stored title. Legacy requests without locale keep their original digest and response shape. A mismatched locale cannot recover an uncertain result. The existing catalog labels localize verified inventory items and preserve custom inventory names.
+- **MODIFY** ? The Groq prompt requires one serving or one individual beverage and a validated `baseServings: 1` marker for localized requests. The marker is consumed at the provider boundary, keeping stored recipe and deduction schemas stable. Strict quantity and ID validation, valid siblings and missing-ingredient restrictions are preserved. The marker is a structural check. Culinary accuracy and proportionality remain acceptance checks. Legacy saved quantities are preserved as recorded.
+- **REPLACE** ? `functions/src/ai-quota.js`, `functions/https/ai-http.mjs` and `functions/src/secure-groq-handler.js` switch the canonical Worker from V22 recipe and user caps to an atomic 20-attempt shared workspace counter. Malaysia midnight resets the budget. Existing locks, receipts and issuance abuse limits remain. Eligibility is checked before admission and again before provider dispatch. Failure or uncertainty after admission still spends the attempt. A receipt can settle after midnight without charging the new day.
+- **DEFER** ? Legacy UTC-day totals do not identify the exact overlap with a Malaysia day. On first use the local Worker carries the previous UTC bucket when its total bounds the overlap. If a current-day UTC bucket can have overwritten early Malaysia-day activity, the Worker closes admissions for that Malaysia day. If exact first-day availability is required, establish a verified deployment cutover with no overlapping V22 admissions or reconcile trusted admission receipts first. Deploy the compatible Worker before releasing a client that sends locale. Rolling back a deployed quota writer during the same day requires counter reconciliation to avoid reopening spent capacity. No live action was executed.
+- **MODIFY / KEEP** ? The Discover cache scopes candidates by locale and authority and rejects stale persistent previews. Known equivalent catalog pairs participate in duplicate detection. Cache hits consume zero provider attempts. The existing photo resolver, assets and neutral fallback are retained. Approved recipe UI, inventory mutation paths, SQLite recovery and authentication stay locked.
+- **ADD / REMOVE / MERGE / CANCEL** ? Offline cases were added inside existing tests. No files, routes, dependencies, infrastructure or assets were added or removed, and no modules were merged. Historical provider parsing is retained. Cross-provider generation, Batch Management and automatic FEFO remain cancelled. Scoped implementation reuses existing functions, widgets, services and tests. Any future authorized recipe image additions should use the current catalog folder and short lowercase snake_case filenames. Image downloads require separate approval.
 
 ## Legacy source and documentation reconciliation
 
@@ -192,7 +213,7 @@ implementation evidence.
 
 ## Development status
 
-V22 is frozen during FYP Report Writing. The [roadmap](ROADMAP.md) records the ordered V23 and final-release work on hold.
+V22 remains frozen during FYP Report Writing. V23-A records source evidence. V23-B records local implementation and the remaining runtime acceptance gates. See the [roadmap](ROADMAP.md).
 
 ## System and client
 

@@ -4,6 +4,8 @@ const {randomBytes} = require('node:crypto');
 const {activeMembershipGeneration} = require('./membership-generation');
 const {mutationEpisode, assertMutationEpisode} = require('./mutation-episode');
 const DAY = 86400000;
+const MALAYSIA_OFFSET = 8 * 60 * 60 * 1000;
+const WORKSPACE_ATTEMPT_LIMIT = 20;
 const TICKET_MS = 300000;
 const LEASE_MS = 120000;
 const RETAIN_MS = 7 * DAY;
@@ -68,6 +70,19 @@ function usage(doc, day, subject) {
     successful: doc.day === day ? (doc.successful ?? doc.admitted) : 0,
     issued: doc.day === day ? doc.issued : 0};
 }
+function workspaceAttempts(doc, time) {
+  const day = Math.floor((time + MALAYSIA_OFFSET) / DAY);
+  if (doc?.malaysiaDay !== undefined || doc?.malaysiaAttempts !== undefined) {
+    if (!integer(doc.malaysiaDay) || doc.malaysiaDay > day ||
+        !integer(doc.malaysiaAttempts) || doc.malaysiaAttempts > 60) fail('failed-precondition');
+    return {malaysiaDay: day, malaysiaAttempts: doc.malaysiaDay === day ? doc.malaysiaAttempts : 0};
+  }
+  // UTC usage from before 08:00 Malaysia time is lost once the legacy
+  // writer advances its UTC bucket. Without both buckets, close that day.
+  if (doc?.day === day) return {malaysiaDay: day, malaysiaAttempts: WORKSPACE_ATTEMPT_LIMIT};
+  return {malaysiaDay: day, malaysiaAttempts: doc?.day === day - 1 ? doc.admitted : 0};
+}
+
 function validTicket(ticket, key) {
   if (!ticket || ticket.schemaVersion !== 1 || ticket.ticketId !== key ||
       !id(ticket.uid) || !id(ticket.cafeId) || !id(ticket.ownerUid) ||
@@ -110,7 +125,7 @@ function adminQuotaStore(db) {
 
 // Trusted backend library only. No provider, callable, credentials, timers or network access.
 function createAiQuota({store, now = Date.now, random = () => randomBytes(32).toString('hex'),
-  requirePayloadDigest = false, recoverOnIssue = false}) {
+  requirePayloadDigest = false, recoverOnIssue = false, workspaceAttemptQuota = false}) {
   const transaction = async operation => {
     try { return await store.runTransaction(operation); }
     catch (error) {
@@ -148,13 +163,17 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         if (allowRecovery && time >= workspace.lock.until) return {recover: workspace.lock};
         fail('resource-exhausted', 'workspace-busy');
       }
-      if (user.issued >= 40 || workspace.issued >= 60 || user.admitted >= 20 ||
-          workspace.admitted >= 30) fail('resource-exhausted', 'quota-exhausted');
+      const attempts = workspaceAttemptQuota ? workspaceAttempts(previousWorkspace, time) : null;
+      if (attempts
+        ? attempts.malaysiaAttempts >= WORKSPACE_ATTEMPT_LIMIT || user.issued >= 40 || workspace.issued >= 60
+        : user.issued >= 40 || workspace.issued >= 60 || user.admitted >= 20 || workspace.admitted >= 30) {
+        fail('resource-exhausted', 'quota-exhausted');
+      }
       const ticket = {schemaVersion: 1, ticketId, ...current, issuedAt: time,
         expiresAt: time + TICKET_MS, retainUntil: time + TICKET_MS + RETAIN_MS, state: 'issued',
         ...(payloadDigest === undefined ? {} : {payloadDigest})};
       writeUsage(tx, up, previousUser, {...user, issued: user.issued + 1});
-      writeUsage(tx, wp, previousWorkspace, {...workspace, issued: workspace.issued + 1});
+      writeUsage(tx, wp, previousWorkspace, {...workspace, ...attempts, issued: workspace.issued + 1});
       tx.create(ticketPath(ticketId), ticket);
       return {ticketId, expiresAt: ticket.expiresAt};
     });
@@ -170,12 +189,12 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     return attempt(false);
   }
 
-  async function admit({auth, expected, ticketId, payloadDigest, providerCalls, successfulQuota = false}) {
+  async function admit({auth, expected, ticketId, payloadDigest, providerCalls, successfulQuota = false, read}) {
     const slots = providerCalls === undefined ? 1 : providerCalls;
-    if (!nonce(ticketId) || ![1, 2].includes(slots)) fail('invalid-argument');
+    if (!nonce(ticketId) || !(workspaceAttemptQuota ? slots === 1 : [1, 2].includes(slots))) fail('invalid-argument');
     const fence = fresh();
     return transaction(async tx => {
-      const {current, records: [ticket, receipt, oldUser, oldWorkspace]} = await authority(tx, auth, expected,
+      const {current, cafe, records: [ticket, receipt, oldUser, oldWorkspace]} = await authority(tx, auth, expected,
         (uid, cafeId) => [ticketPath(ticketId), receiptPath(ticketId), userPath(uid), workspacePath(cafeId)]);
       const time = clock(); const day = Math.floor(time / DAY);
       validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
@@ -190,16 +209,27 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if (!oldUser || !oldWorkspace) fail('failed-precondition');
       const user = usage(oldUser, day, current.uid); const workspace = usage(oldWorkspace, day, current.cafeId);
       if (workspace.lock) fail('resource-exhausted', 'workspace-busy');
-      if (user.admitted + slots > 20 || workspace.admitted + slots > 30) fail('resource-exhausted', 'quota-exhausted');
-      const remaining = successfulQuota
-        ? Math.min(20 - user.successful, 30 - workspace.successful)
-        : null;
-      if (successfulQuota && remaining <= 0) {
+      const attempts = workspaceAttemptQuota ? workspaceAttempts(oldWorkspace, time) : null;
+      if (attempts
+        ? attempts.malaysiaAttempts >= WORKSPACE_ATTEMPT_LIMIT
+        : user.admitted + slots > 20 || workspace.admitted + slots > 30) {
         fail('resource-exhausted', 'quota-exhausted');
       }
+      const remaining = successfulQuota && !workspaceAttemptQuota
+        ? Math.min(20 - user.successful, 30 - workspace.successful)
+        : null;
+      if (successfulQuota && !workspaceAttemptQuota && remaining <= 0) {
+        fail('resource-exhausted', 'quota-exhausted');
+      }
+      if (read) await read(tx, current, cafe, time);
       const leaseUntil = time + LEASE_MS;
-      tx.update(up, {...user, admitted: user.admitted + slots});
-      tx.update(wp, {...workspace, admitted: workspace.admitted + slots, lock: {ticketId, fence, until: leaseUntil}});
+      if (!workspaceAttemptQuota) tx.update(up, {...user, admitted: user.admitted + slots});
+      tx.update(wp, {
+        ...workspace,
+        ...(attempts ? {...attempts, malaysiaAttempts: attempts.malaysiaAttempts + 1}
+          : {admitted: workspace.admitted + slots}),
+        lock: {ticketId, fence, until: leaseUntil}
+      });
       tx.update(ticketPath(ticketId), {state: 'admitted'});
       tx.create(receiptPath(ticketId), {schemaVersion: 1, ticketId, uid: current.uid,
         cafeId: current.cafeId, state: 'admitted', fence, admittedAt: time, ...(providerCalls ? {providerCalls} : {}),
@@ -353,6 +383,10 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
             count < 0 || count > 3 ||
             !oldUser || !oldWorkspace) fail('failed-precondition');
 
+        if (workspaceAttemptQuota) {
+          settled = true;
+          return;
+        }
         const day = Math.floor(clock() / DAY);
         if (Math.floor(receipt.admittedAt / DAY) !== day ||
             oldUser.day !== day || oldWorkspace.day !== day) {
@@ -427,6 +461,19 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       const day = Math.floor(time / DAY);
       const user = usage(oldUser, day, current.uid);
       const workspace = usage(oldWorkspace, day, current.cafeId);
+
+      if (workspaceAttemptQuota) {
+        const attempts = workspaceAttempts(oldWorkspace, time);
+        const remaining = Math.max(0, WORKSPACE_ATTEMPT_LIMIT - attempts.malaysiaAttempts);
+        return {
+          schemaVersion: 1,
+          dailyLimit: WORKSPACE_ATTEMPT_LIMIT,
+          remaining,
+          resetAt: (attempts.malaysiaDay + 1) * DAY - MALAYSIA_OFFSET,
+          issuanceAvailable: remaining > 0 && user.issued < 40 && workspace.issued < 60,
+          workspaceBusy: workspace.lock !== null,
+        };
+      }
 
       const userRemaining = Math.max(0, 20 - user.successful);
       const workspaceRemaining = Math.max(0, 30 - workspace.successful);

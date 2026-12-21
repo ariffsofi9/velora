@@ -4,7 +4,7 @@ VELORA is a Flutter and Dart AI smart inventory mobile application for food and 
 
 ## Current application
 
-- V22 UI/UX and approved functionality are locked. FYP Report Writing is current and V23 development is on hold.
+- V22 UI/UX and approved functionality are locked. FYP Report Writing remains open. V23-A recorded the source audit. V23-B implements the local repair within existing files. It preserves recognized dish titles, uses locale-bound recipe content and requires one serving for new localized recipes. The Worker source caps the shared workspace budget at 20 admitted attempts per Malaysia day. Eligible cache reuse costs zero attempts. V23-C GitHub publication is authorized pending remote verification. Deployment and physical acceptance are pending.
 - Firebase Authentication and Cloud Firestore use the approved Spark architecture. Canonical Owner and Staff membership isolates workspace records. Ordinary inventory changes use direct Firestore SDK transactions.
 - Cloudflare Workers hosts the protected JavaScript HTTPS REST API with Durable Object admission control. It handles workspace creation, Staff management, Groq generation and Shared Saved Recipes. Brevo sends transactional email.
 - Discover uses Groq model `openai/gpt-oss-20b`, Smart Cache, recipe history and integrated Restock Suggestions. Local ingredient and recipe catalogs provide photos. Foreground Alerts are implemented; background push delivery remains unverified.

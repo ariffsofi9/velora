@@ -29,7 +29,7 @@ Each business has private membership, inventory, history, recipe context and set
 - **Alerts.** The foreground Alerts sheet shows stock and expiry notices. Background push delivery remains unverified.
 - **Limited Offline Mode.** Previously confirmed data is read-only. SQLite journals protect pending operations; Cloud Firestore holds authoritative inventory. Automatic reconciliation checks the original outcome after authority returns. The dedicated manual Inventory Recovery sheet has been removed.
 
-Exact daily quota and other AI refinements remain on hold with V23. See the [architecture](ARCHITECTURE.md) for the current accounting and [roadmap](ROADMAP.md) for future milestones.
+V23-B preserves familiar Malay and recognizable international dish names across both locales. Request the selected language for descriptions, instructions and missing ingredient names. Verified catalog labels use the existing locale-aware ingredient renderer. Preserve custom inventory labels and canonical identities. New localized generation declares one serving or one individual beverage. Owners and Staff share 20 admitted attempts per workspace, resetting at 00:00 Malaysia time. Eligible cache reuse and receipt recovery spend zero additional attempts. Changes use the existing pages, services, tests and asset catalog. Persistent previews expire after 12 hours. The existing catalog and neutral photo fallback remain in use. Live acceptance remains pending. See the [architecture](ARCHITECTURE.md) for the current accounting and [roadmap](ROADMAP.md) for future milestones.
 
 
 ## Non-functional requirements

@@ -228,6 +228,10 @@ Preserve secure failure handling, quota settlement and request recovery. Do not 
 
 Never expose provider credentials in Flutter source code, client configuration, APK files, logs or GitHub.
 
+### Approved V23 naming direction
+
+Keep familiar Malay names for Malaysian dishes and authentic or commonly recognized names for international dishes in both locales. Localize descriptions, ingredient text and cooking instructions to English or Bahasa Melayu. Avoid literal translations, mixed-language constructions and names unsupported by the recipe. Preserve inventory identities and units. V23-B implemented stable titles and locale-bound generation locally. Deployment and acceptance are pending.
+
 ### Current Discover AI Status
 
 - Approved provider architecture: Groq only.
@@ -261,7 +265,7 @@ Do not regenerate recipes unnecessarily.
 
 Do not consume production AI quota for routine automated tests.
 
-V22 uses separate issued-ticket, admitted provider-slot and successful-recipe counters, with reset at 00:00 UTC / 08:00 MYT. Exact 20 daily generations remains on hold for V23. Foreground Alerts are implemented; background push delivery remains unverified.
+V22 used separate issued-ticket, provider-slot and successful-recipe counters with a UTC reset. The V23-B Worker source uses one shared budget of 20 admitted attempts per workspace per Malaysia calendar day. Eligible cache reuse and receipt recovery spend no additional attempt. Deployment and physical acceptance are pending. Foreground Alerts are implemented and background push delivery remains unverified.
 
 ## 11. Recipe Photos
 
@@ -442,7 +446,7 @@ Preserve the accepted APK and existing unrelated work, including the local Wrang
 
 ## 19. Master plan and documentation maintenance
 
-[Roadmap](docs/ROADMAP.md) records completed milestones and the ordered on-hold work. FYP Report Writing is current. V22 remains frozen and V23 is on hold. Treat documentation synchronization and eventual final-release synchronization as separate milestones.
+[Roadmap](docs/ROADMAP.md) records completed milestones and the ordered on-hold work. FYP Report Writing remains open. V23-A is the completed read-only audit. V23-B is the approved local AI repair and verification scope. V22 remains frozen outside that scope. GitHub synchronization, deployment and APK acceptance require separate approval. Treat documentation synchronization and eventual final-release synchronization as separate milestones.
 
 Update the relevant existing documents for every approved scope, architecture or progress change. Use AGENTS.md for constraints, Architecture for implementation and decision history, Project Status for evidence, Roadmap for milestones, Specification for mobile requirements, and README for the overview and setup.
 
@@ -503,9 +507,11 @@ Never invent progress, conceal errors or assume deployed runtime matches local s
 
 ### Current execution scope
 
-V22 application development is frozen during FYP Report Writing. Source repairs, cleanup and V23 development require a separately approved scope.
+V22 application development remains frozen during FYP Report Writing. V23-B authorizes the scoped AI repairs in existing files. Cleanup and subsequent release work require separate approval.
 
 ## Strict Codebase Simplification Policy
+
+V23-B replaces conflicting behavior in existing source, functions, widgets, services and tests. Reuse current helpers, the recipe catalog and the shared photo resolver. New pages, widgets, source, tests, documents, APIs, dependencies and architectural layers require separate approval. Recipe image assets are the only file exception. Reuse the existing recipe image directory when suitable. Use short lowercase snake_case names for approved additions and preserve working assets and paths. Image downloads require separate approval. This batch adds no images or other repository files.
 
 - Do not create new pages or repository files without explicit user approval.
 - Implement repairs within existing source and test files.

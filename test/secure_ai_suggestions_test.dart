@@ -406,7 +406,7 @@ void main() {
   );
 
   testWidgets(
-    'Discover and Cook Now localize verified titles without changing photo identity',
+    'Discover refreshes localized content while Cook Now preserves title and photo identity',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final oldLocale = AppLanguage.locale.value;
@@ -452,10 +452,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Banana Bread'), findsOneWidget);
       final requests = transport.requests.length;
+      expect(transport.requests.last['locale'], 'en');
       AppLanguage.locale.value = const Locale('ms');
       await tester.pumpAndSettle();
-      expect(find.text('Roti Pisang'), findsOneWidget);
+      expect(find.text('Banana Bread'), findsNothing);
       expect(transport.requests, hasLength(requests));
+      await tester.tap(find.byKey(const ValueKey('discover-generate-recipes')));
+      await tester.pumpAndSettle();
+      expect(find.text('Banana Bread'), findsOneWidget);
+      expect(transport.requests.last['locale'], 'ms');
       expect(
         tester
             .widget<DiscoverRecipeThumbnail>(
@@ -465,13 +470,13 @@ void main() {
         'Banana Bread',
       );
 
-      final row = find.widgetWithText(InkWell, 'Roti Pisang');
+      final row = find.widgetWithText(InkWell, 'Banana Bread');
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.text('Butiran Resipi'), findsOneWidget);
-      expect(find.text('Roti Pisang'), findsOneWidget);
+      expect(find.text('Banana Bread'), findsOneWidget);
       final cook = find.text('Masak Sekarang');
       await tester.scrollUntilVisible(
         cook,
@@ -481,10 +486,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(cook);
       await tester.pumpAndSettle();
-      expect(find.text('Roti Pisang'), findsWidgets);
-      final sheetTitle = find.text('Roti Pisang').hitTestable();
+      expect(find.text('Banana Bread'), findsWidgets);
+      final sheetTitle = find.text('Banana Bread').hitTestable();
       expect(sheetTitle, findsOneWidget);
-      expect(transport.requests, hasLength(requests));
+      expect(transport.requests, hasLength(requests + 2));
     },
   );
 

@@ -65,7 +65,8 @@ class _Ticket {
   final SecureAiHttpsSession session;
   final int expiresAt, maxRecipes, authorityRevision;
   bool dispatched = false;
-  _Ticket(this.session, this.expiresAt, this.maxRecipes)
+  final String? locale;
+  _Ticket(this.session, this.expiresAt, this.maxRecipes, this.locale)
     : authorityRevision = session.workspace.authorityRevision;
 }
 
@@ -209,8 +210,9 @@ class SecureAiHttpsTransport
   @override
   Future<SecureAiResult?> recoverPending(
     WorkspaceSession session,
-    int maxRecipes,
-  ) async {
+    int maxRecipes, {
+    String? locale,
+  }) async {
     if (!available || projectId != HttpsWorkspaceInventory.realProject) {
       return null;
     }
@@ -231,6 +233,9 @@ class SecureAiHttpsTransport
         ticket.authorityRevision != session.authorityRevision) {
       throw _error('aborted');
     }
+    if (ticket.locale != locale) {
+      throw _error('failed-precondition', reason: 'outcome-unknown');
+    }
     state.busy = true;
     try {
       final raw = await _call(
@@ -240,6 +245,7 @@ class SecureAiHttpsTransport
           'expectedCafeId': session.cafeId,
           'expectedMembershipGeneration': session.membershipGeneration,
           'maxRecipes': ticket.maxRecipes,
+          if (ticket.locale != null) 'locale': ticket.locale!,
         },
         s,
         onDispatch: () {},
@@ -320,9 +326,12 @@ class SecureAiHttpsTransport
         'expectedCafeId',
         'expectedMembershipGeneration',
         'maxRecipes',
+        'locale',
         if (operation == 'generate') 'ticketId',
       ];
+      final locale = input['locale'];
       if (!input.keys.every(allowed.contains) ||
+          (locale != null && locale != 'en' && locale != 'ms') ||
           !_id(input['expectedCafeId']) ||
           !_integer(input['expectedMembershipGeneration']) ||
           (input.containsKey('maxRecipes') &&
@@ -353,7 +362,7 @@ class SecureAiHttpsTransport
             ticket.authorityRevision != s.workspace.authorityRevision) {
           throw _error('aborted');
         }
-        if (ticket.maxRecipes != maxRecipes) {
+        if (ticket.maxRecipes != maxRecipes || ticket.locale != locale) {
           throw _error('failed-precondition');
         }
         if (_clock() >= ticket.expiresAt) {
@@ -396,6 +405,7 @@ class SecureAiHttpsTransport
           s,
           result['expiresAt'] as int,
           maxRecipes,
+          locale as String?,
         );
       } else {
         SecureAiResult.parse(

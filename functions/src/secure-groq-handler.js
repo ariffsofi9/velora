@@ -32,7 +32,7 @@ function parse(data, statusEnabled) {
   try { bytes = Buffer.byteLength(JSON.stringify(data)); } catch (_) { fail('invalid-argument'); }
   if (!data || Array.isArray(data) || bytes > 2048 ||
       !(['issue', 'generate'].includes(data.operation) || (statusEnabled && data.operation === 'status'))) fail('invalid-argument');
-  const allowed = ['operation', 'expectedCafeId', 'expectedMembershipGeneration', 'maxRecipes'];
+  const allowed = ['operation', 'expectedCafeId', 'expectedMembershipGeneration', 'maxRecipes', 'locale'];
   if (data.operation !== 'issue') allowed.push('ticketId');
   if (Object.keys(data).some(key => !allowed.includes(key))) fail('invalid-argument');
   const maxRecipes = Object.hasOwn(data, 'maxRecipes') ? data.maxRecipes : 1;
@@ -40,8 +40,10 @@ function parse(data, statusEnabled) {
   const expected = {expectedCafeId: data.expectedCafeId, expectedMembershipGeneration: data.expectedMembershipGeneration};
   mutationEpisode(expected, SecureGroqError);
   if (data.operation !== 'issue' && !/^[a-f0-9]{64}$/.test(data.ticketId ?? '')) fail('invalid-argument');
-  const canonical = JSON.stringify({schemaVersion: 2, modelVersion: MODEL_VERSION, maxRecipes});
-  return {operation: data.operation, ticketId: data.ticketId, expected, maxRecipes,
+  const locale = data.locale;
+  if (Object.hasOwn(data, 'locale') && !['en', 'ms'].includes(locale)) fail('invalid-argument');
+  const canonical = JSON.stringify({schemaVersion: 2, modelVersion: MODEL_VERSION, maxRecipes, locale});
+  return {operation: data.operation, ticketId: data.ticketId, expected, maxRecipes, locale,
     payloadDigest: createHash('sha256').update(canonical).digest('hex')};
 }
 
@@ -68,7 +70,7 @@ function inventory(documents, cafeId) {
 // or exported from index.js. Every dependency is trusted backend wiring, not data.
 function createSecureGroqHandler({store, getAccount, transport, getSecret,
   now = Date.now, diagnose,
-  quota = createAiQuota({store, now, requirePayloadDigest: true}), timeoutMs = 15000, historyEnabled = false}) {
+  quota = createAiQuota({store, now, requirePayloadDigest: true}), timeoutMs = 15000, historyEnabled = false, workspaceAttemptQuota = false}) {
   if (typeof getAccount !== 'function' || typeof transport !== 'function' || typeof getSecret !== 'function' ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 15000) fail('failed-precondition');
 
@@ -197,7 +199,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
       if (matches.some(entry => !entry || entry.generatedAt < receipt.admittedAt ||
           entry.generatedAt !== matches[0].generatedAt || (!summary && entry.provider !== matches[0].provider) ||
           !['gemini', 'groq', 'deepseek'].includes(entry.provider)) ||
-          businessDay(time) !== businessDay(receipt.admittedAt)) return {status: 'unavailable'};
+          (!workspaceAttemptQuota || !summary) && businessDay(time) !== businessDay(receipt.admittedAt)) return {status: 'unavailable'};
       const docs = await tx.inventory(current.cafeId, 101);
       if (!summary && docs.some(({data}) => !(data?.updatedAt instanceof Date) ||
           !Number.isFinite(data.updatedAt.getTime()) || data.updatedAt.getTime() > receipt.admittedAt)) {
@@ -206,7 +208,14 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
       const items = inventory(docs, current.cafeId);
       if (summary && summary.inventoryDigest !== digestOf([businessTypeOf(cafe?.businessType), items])) return {status: 'unavailable'};
       const eligible = eligibleOn(items, businessDay(time));
-      const selected = (summary ? earliestFirst(eligible) : eligible).slice(0, 20);
+      const sourceDay = summary?.selectionDay ?? businessDay(time);
+      if (![businessDay(receipt.admittedAt), businessDay(time), businessDay(matches[0]?.generatedAt ?? time)].includes(sourceDay)) {
+        return {status: 'unavailable'};
+      }
+      const usable = new Set(eligible.map(item => item.id));
+      const source = eligibleOn(items, sourceDay);
+      const selected = (summary ? earliestFirst(source) : source).slice(0, 20)
+        .filter(item => usable.has(item.id));
       const providers = matches.map(entry => entry.provider);
       const provider = summary?.provider ?? providers[0];
       let recipes;
@@ -223,7 +232,8 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
   }
 
   const titleKey = title => title.normalize('NFKC').toLowerCase()
-    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    .replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    .replace(/^roti pisang$/, 'banana bread').replace(/^pulled milk tea$/, 'teh tarik');
   function distinctByTitle(rows) {
     const titles = new Set();
     return rows.filter(({recipe}) => {
@@ -234,7 +244,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
     });
   }
 
-  async function provider(items, maxRecipes, key, businessType, mark, recentTitles) {
+  async function provider(items, maxRecipes, key, businessType, mark, recentTitles, locale) {
     const controller = new AbortController(); let timer;
     const exposed = items.map((item, index) => ({id: `i${index + 1}`, name: item.name,
       quantity: Math.min(item.quantity, 1000000),
@@ -259,7 +269,8 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
           + 'If inventory unit is L, 250 millilitres must be expressed as quantity 0.25 with unit L. '
           + 'If inventory unit is g or ml, use quantities expressed in that exact unit. '
           + 'For pcs use positive integers only. Do not exceed the available quantity. Use realistic culinary proportions and amounts for a practical base preparation, not the entire available stock unless appropriate. Use at most three decimal places for kg and L, and whole quantities for g, ml and pcs. Check that ingredient quantities, cooking method and dish title are mutually consistent. '
-          + 'Report quantities for one base serving where practical, or for one small base batch if the preparation requires a batch. State the yield in the steps and use the same yield for all ingredient quantities. '
+          + 'All quantities must make exactly one individual serving or one individual beverage. Choose a different dish if a single portion is impractical. ' + (locale ? 'Each recipe must additionally contain baseServings with the exact integer value 1. ' : '')
+          + (locale ? 'Write whyRecommended, steps and missing ingredient names in ' + (locale === 'ms' ? 'Bahasa Melayu' : 'English') + '. Preserve canonical IDs and units, and preserve the established dish title in its familiar language. ' : '')
           + 'Use available ingredients as the primary basis for recipe selection. Prefer ingredients with the earliest expiryDate where commercially practical. Near-expiry ingredients are an additional preference, not a mandatory requirement for every dish. Never sacrifice culinary feasibility merely to include more near-expiry ingredients. Do not combine unrelated ingredients simply because they are available. Preserve the essential ingredient identity of each established dish. If the inventory cannot support a commercially practical and recognizable dish within the existing missingIngredients allowance, return fewer suitable recipes rather than fabricate a recipe or misrepresent ingredient availability. '
           + 'Use at least one eligible inventory ingredient. Only when needed, include at most two additional ingredients in missingIngredients, each with name, positive numeric quantity and unit kg, g, L, ml or pcs. Do not assign inventory IDs to missing ingredients. Do not duplicate listed inventory names or disguise expired stock as usable stock. Every edible ingredient mentioned in the steps must appear in ingredients or missingIngredients. Never silently assume oil, salt, sauces or other seasonings. If more than two additional ingredients are required, choose another feasible dish. Prefer fully available recipes where practical. '
           + 'Select recognizable real-world dishes with established culinary identities. Prioritize authentic Malaysian dishes and familiar Malaysian food-service preparations whenever the available inventory and businessType genuinely support them. Suitable established international dishes remain acceptable. Do not invent dish identities, arbitrary fusion dishes, or unusual ingredient combinations merely to consume stock. Use the established conventional dish name, preserving names such as Nasi Lemak, Nasi Kerabu, Roti Canai, Ayam Masak Merah and Char Kuey Teow rather than translating them into artificial English names. These examples explain naming only and are not a fixed menu. The actual recipe must match its conventional name, essential ingredients and cooking method. Do not confuse raw rice with rice flour or cooked rice, fresh milk with coconut milk, or different noodle and flour types. If preparation changes an ingredient form, explain the necessary preparation in the cooking steps. Never claim a recipe is sourced, verified or traditional without evidence. Keep recipes distinct in actual dish identity, not merely title wording. Treat translations, spelling variants, reordered words and superficial ingredient substitutions of the same dish as the same recipe identity. Avoid generating dishes represented by supplied recentTitles. Prefer fewer genuinely distinct feasible recipes over superficial variations. Use concise plain text without line breaks inside strings. '
@@ -276,7 +287,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
           + 'Include safe handling and doneness guidance when relevant. Poultry must reach 74 degrees Celsius '
           + 'internally. Do not rely on cooking duration alone to establish safety. '
           + 'Never recommend using expired ingredients or presenting AI guidance as a safety certification.'},
-        {role: 'user', content: JSON.stringify({maxRecipes, businessType, inventory: exposed,
+        {role: 'user', content: JSON.stringify({maxRecipes, businessType, locale, inventory: exposed,
           ...(recentTitles.length ? {recentTitles: recentTitles.slice(0, 12)} : {})})},
       ]});
     if (Buffer.byteLength(body) > 32768 || body.includes(key)) fail('failed-precondition');
@@ -339,7 +350,15 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
             const recipes = [];
             for (const candidate of payload.recipes) {
               try {
-                const recipe = historyEnabled ? normalizeProviderRecipe(candidate, exposed) : candidate;
+                let value = candidate;
+                if (locale) {
+                  if (candidate?.baseServings !== 1) {
+                    throw new RecipeError('internal', 'Invalid recipe yield.', 'recipe-yield');
+                  }
+                  const {baseServings, ...recipe} = candidate;
+                  value = recipe;
+                }
+                const recipe = historyEnabled ? normalizeProviderRecipe(value, exposed) : value;
                 recipes.push(...validateRecipes([recipe], exposed, 1, 'groq'));
               }
               catch (error) {
@@ -561,10 +580,19 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
       const lease = await quota.admit({
         auth, ...bound,
         providerCalls: historyEnabled ? 1 : undefined,
-        successfulQuota: historyEnabled,
+        successfulQuota: historyEnabled && !workspaceAttemptQuota,
+        read: workspaceAttemptQuota ? async (tx, current, cafe, time) => {
+          try {
+            const value = normalize(await readSnapshot(tx, current, cafe));
+            if (!eligibleOn(value.items, businessDay(time)).length) fail('failed-precondition', 'inventory-empty');
+          } catch (error) {
+            if (error instanceof SecureGroqError) throw new AiQuotaError(error.code, error.reason);
+            throw error;
+          }
+        } : undefined,
       });
       if (!lease.admitted) fail('already-exists');
-      const recipeLimit = historyEnabled
+      const recipeLimit = historyEnabled && !workspaceAttemptQuota
         ? Math.min(input.maxRecipes, lease.remaining)
         : input.maxRecipes;
       const readForDispatch = async (tx, current, cafe, history) => {
@@ -605,7 +633,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
       try {
         if (selected.length) {
           mark('primary-dispatch');
-          recipes = await provider(selected, recipeLimit, key, before.businessType, mark, recentTitles);
+          recipes = await provider(selected, recipeLimit, key, before.businessType, mark, recentTitles, input.locale);
         } else {
           recipes = [];
         }
@@ -634,7 +662,12 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
       mark('completion-account');
       await account(auth);
       mark('response-validation');
-      if (businessDay(now()) !== day) fail('aborted');
+      const completionDay = businessDay(now());
+      if (completionDay !== day) {
+        if (!workspaceAttemptQuota) fail('aborted');
+        const usableIds = new Set(eligibleOn(before.items, completionDay).map(item => item.id));
+        if (recipes.some(recipe => recipe.ingredients.some(item => !usableIds.has(item.itemId)))) fail('aborted');
+      }
       const result = {schemaVersion: 2, provider: 'groq',
         ticketId: input.ticketId, status: recipes.length ? 'ok' : 'no_suggestions', recipes,
         inventorySelection: {eligibleCount: eligible.length, usedCount: selected.length}};
@@ -646,7 +679,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
           recipes,
           provider: 'groq',
           resultFence: lease.fence,
-          summary: {count: recipes.length, provider: 'groq', inventoryDigest: digestOf([before.businessType, before.items]),
+          summary: {count: recipes.length, provider: 'groq', ...(workspaceAttemptQuota ? {selectionDay: day} : {}), inventoryDigest: digestOf([before.businessType, before.items]),
             resultDigest: digestOf([recipes, recipes.map(() => 'groq'), 'groq'])},
           generatedAt: now(),
         } : undefined);

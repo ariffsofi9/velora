@@ -30,12 +30,13 @@ function fixture(options = {}) {
       category: 'Food', unit: 'pcs', quantity: 10, expiryDate: new Date(time + 86400000), lifecycleState: 'active'});
   }
   const auth = uid => ({uid, token: {email_verified: true, auth_time: Math.floor(time / 1000) - 10}});
-  const q = createAiQuota({store, now: () => time, requirePayloadDigest: true});
+  const q = createAiQuota({store, now: () => time, requirePayloadDigest: true, workspaceAttemptQuota: options.workspaceAttemptQuota});
   let provider = async () => response();
   const handler = createSecureGroqHandler({store, now: () => time, quota: options.quota?.(q) ?? q,
     getAccount: options.getAccount ?? (async uid => structuredClone(accounts.get(uid))),
     getSecret: () => secret, timeoutMs: options.timeoutMs ?? 15000,
     historyEnabled: options.historyEnabled ?? false,
+    workspaceAttemptQuota: options.workspaceAttemptQuota ?? false,
     diagnose: options.diagnose,
     transport: async (...args) => { calls++; return provider(...args); }});
   const issue = (data = {}, uid = 'a-staff-0') => handler({auth: auth(uid), data: {operation: 'issue', ...expected, ...data}});
@@ -59,7 +60,7 @@ function canonicalFixture(run, options = {}) {
 const historyPath = 'cafes/a/recipe_history/current';
 for (const maxRecipes of [1, 2, 3]) {
   test(`Groq normalizes ${maxRecipes} recipes with one provider call`, async () => {
-    const f = fixture({historyEnabled: true});
+    const f = fixture({historyEnabled: true, workspaceAttemptQuota: true});
     const stockPath = 'cafes/a/inventory/item-1';
     f.store.put(stockPath, {...f.store.docs.get(stockPath), unit: 'kg', quantity: 1});
     f.provider(async () => response(Array.from({length: maxRecipes}, (_, index) => ({
@@ -72,7 +73,7 @@ for (const maxRecipes of [1, 2, 3]) {
     const daily = await f.q.inspectDailyQuota({
       auth: f.auth('a-staff-0'), expected
     });
-    assert.equal(daily.remaining, 20 - maxRecipes);
+    assert.equal(daily.remaining, 19);
     assert.equal(f.calls(), 1);
     for (const [index, generated] of result.recipes.entries()) {
       assert.equal(generated.title, `Dish ${index}`);
@@ -1084,4 +1085,71 @@ test('Remaining successful quota bounds provider allocation', async () => {
   assert.equal(f.inputs.at(-1).maxRecipes, 2);
   assert.equal((await daily()).remaining, 0);
   assert.equal(f.calls(), 7);
+});
+
+test('localized ticket binds language, validates base yield and preserves valid siblings', async () => {
+  const f = canonicalFixture(input => {
+    assert.equal(input.locale, 'ms');
+    return response([
+      {...recipe, title: 'Nasi Lemak', baseServings: 1},
+      {...recipe, title: 'Batch dish', baseServings: 2},
+    ]);
+  }, {workspaceAttemptQuota: true});
+  await assert.rejects(f.issue({locale: 'fr'}), code('invalid-argument'));
+  const {ticketId} = await f.issue({locale: 'ms', maxRecipes: 2});
+  await assert.rejects(f.generate(ticketId, {locale: 'en', maxRecipes: 2}), code('failed-precondition'));
+  const generated = await f.generate(ticketId, {locale: 'ms', maxRecipes: 2});
+  assert.deepEqual(generated.recipes.map(row => row.title), ['Nasi Lemak']);
+  assert.equal(generated.recipes[0].baseServings, undefined);
+  assert.equal(f.calls(), 1);
+  const status = locale => f.handler({auth: f.auth('a-staff-0'),
+    data: {...expected, operation: 'status', maxRecipes: 2, ticketId, locale}});
+  await assert.rejects(status('en'), code('failed-precondition'));
+  assert.equal((await status('ms')).status, 'ok');
+  assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 19);
+});
+
+test('Malaysia expiry selection omits expired and zero stock and ranks early recipes first', async () => {
+  const f = canonicalFixture(input => {
+    assert.deepEqual(input.inventory.map(row => row.name), ['Early', 'Later']);
+    return response([
+      {...recipe, title: 'Later dish', ingredients: [{itemId: 'i2', quantity: 1, unit: 'pcs'}]},
+      {...recipe, title: 'Early dish'},
+    ]);
+  });
+  const path = 'cafes/a/inventory/item-1';
+  const base = f.store.docs.get(path);
+  f.store.put(path, {...base, name: 'Later'});
+  for (const [id, name, day, quantity] of [
+    ['early', 'Early', 6, 4], ['expired', 'Expired', 5, 4], ['zero', 'Zero', 6, 0],
+  ]) f.store.put('cafes/a/inventory/' + id, {...base, name, quantity,
+    expiryDate: new Date(Date.UTC(2026, 10, day))});
+  const {ticketId} = await f.issue({maxRecipes: 2});
+  assert.deepEqual((await f.generate(ticketId, {maxRecipes: 2})).recipes.map(row => row.title),
+    ['Early dish', 'Later dish']);
+});
+
+test('workspace admission rejects unusable inventory before spending an attempt', async () => {
+  const f = canonicalFixture(() => assert.fail('provider must not be called'), {workspaceAttemptQuota: true});
+  const path = 'cafes/a/inventory/item-1';
+  f.store.put(path, {...f.store.docs.get(path), quantity: 0});
+  const {ticketId} = await f.issue();
+  await assert.rejects(f.generate(ticketId), code('failed-precondition'));
+  assert.equal(f.calls(), 0);
+  assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 20);
+});
+
+test('localized result settles and recovers across Malaysia midnight without charging the new day', async () => {
+  const f = canonicalFixture(() => {
+    f.advance(1000);
+    return response([{...recipe, baseServings: 1}]);
+  }, {workspaceAttemptQuota: true});
+  f.advance(4 * 60 * 60 * 1000 - 1000);
+  const {ticketId} = await f.issue({locale: 'en'});
+  assert.equal((await f.generate(ticketId, {locale: 'en'})).status, 'ok');
+  assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 20);
+  const recovered = await f.handler({auth: f.auth('a-staff-0'),
+    data: {...expected, operation: 'status', ticketId, locale: 'en'}});
+  assert.equal(recovered.status, 'ok');
+  assert.equal(f.calls(), 1);
 });

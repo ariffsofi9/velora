@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -147,6 +148,36 @@ void main() {
     current.invalidate();
     expect(await cache().restoreCached(current), isNull);
   });
+  test(
+    'persistent preview requires matching locale and fresh timestamp',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final current = session();
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => current,
+        cacheProjectId: 'velora-73222',
+      );
+      final generated = SecureAiResult.parse(
+        result(),
+        ticket,
+        1,
+        isDemo: false,
+      );
+      await service.cacheSuccessfulResult(current, generated, 1, locale: 'ms');
+      expect(await service.restoreCached(current, locale: 'en'), isNull);
+      expect(await service.restoreCached(current, locale: 'ms'), isNotNull);
+      final prefs = await SharedPreferences.getInstance();
+      final key = prefs.getKeys().single;
+      final cached = jsonDecode(prefs.getString(key)!) as Map<String, dynamic>;
+      cached['storedAt'] = DateTime.now()
+          .subtract(const Duration(hours: 13))
+          .millisecondsSinceEpoch;
+      await prefs.setString(key, jsonEncode(cached));
+      expect(await service.restoreCached(current, locale: 'ms'), isNull);
+    },
+  );
+
   test(
     'mixed partial results retain per-recipe attribution and reject ambiguous provenance',
     () {
