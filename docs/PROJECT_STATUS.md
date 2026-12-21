@@ -28,6 +28,34 @@ Accepted APK record: `VELORA-V22.apk`, `com.example.velora`, version `1.0.0`, bu
 - Source inspection and fake tests establish local behavior. GitHub ref verification was blocked by connectivity. Worker deployment, provider output quality, accepted APK and physical device behavior remain unverified in V23-B.
 - The implementation uses existing source, tests, documentation and asset catalog. Additional source, APIs, dependencies and architectural layers require separate approval. No photos were downloaded, renamed or added. Protected hashes matched for 903 files, all 20 changed files matched their pre-edit external backups, and the Git-visible file inventory was unchanged. Diff whitespace and the added-line credential-pattern scan passed.
 
+## V23-C publication and V23-D deployment guard
+
+- GitHub main was independently verified at `851b4c219a60481eaa13b2239888b6977613ad62`.
+- V23-D stopped before deployment. Cloudflare confirmed deployment `b8e9dfd0-b2ad-4eb2-a6b2-8ee21721fcfc` at 100% on version `1c72699d-347b-4e7b-85ce-eb83314f1596`. A code-only rollback to the legacy quota writer could reopen spent attempts.
+- Focused Node checks passed 21/21. Live Groq, actual quota state, deployment bundle validation and physical Android acceptance remain pending. No production quota was consumed.
+
+## V23-D1 rollback compatibility
+
+- The offline fixture reproduced excess admissions after mirroring 20 V23 attempts into the legacy counter, both before and after the legacy UTC reset. Returning to the V23 admission path still showed an exhausted Malaysia-day balance.
+- Focused Node verification passed 258/258 with zero failures or skips. The production quota writer was left unchanged. Earlier V23-B and V23-D evidence is preserved.
+- Deployment remains blocked. A separately approved rollback candidate must share the Malaysia-day guard and preserve in-flight receipt handling. Live AI and physical APK acceptance remain pending.
+
+## V23-D2 local rollback candidate
+
+- External prompt-only candidate prepared from published V23-C. Focused candidate and transition tests passed 393/393. The simulated shared-state switch covered concurrent admission, receipt lookup, continued spending and both quota boundaries.
+- The broader shared-application suite returned 151 passes and seven failures on both the canonical checkout and the candidate. These failures remain open for production qualification. Wrangler 4.173.1 dry-run and candidate syntax check passed. No upload, deployment or live quota use occurred.
+- The external candidate and manifests are at `C:/Users/23000/AppData/Local/Temp/velora-v23d2-f651053c-9a17-4f90-93d3-1d9d379ecdf8`. Production rollback readiness, live AI and physical acceptance remain pending.
+
+## V23-D3 local integration qualification
+
+- Canonical shared-application suite passed 158/158. The external rollback candidate passed the same 158 checks plus 393 focused quota, HTTP, handler, Saved Recipes and transition checks. Final candidate total was 551/551 with zero failures or skips.
+- Seven failures recorded in V23-D2 were test-only. Four read a legacy counter, one expected UTC midnight and two seeded per-user usage. The production source and rollback runtime patch are byte-identical to their incoming versions. Syntax and local Wrangler dry-run validation passed.
+- Artifacts, checksums and pre-edit backups are in `C:/Users/23000/AppData/Local/Temp/velora-v23d3-eb075641-e877-4aa7-9402-b85ae01c1035`. Production upload, deployment, live AI, opening-day quota approval and physical acceptance remain pending.
+
+## V23-E publication checkpoint
+
+Publication of the eight approved test and documentation files is pending remote verification. The previous V23-D1 run passed 258 focused tests. V23-D3 passed 158/158 canonical integration checks and 551/551 candidate checks, comprising 158 integration and 393 focused and transition checks. Final runs had zero failures or skips. V23-E verified artifact and regression-file hashes and preserved the evidence without rerunning the suites. Production readiness and physical acceptance remain pending.
+
 ## User-confirmed physical Android inventory and offline test
 
 The user confirmed **10 passed, 0 failed** for the physical Android Inventory Persistence & Limited Offline Consistency Test. Login succeeded. The user added 10 pcs, recorded one Stock History transaction for Stock Out of 2 pcs, and confirmed a final balance of 8 pcs. The app restarted successfully and still showed 8 pcs. Limited Offline Mode and internet reconnection worked, and inventory and history remained consistent. This evidence covers persistence and offline consistency. Direct SQLite inspection and interrupted transaction recovery remain unverified.

@@ -11,11 +11,11 @@ Android smartphones are the primary platform. Android tablets are an approved su
 
 ## Current
 
-FYP Report Writing remains open. V23-A source audit is complete. V23-B implements the scoped AI repairs in existing files. The prior published checkpoint is recorded at `9311e050`. Local documentation synchronization includes both batches. Publishing, deployment and APK acceptance are separate approval gates. Final-release GitHub synchronization remains on hold.
+FYP Report Writing remains open. V23-A source audit is complete. V23-B implements the scoped AI repairs in existing files. V23-C publication is verified at `851b4c219a60481eaa13b2239888b6977613ad62`. Local documentation synchronization includes both batches. Publishing, deployment and APK acceptance are separate approval gates. Final-release GitHub synchronization remains on hold.
 
 ## On hold
 
-1. V23-C GitHub publication is authorized and in progress pending remote verification.
+1. V23-D1 confirmed that dual-writing cannot guarantee the Malaysia-day cap under legacy rollback. V23-D2 prepared and built a local quota-compatible candidate. V23-D3 resolved all seven shared integration failures offline. V23-E is the authorized test and documentation publication checkpoint pending remote verification. Qualify the production version and approve any opening-day restriction before activation.
 2. Verify Worker cutover, old-client compatibility, and first-day quota transition before deployment approval.
 3. Accept authentic names, English/Malay content and one-serving scaling on Android.
 4. Accept recipe accuracy, ingredient validation and near-expiry ordering with designated data.

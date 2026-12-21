@@ -265,7 +265,7 @@ Do not regenerate recipes unnecessarily.
 
 Do not consume production AI quota for routine automated tests.
 
-V22 used separate issued-ticket, provider-slot and successful-recipe counters with a UTC reset. The V23-B Worker source uses one shared budget of 20 admitted attempts per workspace per Malaysia calendar day. Eligible cache reuse and receipt recovery spend no additional attempt. Deployment and physical acceptance are pending. Foreground Alerts are implemented and background push delivery remains unverified.
+V22 used separate issued-ticket, provider-slot and successful-recipe counters with a UTC reset. The V23-B Worker source uses one shared budget of 20 admitted attempts per workspace per Malaysia calendar day. Eligible cache reuse and receipt recovery spend no additional attempt. V23-C is published at `851b4c219a60481eaa13b2239888b6977613ad62`. V23-D1 verified that dual-writing cannot make the unchanged legacy quota path safe. V23-D2 prepared a local rollback candidate with the same Malaysia-day cap and receipt handling. V23-D3 reconciled seven integration assertions and fixtures with the approved quota contract. V23-E authorizes publication of two existing regression tests and six documentation files. Remote verification, production qualification and opening-day approval remain pending. Physical acceptance remains pending. Foreground Alerts are implemented and background push delivery remains unverified.
 
 ## 11. Recipe Photos
 

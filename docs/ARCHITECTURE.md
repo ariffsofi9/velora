@@ -182,6 +182,38 @@ Source inspection establishes the local contract. Worker deployment, actual prov
 - **MODIFY / KEEP** ? The Discover cache scopes candidates by locale and authority and rejects stale persistent previews. Known equivalent catalog pairs participate in duplicate detection. Cache hits consume zero provider attempts. The existing photo resolver, assets and neutral fallback are retained. Approved recipe UI, inventory mutation paths, SQLite recovery and authentication stay locked.
 - **ADD / REMOVE / MERGE / CANCEL** ? Offline cases were added inside existing tests. No files, routes, dependencies, infrastructure or assets were added or removed, and no modules were merged. Historical provider parsing is retained. Cross-provider generation, Batch Management and automatic FEFO remain cancelled. Scoped implementation reuses existing functions, widgets, services and tests. Any future authorized recipe image additions should use the current catalog folder and short lowercase snake_case filenames. Image downloads require separate approval.
 
+### V23-D production guard
+
+Cloudflare readback showed `rest-api` at 100% on version `1c72699d-347b-4e7b-85ce-eb83314f1596`, deployment `b8e9dfd0-b2ad-4eb2-a6b2-8ee21721fcfc`. **DEFER** activation. The V23 writer increments `malaysiaAttempts` while legacy admission reads `admitted`. A code-only rollback can reopen spent capacity. Legacy UTC buckets overlap the Malaysia day and may force conservative reduction or closure at cutover. Any such restriction requires approval. The V22 locale-less request shape and ticket digest remain supported in source. Physical acceptance is pending. **KEEP / LOCK** production Worker, configuration, Firestore, Durable Objects, receipts and APK.
+
+### V23-D1 rollback compatibility
+
+**DEFER** unchanged legacy rollback. The V22 source applies a 30-attempt workspace cap and resets the UTC bucket at 08:00 Malaysia time. Mirroring 20 V23 attempts into that bucket still lets legacy admission accept attempt 21 and reopen capacity at 08:00 inside the same Malaysia day. Reactivating V23 preserves its own exhausted balance but cannot undo legacy admissions. `functions/test/ai-quota.test.js` exercises this sequence against the retained legacy admission mode, whose cap and day logic were checked against the V22 source. No deployed module parity is inferred.
+
+**KEEP / LOCK** the original quota writer, tickets, leases and receipts. A separately approved rollback candidate must keep the Malaysia-day guard and compatible ticket and receipt handling while reverting only the intended Worker behavior. Qualify that candidate and approve any conservative opening-day restriction before deployment.
+
+### V23-D2 local rollback candidate
+
+**ADD (external artifact) / KEEP / LOCK** ? Extract `functions`, `docs/firebase` and `firebase.json` with `git archive --format=zip 851b4c219a60481eaa13b2239888b6977613ad62`. Apply `candidate.patch` from the V23-D2 backup directory. Its SHA-256 is `5c4a5e6b174f4dba6f5e9cd6697fbe89481ec382267f9573936551a48c7e490d`. The only candidate source change is `functions/src/secure-groq-handler.js`. It restores V22 yield wording for requests without locale. Locale-bound requests retain one serving, language binding and response validation. The quota writer, collections, ticket digests, leases, receipts, Groq routing, Saved Recipes and Cook Now paths are shared with canonical V23. Canonical repository source and the D1 counterexample are preserved.
+
+Build from the external candidate root using cached Wrangler 4.173.1 with `deploy --config functions/runtime/wrangler.jsonc --env real --dry-run --outdir <external-dir>`. Bundle SHA-256 is `c37e311cde76c44e66581ba840e8efa8ebd1d4e417a4420859fdcf81f2c3eb08`. The external manifests identify inputs and output hashes.
+
+**DEFER** production. Resolve the seven shared integration failures reproduced on both versions. Before canonical activation, separately authorize availability of the reviewed candidate on the existing Worker, verify its version, settings, bindings and approved artifact identity, then confirm a traffic switch keeps the same Firestore and Durable Object state. Account for current-day admissions and in-flight leases and receipts. Obtain approval for any conservative opening-day restriction. Use only the qualified candidate for rollback and recheck receipts and remaining quota after any switch.
+
+### V23-D3 integration reconciliation
+
+**MODIFY / REPLACE** test expectations in `functions/test/shared-application.test.mjs`. Result lookup, unverified Owner generation, Groq 429 and expired admission recovery now assert `malaysiaAttempts` instead of the legacy `admitted` field. The Chrome quota read checks Malaysia midnight. The last-admission and daily-limit tests seed the shared workspace Malaysia-day counter instead of per-user UTC usage. Existing response, authorization, read-only, recovery and request-budget assertions are preserved. **KEEP / LOCK** production source and the D1 legacy rollback counterexample.
+
+**ADD** refreshed external test patch, input manifest and Wrangler 4.173.1 dry-run bundle. Reproduce from `851b4c219a60481eaa13b2239888b6977613ad62` with the D2 `candidate.patch` and D3 `test-fixtures.patch`. The latter includes the preserved D1 counterexample. The runtime module SHA-256 remains `c37e311cde76c44e66581ba840e8efa8ebd1d4e417a4420859fdcf81f2c3eb08`. The candidate reverts only locale-less yield wording. It shares canonical quota, receipt, authorization, stock validation and locale-bound generation code, so it cannot recover from regressions in those shared paths. It is a prompt-only rollback candidate.
+
+**DEFER** production qualification, artifact availability on the existing Worker, validation of shared live state and approval of any opening-day reduction. No repository file or dependency was added or removed. No provider was restored and no modules were merged.
+
+### V23-E publication and artifact preservation
+
+The exact publication scope is `functions/test/ai-quota.test.js`, `functions/test/shared-application.test.mjs`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md` and `docs/SPEC.md`. Canonical production source is unchanged.
+
+The verified durable candidate backup is `C:/Users/23000/AppData/Local/VELORA/Backups/v23e-a436f7ab-304d-4a0b-adf7-106efe4cb095`. Reproduce from `851b4c219a60481eaa13b2239888b6977613ad62` using `candidate.patch`, `test-fixtures.patch` and Wrangler 4.173.1 as described above. SHA-256 values are `5c4a5e6b174f4dba6f5e9cd6697fbe89481ec382267f9573936551a48c7e490d` for the candidate patch, `a0fc5d4141a5d55b78ed17b1faa71b814d679899fd4cbaa5d8ef26fbc8d067c1` for the test patch and `c37e311cde76c44e66581ba840e8efa8ebd1d4e417a4420859fdcf81f2c3eb08` for the Worker module. The candidate reverts only locale-less yield wording. Shared quota, authorization, ticket, lease and receipt defects require a different recovery path.
+
 ## Legacy source and documentation reconciliation
 
 The following paths remain in the supplied V22 source inventory.

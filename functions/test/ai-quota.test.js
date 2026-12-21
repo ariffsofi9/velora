@@ -51,7 +51,7 @@ function fixture(options = {}) {
       store.put(`cafes/${cafeId}/members/${uid}`, {...link, role: uid === ownerUid ? 'owner' : 'staff'});
     }
   }
-  const service = () => createAiQuota({store, now: () => time, ...options});
+  const service = (overrides = {}) => createAiQuota({store, now: () => time, ...options, ...overrides});
   const q = service();
   const issue = (uid = 'a-staff-0', exp = expected) => q.issue({auth: auth(uid), expected: exp});
   const admit = (ticketId, uid = 'a-staff-0', exp = expected) => q.admit({auth: auth(uid), expected: exp, ticketId});
@@ -568,4 +568,36 @@ test('Malaysia quota conservatively carries overlapping UTC records until rollov
   assert.equal((await quota()).remaining, 2);
   f.advance(9 * 60 * 60 * 1000);
   assert.equal((await quota()).remaining, 20);
+});
+
+test('mirroring V23 spend into the legacy UTC bucket cannot make rollback safe', async () => {
+  const f = fixture({workspaceAttemptQuota: true});
+  f.advance(12 * 60 * 60 * 1000 - 1000);
+  for (let attempt = 0; attempt < 20; attempt++) {
+    await f.cycle(attempt % 2 ? 'owner-a' : 'a-staff-0', 'provider-rejected');
+  }
+  await assert.rejects(f.issue(), code('resource-exhausted'));
+
+  const workspacePath = 'ai_usage_workspaces/a';
+  const workspace = f.store.docs.get(workspacePath);
+  f.store.put(workspacePath, {...workspace, admitted: workspace.malaysiaAttempts});
+
+  const legacy = f.service({workspaceAttemptQuota: false});
+  const actor = {auth: auth('owner-a'), expected};
+  const ticket = await legacy.issue(actor);
+  const lease = await legacy.admit({...actor, ticketId: ticket.ticketId});
+  assert.equal(lease.admitted, true);
+  assert.equal(f.store.docs.get(workspacePath).admitted, 21);
+  await legacy.dispatch({...actor, ...lease});
+  await legacy.complete({...lease, outcome: 'provider-rejected'});
+
+  f.advance(1000);
+  assert.equal((await f.q.inspectDailyQuota(actor)).remaining, 0);
+  const nextTicket = await legacy.issue(actor);
+  const nextLease = await legacy.admit({...actor, ticketId: nextTicket.ticketId});
+  assert.equal(nextLease.admitted, true);
+  await legacy.dispatch({...actor, ...nextLease});
+  await legacy.complete({...nextLease, outcome: 'provider-rejected'});
+  assert.equal(f.store.docs.get(workspacePath).admitted, 1);
+  await assert.rejects(f.issue(), code('resource-exhausted'));
 });

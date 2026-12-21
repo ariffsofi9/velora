@@ -451,7 +451,7 @@ test('REAL manual result lookup recovers only the original authorized fresh gene
   f.fake.replace(itemPath, {...before[itemPath], updatedAt: new Date(initial + 1000), quantity: 0});
   assert.deepEqual((await status()).body, {status: 'unavailable'});
   assert.equal(f.providerCalls.length, 1);
-  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 1);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
 });
 
 test('REAL explicit provider rejection with confirmed completion permits fresh manual generation', async () => {
@@ -561,7 +561,7 @@ for (const mode of ['quota', 'owner', 'validation']) test(
   const assertQuota = async remaining => {
     const before = f.fake.snapshot(), start = f.fake.calls.length, calls = providers;
     assert.deepEqual(await measure('quota', {}), {schemaVersion: 1, dailyLimit: 20, remaining,
-      resetAt: (Math.floor(initial / 86400000) + 1) * 86400000,
+      resetAt: Date.UTC(2026, 10, 11, 16),
       issuanceAvailable: true, workspaceBusy: false});
     const transactions = f.fake.calls.slice(start);
     assert.deepEqual(transactions.find(call => call.method === 'beginTransaction')?.body,
@@ -589,7 +589,7 @@ for (const mode of ['quota', 'owner', 'validation']) test(
   if (mode === 'quota') await assertQuota(19);
   assert.deepEqual(await measure('status', {ticketId}), result);
   assert.equal(providers, 1);
-  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 1);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
   const next = await measure('issue', {});
   loseRelease = true;
   await measure('generate', {ticketId: next.ticketId});
@@ -604,7 +604,7 @@ test('REAL Groq 429 settles one admission without an extra provider request', as
   assert.deepEqual(await f.generateAi(ticketId, {}, actor),
     {status: 424, body: {error: 'provider-rejected'}});
   assert.equal(f.providerCalls.length, 1);
-  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 1);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
   assert.equal(f.fake.snapshot()[`ai_generation_requests/${ticketId}`].outcome, 'provider-rejected');
   const count = f.wireCalls.length - start + f.providerCalls.length;
   t.diagnostic(`Groq rejection: ${count} external requests`);
@@ -625,8 +625,10 @@ for (const mode of ['timeout', 'invalid-output', 'last-admission', 'daily-limit'
   const f = aiFixture({real: true}), actor = {uid: 'staff'};
   const id = (await f.issueAi({}, actor)).body.ticketId;
   if (mode === 'last-admission' || mode === 'daily-limit') {
-    const path = 'ai_usage_users/staff';
-    f.fake.replace(path, {...f.fake.snapshot()[path], admitted: mode === 'last-admission' ? 19 : 20});
+    const path = 'ai_usage_workspaces/cafe';
+    f.fake.replace(path, {...f.fake.snapshot()[path],
+      malaysiaDay: Math.floor(initial / 86400000),
+      malaysiaAttempts: mode === 'last-admission' ? 19 : 20});
   } else {
     f.provider(mode === 'timeout' ? () => new Promise(() => {}) : async () => Response.json({}));
   }
@@ -638,11 +640,11 @@ for (const mode of ['timeout', 'invalid-output', 'last-admission', 'daily-limit'
   if (mode === 'last-admission') {
     assert.equal(result.status, 200);
     assert.equal(f.providerCalls.length, 1);
-    assert.equal(f.fake.snapshot()['ai_usage_users/staff'].admitted, 20);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 20);
   } else if (mode === 'daily-limit') {
     assert.deepEqual(result, {status: 429, body: {error: 'resource-exhausted', reason: 'quota-exhausted'}});
     assert.equal(f.providerCalls.length, 0);
-    assert.equal(f.fake.snapshot()['ai_usage_users/staff'].admitted, 20);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 20);
   } else {
     const timeout = mode === 'timeout';
     assert.deepEqual(result, timeout
@@ -667,7 +669,7 @@ test('REAL issue recovers only expired undispatched quota and never charges or d
   assert.ok(f.wireCalls.length - start <= 40);
   assert.equal(f.fake.snapshot()[`ai_generation_tickets/${id}`].state, 'abandoned');
   assert.equal((await f.generateAi(id, {}, actor)).status, 409);
-  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].admitted, 1);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
   assert.equal(f.providerCalls.length, 0);
 });
 
