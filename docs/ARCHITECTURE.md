@@ -268,6 +268,24 @@ The external workspace `C:/Users/23000/AppData/Local/VELORA/Backups/velora-v23i-
 
 **DEFER** production mutation. `functions/src/ai-quota.js:147` implements a trusted library setter. No supported authorized production caller was identified. Firebase Console read access does not prove generation-checked write authority. The control record state and generation remain unknown. No bridge or candidate was uploaded, no traffic was switched and no fresh quota or receipt snapshot was requested. First qualify an approved existing trusted execution and readback path bound to the production project and verified operator. Then resume initialization, convergence, closure, exact quota reconciliation and activation gates in order. No unrelated settings or recovery paths changed.
 
+### V23-K trusted local operator qualification
+
+**KEEP / LOCK** ? `functions/src/ai-quota.js` provides `adminQuotaStore` and the generation-checked setter for `ai_admission_control/current`. An external credential-free fixture exercised native transaction adapter semantics, generation-null initialization, closure, reopening, stale rejection, same-state idempotency, readback and malformed/unsupported-state rejection. The fixture made no network requests and accepted no production parameters.
+
+**DEFER** production. No configured Google Application Default Credentials or verified Firestore server-write operator identity was found. Supported Firestore Admin dependencies were unavailable from the workspace. Firebase Console visibility and Cloudflare metadata access do not establish that authority. The existing production deployment remains `b8e9dfd0-b2ad-4eb2-a6b2-8ee21721fcfc` at 100 percent on version `1c72699d-347b-4e7b-85ce-eb83314f1596`. Control state and generation remain unverified. Require a verified existing IAM-backed execution path for the default Firestore database in `velora-73222` and complete approved cutover instructions before any initialization, upload or activation.
+
+### V23 simplified AI finalization
+
+**CANCEL / DEFER** Google Cloud CLI installation, ADC setup and additional Firestore SDK tooling. Defer complex cutover and retain the existing Groq, Cloudflare, Firebase and Flutter architecture. Keep the V23-I transactional admission checks, verified bridge and rollback artifacts and all production safety gates. Local 20-attempt shared workspace quota and Malaysia midnight reset remain verified contracts. Production activation and APK work remain pending backend compatibility.
+
+**MODIFY / KEEP** ? `lib/screens/suggestions/widgets_suggestions/discover_recipe_thumbnail.dart` recognizes paired straight and curly single quotes around an exact catalog title, in addition to existing double quotes. `test/discover_recipe_thumbnail_test.dart` checks Malaysian and international catalog matches and confirms that an unlisted dish keeps its neutral fallback. Assets, aliases, credits, ambiguity rejection and layouts remain unchanged.
+
+Source and mocked tests support locale binding, one-serving declarations, structured ingredient validation, expiry ordering, duplicate protection and cache reuse. Natural English/Malay prose, authentic naming in live results, culinary accuracy, one-serving proportions and practical cooking steps require future live acceptance. No backend repair or prompt change was necessary for the confirmed photo defect.
+
+### V23 final documentation checkpoint
+
+**REPLACE / CANCEL** the previous V23-L tooling approval. Retain it only as superseded history. Google Cloud CLI installation, Google ADC setup and additional Firestore SDK operator tooling were neither installed nor used during simplified finalization and are excluded from approved requirements. **DEFER** complex production cutover. **KEEP / LOCK** existing Groq, Cloudflare Workers, Firebase, Flutter, transactional security, recovery and approved UI/UX. Resolve confirmed defects within existing source and infrastructure. New technology or infrastructure requires explicit approval.
+
 ## Legacy source and documentation reconciliation
 
 The following paths remain in the supplied V22 source inventory.

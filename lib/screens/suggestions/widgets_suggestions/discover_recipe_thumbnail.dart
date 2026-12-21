@@ -14,6 +14,8 @@ class DiscoverRecipePhotoCatalog {
   static String normalize(String title) {
     var value = title.trim().replaceFirst(RegExp(r'[.!?]+$'), '').trimRight();
     if ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")) ||
+        (value.startsWith('‘') && value.endsWith('’')) ||
         (value.startsWith('“') && value.endsWith('”'))) {
       if (value.length > 1) value = value.substring(1, value.length - 1);
     }

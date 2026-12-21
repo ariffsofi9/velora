@@ -77,6 +77,18 @@ void main() {
         await DiscoverRecipePhotoCatalog.resolve('"Roti Pisang".'),
         'assets/recipe_catalog/photos/banana_bread.jpg',
       );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve("'Nasi Lemak'"),
+        'assets/recipe_catalog/photos/nasi_lemak.webp',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('‘Matcha Latte’.'),
+        'assets/recipe_catalog/photos/matcha_latte.webp',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('‘Chicken Teriyaki’'),
+        isNull,
+      );
       for (final title in ['Cucumber Tomato Salad', 'Onion Tomato Soup']) {
         expect(await DiscoverRecipePhotoCatalog.resolve(title), isNull);
       }

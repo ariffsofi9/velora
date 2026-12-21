@@ -114,7 +114,24 @@ V23-G consolidates the V23-F through V23-F3 evidence in the six existing documen
 
 - Repository and external artifacts verified. Production metadata readback matched the existing deployment and its 100 percent allocation.
 - Task 03 blocked. No supported production operator invocation for the generation-checked setter was established. Control state, generation and fresh opening-day quota remain unknown. Tasks 04 through 13 were not executed. No production quota was consumed.
-- V23-J documentation publication awaits remote verification. Production cutover, physical acceptance and final release remain on hold.
+- V23-J documentation publication was independently verified at `596f949e0f689f91c9bd04e51f80dc20759a2f22`. Production cutover, physical acceptance and final release remain on hold.
+
+## V23-K operator resolution checkpoint
+
+- All three V23-I artifact hashes, input files and provenance manifests matched. The credential-free external adapter fixture and two focused Node tests passed. Existing production metadata matched V23-J.
+- No verified Google IAM server identity or production Firestore transaction path was established. The provided brief ended during Task 07. No production control read, mutation, upload, activation or quota consumption occurred. The production operator and full execution scope remain unresolved.
+
+## V23 simplified AI finalization
+
+- The user canceled Google Cloud CLI installation, ADC setup and extra Firestore SDK tooling and deferred complex cutover. Existing security controls, candidate artifacts and production configuration are preserved.
+- Fixed exact photo matching for titles enclosed in straight or curly single quotes. Existing catalog assets and neutral fallback were preserved. Focused Flutter verification passed 212/212 and targeted Node verification passed 8/8 with zero failures or skips. Focused Dart analysis reported no issues.
+- Local source and fixtures cover stable titles, selected locale, one-serving declarations, inventory and expiry, shared quota, cache and duplicate handling, Saved Recipes and Cook Now quantity consistency. Live Groq English/Malay quality, culinary accuracy, production quota and physical Android acceptance remain pending. No deployment, production quota spend or APK rebuild occurred.
+
+## V23 final documentation and GitHub checkpoint
+
+- The previous V23-L tooling approval is superseded. Google Cloud CLI installation, Google ADC setup and additional Firestore SDK operator tooling are canceled. They were neither installed nor used during V23 simplified finalization and are excluded from approved requirements. Complex cutover is deferred.
+- Prior evidence remains 212 Flutter passes, eight Node passes, clean targeted Dart analysis and 915 matching protected hashes. The exact photo matcher accepts quoted catalog titles. Existing assets, layout and the accepted V22 APK are preserved. The shared 20-attempt Malaysia-midnight quota remains locally verified. Production quota, live recipe quality, backend compatibility and physical acceptance remain pending.
+- Publication of the two verified Dart files and six documents awaits remote verification. FYP Report Writing remains open and final release remains on hold.
 
 ## User-confirmed physical Android inventory and offline test
 
