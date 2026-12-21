@@ -34,6 +34,8 @@ V23-B preserves familiar Malay and recognizable international dish names across 
 
 ## Non-functional requirements
 
+Permanent FULL LOCK applies to approved UI/UX, functionality and architecture. Preserve layouts, themes, locales, navigation, animation, security, permissions and data integrity. Final system verification used existing local tests and left source, configuration and screenshot references unchanged. Release acceptance still requires separately authorized production and physical verification.
+
 The application must be usable across form factors, protect business data, and provide consistent behavior across supported platforms. Stock, movement and activity record writes must be atomic. Offline reads must respect the verified session and recovery must preserve ambiguous outcomes. Keep performance and maintainability suitable for normal F&B workflows. Target RM0 within free-tier quotas and verify enough REAL workflows to support UAT, survey evaluation and FYP delivery.
 
 The signed-in workspace uses a fixed, full-width bottom navigation surface on Android at supported smartphone and tablet sizes. Home, Inventory, Add, Discover and Profile stay in that order. The item group is centered and capped at 520 logical pixels, with touch targets of at least 48 by 48 logical pixels. The shell respects system insets and gives scrollable content its own space above the bar. Page content continues to adapt to available width, and full-screen flows keep their dedicated navigation.

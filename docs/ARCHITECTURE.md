@@ -296,6 +296,10 @@ Source and mocked tests support locale binding, one-serving declarations, struct
 
 **CANCEL / DEFER** Google Cloud CLI installation, ADC setup and additional Firestore SDK operator tooling remain canceled. Defer production AI acceptance, compatibility retirement that would remove required consumers, and final release. **MODIFY** six existing documents. No new files, dependencies, routes or abstractions were added or merged.
 
+### Final system verification
+
+**KEEP / FULL LOCK** approved UI/UX, functionality and architecture. Source readback confirmed the Android SQLite journal registration and no-backup database path, Web recovery consumer imports, inventory quantity policy compatibility, tracked Firestore Rules, canonical Groq model and Malaysia-day quota. Existing protected REST, workspace identity and recovery contracts were exercised using local fixtures. No source, test, configuration, asset or golden changed. Conditional screenshot capture stayed disabled. Production AI, deployed quota and device recovery acceptance require separate evidence.
+
 ## Legacy source and documentation reconciliation
 
 The following paths remain in the supplied V22 source inventory.

@@ -139,6 +139,13 @@ V23-G consolidates the V23-F through V23-F3 evidence in the six existing documen
 - Git-visible working-tree files present went from 923 to 922. Tracked asset files stayed at 225. Direct Flutter dependencies stayed at 10 runtime and three development entries, root Node dependencies at zero, and the nested Worker feasibility package at three development dependencies. Android dependency declarations and all manifests and lockfiles were preserved.
 - Existing UI, routes, assets, production source and recovery contracts were preserved. Production AI acceptance remains deferred, FYP Report Writing remains open and final release remains on hold.
 
+## Final system verification
+
+- Verified source checkpoint `ac294924a8518f21498f3da36285359ff3f8821a`. Flutter analysis found zero errors, warnings or informational findings. The selected Flutter suite passed 1134 tests with zero failures and 4 opt-in screenshot skips. The backend suite passed 1,294 tests with zero failures or skips.
+- Local coverage included authentication and sessions, workspace isolation and staff invitations, inventory lifecycle and stock history, journal recovery and offline restrictions, V23 AI and quota, Saved Recipes and Cook Now, and responsive UI, themes and locales. No defect was reproduced by these checks.
+- Existing V22 physical acceptance and the previously reported ten inventory/offline checks remain historical evidence. No device or live verification was executed in this batch. Production AI acceptance is deferred. FYP Report Writing is open and final release remains on hold.
+- Exact commands and logs are in `C:/Users/23000/AppData/Local/Temp/velora-final-verification-4100f613-7add-4bd4-8f12-c2348db80077`. Source, tests, assets, configuration and golden references remain under permanent full lock.
+
 ## User-confirmed physical Android inventory and offline test
 
 The user confirmed **10 passed, 0 failed** for the physical Android Inventory Persistence & Limited Offline Consistency Test. Login succeeded. The user added 10 pcs, recorded one Stock History transaction for Stock Out of 2 pcs, and confirmed a final balance of 8 pcs. The app restarted successfully and still showed 8 pcs. Limited Offline Mode and internet reconnection worked, and inventory and history remained consistent. This evidence covers persistence and offline consistency. Direct SQLite inspection and interrupted transaction recovery remain unverified.
