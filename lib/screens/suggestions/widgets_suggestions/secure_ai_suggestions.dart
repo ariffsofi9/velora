@@ -18,6 +18,7 @@ import '../../../widgets/loading_skeleton.dart';
 import '../workspace_recipe_details.dart';
 import '../../../services/workspace_inventory_https_transport.dart';
 
+typedef _DiscoverOrigin = ({String ticketId, String provider});
 typedef _DiscoverBookmark = ({String id, int version});
 typedef _DiscoverCandidate = ({
   SecureAiResult result,
@@ -59,6 +60,7 @@ typedef _DiscoverPreview = ({
   int requested,
   bool restoredFromDisk,
   Map<SecureAiRecipe, _DiscoverBookmark> bookmarks,
+  Map<SecureAiRecipe, _DiscoverOrigin> origins,
 });
 
 class SecureAiSuggestions extends StatefulWidget {
@@ -93,7 +95,6 @@ class SecureAiSuggestions extends StatefulWidget {
 
 class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   bool _loading = false;
-  int _recipeCount = 3;
   int? _resultRequested;
   bool _showResultCount = true;
   SecureAiDailyQuota? _dailyQuota;
@@ -115,6 +116,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   static const _previewCacheKey = 'discover-recipe-preview';
   String? _recipeLocale;
   static const _candidateCacheKey = 'discover-recipe-candidates';
+  static const _candidateLimit = 8;
+  final _origins = <SecureAiRecipe, _DiscoverOrigin>{};
 
   bool get _canGenerate =>
       _saving == null &&
@@ -138,6 +141,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _resultRequested = cached?.requested;
       if (cached != null) {
         _saved.addAll(cached.bookmarks);
+        _origins.addAll(cached.origins);
         _restoredFromDisk = cached.restoredFromDisk;
         _lookupRestoredBookmarks = _restoredFromDisk;
         _reconcileRestoredBookmarks();
@@ -164,7 +168,6 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     setState(() {
       _result = cached.result;
       _resultRequested = cached.requested;
-      if (!_loading) _recipeCount = cached.requested;
       _restoredFromDisk = true;
       _restoredFromCache = true;
       _lookupRestoredBookmarks = true;
@@ -234,6 +237,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       requested: _resultRequested ?? result.recipes.length,
       restoredFromDisk: _restoredFromDisk,
       bookmarks: Map.unmodifiable(_saved),
+      origins: Map.unmodifiable(_origins),
     );
     session!.remember((_previewCacheKey, _recipeLocale), cached);
   }
@@ -262,6 +266,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     _invalidateDetails();
     _bookmarkEpoch++;
     _saved.clear();
+    _origins.clear();
     _result = null;
     _resultInventory = null;
     _resultRequested = null;
@@ -341,7 +346,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     );
     if (candidates == null || candidates.length < 3) return null;
     final recent = {
-      if (_result case final displayed?) ..._recipeTitles(displayed),
+      if (_result?.recipes.firstOrNull case final recipe?)
+        DiscoverRecipePhotoCatalog.normalize(recipe.title),
       for (final entry in candidates.take(2)) ..._recipeTitles(entry.result),
     };
     final now = DateTime.now();
@@ -395,7 +401,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       entry,
       ...candidates
           .where((entry) => entry.result.ticketId != result.ticketId)
-          .take(7),
+          .take(_candidateLimit - 1),
     ]);
   }
 
@@ -448,7 +454,6 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     if (ack == null ||
         repo == null ||
         repo.canMutate != true ||
-        session?.isOwner != true ||
         session?.isActive != true ||
         _saving != null ||
         !identical(repo.currentSession()?.workspace, session)) {
@@ -459,7 +464,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     String? message;
     var removed = false;
     try {
-      await repo.lifecycle(
+      final acknowledgement = await repo.lifecycle(
         SavedRecipeLifecycleIntent(
           expectedCafeId: session!.cafeId,
           expectedMembershipGeneration: session.membershipGeneration,
@@ -469,7 +474,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           action: 'archive',
         ),
       );
-      removed = true;
+      removed = acknowledgement.data['isArchived'] == true;
+      if (!removed) {
+        message = _pendingConfirmation(ms);
+        return;
+      }
       message = ms
           ? 'Resipi dikeluarkan daripada senarai simpanan.'
           : 'Removed from Saved Recipes.';
@@ -526,6 +535,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         (!widget.canonical && !_matchesInventory(result))) {
       return;
     }
+    final origin = _origins[recipe];
     final ms = Localizations.localeOf(context).languageCode == 'ms';
     setState(() => _saving = recipe);
     String message;
@@ -539,8 +549,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           recipe: _content(recipe),
           attribution: SavedRecipeAttribution.parse({
             'kind': 'claimed-ai',
-            'provider': recipe.provider ?? result.provider,
-            'ticketId': result.ticketId,
+            'provider': recipe.provider ?? origin?.provider ?? result.provider,
+            'ticketId': origin?.ticketId ?? result.ticketId,
           }),
         ),
       );
@@ -548,7 +558,6 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           ack.data['isArchived'] == true &&
           mounted &&
           revision == _revision &&
-          session.isOwner &&
           session.isActive &&
           identical(service, widget.service) &&
           identical(service.currentSession(), session) &&
@@ -668,73 +677,67 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                             tooltip: _saved.containsKey(recipe)
                                 ? 'Remove saved recipe'
                                 : 'Save Recipe',
-                            onPressed:
-                                _saved.containsKey(recipe) &&
-                                    session?.isOwner != true
-                                ? null
-                                : () async {
-                                    if (!current()) return;
-                                    if (_saved.containsKey(recipe)) {
-                                      final confirmed = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
-                                          scrollable: true,
-                                          title: Text(
-                                            ms
-                                                ? 'Alih keluar resipi tersimpan?'
-                                                : 'Remove saved recipe?',
-                                          ),
-                                          content: Text(
-                                            recipeTitleForDisplay(
-                                              recipe.title,
-                                              Localizations.localeOf(
-                                                context,
-                                              ).languageCode,
-                                            ),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, false),
-                                              child: Text(
-                                                ms ? 'Batal' : 'Cancel',
-                                              ),
-                                            ),
-                                            FilledButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, true),
-                                              style: FilledButton.styleFrom(
-                                                backgroundColor: Theme.of(
-                                                  context,
-                                                ).colorScheme.error,
-                                                foregroundColor: Theme.of(
-                                                  context,
-                                                ).colorScheme.onError,
-                                              ),
-                                              child: Text(
-                                                ms ? 'Alih keluar' : 'Remove',
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (confirmed == true && current()) {
-                                        await _removeBookmark(recipe);
-                                      }
-                                    } else {
-                                      await _save(recipe);
-                                    }
-                                    if (context.mounted && current()) {
-                                      refresh(() {});
-                                      if (_message case final message?) {
-                                        ScaffoldMessenger.maybeOf(
+                            onPressed: () async {
+                              if (!current()) return;
+                              if (_saved.containsKey(recipe)) {
+                                final confirmed = await showDialog<bool>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    scrollable: true,
+                                    title: Text(
+                                      ms
+                                          ? 'Alih keluar resipi tersimpan?'
+                                          : 'Remove saved recipe?',
+                                    ),
+                                    content: Text(
+                                      recipeTitleForDisplay(
+                                        recipe.title,
+                                        Localizations.localeOf(
                                           context,
-                                        )?.showSnackBar(
-                                          SnackBar(content: Text(message)),
-                                        );
-                                      }
-                                    }
-                                  },
+                                        ).languageCode,
+                                      ),
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: Text(ms ? 'Batal' : 'Cancel'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: Theme.of(
+                                            context,
+                                          ).colorScheme.error,
+                                          foregroundColor: Theme.of(
+                                            context,
+                                          ).colorScheme.onError,
+                                        ),
+                                        child: Text(
+                                          ms ? 'Alih keluar' : 'Remove',
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirmed == true && current()) {
+                                  await _removeBookmark(recipe);
+                                }
+                              } else {
+                                await _save(recipe);
+                              }
+                              if (context.mounted && current()) {
+                                refresh(() {});
+                                if (_message case final message?) {
+                                  ScaffoldMessenger.maybeOf(
+                                    context,
+                                  )?.showSnackBar(
+                                    SnackBar(content: Text(message)),
+                                  );
+                                }
+                              }
+                            },
                             icon: Icon(
                               _saved.containsKey(recipe)
                                   ? Icons.bookmark
@@ -799,6 +802,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _showResultCount = true;
       _dailyQuota = null;
       _saved.clear();
+      _origins.clear();
       _message = null;
       _restoreResult();
       unawaited(_refreshQuota());
@@ -840,7 +844,8 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         !identical(service.currentSession(), session)) {
       return;
     }
-    final requested = widget.canonical ? _recipeCount : 1;
+    final authorityRevision = session.authorityRevision;
+    const requested = 1;
     final cached = _chooseCachedResult(session, requested);
     final previousTitles = _result == null
         ? const <String>{}
@@ -863,6 +868,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       if (!mounted ||
           revision != _revision ||
           _cancelled ||
+          session.authorityRevision != authorityRevision ||
           !session.isActive ||
           !identical(widget.service.currentSession(), session)) {
         return;
@@ -877,8 +883,63 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           return;
         }
         if (widget.canonical || _matchesInventory(result)) {
-          _saved.clear();
-          _result = result;
+          final previous = _result;
+          if (widget.canonical &&
+              previous != null &&
+              !result.isDemo &&
+              !previous.isDemo &&
+              result.recipes.isNotEmpty) {
+            final titles = <String>{};
+            final incoming = [
+              for (final recipe in result.recipes)
+                if (cached != null ||
+                    !previousTitles.contains(
+                      DiscoverRecipePhotoCatalog.normalize(recipe.title),
+                    ))
+                  recipe,
+            ];
+            final recipes = [
+              for (final recipe in [...incoming, ...previous.recipes])
+                if (titles.add(
+                  DiscoverRecipePhotoCatalog.normalize(recipe.title),
+                ))
+                  recipe,
+            ].take(_candidateLimit).toList(growable: false);
+            for (final recipe in previous.recipes) {
+              if (recipes.contains(recipe)) {
+                _origins.putIfAbsent(
+                  recipe,
+                  () => (
+                    ticketId: previous.ticketId,
+                    provider: previous.provider,
+                  ),
+                );
+              }
+            }
+            for (final recipe in incoming) {
+              if (recipes.contains(recipe)) {
+                _origins[recipe] = (
+                  ticketId: result.ticketId,
+                  provider: result.provider,
+                );
+              }
+            }
+            _origins.removeWhere((recipe, _) => !recipes.contains(recipe));
+            _saved.removeWhere((recipe, _) => !recipes.contains(recipe));
+            _result = SecureAiResult(
+              result.ticketId,
+              List.unmodifiable(recipes),
+              result.eligibleCount,
+              result.usedCount,
+              result.isDemo,
+              requested: result.requested,
+              provider: result.provider,
+            );
+          } else {
+            _origins.clear();
+            _saved.clear();
+            _result = result;
+          }
           _showResultCount = true;
           if (widget.canonical) {
             final stock = widget.ingredients;
@@ -917,7 +978,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           _message = _inventoryChanged;
         }
       });
-      if (widget.canonical && identical(_result, result)) {
+      if (widget.canonical && result.recipes.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || revision != _revision) return;
           final anchor = _resultsAnchor.currentContext;
@@ -935,6 +996,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       if (!mounted ||
           revision != _revision ||
           _cancelled ||
+          session.authorityRevision != authorityRevision ||
           !session.isActive ||
           !identical(widget.service.currentSession(), session)) {
         return;
@@ -992,6 +1054,22 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             ms
                 ? 'Respons AI tamat masa. Tiada percubaan semula automatik.'
                 : 'AI response timed out. No automatic retry was made.',
+          SecureAiFailure.providerAttemptsExhausted =>
+            ms
+                ? 'Had percubaan AI penyedia dicapai. Cuba semula kemudian.'
+                : 'The AI provider attempt limit was reached. Try again later.',
+          SecureAiFailure.quotaTransition =>
+            ms
+                ? 'Kuota AI sedang beralih. Cuba semula selepas waktu tetapan semula yang dipaparkan.'
+                : 'AI quota is transitioning. Try again after the displayed reset time.',
+          SecureAiFailure.providerRateLimited =>
+            ms
+                ? 'Penyedia AI sedang mengehadkan permintaan. Cuba lagi kemudian.'
+                : 'The AI provider is rate limiting requests. Try again later.',
+          SecureAiFailure.validationRejected =>
+            ms
+                ? 'Resipi yang dijana gagal semakan bahan atau kaedah memasak.'
+                : 'The generated recipe failed ingredient or cooking method validation.',
           SecureAiFailure.providerRejected =>
             ms
                 ? 'Permintaan resipi ditolak oleh penyedia AI.'
@@ -1001,9 +1079,13 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                 ? 'Akses ruang kerja telah berubah. Buka semula cadangan.'
                 : 'Workspace access changed. Reopen suggestions.',
           SecureAiFailure.invalidResponse =>
-            ms
-                ? 'AI mengembalikan respons yang tidak sah.'
-                : 'AI returned an invalid response. No suggestions were displayed.',
+            _result?.recipes.isNotEmpty == true
+                ? (ms
+                      ? 'Respons AI tidak sah. Resipi sebelumnya masih dipaparkan.'
+                      : 'AI returned an invalid response. Previous recipes are still shown.')
+                : (ms
+                      ? 'AI mengembalikan respons yang tidak sah.'
+                      : 'AI returned an invalid response.'),
           _ =>
             ms
                 ? 'Cadangan AI tidak tersedia. Inventori masih tersedia.'
@@ -1122,52 +1204,6 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
           ),
         ],
         SizedBox(height: widget.canonical ? 8 : AppSpacing.md),
-        if (widget.canonical) ...[
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  ms ? 'Bilangan resipi' : 'Number of recipes',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
-                ),
-              ),
-              for (final count in [1, 2, 3])
-                Semantics(
-                  selected: count == _recipeCount,
-                  label: ms ? '$count resipi' : '$count recipes',
-                  child: TextButton(
-                    key: ValueKey('discover-recipe-count-$count'),
-                    onPressed: _loading
-                        ? null
-                        : () => setState(() => _recipeCount = count),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
-                      backgroundColor: count == _recipeCount
-                          ? Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHighest
-                          : Colors.transparent,
-                      disabledBackgroundColor: count == _recipeCount
-                          ? Theme.of(
-                              context,
-                            ).colorScheme.surfaceContainerHighest
-                          : Colors.transparent,
-                      fixedSize: const Size.square(36),
-                      minimumSize: const Size.square(36),
-                      padding: EdgeInsets.zero,
-                      shape: const CircleBorder(),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                    child: ExcludeSemantics(child: Text('$count')),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-        ],
-
         if (widget.canonical)
           Align(
             alignment: Alignment.center,
@@ -1199,11 +1235,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                       ? _generate
                       : null,
                   child: Text(
-                    ms
-                        ? 'Jana $_recipeCount Resipi'
-                        : _recipeCount == 1
-                        ? 'Generate 1 Recipe'
-                        : 'Generate $_recipeCount Recipes',
+                    ms ? 'Jana Resipi' : 'Generate Recipe',
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -1236,6 +1268,27 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             textAlign: TextAlign.center,
             style: compactStatus,
           ),
+          if (quota.resetAt case final resetAt?)
+            Builder(
+              builder: (context) {
+                final local = resetAt.toLocal();
+                final labels = MaterialLocalizations.of(context);
+                final date = labels.formatMediumDate(local);
+                final time = labels.formatTimeOfDay(
+                  TimeOfDay.fromDateTime(local),
+                  alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                    context,
+                  ),
+                );
+                return Text(
+                  ms
+                      ? 'Kuota ditetapkan semula: $date, $time'
+                      : 'Quota resets: $date, $time',
+                  textAlign: TextAlign.center,
+                  style: compactStatus,
+                );
+              },
+            ),
         ],
       ],
     );
@@ -1329,8 +1382,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             excludeSemantics: !hasRecipes,
             child: Text(loadingLabel, style: compactStatus),
           ),
-          if (!hasRecipes)
-            _DiscoverLoadingRows(label: loadingLabel, count: _recipeCount),
+          if (!hasRecipes) _DiscoverLoadingRows(label: loadingLabel, count: 1),
           TextButton(
             onPressed: () => setState(() {
               _cancelled = true;
@@ -1515,7 +1567,24 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               DiscoverRecipeThumbnail(
-                                title: recipe.title,
+                                title:
+                                    DiscoverRecipePhotoCatalog.titleWithVerifiedIngredients(
+                                      recipe.title,
+                                      [
+                                        for (final ingredient
+                                            in recipe.ingredients)
+                                          if (widget.ingredients?[ingredient
+                                                  .itemId]
+                                              case final item?
+                                              when item.id ==
+                                                      ingredient.itemId &&
+                                                  !item.isArchived)
+                                            item.name,
+                                        for (final ingredient
+                                            in recipe.missingIngredients)
+                                          ingredient.name,
+                                      ],
+                                    ),
                                 ms: ms,
                               ),
                               const SizedBox(width: AppSpacing.md),
@@ -1606,9 +1675,10 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                                       widget.workspaceSession?.isActive ==
                                               true &&
                                           !_loading &&
-                                          _saving == null &&
-                                          !_saved.containsKey(recipe)
-                                      ? () => _save(recipe)
+                                          _saving == null
+                                      ? () => _saved.containsKey(recipe)
+                                            ? _removeBookmark(recipe)
+                                            : _save(recipe)
                                       : null,
                                   icon: identical(_saving, recipe)
                                       ? const SizedBox(

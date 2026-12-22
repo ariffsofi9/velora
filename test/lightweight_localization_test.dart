@@ -26,6 +26,38 @@ void main() {
     },
   );
 
+  test('established dish names remain natural in both locales', () {
+    for (final locale in ['en', 'ms']) {
+      for (final title in [
+        'Char Kuey Teow',
+        'Mee Goreng Udang',
+        'Nasi Lemak',
+        'French Toast',
+        'Spaghetti Carbonara',
+      ]) {
+        expect(recipeTitleForDisplay(title, locale), title);
+      }
+    }
+  });
+
+  testWidgets('Salt and verified Malay aliases resolve the bundled photo', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final catalog = await InventoryCatalog.load(rootBundle);
+      final salt = catalog.items.singleWhere((item) => item.id == 'salt');
+      expect(salt.displayName('en'), 'Salt');
+      expect(salt.displayName('ms'), 'Garam');
+      for (final label in ['Salt', '  sAlT  ', 'Garam', 'Table Salt']) {
+        expect(catalog.photoForName(label), salt.photoReference);
+      }
+      expect(catalog.photoForName('Salted Water'), isNull);
+      final asset = InventoryCatalog.photoAsset(salt.photoReference)!;
+      expect(asset, 'assets/inventory_catalog/photos/salt.webp');
+      expect((await rootBundle.load(asset)).lengthInBytes, greaterThan(0));
+    });
+  });
+
   testWidgets(
     'catalog label follows AppLanguage and custom labels stay verbatim',
     (tester) async {

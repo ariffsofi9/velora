@@ -471,3 +471,38 @@ test('recipe rollback and lost acknowledgement preserve receipt semantics', asyn
   assert.equal((await f.call(recipeRoute, f.data)).body.adjusted, false);
   assert.deepEqual(f.store.snapshot(), committed);
 });
+
+test('Banana Pancake mixed units commit once and recover the exact receipt', async () => {
+  const f = recipeFixture();
+  const quantities = [
+    ['flour', 2, 'kg', 100, 'g', 1900],
+    ['banana', 23, 'pcs', 2, 'pcs', 21],
+    ['eggs', 30, 'pcs', 2, 'pcs', 28],
+    ['milk', 9200, 'ml', 200, 'ml', 9000],
+  ];
+  const ingredients = quantities.map(([itemId, quantity, unit, required, requirementUnit]) => {
+    f.store.records.set(`cafes/cafe/inventory/${itemId}`, {
+      cafeId: 'cafe', schemaVersion: 1, version: 1, unit, quantity,
+      expiryDate: new Date('2029-01-02T00:00:00Z'), name: itemId,
+    });
+    return {itemId, expectedVersion: 1, quantity: required, unit: requirementUnit};
+  });
+  const data = {...f.data, portions: 1, ingredients: JSON.stringify(ingredients),
+    requirements: JSON.stringify(ingredients.map(row => ({quantity: String(row.quantity), unit: row.unit})))};
+  const before = f.store.snapshot();
+  f.store.failAtWrite = 13;
+  assert.notEqual((await f.call(recipeRoute, data)).status, 200);
+  assert.deepEqual(f.store.snapshot(), before);
+  f.store.failAtWrite = 0;
+  const result = await f.call(recipeRoute, data);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.results.map(row => row.resultingQuantity), quantities.map(row => row[5]));
+  assert.equal(rows(f, 'activities').length, 4);
+  assert.equal(rows(f, 'inventory_movements').length, 4);
+  const committed = f.store.snapshot();
+  assert.deepEqual((await f.call(recipeRoute, data)).body, {...result.body, adjusted: false});
+  const recovered = await f.call('/inventory/reconcile', {operation: recipeOperation, request: data});
+  assert.equal(recovered.body.state, 'committed');
+  assert.deepEqual(recovered.body.result.results, result.body.results);
+  assert.deepEqual(f.store.snapshot(), committed);
+});

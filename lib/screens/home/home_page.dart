@@ -291,7 +291,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return _realInventoryRevision == session.revision &&
               workspace.isActive &&
               user?.uid == workspace.uid &&
-              (workspace.isOwner || user?.emailVerified == true)
+              user?.emailVerified == true
           ? session
           : null;
     }
@@ -314,13 +314,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _realInventoryRevision == session.revision &&
               workspace.canReadCached &&
               auth.currentUser?.uid == workspace.uid &&
-              (workspace.isOwner || auth.currentUser?.emailVerified == true)
+              auth.currentUser?.emailVerified == true
           ? savedSession
           : null;
       final port = SavedRecipeHttps(
         client,
         currentSaved,
         () => tokenProvider.call(session, forceRefresh: false),
+        classifiedRecipes: true,
       );
       _realSavedRecipes = WorkspaceSavedRecipeRepository(
         pilotPolicy: policy,
@@ -355,7 +356,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           client: client,
           currentSession: currentSession,
           sessionChanges: _inventorySessionChanges.stream,
-          idToken: tokenProvider.call,
+          idToken: (captured) =>
+              tokenProvider.call(captured, forceRefresh: false),
           guardedStore: store,
           recipeQualification: cookNowMode,
           recipePreflight: inventorySdk.checkServer,
@@ -418,6 +420,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ? tokenProvider.call(session, forceRefresh: false)
           : null,
       enabled: recipeFrontend.discover,
+      classifiedRecipes: true,
       timeout: const Duration(seconds: 45),
     );
     _recipeService = SecureAiService(
@@ -428,7 +431,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _realInventoryRevision == session.revision &&
               workspace.canReadCached &&
               auth.currentUser?.uid == workspace.uid &&
-              (workspace.isOwner || auth.currentUser?.emailVerified == true)
+              auth.currentUser?.emailVerified == true
           ? workspace
           : null,
       transport: recipeTransport,
@@ -522,7 +525,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         mounted &&
         identical(workspace, widget.workspaceSession) &&
         auth.currentUser?.uid == workspace.uid &&
-        (workspace.isOwner || auth.currentUser?.emailVerified == true);
+        auth.currentUser?.emailVerified == true;
 
     if (!current() || !workspace.canReadCached) return;
 

@@ -57,7 +57,7 @@ function expectedOwner(episode, authority) {
 async function issueStaffInvitation({auth, data, store, now = () => new Date(),
   toTimestamp = (d) => d, random = randomBytes, allowRejoin = false, resolveAccount}, forDelivery) {
   const uid = actor(auth);
-  if (forDelivery && auth.token?.email_verified !== true && auth.unverifiedOwner !== true) {
+  if (forDelivery && auth.token?.email_verified !== true) {
     fail('unauthenticated', 'Verified identity required.');
   }
   const {episode, payload} = mutationEpisode(data, InvitationError);
@@ -253,7 +253,7 @@ async function redeemStaffInvitation({auth, data, store, now = () => new Date(),
 // absent receipts: a previously dispatched transaction may still commit later.
 async function reconcileStaffInvitation({auth, data, store, now = () => new Date()}) {
   const uid = actor(auth);
-  if (auth.token?.email_verified !== true && auth.unverifiedOwner !== true) fail('unauthenticated', 'Verified identity required.');
+  if (auth.token?.email_verified !== true) fail('unauthenticated', 'Verified identity required.');
   const {episode, payload} = mutationEpisode(data, InvitationError);
   input(payload, ['requestId']);
   const request = requestId(payload.requestId);
@@ -293,7 +293,7 @@ async function reconcileStaffInvitation({auth, data, store, now = () => new Date
 }
 async function listStaffInvitations({auth, data, store, now = () => new Date()}) {
   const uid = actor(auth);
-  if (auth.token?.email_verified !== true && auth.unverifiedOwner !== true) fail('unauthenticated', 'Verified identity required.');
+  if (auth.token?.email_verified !== true) fail('unauthenticated', 'Verified identity required.');
   const {episode, payload} = mutationEpisode(data, InvitationError);
   input(payload, ['view', 'cursor']);
   const cursor = payload.cursor ?? null;

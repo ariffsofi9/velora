@@ -55,10 +55,11 @@ http.StreamedResponse response(
   int status = 200,
   String? raw,
   String type = 'application/json',
+  Map<String, String> headers = const {},
 }) => http.StreamedResponse(
   Stream.value(utf8.encode(raw ?? jsonEncode(value))),
   status,
-  headers: {'content-type': type},
+  headers: {'content-type': type, ...headers},
 );
 
 class _Client extends http.BaseClient {
@@ -76,7 +77,7 @@ class _Client extends http.BaseClient {
 }
 
 class _Fixture {
-  final bool real;
+  final bool real, classifiedRecipes;
   final client = _Client();
   final changes = StreamController<SecureAiHttpsSession?>.broadcast(sync: true);
   final Object scope = Object();
@@ -89,6 +90,7 @@ class _Fixture {
       'synthetic.token.value';
   _Fixture({
     this.real = false,
+    this.classifiedRecipes = false,
     CafeRole role = CafeRole.owner,
     Duration timeout = const Duration(seconds: 1),
   }) : w = workspace(role: role) {
@@ -135,6 +137,7 @@ class _Fixture {
       return time;
     },
     enabled: enabled,
+    classifiedRecipes: classifiedRecipes,
     timeout: timeout,
     cleanupTimeout: const Duration(milliseconds: 10),
   );
@@ -220,6 +223,27 @@ void main() {
   );
 
   test(
+    'classified transport opts in without changing the legacy request body',
+    () async {
+      final f = _Fixture(real: true, classifiedRecipes: true);
+      await f.issue();
+      await f.generate();
+      expect(f.client.calls.first.headers['accept'], isNull);
+      final request = f.client.calls.last as http.Request;
+      expect(
+        request.headers['accept'],
+        'application/vnd.velora.recipe-v2+json',
+      );
+      expect(jsonDecode(request.body), {
+        'expectedCafeId': f.w.cafeId,
+        'expectedMembershipGeneration': f.w.membershipGeneration,
+        'maxRecipes': 1,
+        'ticketId': ticketId,
+      });
+    },
+  );
+
+  test(
     'manual Generate recovers the original REAL request even when count changes',
     () async {
       final f = _Fixture(real: true);
@@ -258,7 +282,7 @@ void main() {
         ),
       );
       await dispatch.future;
-      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0));
+      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0, resetAt: DateTime.utc(1970, 1, 2)));
       final quotaRequest = f.client.calls.last as http.Request;
       expect(
         quotaRequest.headers['authorization'],
@@ -267,7 +291,7 @@ void main() {
       expect(jsonDecode(quotaRequest.body), f.w.mutationData);
       pending.completeError(http.ClientException('connection lost'));
       await failed;
-      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0));
+      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0, resetAt: DateTime.utc(1970, 1, 2)));
       final recovered = await service.generate(maxRecipes: 3);
       expect(recovered.ticketId, ticketId);
       expect(recovered.requested, 1);
@@ -333,21 +357,26 @@ void main() {
     },
     timeout: Timeout(const Duration(minutes: 5)),
   );
-  for (final (status, code, uncertain) in [
-    (422, 'data-loss', false),
-    (424, 'provider-rejected', false),
-    (504, 'provider-timeout', true),
+  for (final (status, code, reason, uncertain) in [
+    (422, 'data-loss', null, false),
+    (424, 'provider-rejected', null, false),
+    (422, 'data-loss', 'recipe-validation-rejected', false),
+    (424, 'provider-rejected', 'provider-rate-limited', false),
+    (504, 'provider-timeout', null, true),
   ]) {
     test(
-      'REAL generation recognizes settled provider outcome $status',
+      'REAL generation recognizes provider outcome $status $reason',
       () async {
         final f = _Fixture(real: true);
         await f.issue();
-        f.client.handle = (_) async =>
-            response({'error': code}, status: status);
+        f.client.handle = (_) async => response(
+          {'error': code},
+          status: status,
+          headers: {if (reason != null) 'x-velora-ai-failure': reason},
+        );
         await expectLater(
           f.generate(),
-          throwsA(failure(code: code, unknown: uncertain)),
+          throwsA(failure(code: code, reason: reason, unknown: uncertain)),
         );
         expect(f.client.calls.length, 2);
         if (uncertain) {
@@ -357,6 +386,23 @@ void main() {
       },
     );
   }
+  test('REAL attempt-limit header preserves legacy 429 and identifies the daily cap', () async {
+    final f = _Fixture(real: true);
+    f.client.handle = (_) async => response(
+      {'error': 'resource-exhausted', 'reason': 'workspace-busy'},
+      status: 429,
+      headers: {'x-velora-ai-failure': 'provider-attempts-exhausted'},
+    );
+    await expectLater(
+      f.issue(),
+      throwsA(failure(
+        code: 'resource-exhausted',
+        reason: 'provider-attempts-exhausted',
+        unknown: false,
+      )),
+    );
+    expect(f.client.calls, hasLength(1));
+  });
   for (final reason in [
     null,
     'workspace-busy',

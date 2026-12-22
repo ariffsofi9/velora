@@ -51,7 +51,7 @@ test('generation checks are conjunctive with existing caller and owner authoriza
   assert.ok(!member.includes('|| matchingGeneration'));
 });
 
-test('workspace reads require signed-in canonical membership and Staff email verification', () => {
+test('workspace reads require signed-in canonical membership and verified email', () => {
   const link = between('    function link(', '    // Active-link');
   assert.equal(compact(link), compact(`function link(data, uid, cafeId) {
     return data.uid == uid && data.cafeId == cafeId &&
@@ -61,9 +61,7 @@ test('workspace reads require signed-in canonical membership and Staff email ver
   assert.equal(compact(between('    function isMember(', '    function validProfileCreate(')), compact(`
     function isMember(cafeId) {
       return signedIn() && member(cafeId) &&
-        (request.auth.token.email_verified == true ||
-         (request.auth.token.email_verified == false &&
-          get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
+        request.auth.token.email_verified == true;
     }
     function isOwner(cafeId) {
       return isMember(cafeId) &&
@@ -71,14 +69,14 @@ test('workspace reads require signed-in canonical membership and Staff email ver
     }`));
 });
 
-test('only canonical ownership bypasses the workspace email verification check', () => {
+test('canonical membership requires verified email for both roles', () => {
   const gate = compact(between('    function isMember(', '    function isOwner('));
-  assert.match(gate, /signedIn\(\) && member\(cafeId\) && \(request\.auth\.token\.email_verified == true \|\| \(request\.auth\.token\.email_verified == false && get\(\/databases\/\$\(database\)\/documents\/cafes\/\$\(cafeId\)\)\.data\.ownerUid == request\.auth\.uid\)\)/);
+  assert.match(gate, /signedIn\(\) && member\(cafeId\) && request\.auth\.token\.email_verified == true;/);
 });
 
-test('mapping reads allow absent self-mappings for provisioning and restrict existing unverified mappings to Owners', () => {
+test('mapping reads allow absent self-mappings for provisioning and deny existing unverified self-mappings', () => {
   const mapping = compact(between('    match /user_cafe_memberships/{uid}', '    match /cafes/{cafeId}'));
-  assert.match(mapping, /request\.auth\.uid == uid && \(request\.auth\.token\.email_verified == true \|\| !exists\(\/databases\/\$\(database\)\/documents\/user_cafe_memberships\/\$\(uid\)\) \|\| \(isMember\(resource\.data\.cafeId\) && .*ownerUid == uid\)\)/);
+  assert.match(mapping, /request\.auth\.uid == uid && \(request\.auth\.token\.email_verified == true \|\| !exists\(\/databases\/\$\(database\)\/documents\/user_cafe_memberships\/\$\(uid\)\)\)/);
   assert.match(mapping, /isMember\(resource\.data\.cafeId\) && .*ownerUid == uid/);
   assert.match(mapping, /allow list, write: if false;/);
 });

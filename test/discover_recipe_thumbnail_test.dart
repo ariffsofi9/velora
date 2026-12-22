@@ -36,6 +36,77 @@ void main() {
     );
   });
 
+  test('Char Kuey Teow photo requires a consistent noodle identity', () async {
+    const title = 'Char Kuey Teow';
+    final verified = DiscoverRecipePhotoCatalog.titleWithVerifiedIngredients;
+    expect(
+      await DiscoverRecipePhotoCatalog.resolve(
+        verified(title, ['Kuetiau', 'Light soy sauce', 'Chives']),
+      ),
+      'assets/recipe_catalog/photos/char_kway_teow.webp',
+    );
+    for (final ingredients in [
+      <String>[],
+      ['Yellow Noodles'],
+      ['Kuetiau', 'Mee Kuning'],
+    ]) {
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve(verified(title, ingredients)),
+        isNull,
+      );
+    }
+    expect(
+      await DiscoverRecipePhotoCatalog.resolve(
+        verified('Char Koay Teow', ['flat rice noodle']),
+      ),
+      'assets/recipe_catalog/photos/char_kway_teow.webp',
+    );
+    expect(await DiscoverRecipePhotoCatalog.resolve('Banana Pancake'), isNull);
+    expect(
+      await DiscoverRecipePhotoCatalog.resolve('Tomato Cucumber Salad'),
+      isNull,
+    );
+  });
+
+  test(
+    'Mee Goreng aliases use the existing yellow-noodle reference photo',
+    () async {
+      const photo = 'assets/recipe_catalog/photos/mee_goreng.webp';
+      final verified = DiscoverRecipePhotoCatalog.titleWithVerifiedIngredients;
+      for (final title in [
+        'Mee Goreng',
+        'Mi Goreng',
+        'Mee Goreng Ayam',
+        'Mi Goreng Ayam',
+        '  "Chicken Fried Noodles!"  ',
+      ]) {
+        expect(
+          await DiscoverRecipePhotoCatalog.resolve(
+            verified(title, ['Mi Kuning', 'Chicken', 'Dark soy sauce']),
+          ),
+          photo,
+        );
+      }
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve(
+          verified('Mee Goreng Ayam', const []),
+        ),
+        photo,
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve(
+          verified('Chicken Fried Noodles', ['Flat Rice Noodles']),
+        ),
+        isNull,
+      );
+      expect(await DiscoverRecipePhotoCatalog.resolve('Fried noodles'), isNull);
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Chicken Chow Mein'),
+        isNull,
+      );
+    },
+  );
+
   test('Unrelated and partial titles never match', () {
     final catalog = parse([entry()]);
 

@@ -80,13 +80,12 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
               WorkspaceFailure.unauthenticated,
             );
           }
-          if (!_boundSession.isOwner &&
-              (!user.emailVerified ||
-                  (await user.getIdTokenResult().timeout(
-                        const Duration(seconds: 12),
-                      )).claims?['email_verified'] !=
-                      true ||
-                  auth.currentUser?.uid != _boundSession.uid)) {
+          if (!user.emailVerified ||
+              (await user.getIdTokenResult().timeout(
+                    const Duration(seconds: 12),
+                  )).claims?['email_verified'] !=
+                  true ||
+              auth.currentUser?.uid != _boundSession.uid) {
             throw const WorkspaceResolutionException(
               WorkspaceFailure.unauthenticated,
             );
@@ -214,7 +213,10 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
     });
     var sawIdentity = false;
     _monitor.start(
-      (widget.identities ?? _auth.authStateChanges().map((user) => user?.uid))
+      (widget.identities ??
+              _auth.authStateChanges().map(
+                (user) => user?.emailVerified == true ? user?.uid : null,
+              ))
           .map((uid) {
             _identity = uid;
             // Preserve the restricted profile's one-shot episode behavior.

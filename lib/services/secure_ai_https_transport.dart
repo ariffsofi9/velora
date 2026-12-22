@@ -100,7 +100,7 @@ class SecureAiHttpsTransport
   final Future<String?> Function(SecureAiHttpsSession) idToken;
   final Object sessionScope;
   final int Function() now;
-  final bool enabled;
+  final bool enabled, classifiedRecipes;
   final Duration timeout, cleanupTimeout;
   Duration get completionBudget => timeout + cleanupTimeout;
   @override
@@ -119,6 +119,7 @@ class SecureAiHttpsTransport
     required this.sessionScope,
     required this.now,
     this.enabled = false,
+    this.classifiedRecipes = false,
     this.timeout = const Duration(seconds: 25),
     this.cleanupTimeout = const Duration(milliseconds: 100),
   }) {
@@ -167,9 +168,7 @@ class SecureAiHttpsTransport
         s.workspace.isOwner != (s.uid == s.workspace.ownerUid)) {
       throw _error('unauthenticated');
     }
-    if (!s.emailVerified &&
-        !(projectId == HttpsWorkspaceInventory.realProject &&
-            s.workspace.isOwner)) {
+    if (!s.emailVerified) {
       throw _error('unauthenticated', reason: 'email-unverified');
     }
     return s;
@@ -196,15 +195,24 @@ class SecureAiHttpsTransport
     );
     final limit = raw['dailyLimit'];
     final remaining = raw['remaining'];
+    final resetAt = raw['resetAt'];
     if (raw['schemaVersion'] != 1 ||
         limit is! int ||
         limit <= 0 ||
         remaining is! int ||
         remaining < 0 ||
-        remaining > limit) {
+        remaining > limit ||
+        (resetAt != null &&
+            (resetAt is! int || resetAt < 0 || resetAt > 8640000000000000))) {
       throw _error('data-loss');
     }
-    return (dailyLimit: limit, remaining: remaining);
+    return (
+      dailyLimit: limit,
+      remaining: remaining,
+      resetAt: resetAt is int
+          ? DateTime.fromMillisecondsSinceEpoch(resetAt, isUtc: true)
+          : null,
+    );
   }
 
   @override
@@ -222,10 +230,7 @@ class SecureAiHttpsTransport
     if (state.busy) {
       throw _error('resource-exhausted', reason: 'workspace-busy');
     }
-    // Let the existing manual recovery window handle expired or unbound evidence.
-    if (state.recoveryClock.elapsed >= const Duration(seconds: 180)) {
-      return null;
-    }
+    // The server owns receipt expiry. A status lookup never resends generation.
     final s = _capture(), ticket = state.tickets[id];
     if (!identical(s.workspace, session) ||
         ticket == null ||
@@ -501,6 +506,10 @@ class SecureAiHttpsTransport
         ..headers.addAll({
           'authorization': 'Bearer $token',
           'content-type': 'application/json',
+          if (classifiedRecipes &&
+              data['maxRecipes'] == 1 &&
+              (path == '/ai/generate' || path == '/ai/status'))
+            'accept': 'application/vnd.velora.recipe-v2+json',
         })
         ..body = jsonEncode(data);
       check();
@@ -565,11 +574,20 @@ class SecureAiHttpsTransport
         if (projectId == HttpsWorkspaceInventory.realProject &&
             path == '/ai/generate' &&
             decoded.length == 1) {
+          final reason = response.headers['x-velora-ai-failure'];
           if (response.statusCode == 422 && code == 'data-loss') {
-            throw _error('data-loss', reason: 'invalid-response');
+            throw _error(
+              'data-loss',
+              reason: reason == 'recipe-validation-rejected'
+                  ? reason
+                  : 'invalid-response',
+            );
           }
           if (response.statusCode == 424 && code == 'provider-rejected') {
-            throw _error('provider-rejected');
+            throw _error(
+              'provider-rejected',
+              reason: reason == 'provider-rate-limited' ? reason : null,
+            );
           }
           if (response.statusCode == 504 && code == 'provider-timeout') {
             throw _error('provider-timeout', unknown: true);
@@ -580,6 +598,16 @@ class SecureAiHttpsTransport
             code == 'resource-exhausted') {
           if (decoded.length == 1) throw _error(code, reason: 'workspace-busy');
           final reason = decoded['reason'];
+          final aiReason = response.headers['x-velora-ai-failure'];
+          if (decoded.length == 2 &&
+              reason == 'workspace-busy' &&
+              (path == '/ai/issue' || path == '/ai/generate') &&
+              const {
+                'provider-attempts-exhausted',
+                'quota-transition',
+              }.contains(aiReason)) {
+            throw _error(code, reason: aiReason);
+          }
           if (decoded.length == 2 &&
               reason is String &&
               const {

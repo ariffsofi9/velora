@@ -23,6 +23,10 @@ enum SecureAiFailure {
   timeout,
   invalidResponse,
   providerRejected,
+  providerRateLimited,
+  providerAttemptsExhausted,
+  quotaTransition,
+  validationRejected,
   workspaceChanged,
   busy,
   denied,
@@ -43,7 +47,7 @@ abstract interface class SecureAiTransport {
   Future<Object?> call(Map<String, Object> data);
 }
 
-typedef SecureAiDailyQuota = ({int dailyLimit, int remaining});
+typedef SecureAiDailyQuota = ({int dailyLimit, int remaining, DateTime? resetAt});
 
 abstract interface class SecureAiQuotaReader {
   Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session);
@@ -216,6 +220,7 @@ class SecureAiRecipe {
   final String whyRecommended;
   final String? provider;
   final List<RecipeMissingIngredient> missingIngredients;
+  final RecipeClassification? classification;
   const SecureAiRecipe(
     this.title,
     this.ingredients,
@@ -223,6 +228,7 @@ class SecureAiRecipe {
     this.whyRecommended, {
     this.provider,
     this.missingIngredients = const [],
+    this.classification,
   });
 
   Map<String, Object?> toRecipeJson() => {
@@ -237,6 +243,7 @@ class SecureAiRecipe {
       'missingIngredients': [
         for (final item in missingIngredients) item.toJson(),
       ],
+    if (classification != null) 'classification': classification!.toJson(),
   };
 }
 
@@ -313,6 +320,9 @@ class SecureAiResult {
             if (entry.$2 is Map &&
                 (entry.$2 as Map).containsKey('missingIngredients'))
               'missingIngredients',
+            if (entry.$2 is Map &&
+                (entry.$2 as Map).containsKey('classification'))
+              'classification',
           });
           if (recipe['ingredients'] is! List || recipe['steps'] is! List) {
             throw const SecureAiException(SecureAiFailure.invalidResponse);
@@ -374,6 +384,12 @@ class SecureAiResult {
             List.unmodifiable(steps.map((step) => _text(step, 300))),
             _text(recipe['whyRecommended'], 300),
             missingIngredients: missing,
+            classification: recipe.containsKey('classification')
+                ? RecipeClassification.parse(
+                    recipe['classification'],
+                    parsed.length + missing.length,
+                  )
+                : null,
             provider: mixed
                 ? (sources as List)[entry.$1] as String
                 : data['provider'] as String,
@@ -613,6 +629,10 @@ class SecureAiService {
         'outcome-unknown': SecureAiFailure.outcomeUnknown,
         'inventory-capacity': SecureAiFailure.inventoryLimit,
         'invalid-response': SecureAiFailure.invalidResponse,
+        'provider-rate-limited': SecureAiFailure.providerRateLimited,
+        'provider-attempts-exhausted': SecureAiFailure.providerAttemptsExhausted,
+        'quota-transition': SecureAiFailure.quotaTransition,
+        'recipe-validation-rejected': SecureAiFailure.validationRejected,
       };
       if (reasons.containsKey(error.reason)) {
         throw SecureAiException(reasons[error.reason]!);

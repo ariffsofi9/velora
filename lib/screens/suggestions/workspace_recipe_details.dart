@@ -53,6 +53,14 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     widget.access,
   ]);
 
+  Future<InventoryCatalog>? _ingredientCatalog;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ingredientCatalog = InventoryCatalog.load(DefaultAssetBundle.of(context));
+  }
+
   late Future<String?> _recipePhoto = DiscoverRecipePhotoCatalog.resolve(
     widget.recipe.title,
   );
@@ -109,7 +117,20 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
         child: FutureBuilder<String?>(
           future: _recipePhoto,
           builder: (context, snapshot) {
-            final asset = snapshot.data;
+            final verifiedTitle =
+                DiscoverRecipePhotoCatalog.titleWithVerifiedIngredients(
+                  widget.recipe.title,
+                  [
+                    for (final ingredient in widget.recipe.ingredients)
+                      if (widget.inventory.value?[ingredient.itemId]
+                          case final item?
+                          when item.id == ingredient.itemId && !item.isArchived)
+                        item.name,
+                    for (final ingredient in widget.recipe.missingIngredients)
+                      ingredient.name,
+                  ],
+                );
+            final asset = verifiedTitle.isEmpty ? null : snapshot.data;
 
             if (snapshot.connectionState != ConnectionState.done) {
               return const SizedBox.shrink();
@@ -332,11 +353,33 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     );
   }
 
-  Widget _ingredientRows(bool ms, DateTime now, int limit) {
+  Widget _ingredientPhoto(InventoryItem? item, Widget fallback) =>
+      FutureBuilder<InventoryCatalog>(
+        future: _ingredientCatalog,
+        builder: (context, snapshot) {
+          final stored = item?.imageUrl ?? '';
+          final reference = stored.isNotEmpty
+              ? stored
+              : item == null
+              ? ''
+              : snapshot.data?.photoForName(item.name) ?? '';
+          return InventoryItemPhoto(
+            reference: reference,
+            fit: BoxFit.contain,
+            fallback: fallback,
+          );
+        },
+      );
+
+  Widget _ingredientRows(
+    bool ms,
+    DateTime now,
+    Iterable<SavedRecipeIngredient> ingredients,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final ingredient in widget.recipe.ingredients.take(limit))
+        for (final ingredient in ingredients)
           Builder(
             builder: (context) {
               final theme = Theme.of(context);
@@ -428,10 +471,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                   : const Color(0xFFDDDDDD),
                             ),
                           ),
-                          child: InventoryItemPhoto(
-                            reference: row.item?.imageUrl ?? '',
-                            fit: BoxFit.contain,
-                            fallback: Icon(
+                          child: _ingredientPhoto(
+                            row.item,
+                            Icon(
                               inventoryCategoryIcon(row.item?.category ?? ''),
                               size: 18,
                               color: colors.onSurfaceVariant,
@@ -513,6 +555,62 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
       ],
     );
   }
+
+  Widget _missingIngredient(
+    BuildContext context,
+    RecipeMissingIngredient item,
+    RecipeAvailability status,
+    InventoryItem? stock,
+    bool ms,
+  ) => _ingredientCard(
+    context,
+    Row(
+      children: [
+        if (stock != null)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: SizedBox.square(
+              dimension: 34,
+              child: _ingredientPhoto(
+                stock,
+                Icon(inventoryCategoryIcon(stock.category), size: 18),
+              ),
+            ),
+          ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.name,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text(_label(status, ms), style: const TextStyle(fontSize: 12)),
+              if (stock != null)
+                Text(
+                  '${inventoryQuantityDisplay(stock.quantity, stock.unit)} ${ms ? 'dalam stok' : 'in stock'}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              inventoryQuantityDisplay(item.quantity, item.unit),
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _instruction(BuildContext context, int index, String step) {
     final theme = Theme.of(context);
@@ -601,7 +699,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                           stock,
                           now,
                           portions: portions,
-                          allowUnitNormalization: enabled,
+                          allowUnitNormalization: true,
                         ),
                       )
                       .toList()
@@ -720,6 +818,11 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                     : (ms
                           ? 'Potongan stok gagal. Semak stok sebelum mencuba lagi.'
                           : 'Stock deduction failed. Check stock before trying again.');
+                if (veloraCookNowInAppDiagnostics) {
+                  final diagnostic = veloraCookNowFailureDiagnostic(error);
+                  feedback =
+                      '$feedback\n\n${diagnostic ?? 'Diagnostic details unavailable.\nOutcome unknown: ${error.outcomeUnknown}'}';
+                }
               } finally {
                 _cooking = false;
                 if (context.mounted) setSheetState(() {});
@@ -999,8 +1102,8 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 widget.inventory.value,
                 now,
                 portions: 1,
-              ).declaredIngredients
-            : const <String, RecipeAvailability>{};
+              )
+            : null;
         final rows = current
             ? widget.recipe.ingredients
                   .map(
@@ -1009,14 +1112,13 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       widget.inventory.value,
                       now,
                       portions: 1,
+                      allowUnitNormalization: true,
                     ),
                   )
                   .toList()
             : null;
         final ready =
-            declared.values.every(
-              (status) => status == RecipeAvailability.available,
-            ) &&
+            (declared?.issues.isEmpty ?? true) &&
             rows?.every((r) => r.status == RecipeAvailability.available) ==
                 true;
         final nearExpiry =
@@ -1041,6 +1143,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 .toSet()
                 .length ??
             0;
+        final classification = widget.recipe.classification;
         final ingredientCount =
             widget.recipe.ingredients.length +
             widget.recipe.missingIngredients.length;
@@ -1176,63 +1279,96 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                               ?.copyWith(fontSize: 11),
                                         ),
                                       ),
-                                    _ingredientRows(ms, now, visibleRegular),
-                                    for (final item
-                                        in widget.recipe.missingIngredients
-                                            .take(visibleMissing))
-                                      _ingredientCard(
-                                        context,
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    item.name,
-                                                    style: const TextStyle(
-                                                      fontSize: 13,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    _label(
-                                                      declared[item.name] ??
-                                                          RecipeAvailability
-                                                              .missing,
-                                                      ms,
-                                                    ),
-                                                    style: const TextStyle(
-                                                      fontSize: 12,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Flexible(
-                                              child: Align(
-                                                alignment:
-                                                    Alignment.centerRight,
-                                                child: Text(
-                                                  inventoryQuantityDisplay(
-                                                    item.quantity,
-                                                    item.unit,
-                                                  ),
-                                                  textAlign: TextAlign.end,
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w500,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                                    if (classification == null) ...[
+                                      _ingredientRows(
+                                        ms,
+                                        now,
+                                        widget.recipe.ingredients.take(
+                                          visibleRegular,
                                         ),
                                       ),
-                                    if (ingredientCount > 3)
+                                      for (final item
+                                          in widget.recipe.missingIngredients
+                                              .take(visibleMissing))
+                                        _missingIngredient(
+                                          context,
+                                          item,
+                                          declared?.declaredIngredients[item
+                                                  .name] ??
+                                              RecipeAvailability.missing,
+                                          declared?.declaredStock[item.name],
+                                          ms,
+                                        ),
+                                    ] else ...[
+                                      for (final role in [false, true]) ...[
+                                        Text(
+                                          role
+                                              ? (ms
+                                                    ? 'Perasa dan Keperluan Memasak'
+                                                    : 'Seasonings & Cooking Essentials')
+                                              : (ms
+                                                    ? 'Bahan Utama'
+                                                    : 'Main Ingredients'),
+                                          style: theme.textTheme.titleSmall,
+                                        ),
+                                        _ingredientRows(ms, now, [
+                                          for (final (index, item)
+                                              in widget
+                                                  .recipe
+                                                  .ingredients
+                                                  .indexed)
+                                            if (classification.seasonings
+                                                    .contains(index) ==
+                                                role)
+                                              item,
+                                        ]),
+                                        for (final (index, item)
+                                            in widget
+                                                .recipe
+                                                .missingIngredients
+                                                .indexed)
+                                          if (classification.seasonings
+                                                  .contains(
+                                                    widget
+                                                            .recipe
+                                                            .ingredients
+                                                            .length +
+                                                        index,
+                                                  ) ==
+                                              role)
+                                            _missingIngredient(
+                                              context,
+                                              item,
+                                              declared?.declaredIngredients[item
+                                                      .name] ??
+                                                  RecipeAvailability.missing,
+                                              declared?.declaredStock[item
+                                                  .name],
+                                              ms,
+                                            ),
+                                      ],
+                                      if (classification
+                                          .optionalIngredients
+                                          .isNotEmpty) ...[
+                                        Text(
+                                          ms
+                                              ? 'Bahan Pilihan'
+                                              : 'Optional Ingredients',
+                                          style: theme.textTheme.titleSmall,
+                                        ),
+                                        for (final item
+                                            in classification
+                                                .optionalIngredients)
+                                          _ingredientCard(
+                                            context,
+                                            Text(
+                                              '${item.name} ? ${inventoryQuantityDisplay(item.quantity, item.unit)}',
+                                            ),
+                                          ),
+                                      ],
+                                    ],
+                                    if (classification == null &&
+                                        ingredientCount > 3)
                                       TextButton(
                                         key: const ValueKey(
                                           'recipe-view-all-ingredients',

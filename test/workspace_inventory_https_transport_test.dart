@@ -380,13 +380,11 @@ void main() {
           {'quantity': '1', 'unit': 'kg'},
         ],
       );
-      expect(transport.canAccessRecipeStockOut, uid == 'owner');
-      if (uid == 'staff') {
-        await expectLater(deduct(), throwsA(isA<InventoryHttpsFailure>()));
-        expect(preflights, 0);
-        expect(f.client.requests, isEmpty);
-        f.current = snapshot(member, uid: uid, project: project);
-      }
+      expect(transport.canAccessRecipeStockOut, isFalse);
+      await expectLater(deduct(), throwsA(isA<InventoryHttpsFailure>()));
+      expect(preflights, 0);
+      expect(f.client.requests, isEmpty);
+      f.current = snapshot(member, uid: uid, project: project);
       await expectLater(deduct(), throwsA(isA<InventoryHttpsFailure>()));
       expect(preflights, 1);
       expect(f.client.requests, isEmpty);
@@ -1697,7 +1695,7 @@ void main() {
           (f, _) {
             final replacement = workspace(cafe: 'different-cafe', uid: 'staff');
             addTearDown(replacement.dispose);
-            f.current = snapshot(replacement, uid: 'staff');
+            f.current = snapshot(replacement, uid: 'staff', verified: false);
           },
           [
             'workspace-identity-mismatch',
@@ -1755,7 +1753,7 @@ void main() {
         const operationId = 'cook-now-session-diagnostic';
         final member = workspace();
         addTearDown(member.dispose);
-        final original = snapshot(member, project: project, verified: false);
+        final original = snapshot(member, project: project);
         f.current = original;
         final engine = journal_test.FakeTransactionalJournalEngine()
           ..enteredCommit = Completer<void>()
@@ -1838,7 +1836,7 @@ void main() {
         const key = 'cook-now-cache-verification';
         final member = workspace();
         addTearDown(member.dispose);
-        f.current = snapshot(member, project: project, verified: false);
+        f.current = snapshot(member, project: project);
         final engine = journal_test.FakeTransactionalJournalEngine()
           ..enteredCommit = Completer<void>()
           ..commitGate = Completer<void>();

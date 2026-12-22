@@ -14,8 +14,17 @@ enum RecipeAvailability {
   unknown,
 }
 
-String recipeIngredientNameKey(String name) =>
-    name.trim().toLowerCase().replaceAll(RegExp(r'\s+', unicode: true), ' ');
+String recipeIngredientNameKey(String name) {
+  final key = name.trim().toLowerCase().replaceAll(
+    RegExp(r'\s+', unicode: true),
+    ' ',
+  );
+  return switch (key) {
+    'oil' || 'minyak' || 'minyak masak' => 'cooking oil',
+    'garam' || 'table salt' => 'salt',
+    _ => key,
+  };
+}
 
 /// Builds the versioned request for the ingredients displayed in Cook Now.
 ({
@@ -100,6 +109,7 @@ recipeInventoryState(
 ({
   Set<RecipeAvailability> issues,
   Map<String, RecipeAvailability> declaredIngredients,
+  Map<String, InventoryItem> declaredStock,
   bool nearExpiry,
 })
 previewRecipeAvailability(
@@ -110,6 +120,7 @@ previewRecipeAvailability(
 }) {
   final issues = <RecipeAvailability>{};
   final declaredIngredients = <String, RecipeAvailability>{};
+  final declaredStock = <String, InventoryItem>{};
   var nearExpiry = false;
   final assignedIds = recipe.ingredients
       .map((ingredient) => ingredient.itemId)
@@ -156,6 +167,7 @@ previewRecipeAvailability(
       continue;
     }
     final match = matches.single;
+    declaredStock[ingredient.name] = match;
     final expiry = match.expiryDate;
     if (expiry.year < 1 ||
         expiry.year > 9999 ||
@@ -174,6 +186,7 @@ previewRecipeAvailability(
   return (
     issues: issues,
     declaredIngredients: declaredIngredients,
+    declaredStock: declaredStock,
     nearExpiry: nearExpiry,
   );
 }

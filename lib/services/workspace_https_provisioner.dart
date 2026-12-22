@@ -91,15 +91,12 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
   final Duration timeout, cleanupTimeout;
   final int maxResponseBytes;
 
-  final bool requireVerifiedEmail;
-
   WorkspaceHttpsProvisioner({
     required this.endpoint,
     required this.projectId,
     required String endpointProjectId,
     required this.client,
     required this.currentIdentity,
-    this.requireVerifiedEmail = true,
     required this.identityChanges,
     required this.idToken,
     this.timeout = const Duration(seconds: 15),
@@ -181,11 +178,13 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
     const timeout = FirebaseOwnerEmailVerification.defaultTimeout;
     try {
       await session.ready(timeout);
-      final token = await auth.currentUser?.getIdToken(true).timeout(timeout);
+      final token = await FirebaseOwnerEmailVerification(
+        session: session,
+      ).freshVerifiedIdToken();
       session.requireCurrent();
       if (token == null || token.isEmpty) {
         throw const WorkspaceProvisioningException(
-          WorkspaceProvisioningFailure.unauthenticated,
+          WorkspaceProvisioningFailure.emailUnverified,
           outcomeUncertain: false,
         );
       }
@@ -200,8 +199,10 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
         projectId: selectedProfile.projectId,
         endpointProjectId: AndroidPilotPolicy.approvedProject,
         client: client,
-        currentIdentity: () => session.isCurrent ? identity : null,
-        requireVerifiedEmail: false,
+        currentIdentity: () =>
+            session.isCurrent && auth.currentUser?.emailVerified == true
+            ? identity
+            : null,
         identityChanges: auth.authStateChanges().skip(1).map((_) => null),
         idToken: (_) async => token,
         timeout: const Duration(seconds: 30),
@@ -276,7 +277,7 @@ class WorkspaceHttpsProvisioner implements WorkspaceProvisioner {
           WorkspaceProvisioningFailure.unauthenticated,
         );
       }
-      if (requireVerifiedEmail && !identity.emailVerified) {
+      if (!identity.emailVerified) {
         throw error(
           'email-unverified',
           WorkspaceProvisioningFailure.emailUnverified,

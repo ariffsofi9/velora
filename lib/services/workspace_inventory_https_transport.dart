@@ -178,10 +178,7 @@ class WorkspaceInventoryTransport
   bool get canAccessRecipeStockOut {
     final session = currentSession();
     return session != null &&
-        (session.emailVerified ||
-            (projectId == realProject &&
-                session.workspace.isOwner &&
-                _recipeQualification?.syntheticOnly == false)) &&
+        session.emailVerified &&
         session.workspace.isActive &&
         (_recipeQualification?.syntheticOnly != true ||
             isCookNowQualificationWorkspace(session.workspace));
@@ -320,8 +317,7 @@ class WorkspaceInventoryTransport
           session.uid != session.workspace.uid ||
           !_identifier(session.uid) ||
           !_identifier(session.workspace.cafeId) ||
-          (!session.emailVerified &&
-              !(projectId == realProject && session.workspace.isOwner)) ||
+          !session.emailVerified ||
           session.revision < 0 ||
           !_integer(session.workspace.membershipGeneration) ||
           !session.workspace.isActive) {
@@ -499,11 +495,7 @@ class WorkspaceInventoryTransport
           current.uid.isEmpty ||
           current.uid != current.workspace.uid ||
           current.projectId != projectId ||
-          (!current.emailVerified &&
-              !((_recipeQualification == null ||
-                      !_recipeQualification.syntheticOnly) &&
-                  projectId == realProject &&
-                  current.workspace.isOwner)) ||
+          !current.emailVerified ||
           current.revision < 0 ||
           (isGuarded &&
               (!_identifier(current.uid) ||
@@ -983,8 +975,7 @@ class WorkspaceInventoryTransport
           current.uid != pending.uid ||
           current.uid != current.workspace.uid ||
           current.projectId != projectId ||
-          (!current.emailVerified &&
-              !(projectId == realProject && current.workspace.isOwner)) ||
+          !current.emailVerified ||
           current.revision < 0 ||
           !current.workspace.isActive ||
           current.workspace.cafeId != pending.request['expectedCafeId'] ||

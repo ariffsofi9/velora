@@ -1,10 +1,11 @@
 'use strict';
+const {parseClassification} = require('./recipe-validation');
 
 const m = require('./saved-recipe-model');
 const {activeMembershipGeneration} = require('./membership-generation');
 const {assertMutationEpisode} = require('./mutation-episode');
 
-async function authorize(tx, uid, episode, ownerOnly) {
+async function authorize(tx, uid, episode) {
   const mapping = await tx.get(`user_cafe_memberships/${uid}`), cafeId = mapping?.cafeId;
   if (!m.validId(cafeId)) m.fail('permission-denied');
   const cafe = await tx.get(`cafes/${cafeId}`), ownerUid = cafe?.ownerUid;
@@ -14,7 +15,7 @@ async function authorize(tx, uid, episode, ownerOnly) {
   const ownerMap = await tx.get(`user_cafe_memberships/${ownerUid}`);
   const generation = activeMembershipGeneration(mapping, member, uid, cafeId, ownerUid);
   if (generation === null || activeMembershipGeneration(ownerMap, owner, ownerUid, cafeId, ownerUid) === null ||
-      owner.role !== 'owner' || (ownerOnly && member.role !== 'owner')) m.fail('permission-denied');
+      owner.role !== 'owner') m.fail('permission-denied');
   assertMutationEpisode(episode, cafeId, generation, m.SavedRecipeError);
   return {cafeId, generation};
 }
@@ -51,7 +52,7 @@ function createSavedRecipeService({projectId, store, verifyIdentity, timestamp} 
     let auth;
     try { auth = await verifyIdentity(token); } catch { m.fail('unauthenticated'); }
     if (!m.validId(auth?.uid) || auth.token?.sub !== auth.uid || auth.token.aud !== projectId ||
-        auth.token.iss !== `https://securetoken.google.com/${projectId}` || (auth.token.email_verified !== true && auth.unverifiedOwner !== true)) m.fail('unauthenticated');
+        auth.token.iss !== `https://securetoken.google.com/${projectId}` || (auth.token.email_verified !== true)) m.fail('unauthenticated');
     const actualOperation = operation === 'reconcile' ? parsed.operation : operation;
     const original = operation === 'reconcile' ? parsed.original : parsed;
     const mutation = operation === 'save' || operation === 'lifecycle';
@@ -59,12 +60,20 @@ function createSavedRecipeService({projectId, store, verifyIdentity, timestamp} 
     try {
       return await store.runTransaction(async tx => {
         try {
-          const {cafeId, generation} = await authorize(tx, auth.uid, original.episode, actualOperation === 'lifecycle');
+          const {cafeId, generation} = await authorize(tx, auth.uid, original.episode);
           const prefix = `cafes/${cafeId}`, input = original.input;
           const document = (id, raw) => raw == null ? null : m.recipeDocument(id, raw, projectId, cafeId);
           if (operation === 'get') {
             const item = document(input.recipeId, await tx.get(`${prefix}/saved_recipes/${input.recipeId}`));
             if (!item) m.fail('not-found');
+            if (parsed.classifiedGet) {
+              const extra = await tx.get(prefix + '/saved_recipe_requests/classification_' + item.recipeId);
+              if (extra) {
+                if (extra.contentDigest !== item.contentDigest) m.fail('failed-precondition');
+                const classification = parseClassification(extra.classification, item.recipe, () => m.fail('failed-precondition'));
+                return {schemaVersion: 1, cafeId, item: {...item, recipe: {...item.recipe, classification}}};
+              }
+            }
             return {schemaVersion: 1, cafeId, item};
           }
           if (operation === 'list') {
@@ -95,6 +104,22 @@ function createSavedRecipeService({projectId, store, verifyIdentity, timestamp} 
           const rawReceipt = await tx.get(receiptPath);
           const item = document(binding.recipeId, await tx.get(path));
           if (item && binding.content && m.canonicalContent(item.recipe) !== binding.content.content) m.fail('failed-precondition');
+          const classification = actualOperation === 'save' ? input.classification : undefined;
+          const classificationPath = prefix + '/saved_recipe_requests/classification_' + binding.recipeId;
+          const proofPath = prefix + '/saved_recipe_requests/classified_' + binding.requestHash;
+          let extra;
+          if (classification) {
+            extra = await tx.get(classificationPath);
+            const proof = await tx.get(proofPath);
+            const value = JSON.stringify(classification);
+            if (extra && (extra.contentDigest !== binding.content.contentDigest ||
+                JSON.stringify(parseClassification(extra.classification, input.recipe, () => m.fail('failed-precondition'))) !== value)) {
+              m.fail('already-exists');
+            }
+            if (rawReceipt && (!extra || proof?.payloadHash !== binding.payloadHash ||
+                proof?.contentDigest !== binding.content.contentDigest)) m.fail('already-exists');
+            if (!rawReceipt && proof) m.fail('failed-precondition');
+          }
           if (rawReceipt != null) {
             const receipt = m.receiptDocument(rawReceipt);
             if (receipt.projectId !== projectId || receipt.cafeId !== cafeId || receipt.actorUid !== auth.uid ||
@@ -151,6 +176,10 @@ function createSavedRecipeService({projectId, store, verifyIdentity, timestamp} 
           m.boundedJson(result, 65536, 'failed-precondition');
           if (next) {
             if (operation === 'save') tx.create(path, next); else tx.update(path, next);
+          }
+          if (classification) {
+            if (!extra) tx.create(classificationPath, {contentDigest: binding.content.contentDigest, classification});
+            tx.create(proofPath, {payloadHash: binding.payloadHash, contentDigest: binding.content.contentDigest});
           }
           tx.create(receiptPath, receipt);
           return result;

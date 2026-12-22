@@ -15,16 +15,29 @@ class SavedRecipeHttps
   final http.Client client;
   final SavedRecipeSession? Function() current;
   final Future<String?> Function() freshToken;
-  SavedRecipeHttps(this.client, this.current, this.freshToken);
+  final bool classifiedRecipes;
+  SavedRecipeHttps(
+    this.client,
+    this.current,
+    this.freshToken, {
+    this.classifiedRecipes = false,
+  });
 
   @override
   Future<Object?> read(
     SavedRecipeSession s,
     String op,
     Map<String, Object?> data,
-  ) {
+  ) async {
     if (!['get', 'list', 'history'].contains(op)) {
       throw const SavedRecipeException(SavedRecipeFailure.invalid);
+    }
+    if (classifiedRecipes && op == 'get') {
+      try {
+        return await _post(s, op, {...data, 'recipeFormat': 2});
+      } on SavedRecipeException catch (error) {
+        if (error.failure != SavedRecipeFailure.invalid) rethrow;
+      }
     }
     return _post(s, op, data);
   }

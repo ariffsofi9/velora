@@ -377,6 +377,53 @@ void main() {
       });
     }
 
+    for (final (noodle, expected) in [
+      ('Fresh flat rice noodles', 'Char Kuey Teow'),
+      ('Yellow noodles', ''),
+    ]) {
+      testWidgets('Saved Char Kuey Teow thumbnail verifies $noodle', (
+        tester,
+      ) async {
+        final f = Fixture();
+        f.ports.hook = (operation, _) async {
+          if (operation != 'get') {
+            return page([
+              {...summary(1), 'title': 'Char Kuey Teow'},
+            ]);
+          }
+          final item = record(1);
+          return {
+            'schemaVersion': 1,
+            'cafeId': 'cafe',
+            'item': {
+              ...item,
+              'recipe': {
+                ...(item['recipe'] as Map<String, Object?>),
+                'title': 'Char Kuey Teow',
+                'missingIngredients': [
+                  {'name': noodle, 'quantity': 100, 'unit': 'g'},
+                ],
+              },
+            },
+          };
+        };
+        await tester.pumpWidget(compactApp(f));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<DiscoverRecipeThumbnail>(
+                find.byType(DiscoverRecipeThumbnail),
+              )
+              .title,
+          expected,
+        );
+        expect(
+          f.ports.calls.where((call) => call['operation'] == 'get'),
+          hasLength(1),
+        );
+      });
+    }
+
     testWidgets('compact thumbnail retains actual 64dp size', (tester) async {
       final f = Fixture();
       await tester.pumpWidget(compactApp(f));
@@ -536,13 +583,108 @@ void main() {
       });
     }
 
-    testWidgets('Writable Staff can read but cannot unsave', (tester) async {
+    for (final mode in [
+      'archive',
+      'undo',
+      'stale',
+      'failed',
+      'workspace switch',
+    ]) {
+      testWidgets('Staff lifecycle acceptance: $mode', (tester) async {
+        final writer = LifecyclePort();
+        final f = Fixture(uid: 'staff', lifecycle: writer);
+        f.ports.hook = (_, _) async => page([
+          if (!writer.archived) {...summary(1), 'version': writer.version},
+        ]);
+        await tester.pumpWidget(compactApp(f));
+        await tester.pumpAndSettle();
+        final bookmark = find.byKey(ValueKey('saved-bookmark-${id(1)}'));
+        final archive = tester.widget<IconButton>(bookmark).onPressed!;
+        writer.hold = Completer<void>();
+        archive();
+        archive();
+        await tester.pump();
+        expect(writer.requests, hasLength(1));
+        expect(writer.requests.single, containsPair('expectedCafeId', 'cafe'));
+        expect(
+          writer.requests.single,
+          containsPair('expectedMembershipGeneration', 7),
+        );
+        expect(writer.requests.single, containsPair('expectedVersion', 1));
+        expect(writer.requests.single, containsPair('recipeId', id(1)));
+        expect(writer.requests.single, containsPair('action', 'archive'));
+        expect(row(1), findsOneWidget);
+        expect(
+          find.widgetWithText(OutlinedButton, 'Check confirmation'),
+          findsNothing,
+        );
+        if (mode == 'workspace switch') {
+          f.current = session(cafe: 'other');
+          f.changes.add(f.current);
+          writer.hold!.complete();
+          await tester.pumpAndSettle();
+          expect(row(1), findsNothing);
+          expect(find.text('Undo'), findsNothing);
+          return;
+        }
+        writer.hold!.complete();
+        await tester.pumpAndSettle();
+        expect(writer.archived, isTrue);
+        expect(row(1), findsNothing);
+        expect(find.text('0 recipes'), findsOneWidget);
+        if (mode != 'archive') {
+          writer.stale = mode == 'stale';
+          writer.fail = mode == 'failed';
+          writer.hold = Completer<void>();
+          final undo = tester
+              .widget<SnackBarAction>(find.byType(SnackBarAction))
+              .onPressed;
+          undo();
+          undo();
+          await tester.pump();
+          expect(writer.requests, hasLength(2));
+          expect(writer.requests.last['expectedVersion'], 2);
+          expect(writer.requests.last['action'], 'restore');
+          expect(
+            find.widgetWithText(OutlinedButton, 'Check confirmation'),
+            findsNothing,
+          );
+          writer.hold!.complete();
+          await tester.pumpAndSettle();
+          if (writer.stale || writer.fail) {
+            expect(
+              find.text(
+                writer.stale
+                    ? 'Restore confirmation pending.'
+                    : 'Recipe could not be restored.',
+              ),
+              findsOneWidget,
+            );
+            expect(find.text('Recipe restored.'), findsNothing);
+            expect(row(1), findsNothing);
+            return;
+          }
+          expect(writer.archived, isFalse);
+          expect(find.text('1 recipes'), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(compactApp(f));
+        await tester.pumpAndSettle();
+        expect(row(1), writer.archived ? findsNothing : findsOneWidget);
+        expect(
+          find.text(writer.archived ? '0 recipes' : '1 recipes'),
+          findsOneWidget,
+        );
+      });
+    }
+
+    testWidgets('Writable Staff can access Unsave', (tester) async {
       final writer = LifecyclePort();
       final f = Fixture(uid: 'staff', lifecycle: writer);
       await tester.pumpWidget(compactApp(f));
       await tester.pumpAndSettle();
       final bookmark = find.byKey(ValueKey('saved-bookmark-${id(1)}'));
-      expect(tester.widget<IconButton>(bookmark).onPressed, isNull);
+      expect(tester.widget<IconButton>(bookmark).onPressed, isNotNull);
       expect(row(1), findsOneWidget);
       expect(writer.requests, isEmpty);
     });

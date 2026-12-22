@@ -128,13 +128,13 @@ class HttpsStaffInvitations implements StaffInvitations {
         StaffInvitationCreation.forSession(sessionScope, session.uid).blocked;
   }
 
-  InvitationHttpsSession _session({bool redeeming = false}) {
+  InvitationHttpsSession _session() {
     final session = currentSession();
     if (session == null ||
         session.uid.isEmpty ||
         session.revision < 0 ||
         session.projectId != projectId ||
-        (!session.emailVerified && (redeeming || !session.ownerAccess))) {
+        !session.emailVerified) {
       throw const StaffInvitationTransportException(
         'unauthenticated',
         outcomeUnknown: false,
@@ -585,7 +585,7 @@ class HttpsStaffInvitations implements StaffInvitations {
   Future<void> redeem(String code) async {
     _requirePolicy();
     try {
-      final session = _session(redeeming: true);
+      final session = _session();
       await StaffInvitationAcknowledgement.confirm(
         'joined',
         () => _call('/staff/redeem', {'code': code.trim()}, session),

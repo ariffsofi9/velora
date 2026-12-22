@@ -731,6 +731,14 @@ void main() {
       );
       expect(
         SavedRecipe.parse(
+          {...m, 'archivedBy': 'staff', 'updatedBy': 'staff'},
+          projectId: 'velora-spark-test',
+          cafeId: 'cafe',
+        ).isArchived,
+        true,
+      );
+      expect(
+        SavedRecipe.parse(
           {...record(), 'version': 3},
           projectId: 'velora-spark-test',
           cafeId: 'cafe',

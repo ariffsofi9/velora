@@ -2851,7 +2851,7 @@
       "Food Stall / Kiosk",
       "Cloud Kitchen"
     ],
-    "photo": false,
+    "photo": true,
     "nameMs": "Budu"
   },
   {
@@ -3498,7 +3498,7 @@
       "espresso shot",
       "syot espreso"
     ],
-    "photo": false,
+    "photo": true,
     "workspaceTypes": [
       "Café"
     ],
@@ -3516,7 +3516,7 @@
       "matcha",
       "green tea powder"
     ],
-    "photo": false,
+    "photo": true,
     "workspaceTypes": [
       "Café"
     ],
@@ -3687,7 +3687,7 @@
     "unit": "pcs",
     "alternatives": [],
     "aliases": [],
-    "photo": false,
+    "photo": true,
     "workspaceTypes": [
       "Café"
     ],
@@ -3702,7 +3702,7 @@
     "aliases": [
       "sourdough"
     ],
-    "photo": false,
+    "photo": true,
     "workspaceTypes": [
       "Café"
     ],
@@ -3717,7 +3717,7 @@
     "aliases": [
       "bagels"
     ],
-    "photo": false,
+    "photo": true,
     "workspaceTypes": [
       "Café"
     ],
@@ -3781,7 +3781,7 @@
     "aliases": [
       "raspberries"
     ],
-    "photo": false,
+    "photo": true,
     "workspaceTypes": [
       "Café"
     ],
@@ -3796,7 +3796,7 @@
       "L"
     ],
     "aliases": [],
-    "photo": false,
+    "photo": true,
     "workspaceTypes": [
       "Café"
     ],

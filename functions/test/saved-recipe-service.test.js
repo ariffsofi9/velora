@@ -313,9 +313,14 @@ test('Owner archive/restore versions, historic replay and duplicate-archived sem
   assert.equal((await f.call('list', {mode: 'archived', limit: 20, cursor: null}, 'staff')).items.length, 1);
   const duplicate = await f.call('save', save('staff-save-key-0001'), 'staff');
   assert.equal(duplicate.outcome, 'existing-archived'); assert.equal(duplicate.isArchived, true);
-  for (const action of ['archive', 'restore']) {
-    await assert.rejects(f.call('lifecycle', lifecycle(archived, action, `staff-${action}-key-0001`), 'staff'), error('permission-denied'));
-  }
+  const staffRejectedWrites = f.store.writes.length;
+  await assert.rejects(
+    f.call('lifecycle',
+      lifecycle(archived, 'archive', 'staff-same-state-0001'),
+      'staff'),
+    error('failed-precondition')
+  );
+  assert.equal(f.store.writes.length, staffRejectedWrites);
   await assert.rejects(f.call('lifecycle', lifecycle(first, 'restore', 'stale-version-key-0001')), error('aborted'));
   await assert.rejects(f.call('lifecycle', lifecycle(archived, 'archive', 'same-state-key-0001')), error('failed-precondition'));
   const restored = await f.call('lifecycle', lifecycle(archived, 'restore', 'restore-request-0001'));
@@ -562,15 +567,16 @@ for (const provider of ['groq', 'deepseek']) {
       'outsider',
     ), error('not-found'));
 
-    await assert.rejects(
-      f.call('lifecycle', lifecycle(ack), 'staff'),
-      error('permission-denied'),
-    );
-
     const archived = await f.call(
       'lifecycle',
       lifecycle(ack),
-      'owner',
+      'staff',
+    );
+
+    assert.equal(archived.version, ack.version + 1);
+    assert.equal(
+      f.store.docs.get(itemPath(ack)).archivedBy,
+      'staff',
     );
 
     assert.equal(archived.isArchived, true);
@@ -578,7 +584,7 @@ for (const provider of ['groq', 'deepseek']) {
     const restored = await f.call(
       'lifecycle',
       lifecycle(archived, 'restore', 'restore-readiness-0001'),
-      'owner',
+      'staff',
     );
 
     assert.equal(restored.isArchived, false);
@@ -593,3 +599,303 @@ for (const provider of ['groq', 'deepseek']) {
     assert.equal(final.provenanceEvidence, 'unverified-attribution');
   });
 }
+
+
+test('V24 saved recipe contract rejects unversioned ingredient classifications', () => {
+  const base = recipe();
+  const canonical = m.canonicalContent(base);
+  for (const candidate of [
+    {...base, optionalIngredients: [{name: 'Spring Onion', quantity: 1, unit: 'pcs'}]},
+    {...base, ingredients: [{...base.ingredients[0], role: 'seasoning'}]},
+    {...base, missingIngredients: [{name: 'Salt', quantity: 2, unit: 'g', role: 'seasoning'}]},
+  ]) {
+    assert.throws(() => m.canonicalContent(candidate), error('invalid-argument'));
+  }
+  assert.equal(m.canonicalContent(base), canonical);
+});
+
+
+test('legacy storage rejects in-place classified records and invalid format selectors', async () => {
+  const f = fixture();
+  const data = save();
+  const ack = await f.call('save', data);
+  await assert.rejects(f.call('get', {recipeId: ack.recipeId, recipeFormat: 3}), error('invalid-argument'));
+  await assert.rejects(f.call('list', {mode: 'active', limit: 20, cursor: null, recipeFormat: 2}), error('invalid-argument'));
+  const path = itemPath(ack);
+  const original = f.store.docs.get(path);
+  f.store.put(path, {...original, recipe: {...original.recipe, optionalIngredients: [{name: 'Spring Onion'}]}});
+  await assert.rejects(f.call('get', {recipeId: ack.recipeId}), error('failed-precondition'));
+  await assert.rejects(f.call('list', {mode: 'active', limit: 20, cursor: null}), error('failed-precondition'));
+  await assert.rejects(f.call('reconcile', {operation: 'save', request: {...E, ...data}}), error('failed-precondition'));
+  f.store.put(path, original);
+  const recovered = await f.call('reconcile', {operation: 'save', request: {...E, ...data}});
+  assert.equal(recovered.status, 'committed');
+  assert.equal(recovered.result.recipeId, ack.recipeId);
+});
+
+test('classified save keeps the legacy ID and receipt and projects only for opted-in reads', async () => {
+  const f = fixture(), legacy = save();
+  const classification = {version: 1, seasonings: [1], optionalIngredients: [
+    {name: 'Parsley', quantity: 1, unit: 'g'},
+    {name: 'Lime', quantity: 1, unit: 'pcs'},
+    {name: 'Sesame', quantity: 1, unit: 'g'},
+  ]};
+  legacy.recipe.missingIngredients = [{name: 'Salt', quantity: 2, unit: 'g'}];
+  const baseId = m.identity(projectId, 'a', legacy.recipe);
+  const data = {...legacy, recipe: {...legacy.recipe, classification}};
+  const ack = await f.call('save', data);
+  assert.equal(ack.recipeId, baseId.recipeId);
+  assert.equal(ack.contentDigest, baseId.contentDigest);
+  assert.deepEqual(f.store.docs.get(itemPath(ack)).recipe, legacy.recipe);
+  const old = await f.call('get', {recipeId: ack.recipeId});
+  assert.deepEqual(old.item.recipe, legacy.recipe);
+  assert.deepEqual((await f.call('get', {recipeId: ack.recipeId, recipeFormat: 2})).item.recipe,
+    data.recipe);
+  assert.deepEqual(await f.call('save', data), {...ack, replayed: true});
+  const recover = candidate => f.call('reconcile', {operation: 'save', request: {...E, ...candidate}});
+  assert.equal((await recover(data)).status, 'committed');
+  assert.equal((await recover(legacy)).status, 'committed');
+  await assert.rejects(recover({...data, recipe: {...data.recipe, classification: {
+    ...classification, optionalIngredients: [],
+  }}}), error('already-exists'));
+  await assert.rejects(f.call('save', {...data, recipe: {...data.recipe, classification: {
+    ...classification, optionalIngredients: [...classification.optionalIngredients, {name: 'Mint', quantity: 1, unit: 'g'}],
+  }}}), error('invalid-argument'));
+});
+
+
+test('Staff archive, restore and receipt recovery preserve recipe authority', async () => {
+  const f = fixture();
+  const first = await f.call('save', save());
+
+  const archiveRequest = lifecycle(
+    first, 'archive', 'staff-archive-regression-0001'
+  );
+
+  const archived = await f.call(
+    'lifecycle', archiveRequest, 'staff'
+  );
+
+  assert.equal(archived.version, 2);
+  assert.equal(archived.isArchived, true);
+  assert.equal(archived.outcome, 'archived');
+
+  const stored = f.store.docs.get(itemPath(first));
+
+  assert.equal(stored.archivedBy, 'staff');
+  assert.equal(stored.updatedBy, 'staff');
+  assert.deepEqual(stored.archivedAt, stored.updatedAt);
+
+  const ownerDetail = await f.call(
+    'get', {recipeId: first.recipeId}, 'owner'
+  );
+
+  assert.equal(ownerDetail.item.isArchived, true);
+
+  const active = await f.call('list', {
+    mode: 'active', limit: 20, cursor: null
+  }, 'owner');
+
+  assert.equal(active.items.length, 0);
+
+  const replayWrites = f.store.writes.length;
+
+  assert.deepEqual(
+    await f.call('lifecycle', archiveRequest, 'staff'),
+    {...archived, replayed: true}
+  );
+
+  const observed = await f.call('reconcile', {
+    operation: 'lifecycle',
+    request: {...E, ...archiveRequest}
+  }, 'staff');
+
+  assert.deepEqual(observed, {
+    schemaVersion: 1,
+    status: 'committed',
+    result: {...archived, replayed: true}
+  });
+
+  assert.equal(f.store.writes.length, replayWrites);
+
+  await assert.rejects(
+    f.call('lifecycle',
+      lifecycle(first, 'restore', 'staff-stale-version-0001'),
+      'staff'),
+    error('aborted')
+  );
+
+  assert.equal(f.store.writes.length, replayWrites);
+
+  const restored = await f.call('lifecycle',
+    lifecycle(archived, 'restore', 'staff-restore-regression-0001'),
+    'staff'
+  );
+
+  assert.equal(restored.version, 3);
+  assert.equal(restored.isArchived, false);
+
+  const restoredRecord = f.store.docs.get(itemPath(first));
+
+  assert.equal(restoredRecord.archivedBy, null);
+  assert.equal(restoredRecord.archivedAt, null);
+  assert.equal(restoredRecord.updatedBy, 'staff');
+
+  const visible = await f.call('list', {
+    mode: 'active', limit: 20, cursor: null
+  }, 'owner');
+
+  assert.equal(visible.items.length, 1);
+
+  assert.deepEqual(
+    await f.call('lifecycle', archiveRequest, 'staff'),
+    {...archived, replayed: true}
+  );
+
+  assert.equal(f.store.docs.get(itemPath(first)).version, 3);
+});
+
+
+test('Staff lifecycle rejects invalid authority without writes', async () => {
+  for (const scenario of [
+    'unverified',
+    'disabled',
+    'revoked-account',
+    'revoked-member',
+    'revoked-mapping',
+    'invalid-role',
+    'partial-generation',
+    'stale-generation',
+    'cross-workspace',
+    'outsider'
+  ]) {
+    for (const action of ['archive', 'restore']) {
+      const f = fixture();
+      const first = await f.call('save', save());
+
+      const item = action === 'restore'
+        ? await f.call('lifecycle', lifecycle(first))
+        : first;
+
+      const request = lifecycle(
+        item, action, 'staff-security-request-0001'
+      );
+
+      const member = 'cafes/a/members/staff';
+      const mapping = 'user_cafe_memberships/staff';
+
+      let actor = 'staff';
+      let expected = 'permission-denied';
+
+      switch (scenario) {
+        case 'unverified':
+          f.accounts.get('staff').token.email_verified = false;
+          expected = 'unauthenticated';
+          break;
+
+        case 'disabled':
+          f.accounts.get('staff').disabled = true;
+          expected = 'unauthenticated';
+          break;
+
+        case 'revoked-account':
+          f.accounts.get('staff').revoked = true;
+          expected = 'unauthenticated';
+          break;
+
+        case 'revoked-member':
+          f.store.put(member, {
+            ...f.store.docs.get(member), status: 'revoked'
+          });
+          break;
+
+        case 'revoked-mapping':
+          f.store.put(mapping, {
+            ...f.store.docs.get(mapping), status: 'revoked'
+          });
+          break;
+
+        case 'invalid-role':
+          f.store.put(member, {
+            ...f.store.docs.get(member), role: 'owner'
+          });
+          break;
+
+        case 'partial-generation':
+          f.store.put(member, {
+            ...f.store.docs.get(member), membershipGeneration: 1
+          });
+          break;
+
+        case 'stale-generation':
+          for (const path of [member, mapping]) {
+            f.store.put(path, {
+              ...f.store.docs.get(path), membershipGeneration: 1
+            });
+          }
+          expected = 'aborted';
+          break;
+
+        case 'cross-workspace':
+          request.expectedCafeId = 'b';
+          expected = 'aborted';
+          break;
+
+        case 'outsider':
+          actor = 'outsider';
+          expected = 'aborted';
+          break;
+      }
+
+      const writes = f.store.writes.length;
+      const commits = f.store.commits;
+      const snapshot = copy([...f.store.docs]);
+
+      await assert.rejects(
+        f.call('lifecycle', request, actor),
+        error(expected),
+        `${scenario}: ${action}`
+      );
+
+      assert.equal(f.store.writes.length, writes);
+      assert.equal(f.store.commits, commits);
+      assert.deepEqual([...f.store.docs], snapshot);
+    }
+  }
+});
+
+test('Staff lifecycle receipts cannot bypass revoked membership', async () => {
+  const f = fixture();
+  const first = await f.call('save', save());
+
+  const request = lifecycle(
+    first, 'archive', 'staff-security-replay-0001'
+  );
+
+  await f.call('lifecycle', request, 'staff');
+
+  const member = 'cafes/a/members/staff';
+
+  f.store.put(member, {
+    ...f.store.docs.get(member), status: 'revoked'
+  });
+
+  const writes = f.store.writes.length;
+  const snapshot = copy([...f.store.docs]);
+
+  await assert.rejects(
+    f.call('lifecycle', request, 'staff'),
+    error('permission-denied')
+  );
+
+  await assert.rejects(
+    f.call('reconcile', {
+      operation: 'lifecycle',
+      request: {...E, ...request}
+    }, 'staff'),
+    error('permission-denied')
+  );
+
+  assert.equal(f.store.writes.length, writes);
+  assert.deepEqual([...f.store.docs], snapshot);
+});

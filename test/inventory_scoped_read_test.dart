@@ -220,6 +220,37 @@ void main() {
         closeTo(tester.getTopRight(input).dx, 1),
       );
       expect(tester.getSize(filterTarget).height, greaterThanOrEqualTo(48));
+      final idleDecoration =
+          tester.widget<Container>(filterSurface).decoration as BoxDecoration;
+
+      final filterInk = tester.widget<InkWell>(filterTarget);
+
+      expect(filterInk.splashFactory, NoSplash.splashFactory);
+      expect(filterInk.highlightColor, Colors.transparent);
+      expect(filterInk.splashColor, Colors.transparent);
+      expect(filterInk.onHighlightChanged, isNotNull);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(filterSurface),
+      );
+      await tester.pump(const Duration(milliseconds: 200));
+
+      final pressedDecoration =
+          tester.widget<Container>(filterSurface).decoration as BoxDecoration;
+
+      expect(pressedDecoration.color, isNot(idleDecoration.color));
+      expect(pressedDecoration.border, idleDecoration.border);
+      expect(pressedDecoration.borderRadius, BorderRadius.circular(8));
+      expect(tester.getSize(filterTarget).height, greaterThanOrEqualTo(48));
+
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+
+      expect(
+        (tester.widget<Container>(filterSurface).decoration as BoxDecoration)
+            .color,
+        idleDecoration.color,
+      );
       expect(
         tester.getTopLeft(filterSurface).dy -
             tester.getBottomLeft(searchSurface).dy,

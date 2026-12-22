@@ -11,7 +11,6 @@ import {createAiHttp} from '../https/ai-http.mjs';
 import {createSavedRecipesHttp} from '../https/saved-recipes-http.mjs';
 import {createHttpPolicy} from './http-policy.mjs';
 import {createStaffInvitationLanding} from '../https/staff-invitation-landing.mjs';
-import membership from '../src/membership-generation.js';
 import {createAccountPublicPages} from '../https/account-public-pages.mjs';
 
 const inventoryRoutes = ['/inventory/create', '/inventory/update', '/inventory/adjust-stock', '/inventory/lifecycle', '/inventory/reconcile'];
@@ -58,6 +57,8 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
         now, timeoutMs: identityTimeoutMs})
       : (hasProvider ? injectedAccessToken : createGoogleOAuth({projectId, http, email: credential.email,
         sign: credential.sign, now, timeoutMs: identityTimeoutMs}));
+    // Directory subjects may include an existing Owner whose email is pending.
+    // The request verifier and roster caller checks still require verified email.
     const getAccount = createFirebaseAccounts({projectId, realWorker, http, accessToken, allowUnverified: !!realWorker, timeoutMs: identityTimeoutMs});
     const verifyIdentity = createFirebaseIdentity({projectId, realWorker, http, getAccount, now, timeoutMs: identityTimeoutMs});
     const store = createFirestoreStore({projectId, realWorker, http, accessToken, now, timeoutMs: transactionTimeoutMs,
@@ -87,10 +88,11 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   // Trusted explicit injection only. Existing callers keep AI unavailable;
   // provider traffic never passes through the Google-only transport.
   if (ai !== undefined && (!ai || typeof ai !== 'object' || Array.isArray(ai) ||
-      Object.keys(ai).some(key => !['transport', 'getSecret', 'timeoutMs'].includes(key)))) {
+      Object.keys(ai).some(key => !['transport', 'getSecret', 'isProviderLimited', 'timeoutMs'].includes(key)))) {
     throw new BackendError('configuration', 'invalid-configuration');
   }
   const aiOptions = ai === undefined ? undefined : {realWorker, transport: ai.transport, getSecret: ai.getSecret,
+    isProviderLimited: ai.isProviderLimited,
     ...(ai.timeoutMs === undefined ? {} : {timeoutMs: ai.timeoutMs}),
     now, getAccount,
     accountTimeoutMs: identityTimeoutMs};
@@ -112,20 +114,12 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
       ? bindGoogle(attempts, request.admission?.acquireOAuth) : google;
     // Each request retains its own verified token/identity. No shared mutable
     // actor context can bleed across concurrent Owner/Staff requests.
-    const ownerEligible = !!realWorker && path !== '/staff/redeem' &&
-      (path !== '/inventory/recipe-stock-out' ||
-        recipeQualification === 'production');
-    const provisioning = workspaceRoutes.includes(path);
-    let capturedToken, capturedIdentity, ownerCafeId;
+    let capturedToken, capturedIdentity;
     const capture = async token => {
-      const identity = await verifyIdentity(token, capturedIdentity ? undefined : request.admission?.preAuth,
-        ownerEligible);
-      // This flag enables only the Owner path. The transaction below proves
-      // current ownership, or provisioning validates absence or existing ownership.
-      const auth = identity.token.email_verified === true ? identity :
-        Object.freeze({...identity, unverifiedOwner: true});
-      capturedToken = token; capturedIdentity = auth;
-      return auth;
+      const identity = await verifyIdentity(token, capturedIdentity ? undefined : request.admission?.preAuth);
+      capturedToken = token;
+      capturedIdentity = identity;
+      return identity;
     };
     // Preserve the trusted verifier binding for the token-based Saved Recipes domain.
     Object.assign(capture, {projectId});
@@ -135,52 +129,13 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
       if (!capturedToken || !capturedIdentity) throw new BackendError('identity', 'unauthenticated');
       // Body reading can outlast identity freshness. Reuse the real verifier
       // before transaction dispatch, outside retryable canonical callbacks.
-      const current = await verifyIdentity(capturedToken, undefined, ownerEligible);
+      const current = await verifyIdentity(capturedToken);
       if (request.signal?.aborted) throw new BackendError('request', 'unavailable');
       if (current.uid !== capturedIdentity.uid ||
           current.token.email_verified !== capturedIdentity.token.email_verified) {
         throw new BackendError('identity', 'unauthenticated');
       }
-      if (!capturedIdentity.unverifiedOwner || provisioning) return runTransaction(callback);
-      return runTransaction(async tx => {
-        const mappingPath = 'user_cafe_memberships/' + current.uid;
-        const firstMapping = ownerCafeId === undefined ? await tx.get(mappingPath) : undefined;
-        const cafeId = ownerCafeId ?? firstMapping?.cafeId;
-        const deny = () => { throw new BackendError('owner-required', 'permission-denied'); };
-        if (typeof cafeId !== 'string' || !cafeId.length || cafeId.length > 128 || /[\\/\p{Cc}]/u.test(cafeId) ||
-            cafeId.trim() !== cafeId || ['.', '..'].includes(cafeId)) deny();
-        const cafePath = 'cafes/' + cafeId;
-        const memberPath = cafePath + '/members/' + current.uid;
-        const [mapping, cafe, member] = firstMapping
-          ? [firstMapping, ...await tx.getMany([cafePath, memberPath])]
-          : await tx.getMany([mappingPath, cafePath, memberPath]);
-        if (cafe?.ownerUid !== current.uid || cafe.status !== 'active' || cafe.schemaVersion !== 1 ||
-            membership.activeMembershipGeneration(mapping, member, current.uid, cafeId, cafe.ownerUid) === null) deny();
-        // Use the cafe ID only as a lookup hint for the next transaction.
-        // Each transaction rereads the proof. Domain reads reuse its snapshots.
-        ownerCafeId = cafeId;
-        const proof = new Map([[mappingPath, mapping], [cafePath, cafe], [memberPath, member]]);
-        const write = operation => (...args) => {
-          proof.clear();
-          return operation(...args);
-        };
-        return callback({
-          ...tx,
-          create: write(tx.create),
-          update: write(tx.update),
-          set: write(tx.set),
-          delete: write(tx.delete),
-          get: async path => proof.has(path) ? proof.get(path) : tx.get(path),
-          getMany: async paths => {
-            if (!Array.isArray(paths) || !paths.length || paths.length > 100 ||
-                new Set(paths).size !== paths.length) return tx.getMany(paths);
-            const remaining = paths.filter(path => !proof.has(path));
-            const values = remaining.length ? await tx.getMany(remaining) : [];
-            let index = 0;
-            return paths.map(path => proof.has(path) ? proof.get(path) : values[index++]);
-          },
-        });
-      });
+      return runTransaction(callback);
     }});
     const operation = enabledInventoryRoutes.includes(path)
       ? createInventoryHttp({...common, verifyIdentity: capture, store: scopedStore,

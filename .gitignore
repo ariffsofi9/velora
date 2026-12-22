@@ -83,3 +83,6 @@ app.*.map.json
 
 # Local Wrangler state
 **/.wrangler/
+
+# Local recipe photo research
+/RecipeCollection/

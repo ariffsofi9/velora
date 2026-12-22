@@ -64,3 +64,75 @@ unverified images or generic dish substitutions.
 | Omelette / Omelet / Telur Dadar | ray_explores | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) | [Original Flickr photograph](https://www.flickr.com/photos/raybouk/15109938101/) (resized to 900 x 675 and JPEG-encoded) |
 
 New catalog photos were resized as needed and re-encoded as WebP. Each photo remains available under the license listed in its row. The listed ShareAlike license also applies to the corresponding processed photo.
+
+
+## Final demo recipe photo additions
+
+These photographs preserve their source aspect ratio, are resized as needed and encoded as WebP. The listed ShareAlike license applies to the corresponding derivative.
+
+| Dish | Photographer | License | Source |
+| --- | --- | --- | --- |
+| Americano | Mark Morgan from Trinidad | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Americano_Coffee_(16608533770).jpg) |
+| Ayam Masak Kicap | Phalinn Ooi | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ayam_masak_kicap.jpg) |
+| Ayam Masak Merah | Ahmad Shazlan | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ayam_masak_merah.jpg) |
+| Bagel with Cream Cheese | Renee Comet (Photographer) | Public domain (see source dedication) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bagel_with_cream_cheese_(1).jpg) |
+| Beef Rendang | Miansari66 | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Beef_Rendang..JPG) |
+| Chocolate Chip Cookies | Rdsmith4 | CC BY-SA 2.5 (https://creativecommons.org/licenses/by-sa/2.5) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Chocolate_chip_cookies.jpg) |
+| Kangkung Belacan | Yasmina Haryono | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Kangkung_Belacan.jpg) |
+| Iced Mocha | Ernst Vikne | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mocha_coffee.jpg) |
+| Pisang Goreng | Cendy00 | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pisang_goreng.jpg) |
+| Roti Canai | Charles Haynes | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Roti_Canai_(8653051869).jpg) |
+| Pad Thai | Terence Ong | CC BY 2.5 (https://creativecommons.org/licenses/by/2.5) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pad_Thai.JPG) |
+| Garlic Bread | ElenaSuggests | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Garlic_bread.jpg) |
+| Tomato Soup | stu_spivack | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tomato_soup_(One_Walnut).jpg) |
+| Pancakes | David Benbennick (Dbenbenn) | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pancakes.jpg) |
+| Steamed Rice | Calgary Reviews from Calgary, Canada | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Cooked_white_rice.jpg) |
+| Tom Yum Goong | lazy fri13th | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tom_yam_kung.jpg) |
+| Flat White | Finbar Concaig | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Flatwhite_(cropped).jpg) |
+| Chocolate Croissant | Beckmann's Bakery | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Beckmann%27s_Old_World_Bakery_Farmers%27_Market_Chocolate_Croissant.jpg) |
+
+
+## Final halal-friendly demo photo targets
+
+The photos are dish references. The demo preparation and stock requirements are documented separately. These WebP derivatives preserve the listed licenses. The iced matcha photo is cropped to show only the matcha drink.
+
+| Dish | Photographer | License | Source |
+| --- | --- | --- | --- |
+| Hot Chocolate | Hannah Clover | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hot_chocolate_with_whipped_cream.jpg) |
+| Grilled Cheese Sandwich | Willis Lam | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Classic_Grilled_Cheese_Sandwich_(25791331763)_(cropped).jpg) |
+| Banana Pancakes | FitTasteTic | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Healthy_Banana_Pancakes.jpg) |
+| Butter Cookies | Famartin | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:2019-11-29_14_52_43_The_interior_of_a_tin_of_McKenzie_%26_Lloyds_Danish_Style_Butter_Cookies_in_the_Dulles_section_of_Sterling,_Loudoun_County,_Virginia.jpg) |
+| Apple Crumble | Suzette - www.suzette.nu from Arnhem, Netherlands | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Vegan_apple_crumble_(8293111737).jpg) |
+| Cucumber Tomato Salad | Dasha | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Tomato_cucumber_salad.jpg) |
+| Iced Americano | Debbie Tingzon | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Iced_americano.jpg) |
+| Iced Matcha Latte | Andy Li | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Iced_Hojicha_Latte_and_Iced_Matcha_Latte_-_Rawlab_Juice_%26_Tea_2025-07-12.jpg) (cropped to isolate the matcha drink) |
+| Lemon Iced Tea | Melissa Doroquez | CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Iced_Tea_from_flickr.jpg) |
+| Black Coffee | ସୁଭ ପା/Subhashish Panigrahi | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Cup_of_black_coffee.jpg) |
+| Roasted Potatoes | ParentingPatch | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Garlic_Sage_Roasted_Potatoes.JPG) |
+| Strawberry Smoothie | woodleywonderworks | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Glass_of_strawberry_smoothie_(6828826294).jpg) |
+| Raspberry Smoothie | Lori L. Stalteri from North of Boston, US | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Mint_leaf_garnish_for_glass_of_raspberry_smoothie_(9351971660).jpg) |
+| Chicken Noodle Soup | Hoyabird8 | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Chicken_Noodle_Soup.jpg) |
+| Pasta al Pomodoro | Roberto De Martino (photographer); Dr.Conati (uploader) | Public domain (see source dedication) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Spaghettata.JPG) |
+| Cucur Udang | Dr.Francostein1975 | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Cucur_Udang_(_Prawn_Fritters).jpg) |
+| Sambal Belacan | AyyanD | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sambal_belacan.jpg) |
+| Ikan Bakar | Midori | CC BY 3.0 (https://creativecommons.org/licenses/by/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ikan_bakar.JPG) |
+| Sweet and Sour Chicken | Miansari66 | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sweet_and_Sour_Chicken.JPG) |
+| Udang Balado | Gunawan Kartapranata | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Udang_balado.jpg) |
+| Ayam Penyet | Banej | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ayam_penyet_SG.jpg) |
+| Ayam Goreng | Midori | CC BY 3.0 (https://creativecommons.org/licenses/by/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ayam_goreng_in_Jakarta.JPG) |
+| Ayam Goreng Berempah | Nur Aishah Binti Abdullah | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ayam_Goreng_Berempah.jpg) |
+| Kari Ayam | Dr.Francostein1975 | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Kari_Ayam.jpg) |
+| Sup Daging | Onyaso | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sup_daging.jpg) |
+| Nasi Kuning | Gunawan Kartapranata | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Nasi_Kuning_Ibu_Sulastri.jpg) |
+| Bubur Ayam | Serenity | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bubur_ayam.jpg) |
+| Egg Drop Soup | [Sharon Chen](https://www.delishplan.com/) | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:5-Minute_Egg_Drop_Soup-5_(32079790121).jpg) |
+| Tauhu Goreng | Banej | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Indonesia_Tahu_goreng.JPG) |
+| Soft-Boiled Egg | Amin | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Soft-boiled-egg.jpg) |
+| Poached Egg | Missvain | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Fog_Eater_Cafe_-_April_2023_-_Sarah_Stierch_04.jpg) |
+| Sate Udang | Gunawan Kartapranata | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sate_Udang.JPG) |
+| Salmon Fillet | ProjectManhattan | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Salmon_on_plate.jpg) |
+| Ikan Bakar Kicap | Gunawan Kartapranata | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Gurame_bakar_kecap_2.JPG) |
+| Beef Noodle Soup | MDRX | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lanzhou_La_Mian.jpg) |
+| Marinated Beef Steak | Len Rizzi (Photographer) | Public domain (see source dedication) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Marinated_beef_steak_with_potato_vegetable_salad.jpg) |
+| Mashed Potatoes | [sousvideguy](https://sousvideguy.com/) | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sous_vide_mashed_potatoes.jpg) |
+| Garlic Butter Potatoes | Daderot | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Roasted_russet_potatoes_with_butter_and_chopped_garlic_-_Massachusetts.jpg) |

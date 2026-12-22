@@ -45,7 +45,7 @@
     },
     {
       "asset": "assets/recipe_catalog/photos/char_kway_teow.webp",
-      "titles": ["Char Kway Teow", "Char Kuey Teow"],
+      "titles": ["Char Kway Teow", "Char Kuey Teow", "Char Koay Teow", "Char Kuay Teow", "Char Kuetiau"],
       "source": "https://www.flickr.com/photos/avlxyz/3595219716",
       "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
       "credit": "Alpha"
@@ -185,7 +185,7 @@
     },
     {
       "asset": "assets/recipe_catalog/photos/mee_goreng.webp",
-      "titles": ["Mee Goreng", "Mi Goreng"],
+      "titles": ["Mee Goreng", "Mi Goreng", "Mee Goreng Ayam", "Mi Goreng Ayam", "Chicken Fried Noodles"],
       "source": "https://www.flickr.com/photos/avlxyz/4888756555",
       "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
       "credit": "Alpha"
@@ -266,6 +266,514 @@
       "source": "https://www.flickr.com/photos/raybouk/15109938101/",
       "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
       "credit": "ray_explores"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/americano.webp",
+      "titles": [
+        "Americano"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Americano_Coffee_(16608533770).jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Mark Morgan from Trinidad"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/ayam_masak_kicap.webp",
+      "titles": [
+        "Ayam Masak Kicap"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Ayam_masak_kicap.jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Phalinn Ooi"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/ayam_masak_merah.webp",
+      "titles": [
+        "Ayam Masak Merah"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Ayam_masak_merah.jpg",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "credit": "Ahmad Shazlan"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/bagel_with_cream_cheese.webp",
+      "titles": [
+        "Bagel with Cream Cheese"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Bagel_with_cream_cheese_(1).jpg",
+      "license": "Public domain (see source dedication)",
+      "credit": "Renee Comet (Photographer)"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/beef_rendang.webp",
+      "titles": [
+        "Beef Rendang",
+        "Rendang Daging"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Beef_Rendang..JPG",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "credit": "Miansari66"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chocolate_chip_cookies.webp",
+      "titles": [
+        "Chocolate Chip Cookies"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Chocolate_chip_cookies.jpg",
+      "license": "CC BY-SA 2.5 (https://creativecommons.org/licenses/by-sa/2.5)",
+      "credit": "Rdsmith4"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/kangkung_belacan.webp",
+      "titles": [
+        "Kangkung Belacan"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Kangkung_Belacan.jpg",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)",
+      "credit": "Yasmina Haryono"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/iced_mocha.webp",
+      "titles": [
+        "Iced Mocha"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Mocha_coffee.jpg",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)",
+      "credit": "Ernst Vikne"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/pisang_goreng.webp",
+      "titles": [
+        "Pisang Goreng"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Pisang_goreng.jpg",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0)",
+      "credit": "Cendy00"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/roti_canai.webp",
+      "titles": [
+        "Roti Canai"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Roti_Canai_(8653051869).jpg",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)",
+      "credit": "Charles Haynes"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/pad_thai.webp",
+      "titles": [
+        "Pad Thai"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Pad_Thai.JPG",
+      "license": "CC BY 2.5 (https://creativecommons.org/licenses/by/2.5)",
+      "credit": "Terence Ong"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/garlic_bread.webp",
+      "titles": [
+        "Garlic Bread"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Garlic_bread.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "ElenaSuggests"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/tomato_soup.webp",
+      "titles": [
+        "Tomato Soup"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Tomato_soup_(One_Walnut).jpg",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)",
+      "credit": "stu_spivack"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/pancakes.webp",
+      "titles": [
+        "Pancakes"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Pancakes.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)",
+      "credit": "David Benbennick (Dbenbenn)"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/steamed_rice.webp",
+      "titles": [
+        "Steamed Rice"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Cooked_white_rice.jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Calgary Reviews from Calgary, Canada"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/tom_yum_goong.webp",
+      "titles": [
+        "Tom Yum Goong",
+        "Tom Yam Kung"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Tom_yam_kung.jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "lazy fri13th"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/flat_white.webp",
+      "titles": [
+        "Flat White"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Flatwhite_(cropped).jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Finbar Concaig"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chocolate_croissant.webp",
+      "titles": [
+        "Chocolate Croissant",
+        "Pain au Chocolat"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Beckmann%27s_Old_World_Bakery_Farmers%27_Market_Chocolate_Croissant.jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Beckmann's Bakery"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/hot_chocolate.webp",
+      "titles": [
+        "Hot Chocolate"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Hot_chocolate_with_whipped_cream.jpg",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0)",
+      "credit": "Hannah Clover"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/grilled_cheese_sandwich.webp",
+      "titles": [
+        "Grilled Cheese Sandwich"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Classic_Grilled_Cheese_Sandwich_(25791331763)_(cropped).jpg",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)",
+      "credit": "Willis Lam"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/banana_pancakes.webp",
+      "titles": [
+        "Banana Pancakes"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Healthy_Banana_Pancakes.jpg",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)",
+      "credit": "FitTasteTic"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/butter_cookies.webp",
+      "titles": [
+        "Butter Cookies"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:2019-11-29_14_52_43_The_interior_of_a_tin_of_McKenzie_%26_Lloyds_Danish_Style_Butter_Cookies_in_the_Dulles_section_of_Sterling,_Loudoun_County,_Virginia.jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Famartin"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/apple_crumble.webp",
+      "titles": [
+        "Apple Crumble"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Vegan_apple_crumble_(8293111737).jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Suzette - www.suzette.nu from Arnhem, Netherlands"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/cucumber_tomato_salad.webp",
+      "titles": [
+        "Cucumber Tomato Salad"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Tomato_cucumber_salad.jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Dasha"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/iced_americano.webp",
+      "titles": [
+        "Iced Americano"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Iced_americano.jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Debbie Tingzon"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/iced_matcha_latte.webp",
+      "titles": [
+        "Iced Matcha Latte"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Iced_Hojicha_Latte_and_Iced_Matcha_Latte_-_Rawlab_Juice_%26_Tea_2025-07-12.jpg",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "credit": "Andy Li"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/lemon_iced_tea.webp",
+      "titles": [
+        "Lemon Iced Tea"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Iced_Tea_from_flickr.jpg",
+      "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0)",
+      "credit": "Melissa Doroquez"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/black_coffee.webp",
+      "titles": [
+        "Black Coffee"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Cup_of_black_coffee.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "ସୁଭ ପା/Subhashish Panigrahi"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/roasted_potatoes.webp",
+      "titles": [
+        "Roasted Potatoes"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Garlic_Sage_Roasted_Potatoes.JPG",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "ParentingPatch"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/strawberry_smoothie.webp",
+      "titles": [
+        "Strawberry Smoothie"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Glass_of_strawberry_smoothie_(6828826294).jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "woodleywonderworks"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/raspberry_smoothie.webp",
+      "titles": [
+        "Raspberry Smoothie"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Mint_leaf_garnish_for_glass_of_raspberry_smoothie_(9351971660).jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Lori L. Stalteri from North of Boston, US"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/chicken_noodle_soup.webp",
+      "titles": [
+        "Chicken Noodle Soup"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Chicken_Noodle_Soup.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "Hoyabird8"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/pasta_al_pomodoro.webp",
+      "titles": [
+        "Pasta al Pomodoro",
+        "Spaghetti al Pomodoro"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Spaghettata.JPG",
+      "license": "Public domain (see source dedication)",
+      "credit": "Roberto De Martino (photographer); Dr.Conati (uploader)"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/cucur_udang.webp",
+      "titles": [
+        "Cucur Udang"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Cucur_Udang_(_Prawn_Fritters).jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Dr.Francostein1975"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/sambal_belacan.webp",
+      "titles": [
+        "Sambal Belacan"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Sambal_belacan.jpg",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "credit": "AyyanD"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/ikan_bakar.webp",
+      "titles": [
+        "Ikan Bakar"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Ikan_bakar.JPG",
+      "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)",
+      "credit": "Midori"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/sweet_and_sour_chicken.webp",
+      "titles": [
+        "Sweet and Sour Chicken"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Sweet_and_Sour_Chicken.JPG",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "credit": "Miansari66"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/udang_balado.webp",
+      "titles": [
+        "Udang Balado"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Udang_balado.jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Gunawan Kartapranata"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/ayam_penyet.webp",
+      "titles": [
+        "Ayam Penyet"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Ayam_penyet_SG.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "Banej"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/ayam_goreng.webp",
+      "titles": [
+        "Ayam Goreng"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Ayam_goreng_in_Jakarta.JPG",
+      "license": "CC BY 3.0 (https://creativecommons.org/licenses/by/3.0)",
+      "credit": "Midori"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/ayam_goreng_berempah.webp",
+      "titles": [
+        "Ayam Goreng Berempah"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Ayam_Goreng_Berempah.jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Nur Aishah Binti Abdullah"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/kari_ayam.webp",
+      "titles": [
+        "Kari Ayam"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Kari_Ayam.jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Dr.Francostein1975"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/sup_daging.webp",
+      "titles": [
+        "Sup Daging"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Sup_daging.jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Onyaso"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/nasi_kuning.webp",
+      "titles": [
+        "Nasi Kuning"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Nasi_Kuning_Ibu_Sulastri.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "Gunawan Kartapranata"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/bubur_ayam.webp",
+      "titles": [
+        "Bubur Ayam"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Bubur_ayam.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)",
+      "credit": "Serenity"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/egg_drop_soup.webp",
+      "titles": [
+        "Egg Drop Soup"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:5-Minute_Egg_Drop_Soup-5_(32079790121).jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "Sharon Chen (DelishPlan)"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/tauhu_goreng.webp",
+      "titles": [
+        "Tauhu Goreng"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Indonesia_Tahu_goreng.JPG",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "Banej"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/soft_boiled_egg.webp",
+      "titles": [
+        "Soft-Boiled Egg"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Soft-boiled-egg.jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Amin"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/poached_egg.webp",
+      "titles": [
+        "Poached Egg"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Fog_Eater_Cafe_-_April_2023_-_Sarah_Stierch_04.jpg",
+      "license": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0)",
+      "credit": "Missvain"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/sate_udang.webp",
+      "titles": [
+        "Sate Udang"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Sate_Udang.JPG",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Gunawan Kartapranata"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/salmon_fillet.webp",
+      "titles": [
+        "Salmon Fillet"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Salmon_on_plate.jpg",
+      "license": "CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0)",
+      "credit": "ProjectManhattan"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/ikan_bakar_kicap.webp",
+      "titles": [
+        "Ikan Bakar Kicap"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Gurame_bakar_kecap_2.JPG",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "Gunawan Kartapranata"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/beef_noodle_soup.webp",
+      "titles": [
+        "Beef Noodle Soup"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Lanzhou_La_Mian.jpg",
+      "license": "CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0)",
+      "credit": "MDRX"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/marinated_beef_steak.webp",
+      "titles": [
+        "Marinated Beef Steak"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Marinated_beef_steak_with_potato_vegetable_salad.jpg",
+      "license": "Public domain (see source dedication)",
+      "credit": "Len Rizzi (Photographer)"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/mashed_potatoes.webp",
+      "titles": [
+        "Mashed Potatoes"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Sous_vide_mashed_potatoes.jpg",
+      "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0)",
+      "credit": "sousvideguy (sousvideguy.com)"
+    },
+    {
+      "asset": "assets/recipe_catalog/photos/garlic_butter_potatoes.webp",
+      "titles": [
+        "Garlic Butter Potatoes"
+      ],
+      "source": "https://commons.wikimedia.org/wiki/File:Roasted_russet_potatoes_with_butter_and_chopped_garlic_-_Massachusetts.jpg",
+      "license": "CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)",
+      "credit": "Daderot"
     }
   ]
 }

@@ -11,12 +11,14 @@ import 'workspace_gate.dart';
 
 class OwnerEmailVerificationPage extends StatefulWidget {
   final OwnerEmailVerification verification;
+  final bool autoSend;
   final WidgetBuilder? verifiedBuilder;
   final WidgetBuilder? loginBuilder;
   final Future<bool> Function()? checkAndContinue;
   const OwnerEmailVerificationPage({
     super.key,
     required this.verification,
+    this.autoSend = true,
     this.verifiedBuilder,
     this.loginBuilder,
     this.checkAndContinue,
@@ -44,7 +46,16 @@ class _OwnerEmailVerificationPageState extends State<OwnerEmailVerificationPage>
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() {});
     });
-    if (widget.checkAndContinue == null) _check();
+    if (widget.checkAndContinue == null || !widget.autoSend) {
+      _check();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _routed) return;
+        if (widget.verification.resendRemaining == Duration.zero) {
+          unawaited(_send());
+        }
+      });
+    }
   }
 
   @override

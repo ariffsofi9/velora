@@ -102,7 +102,16 @@ void main() {
       'provider': 'mixed',
       'recipeProviders': ['groq', 'gemini'],
       'recipes': [
-        first,
+        {
+          ...first,
+          'classification': {
+            'version': 1,
+            'seasonings': <int>[],
+            'optionalIngredients': [
+              {'name': 'Lime', 'quantity': 1, 'unit': 'pcs'},
+            ],
+          },
+        },
         {
           ...first,
           'title': 'Second dish',

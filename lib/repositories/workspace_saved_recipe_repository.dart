@@ -50,7 +50,7 @@ class SavedRecipeSession {
   bool get valid => workspace.isActive && validForCachedRead;
   bool get validForCachedRead =>
       (projectId == 'velora-spark-test' || projectId == 'velora-73222') &&
-      (emailVerified || (projectId == 'velora-73222' && workspace.isOwner)) &&
+      emailVerified &&
       SavedRecipeValidation.integer(revision) &&
       workspace.canReadCached &&
       SavedRecipeValidation.id(uid) &&
@@ -482,8 +482,7 @@ class WorkspaceSavedRecipeRepository {
     _check();
     if (intent.request['expectedCafeId'] != _session.workspace.cafeId ||
         intent.request['expectedMembershipGeneration'] !=
-            _session.workspace.membershipGeneration ||
-        (intent.operation == 'lifecycle' && !_session.workspace.isOwner)) {
+            _session.workspace.membershipGeneration) {
       throw const SavedRecipeException(SavedRecipeFailure.permission);
     }
     final payload = jsonEncode({

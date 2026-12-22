@@ -43,9 +43,7 @@ service cloud.firestore {
     }
     function isMember(cafeId) {
       return signedIn() && member(cafeId) &&
-        (request.auth.token.email_verified == true ||
-         (request.auth.token.email_verified == false &&
-          get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
+        request.auth.token.email_verified == true;
     }
     function isOwner(cafeId) {
       return isMember(cafeId) &&
@@ -145,9 +143,7 @@ service cloud.firestore {
       allow get: if signedIn() &&
         ((request.auth.uid == uid &&
           (request.auth.token.email_verified == true ||
-           !exists(/databases/$(database)/documents/user_cafe_memberships/$(uid)) ||
-           (isMember(resource.data.cafeId) &&
-            get(/databases/$(database)/documents/cafes/$(resource.data.cafeId)).data.ownerUid == uid))) ||
+           !exists(/databases/$(database)/documents/user_cafe_memberships/$(uid)))) ||
          (isMember(resource.data.cafeId) &&
           get(/databases/$(database)/documents/cafes/$(resource.data.cafeId)).data.ownerUid == uid));
       allow list, write: if false;
@@ -212,9 +208,7 @@ service cloud.firestore {
       }
       function invAuthorized(generation) {
         return signedIn() && invMember(generation) &&
-          (request.auth.token.email_verified == true ||
-           (request.auth.token.email_verified == false &&
-            get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
+          request.auth.token.email_verified == true;
       }
       function invRead() { return invAuthorized(null); }
       function invMetadataValues(m) {

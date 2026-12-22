@@ -51,8 +51,7 @@ class _WorkspaceProfileAvatarState extends State<WorkspaceProfileAvatar> {
       (widget.isCurrent?.call() ?? true) &&
       _verifiedUid == widget.session.uid &&
       widget.auth.currentUser?.uid == widget.session.uid &&
-      (widget.auth.currentUser?.emailVerified == true ||
-          widget.session.isOwner);
+      widget.auth.currentUser?.emailVerified == true;
 
   @override
   void initState() {
@@ -75,9 +74,7 @@ class _WorkspaceProfileAvatarState extends State<WorkspaceProfileAvatar> {
       (user) {
         if (!bindingCurrent()) return;
 
-        _verifiedUid = user != null && (user.emailVerified || session.isOwner)
-            ? user.uid
-            : null;
+        _verifiedUid = user != null && user.emailVerified ? user.uid : null;
 
         _refresh();
       },

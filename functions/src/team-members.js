@@ -110,7 +110,7 @@ const profileName = (profile, email) => profile?.email === email &&
 
 async function listTeamMembers({auth, data, store, accounts, requireWorkspaceBinding = false}) {
   const uid = auth?.uid;
-  if (!validId(uid) || (auth.token?.email_verified !== true && auth.unverifiedOwner !== true)) {
+  if (!validId(uid) || (auth.token?.email_verified !== true)) {
     throw new TeamMembersError('unauthenticated');
   }
   const allowed = requireWorkspaceBinding ? ['cursor', 'expectedCafeId', 'expectedMembershipGeneration'] : ['cursor'];
@@ -131,7 +131,7 @@ async function listTeamMembers({auth, data, store, accounts, requireWorkspaceBin
     profiles.set(user.uid, user);
   }
   const caller = profiles.get(uid);
-  if (!caller || caller.disabled !== false || (caller.emailVerified !== true && !(initial.role === 'owner' && auth.unverifiedOwner === true))) deny();
+  if (!caller || caller.disabled !== false || (caller.emailVerified !== true)) deny();
   // No Auth I/O inside Firestore transactions. Revalidate all returned links.
   const current = await store.runTransaction(tx => readTeam(tx, uid, cursor, expected));
   if (current.cafeId !== initial.cafeId || current.ownerUid !== initial.ownerUid ||

@@ -32,7 +32,7 @@ function fixture(options = {}) {
   const auth = uid => ({uid, token: {email_verified: true, auth_time: Math.floor(time / 1000) - 10}});
   const q = createAiQuota({store, now: () => time, requirePayloadDigest: true, workspaceAttemptQuota: options.workspaceAttemptQuota});
   let provider = async () => response();
-  const handler = createSecureGroqHandler({store, now: () => time, quota: options.quota?.(q) ?? q,
+  const handler = (options.handlerFactory ?? createSecureGroqHandler)({store, now: () => time, quota: options.quota?.(q) ?? q,
     getAccount: options.getAccount ?? (async uid => structuredClone(accounts.get(uid))),
     getSecret: () => secret, timeoutMs: options.timeoutMs ?? 15000,
     historyEnabled: options.historyEnabled ?? false,
@@ -240,6 +240,35 @@ for (const [category, ingredient] of [
   assert.deepEqual(await f.status(ticketId, 3), {status: 'unavailable'});
   assert.equal(f.inputs.length, 1);
 });
+test('unrepresentable provider quantity is rejected without starting the success window', async () => {
+  const stockPath = 'cafes/a/inventory/item-1';
+  const f = fixture({historyEnabled: true, workspaceAttemptQuota: true});
+  f.store.put(stockPath, {...f.store.docs.get(stockPath), unit: 'kg', quantity: 1});
+  f.provider(async (_, request) => {
+    const prompt = JSON.parse(request.body).messages[0].content;
+    assert.match(prompt, /For unit kg or L, use at most three decimal places/);
+    assert.match(prompt, /For g, ml or pcs, use whole numbers only/);
+    assert.match(prompt, /select another feasible dish/);
+    return response([{...recipe, ingredients: [{
+      itemId: 'i1', unit: 'kg', quantity: f.calls() === 1 ? 0.0005 : 0.2,
+    }]}]);
+  });
+
+  const rejected = await f.issue();
+  await assert.rejects(f.generate(rejected.ticketId), code('data-loss'));
+  const quotaPath = 'ai_usage_workspaces/a';
+  assert.equal(f.store.docs.get(quotaPath).successWindowCount, 0);
+  assert.equal(f.store.docs.get(quotaPath).successWindowStartedAt, null);
+  assert.equal(f.store.docs.has(historyPath), false);
+  assert.equal(f.calls(), 1);
+
+  const next = await f.issue();
+  const result = await f.generate(next.ticketId);
+  assert.equal(result.recipes[0].ingredients[0].quantity, 0.2);
+  assert.equal(f.store.docs.get(quotaPath).successWindowCount, 1);
+  assert.equal(f.calls(), 2);
+});
+
 for (const [name, run, errorCode, state] of [
   ['malformed', () => Response.json({}), 'data-loss', 'completed'],
   ['rejected', () => new Response(null, {status: 429}), 'provider-rejected', 'completed'],
@@ -583,7 +612,7 @@ for (const businessType of [
     assert.match(requestBody.messages[0].content, /Never add unlisted inventory IDs/);
     assert.match(requestBody.messages[0].content, /at most two additional ingredients in missingIngredients/);
     assert.match(requestBody.messages[0].content, /Do not assign inventory IDs to missing ingredients/);
-    assert.match(requestBody.messages[0].content, /Every edible ingredient mentioned in the steps must appear in ingredients or missingIngredients/);
+    assert.match(requestBody.messages[0].content, /Every ingredient in the required steps must appear in ingredients or missingIngredients/);
     assert.match(requestBody.messages[0].content, /Never recommend using expired ingredients/);
     assert.match(requestBody.messages[0].content, /74 degrees Celsius/);
     assert.equal(f.calls(), 1);
@@ -1139,7 +1168,7 @@ test('workspace admission rejects unusable inventory before spending an attempt'
   assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 20);
 });
 
-test('localized result settles and recovers across Malaysia midnight without charging the new day', async () => {
+test('fixed window starts on persisted success across Malaysia midnight and expires exactly 24 hours later', async () => {
   const f = canonicalFixture(() => {
     f.advance(1000);
     return response([{...recipe, baseServings: 1}]);
@@ -1147,9 +1176,498 @@ test('localized result settles and recovers across Malaysia midnight without cha
   f.advance(4 * 60 * 60 * 1000 - 1000);
   const {ticketId} = await f.issue({locale: 'en'});
   assert.equal((await f.generate(ticketId, {locale: 'en'})).status, 'ok');
-  assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 20);
+  const readQuota = uid => f.q.inspectDailyQuota({auth: f.auth(uid), expected});
+  const first = await readQuota('owner-a');
+  assert.equal(first.remaining, 19);
+  assert.equal(first.resetAt, Date.UTC(2026, 10, 7, 16));
+  assert.deepEqual(await readQuota('a-staff-0'), first);
   const recovered = await f.handler({auth: f.auth('a-staff-0'),
     data: {...expected, operation: 'status', ticketId, locale: 'en'}});
   assert.equal(recovered.status, 'ok');
   assert.equal(f.calls(), 1);
+  assert.deepEqual(await readQuota('owner-a'), first);
+  f.advance(86400000 - 1);
+  assert.equal((await readQuota('owner-a')).remaining, 19);
+  f.advance(1);
+  assert.equal((await readQuota('owner-a')).remaining, 20);
+  assert.equal((await readQuota('owner-a')).resetAt, null);
+});
+
+test('generation crossing a fixed quota boundary counts at persistence in the next window', async () => {
+  const now = Date.UTC(2026, 10, 6, 12);
+  const f = canonicalFixture(() => {
+    f.advance(1000);
+    return response([recipe]);
+  }, {workspaceAttemptQuota: true});
+  const path = 'ai_usage_workspaces/a';
+  const {ticketId} = await f.issue({maxRecipes: 1});
+  f.store.put(path, {...f.store.docs.get(path),
+    successWindowStartedAt: now - 86400000 + 1000, successWindowCount: 19,
+  });
+  assert.equal((await f.generate(ticketId, {maxRecipes: 1})).status, 'ok');
+  assert.equal(f.store.docs.get(path).successWindowStartedAt, now + 1000);
+  assert.equal(f.store.docs.get(path).successWindowCount, 1);
+  assert.equal((await f.status(ticketId, 1)).status, 'ok');
+  assert.equal(f.store.docs.get(path).successWindowCount, 1);
+  assert.equal(f.calls(), 1);
+});
+
+test('fresh pantry aliases resolve only a unique eligible ID with exact required quantity', () => {
+  const {normalizeProviderRecipe} = require('../src/recipe-validation');
+  const stock = [
+    {id: 'i1', unit: 'pcs', quantity: 23, name: 'Banana'},
+    {id: 'i2', unit: 'L', quantity: 5, name: 'Cooking Oil'},
+    {id: 'i3', unit: 'kg', quantity: 1, name: 'Salt'},
+  ];
+  const candidate = {...recipe, missingIngredients: [
+    {name: 'Minyak Masak', quantity: 50, unit: 'ml'},
+    {name: 'GARAM', quantity: 2, unit: 'g'},
+  ]};
+  assert.deepEqual(validateRecipes([normalizeProviderRecipe(candidate, stock)], stock, 1, 'groq')[0].ingredients,
+    [...recipe.ingredients, {itemId: 'i2', quantity: 0.05, unit: 'L'},
+      {itemId: 'i3', quantity: 0.002, unit: 'kg'}]);
+  const ambiguous = [...stock, {...stock[1], id: 'i4', name: 'oil'}];
+  assert.throws(() => validateRecipes([normalizeProviderRecipe(candidate, ambiguous)], ambiguous, 1, 'groq'),
+    {reason: 'missing-ingredient-in-stock'});
+});
+
+
+test('Groq rejects the reported espresso and two-fruit drinks without spending success quota', async () => {
+  for (const [locale, title, step, selected, accepted] of [
+    ['en', 'Banana Strawberry Espresso Latte', 'Mix all ingredients into a latte.', [0, 1, 2, 3], false],
+    ['en', 'Banana Strawberry Espresso Smoothie', 'Blend and serve as a smoothie.', [0, 1, 2, 3], false],
+    ['ms', 'Minuman Kafe', 'Kisar pisang dan strawberi bersama espresso.', [0, 1, 2, 3], false],
+    ['en', 'Caff\u00e8 Latte', 'Mix espresso with steamed milk.', [0, 1], true],
+    ['ms', 'Smoothie Pisang Strawberi', 'Kisar pisang, strawberi dan susu.', [1, 2, 3], true],
+  ]) {
+    const stock = [['Espresso', 'ml', 50], ['Fresh Milk', 'ml', 200],
+      ['Banana', 'pcs', 1], ['Strawberries', 'g', 100]];
+    const f = fixture({historyEnabled: true, workspaceAttemptQuota: true});
+    const original = f.store.docs.get('cafes/a/inventory/item-1');
+    stock.forEach(([name, unit], i) => {
+      f.store.put('cafes/a/inventory/item-' + (i + 1), {...original, name, unit, quantity: 500});
+    });
+    f.provider(async (_, request) => {
+      const prompt = JSON.parse(request.body).messages[0].content;
+      assert.match(prompt, /choose only the required ingredients/);
+      assert.match(prompt, /early-expiry ingredients only as a tie-breaker/);
+      return response([{title, steps: [step], whyRecommended: locale === 'ms'
+        ? 'Sesuai dengan menu kafe.' : 'Fits the cafe menu.', baseServings: 1,
+      ingredients: selected.map(i => ({itemId: 'i' + (i + 1), unit: stock[i][1], quantity: stock[i][2]}))}]);
+    });
+    const {ticketId} = await f.issue({maxRecipes: 1, locale});
+    if (accepted) {
+      const result = await f.generate(ticketId, {maxRecipes: 1, locale});
+      assert.equal(result.recipes[0].title, title);
+      assert.equal(result.recipes[0].steps[0], step);
+    } else {
+      await assert.rejects(f.generate(ticketId, {maxRecipes: 1, locale}), code('data-loss'));
+      assert.equal(f.store.docs.has(historyPath), false);
+    }
+    assert.equal(f.store.docs.get('ai_usage_workspaces/a').successWindowCount, accepted ? 1 : 0);
+    assert.equal(f.calls(), 1);
+  }
+});
+
+test('single Groq generation rejects yellow noodles under a Char Kuey Teow title', async () => {
+  for (const [name, title, step, accepted] of [
+    ['Yellow Noodles', 'Char Kuey Teow', 'Fry the noodles.', false],
+    ['Flat Rice Noodles', 'Char Kway Teow', 'Toss the mee kuning.', false],
+    ['Kuetiau', 'Char Kuey Teow', 'Stir-fry the flat rice noodles.', true],
+    ['Yellow Noodles', 'Mee Goreng Udang', 'Stir-fry the yellow noodles.', true],
+  ]) {
+    const f = canonicalFixture(() => response([{
+      ...recipe, title, steps: [step], ingredients: [{itemId: 'i1', quantity: 0.2, unit: 'kg'}],
+    }]));
+    f.store.put('cafes/a/inventory/item-1', {
+      ...f.store.docs.get('cafes/a/inventory/item-1'), name, unit: 'kg', quantity: 2,
+    });
+    const {ticketId} = await f.issue({maxRecipes: 1});
+    if (accepted) {
+      const result = await f.generate(ticketId, {maxRecipes: 1});
+      assert.equal(result.recipes.length, 1);
+      assert.equal(result.recipes[0].title, title);
+      assert.equal(result.recipes[0].ingredients[0].quantity, 0.2);
+    } else {
+      await assert.rejects(f.generate(ticketId, {maxRecipes: 1}), code('data-loss'));
+      assert.equal(f.store.docs.has(historyPath), false);
+    }
+  }
+});
+
+
+
+test('legacy AI issue rejects a format selector before quota or Groq', async () => {
+  const f = fixture();
+  await assert.rejects(f.issue({maxRecipes: 1, recipeFormat: 2}), code('invalid-argument'));
+  assert.equal(f.calls(), 0);
+  assert.equal(f.store.docs.has('ai_usage_workspaces/a'), false);
+});
+
+test('opted-in AI result and recovery preserve classification and default recovery stays legacy', async () => {
+  const classification = {version: 1, seasonings: [1], optionalIngredients: [
+    {name: 'Lime', quantity: 1, unit: 'pcs'},
+  ]};
+  const f = canonicalFixture(() => response([{
+    ...recipe, baseServings: 1, classification, whyRecommended: 'Uses available stock.\nFits the menu.',
+    missingIngredients: [{name: 'Salt', quantity: 2, unit: 'g'}],
+  }]), {workspaceAttemptQuota: true});
+  const {ticketId} = await f.issue({maxRecipes: 1, locale: 'ms'});
+  const result = await f.generate(ticketId, {maxRecipes: 1, locale: 'ms', recipeFormat: 2});
+  assert.deepEqual(result.recipes[0].classification, classification);
+  assert.equal(result.recipes[0].whyRecommended, 'Uses available stock. Fits the menu.');
+  const status = classified => f.handler({auth: f.auth('a-staff-0'), data: {
+    ...expected, operation: 'status', ticketId, maxRecipes: 1, locale: 'ms',
+    ...(classified ? {recipeFormat: 2} : {}),
+  }});
+  const legacy = await status(false);
+  assert.equal(legacy.recipes[0].classification, undefined);
+  assert.deepEqual(await status(true), result);
+  assert.equal(f.store.docs.get(historyPath).entries[0].recipe.classification, undefined);
+  const receipt = f.store.docs.get('ai_generation_requests/' + ticketId);
+  assert.match(receipt.resultSummary.selectionDay, /^\d{4}-\d{2}-\d{2}$/);
+  f.store.put('ai_generation_requests/' + ticketId, {
+    ...receipt, resultSummary: {...receipt.resultSummary, classificationDigest: '0'.repeat(64)},
+  });
+  assert.deepEqual(await status(true), {status: 'unavailable'});
+  assert.deepEqual(await status(false), legacy);
+  assert.equal(f.calls(), 1);
+  assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 19);
+});
+
+
+test('R3 reordered drink titles are deduplicated without merging dish forms', async () => {
+  const f = canonicalFixture(() => response([
+    {...recipe, title: 'Banana Strawberry Milkshake'},
+    {...recipe, title: 'Strawberry Banana Milkshake'},
+    {...recipe, title: 'Strawberry Banana Smoothie'},
+  ]));
+  const {ticketId} = await f.issue({maxRecipes: 3});
+  const result = await f.generate(ticketId, {maxRecipes: 3});
+  assert.equal(result.recipes.length, 2);
+  assert.equal(result.recipes.filter(r => /milkshake$/i.test(r.title)).length, 1);
+  assert.equal(result.recipes.filter(r => /smoothie$/i.test(r.title)).length, 1);
+  assert.equal(f.calls(), 1);
+  assert.deepEqual(await f.status(ticketId, 3), result);
+});
+
+test('R3 recent reordered drink title retains another valid dish', async () => {
+  const f = canonicalFixture(() => response([
+    {...recipe, title: 'Banana Strawberry Milkshake'},
+  ]));
+  const first = await f.issue({maxRecipes: 1});
+  const original = await f.generate(first.ticketId, {maxRecipes: 1});
+  assert.equal(original.recipes.length, 1);
+
+  f.provider(async () => response([
+    {...recipe, title: 'Strawberry Banana Milkshake'},
+    {...recipe, title: 'Fresh dish'},
+  ]));
+  const second = await f.issue({maxRecipes: 2});
+  const result = await f.generate(second.ticketId, {maxRecipes: 2});
+  assert.deepEqual(result.recipes.map(r => r.title), ['Fresh dish']);
+  assert.equal(f.calls(), 2);
+  assert.deepEqual(await f.status(second.ticketId, 2), result);
+});
+
+test('R3 available dish ranks before earlier expiry dish with missing stock', async () => {
+  const f = canonicalFixture(() => response([
+    {...recipe, title: 'Earlier dish',
+      missingIngredients: [{name: 'Salt', quantity: 1, unit: 'g'}]},
+    {...recipe, title: 'Available dish',
+      ingredients: [{itemId: 'i2', quantity: 1, unit: 'pcs'}]},
+  ]));
+  const stock = f.store.docs.get('cafes/a/inventory/item-1');
+  f.store.put('cafes/a/inventory/item-2', {
+    ...stock, name: 'Other ingredient',
+    expiryDate: new Date('2026-12-20'),
+  });
+  const {ticketId} = await f.issue({maxRecipes: 2});
+  const result = await f.generate(ticketId, {maxRecipes: 2});
+  assert.deepEqual(result.recipes.map(r => r.title),
+    ['Available dish', 'Earlier dish']);
+  assert.equal(f.calls(), 1);
+  assert.deepEqual(await f.status(ticketId, 2), result);
+});
+
+test('R3 diversity guidance remains advisory with one provider dispatch', async () => {
+  const f = fixture({historyEnabled: true, workspaceAttemptQuota: true});
+  f.provider(async (_, request) => {
+    const prompt = JSON.parse(request.body).messages[0].content;
+    assert.match(prompt, /Consider all supplied items/);
+    assert.match(prompt, /Diversity is a preference/);
+    assert.match(prompt, /early-expiry ingredients only as a tie-breaker/);
+    return response();
+  });
+  const {ticketId} = await f.issue({maxRecipes: 1});
+  const result = await f.generate(ticketId, {maxRecipes: 1});
+  assert.equal(result.recipes.length, 1);
+  assert.equal(f.calls(), 1);
+});
+
+
+test('R4 balanced selection preserves priority and recovers a rotated ingredient', async () => {
+  const f = canonicalFixture(() => response([
+    {...recipe, ingredients: [{itemId: 'i20', quantity: 1, unit: 'pcs'}]},
+  ]));
+
+  const item = f.store.docs.get('cafes/a/inventory/item-1');
+  for (let i = 1; i <= 49; i++) {
+    f.store.put('cafes/a/inventory/z' + String(i).padStart(2, '0'), {
+      ...item,
+      name: 'Stock ' + i,
+      expiryDate: new Date(i <= 9 ? '2026-11-06' : '2026-12-20'),
+    });
+  }
+
+  const {ticketId} = await f.issue({maxRecipes: 1});
+  const result = await f.generate(ticketId, {maxRecipes: 1});
+
+  assert.deepEqual(result.inventorySelection, {
+    eligibleCount: 50, usedCount: 20,
+  });
+
+  const exposed = f.inputs[0].inventory;
+  assert.equal(exposed.length, 20);
+  assert.equal(new Set(exposed.map(i => i.name)).size, 20);
+  for (let i = 1; i <= 9; i++) {
+    assert.ok(exposed.some(stock => stock.name === 'Stock ' + i));
+  }
+
+  const receipt = f.store.docs.get('ai_generation_requests/' + ticketId);
+  assert.equal(receipt.resultSummary.selectionVersion, 1);
+  assert.equal(result.recipes.length, 1);
+  assert.deepEqual(await f.status(ticketId, 1), result);
+  assert.equal(f.calls(), 1);
+});
+
+test('R4 legacy receipt without selection version remains recoverable', async () => {
+  const f = canonicalFixture(() => response([recipe]));
+  const {ticketId} = await f.issue({maxRecipes: 1});
+  const result = await f.generate(ticketId, {maxRecipes: 1});
+
+  const path = 'ai_generation_requests/' + ticketId;
+  const receipt = f.store.docs.get(path);
+  const {selectionVersion, ...legacySummary} = receipt.resultSummary;
+
+  assert.equal(selectionVersion, 1);
+  f.store.put(path, {...receipt, resultSummary: legacySummary});
+
+  assert.deepEqual(await f.status(ticketId, 1), result);
+  assert.equal(f.calls(), 1);
+});
+
+test('R4 unknown receipt selection version fails closed', async () => {
+  const f = canonicalFixture(() => response([recipe]));
+  const {ticketId} = await f.issue({maxRecipes: 1});
+  await f.generate(ticketId, {maxRecipes: 1});
+
+  const path = 'ai_generation_requests/' + ticketId;
+  const receipt = f.store.docs.get(path);
+
+  f.store.put(path, {
+    ...receipt,
+    resultSummary: {...receipt.resultSummary, selectionVersion: 999},
+  });
+
+  assert.deepEqual(await f.status(ticketId, 1), {status: 'unavailable'});
+  assert.equal(f.calls(), 1);
+});
+
+
+function r5Stock(f, count, longNames = false) {
+  const original = f.store.docs.get('cafes/a/inventory/item-1');
+  for (let i = 1; i < count; i++) {
+    f.store.put('cafes/a/inventory/z' + String(i).padStart(3, '0'), {
+      ...original,
+      name: longNames
+        ? '\u6c34'.repeat(90) + String(i)
+        : 'Stock ' + i,
+      expiryDate: new Date(i <= 9 ? '2026-11-06' : '2026-12-20'),
+    });
+  }
+}
+
+function r5LegacyFactory() {
+  const Module = require('node:module');
+  const fs = require('node:fs');
+  const filename = require.resolve('../src/secure-groq-handler.js');
+  let source = fs.readFileSync(filename, 'utf8').replace(/\r\n/g, '\n');
+
+  // Test-only reconstruction of the pre-R4 selection contract.
+  // Qualified against the original normalized source in R7.
+  // No temporary file or environment variable is required.
+  function replaceOne(before, after) {
+    assert.equal(source.split(before).length, 2,
+      'Legacy selection reconstruction anchor changed');
+    source = source.replace(before, () => after);
+  }
+
+  replaceOne("  // Selection version 1 retains the earliest ten eligible items\n  // and rotates the remaining ten deterministically per ticket.\n  // Never exceed the existing Android response limit of twenty.\n  function balancedSelection(items, ticketId) {\n    const ranked = earliestFirst(items);\n    if (ranked.length \u003c= 20) return ranked;\n\n    const priority = ranked.slice(0, 10);\n    const remaining = ranked.slice(10);\n    const offset = parseInt(\n      digestOf([\u0027inventory-selection-v1\u0027, ticketId]).slice(0, 8), 16\n    ) % remaining.length;\n\n    const rotated = [\n      ...remaining.slice(offset),\n      ...remaining.slice(0, offset),\n    ];\n\n    return [...priority, ...rotated.slice(0, 10)];\n  }\n\n", "");
+  replaceOne("      const selectionVersion = summary?.selectionVersion;\n      if (selectionVersion !== undefined \u0026\u0026 selectionVersion !== 1) {\n        return {status: \u0027unavailable\u0027};\n      }\n      const selected = (selectionVersion === 1\n        ? balancedSelection(source, input.ticketId)\n        : (summary ? earliestFirst(source) : source).slice(0, 20))\n        .filter(item =\u003e usable.has(item.id));", "      const selected = (summary ? earliestFirst(source) : source).slice(0, 20)\n        .filter(item =\u003e usable.has(item.id));");
+  replaceOne("      const selected = historyEnabled\n        ? balancedSelection(eligible, input.ticketId)\n        : eligible.slice(0, 20);", "      const selected = (historyEnabled ? earliestFirst(eligible) : eligible).slice(0, 20);");
+  replaceOne("provider: \u0027groq\u0027, selectionVersion: 1,", "provider: \u0027groq\u0027,");
+
+  const legacy = new Module(filename, module);
+  legacy.filename = filename;
+  legacy.paths = module.paths;
+  legacy._compile(source, filename);
+  return legacy.exports.createSecureGroqHandler;
+}
+
+test('R5 rotation covers broader stock across independent tickets', async () => {
+  const covered = new Set();
+  const selections = new Set();
+
+  for (let n = 0; n < 40; n++) {
+    const f = canonicalFixture(() => response([recipe]));
+    r5Stock(f, 50);
+
+    const {ticketId} = await f.issue({maxRecipes: 1});
+    const result = await f.generate(ticketId, {maxRecipes: 1});
+
+    assert.deepEqual(result.inventorySelection,
+      {eligibleCount: 50, usedCount: 20});
+
+    const names = f.inputs[0].inventory.map(i => i.name);
+
+    assert.equal(new Set(names).size, 20);
+    assert.ok(names.includes('Ingredient'));
+
+    for (let i = 1; i <= 9; i++) {
+      assert.ok(names.includes('Stock ' + i));
+    }
+
+    names.forEach(name => covered.add(name));
+    selections.add(JSON.stringify(names));
+
+    assert.deepEqual(await f.status(ticketId, 1), result);
+    assert.equal(f.calls(), 1);
+  }
+
+  assert.ok(covered.size >= 40);
+  assert.ok(selections.size >= 10);
+});
+
+test('R5 maximum inventory preserves request and Android response bounds', async () => {
+  const f = fixture({historyEnabled: true});
+  r5Stock(f, 100, true);
+
+  f.provider(async (_, request) => {
+    assert.ok(Buffer.byteLength(request.body) <= 32768);
+
+    const input = JSON.parse(
+      JSON.parse(request.body).messages[1].content
+    );
+
+    assert.equal(input.inventory.length, 20);
+    return response([recipe]);
+  });
+
+  const {ticketId} = await f.issue({maxRecipes: 1});
+  const result = await f.generate(ticketId, {maxRecipes: 1});
+
+  assert.deepEqual(result.inventorySelection,
+    {eligibleCount: 100, usedCount: 20});
+
+  assert.equal(f.calls(), 1);
+});
+
+test('R5 history-enabled inventory above maximum never dispatches', async () => {
+  const f = canonicalFixture(() => response([recipe]));
+  r5Stock(f, 101);
+
+  const {ticketId} = await f.issue({maxRecipes: 1});
+
+  await assert.rejects(
+    f.generate(ticketId, {maxRecipes: 1}),
+    code('resource-exhausted')
+  );
+
+  assert.equal(f.calls(), 0);
+});
+
+test('R5 large legacy receipt recovers under current handler', async () => {
+  const legacy = canonicalFixture(() => response([
+    {...recipe, ingredients: [
+      {itemId: 'i20', quantity: 1, unit: 'pcs'}
+    ]},
+  ]), {handlerFactory: r5LegacyFactory()});
+
+  const current = canonicalFixture(() => response([recipe]));
+
+  r5Stock(legacy, 50);
+
+  const {ticketId} = await legacy.issue({maxRecipes: 1});
+  const result = await legacy.generate(ticketId, {maxRecipes: 1});
+
+  const receipt = legacy.store.docs.get(
+    'ai_generation_requests/' + ticketId
+  );
+
+  assert.equal(receipt.resultSummary.selectionVersion, undefined);
+
+  current.store.docs.clear();
+
+  for (const [key, value] of legacy.store.docs) {
+    current.store.put(key, structuredClone(value));
+  }
+
+  assert.deepEqual(await current.status(ticketId, 1), result);
+  assert.equal(current.calls(), 0);
+});
+
+test('R5 legacy rollback fails closed for newly rotated stock', async () => {
+  const legacyFactory = r5LegacyFactory();
+
+  let checked = false;
+
+  for (let n = 0; n < 30 && !checked; n++) {
+    const current = canonicalFixture(input => {
+      const outside = input.inventory.find(stock =>
+        /^Stock \d+$/.test(stock.name) &&
+        Number(stock.name.split(' ')[1]) >= 20
+      );
+
+      return response([{
+        ...recipe,
+        ingredients: [{
+          itemId: outside?.id ?? 'i1',
+          quantity: 1,
+          unit: 'pcs',
+        }],
+      }]);
+    });
+
+    r5Stock(current, 50);
+
+    const {ticketId} = await current.issue({maxRecipes: 1});
+    const result = await current.generate(ticketId, {maxRecipes: 1});
+
+    const id = result.recipes[0].ingredients[0].itemId;
+
+    if (!/^z\d+$/.test(id) || Number(id.slice(1)) < 20) {
+      continue;
+    }
+
+    const legacy = canonicalFixture(() => response([recipe]), {
+      handlerFactory: legacyFactory,
+    });
+
+    legacy.store.docs.clear();
+
+    for (const [key, value] of current.store.docs) {
+      legacy.store.put(key, structuredClone(value));
+    }
+
+    assert.deepEqual(await current.status(ticketId, 1), result);
+
+    assert.deepEqual(await legacy.status(ticketId, 1),
+      {status: 'unavailable'});
+
+    assert.equal(legacy.calls(), 0);
+    checked = true;
+  }
+
+  assert.equal(checked, true);
 });

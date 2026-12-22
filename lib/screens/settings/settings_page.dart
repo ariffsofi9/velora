@@ -71,8 +71,7 @@ class _SettingsPageState extends State<SettingsPage> {
       !_loggingOut &&
       widget.workspaceSession?.isActive == true &&
       _auth.currentUser?.uid == widget.workspaceSession?.uid &&
-      (_auth.currentUser?.emailVerified == true ||
-          (!_contained && widget.workspaceSession?.isOwner == true)) &&
+      _auth.currentUser?.emailVerified == true &&
       (!_contained ||
           _pilot!.policy.matchesBinding(
             uid: widget.workspaceSession!.uid,
@@ -125,8 +124,7 @@ class _SettingsPageState extends State<SettingsPage> {
           (user) {
             if (!currentBinding()) return;
             if (user?.uid != widget.workspaceSession?.uid ||
-                (user?.emailVerified != true &&
-                    (_contained || session?.isOwner != true)) ||
+                user?.emailVerified != true ||
                 (_contained && sawIdentity)) {
               _invalidatePresentation();
               widget.workspaceSession?.invalidate();
@@ -353,7 +351,7 @@ class _SettingsPageState extends State<SettingsPage> {
         identical(session, widget.workspaceSession) &&
         session.canReadCached &&
         auth.currentUser?.uid == user.uid &&
-        (auth.currentUser?.emailVerified == true || session.isOwner) &&
+        auth.currentUser?.emailVerified == true &&
         (_pilot?.policy.isValid ?? true) &&
         !_contained &&
         _allows(AndroidPilotCapability.profileWrites);

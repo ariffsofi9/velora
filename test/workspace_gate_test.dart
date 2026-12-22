@@ -770,7 +770,7 @@ void main() {
     );
   }
   testWidgets(
-    'unverified account with no membership goes directly to Owner setup',
+    'unverified account with no membership must verify before Owner setup',
     (tester) async {
       final user = _User(verified: false);
       final auth = _Auth(_FirebaseAuth(user));
@@ -785,10 +785,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(user.reloads, 0);
-      expect(find.byType(BusinessSetupPage), findsOneWidget);
-      expect(find.byType(OwnerEmailVerificationPage), findsNothing);
-      expect(resolver.calls, 1);
+      expect(find.byType(BusinessSetupPage), findsNothing);
+      expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
+      expect(resolver.calls, 0);
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -863,18 +862,19 @@ void main() {
     expect(find.text('Owner setup'), findsNothing);
   });
 
-  testWidgets('an existing unverified Owner reaches canonical workspace Home', (
-    tester,
-  ) async {
-    final user = _User(verified: false);
-    final resolver = _Resolver(() async => owner);
-    await tester.pumpWidget(_app(resolver, auth: _Auth(_FirebaseAuth(user))));
-    await tester.pumpAndSettle();
-    expect(find.text('Verified Home cafe-a owner'), findsOneWidget);
-    expect(find.byType(OwnerEmailVerificationPage), findsNothing);
-    expect(user.reloads, 0);
-    expect(resolver.calls, 1);
-  });
+  testWidgets(
+    'an existing unverified Owner must verify before canonical workspace Home',
+    (tester) async {
+      final user = _User(verified: false);
+      final resolver = _Resolver(() async => owner);
+      await tester.pumpWidget(_app(resolver, auth: _Auth(_FirebaseAuth(user))));
+      await tester.pumpAndSettle();
+      expect(find.text('Verified Home cafe-a owner'), findsNothing);
+      expect(find.byType(OwnerEmailVerificationPage), findsOneWidget);
+      expect(resolver.calls, 0);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('stale token and offline reload cannot resolve a workspace', (
     tester,

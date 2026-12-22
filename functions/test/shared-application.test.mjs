@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign, X509Certificate} from 'node:crypto';
 import {createApplication} from '../backend/application.mjs';
-import quotaDomain from '../src/ai-quota.js';
 import {createPreAuthSettlement} from '../backend/pre-auth-settlement.mjs';
 import {CERTIFICATE_URL, OAUTH_URL} from '../backend/google-http.mjs';
 import {createWorkloadAccessToken} from '../backend/workload-access-token.mjs';
@@ -54,7 +53,6 @@ function fixture({generation = 0, real = false, operation, ...overrides} = {}) {
   const projectId = real ? REAL_PROJECT_ID : 'velora-spark-test';
   let time = initial;
   const seed = records(generation, operation === 'lifecycle' ? 0 : 5);
-  if (real) seed[quotaDomain.AI_ADMISSION_CONTROL_PATH] = {schemaVersion: 1, generation: 0, closed: false};
   const fake = createRestFake(seed, projectId), wireCalls = [], accounts = Object.fromEntries(
     ['owner', 'staff', 'joiner', 'outsider'].map(uid => [uid, {localId: uid, email: `${uid}@example.test`,
       emailVerified: true, disabled: false, validSince: String(initial / 1000 - 1)}]));
@@ -100,13 +98,14 @@ function fixture({generation = 0, real = false, operation, ...overrides} = {}) {
       email: `${uid}@example.test`, email_verified: true, ...changes})).toString('base64url');
     return `${head}.${body}.${sign('RSA-SHA256', Buffer.from(`${head}.${body}`), pair.privateKey).toString('base64url')}`;
   };
-  const call = async (path, data, {uid = 'owner', bearer = token(uid), from = origin, method = 'POST', raw, headers = {}} = {}) => {
+  const call = async (path, data, {uid = 'owner', bearer = token(uid), from = origin, method = 'POST', raw, headers = {}, inspectHeaders} = {}) => {
     const response = await app.fetch(new Request(publicOrigin + path, {method,
       headers: {'content-type': 'application/json', ...(bearer === null ? {} : {authorization: `Bearer ${bearer}`}),
         ...(from === null ? {} : {origin: from}), ...headers},
       ...(['POST', 'PUT', 'PATCH'].includes(method) ? {body: raw ?? JSON.stringify(data ?? {})} : {})}));
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.get('access-control-allow-origin'), from === origin ? origin : null);
+    inspectHeaders?.(response.headers);
     return {status: response.status, body: response.status === 204 ? null : await response.json()};
   };
   return {fake, wireCalls, accounts, hooks, config, app, token, call,
@@ -206,6 +205,44 @@ const savedInput = (context, key = 'saved-composed-request-0001') => ({...contex
     steps: ['Cook safely.'], whyRecommended: 'Uses rice.'},
   attribution: {kind: 'unspecified', provider: null, ticketId: null}});
 
+test('REAL Cook Now matches the reported four-item stock plan, atomically and with receipt-only recovery', async () => {
+  const f = fixture({real: true, recipeQualification: 'production'});
+  const prefix = 'cafes/cafe/inventory/';
+  const original = f.fake.snapshot()[prefix + 'item'];
+  const items = [['espresso', 100, 'ml', 50, '0.05', 'L'],
+    ['milk', 2500, 'ml', 200, '0.2', 'L'],
+    ['banana', 10, 'pcs', 1, '1', 'pcs'],
+    ['strawberries', 1700, 'g', 100, '0.1', 'kg']];
+  for (const [id, quantity, unit] of items) {
+    f.fake.replace(prefix + id, {...original, quantity, unit, version: 2});
+  }
+  const ingredients = items.map(([itemId,,unit,quantity]) => ({itemId, unit, quantity, expectedVersion: 2}));
+  const data = {...f.context, idempotencyKey: 'recipe-cook-four-items', portions: 1,
+    ingredients: JSON.stringify(ingredients),
+    requirements: JSON.stringify(items.map((row) => ({quantity: row[4], unit: row[5]})))};
+  const route = '/inventory/recipe-stock-out';
+  const writes = () => commits(f).filter(call => call.body.writes.length);
+  const observe = () => f.call('/inventory/reconcile', {operation: 'recipe-stock-out', request: data});
+
+  const berry = f.fake.snapshot()[prefix + 'strawberries'];
+  f.fake.replace(prefix + 'strawberries', {...berry, quantity: 99});
+  const before = f.fake.snapshot();
+  assert.equal((await f.call(route, data)).status, 409);
+  assert.deepEqual(f.fake.snapshot(), before);
+  assert.equal(writes().length, 0);
+  assert.deepEqual((await observe()).body, {state: 'unknown'});
+
+  f.fake.replace(prefix + 'strawberries', berry);
+  const result = await f.call(route, data);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.results.map(x => x.resultingQuantity), [50, 2300, 9, 1600]);
+  assert.equal(writes().length, 1);
+  assert.equal(writes()[0].body.writes.length, 13);
+  assert.deepEqual((await observe()).body, {state: 'committed', result: result.body});
+  assert.equal((await f.call(route, data)).body.adjusted, false);
+  assert.equal(writes().length, 1);
+});
+
 test('REAL Worker Cook Now production mode commits and rolls back to receipt observation', async t => {
   const hook = registerHooks({resolve(specifier, context, next) {
     return specifier === 'cloudflare:workers' ? {shortCircuit: true,
@@ -258,31 +295,30 @@ test('REAL Worker Cook Now production mode commits and rolls back to receipt obs
   f.accounts.staff.emailVerified = false;
   assert.equal((await send(route, data, {
     mode, uid: 'staff', verified: false,
-  })).status, 403);
+  })).status, 401);
   assert.equal(writeCommits().length, 0);
   f.accounts.staff.emailVerified = true;
-  f.accounts.owner.emailVerified = false;
   assert.equal((await send(route, {
     ...data, expectedCafeId: 'other',
-  }, {mode, verified: false})).status, 409);
+  }, {mode, verified: false})).status, 401);
   assert.equal(writeCommits().length, 0);
   const duplicate = [...ingredients.slice(0, -1), ingredients[0]];
-  assert.equal((await send(route, {...data, ingredients: JSON.stringify(duplicate)}, {mode, verified: false})).status, 400);
+  assert.equal((await send(route, {...data, ingredients: JSON.stringify(duplicate)}, {mode})).status, 400);
   const lastItem = 'cafes/cafe/inventory/cook-fixture-9';
   f.fake.replace(lastItem, {...original, expiryDate: new Date('2020-01-01T00:00:00Z')});
-  assert.equal((await send(route, data, {mode, verified: false})).status, 409);
+  assert.equal((await send(route, data, {mode})).status, 409);
   assert.equal(writeCommits().length, 0);
   assert.deepEqual(f.fake.snapshot()[item], original);
   f.fake.replace(lastItem, original);
-  const owner = await send(route, data, {mode, from: origin, verified: false});
+  const owner = await send(route, data, {mode, from: origin});
   assert.equal(owner.status, 200, JSON.stringify(owner.body));
   assert.equal(writeCommits()[0].body.writes.length, 31);
   assert.deepEqual((await send(reconcile, {
     operation: 'recipe-stock-out', request: data,
-  }, {mode: 'production-observe', verified: false})).body,
+  }, {mode: 'production-observe'})).body,
   {state: 'committed', result: owner.body});
   assert.equal(writeCommits().length, 1);
-  assert.equal((await send(route, data, {mode, verified: false})).body.adjusted, false);
+  assert.equal((await send(route, data, {mode})).body.adjusted, false);
   assert.equal((await send(route, data, {mode, uid: 'staff'})).status, 409);
   assert.equal(writeCommits().length, 1);
   const staffData = {...data, ingredients: JSON.stringify(ingredients.map(row => ({
@@ -335,9 +371,14 @@ test('REAL shared recipes authorize both roles and keep pagination and recovery 
   assert.equal((await call('get',{...f.context,recipeId:first.recipeId},'owner')).item.createdBy,'staff');
   await call('get',{...f.context,expectedCafeId:'other',recipeId:first.recipeId},'owner',409);
   const action = {...f.context,idempotencyKey:'saved-lifecycle-budget-001',recipeId:first.recipeId,expectedVersion:1,action:'archive'};
-  await call('lifecycle',action,'staff',403);
-  await call('lifecycle',action,'owner');
-  await call('lifecycle',{...action,expectedVersion:2,action:'restore',idempotencyKey:'saved-lifecycle-budget-002'},'owner');
+  const archived = await call('lifecycle',action,'staff');
+  assert.equal(archived.version,2);
+  assert.equal(archived.isArchived,true);
+  const archivedDetail = await call('get',{...f.context,recipeId:first.recipeId},'owner');
+  assert.equal(archivedDetail.item.isArchived,true);
+  const restored = await call('lifecycle',{...action,expectedVersion:2,action:'restore',idempotencyKey:'saved-lifecycle-budget-002'},'owner');
+  assert.equal(restored.version,3);
+  assert.equal(restored.isArchived,false);
   const observed = await call('reconcile',{operation:'save',request:original},'staff');
   assert.deepEqual(observed.result,{...first,replayed:true});
   assert.ok(commits(f).flatMap(c => c.body.writes).every(w => /\/saved_recipe(s|_requests)\//.test(w.update.name)));
@@ -368,10 +409,22 @@ for (const generation of [0, 7]) test(`composed Saved Recipes uses signed identi
   const listed = await f.call('/recipes/list', {...f.context, mode: 'active', limit: 20, cursor: null}, {uid: 'staff'});
   assert.equal(listed.body.items[0].recipeId, ack.recipeId); assert.equal(listed.body.nextCursor, null);
   const archive = {...f.context, idempotencyKey: 'saved-composed-archive-0001', recipeId: ack.recipeId, expectedVersion: 1, action: 'archive'};
-  assert.equal((await f.call('/recipes/lifecycle', archive, {uid: 'staff'})).status, 403);
-  assert.equal((await f.call('/recipes/lifecycle', archive)).body.version, 2);
-  assert.equal((await f.call('/recipes/reconcile', {operation: 'lifecycle', request: archive}, {uid: 'staff'})).status, 403);
-  assert.equal((await f.call('/recipes/lifecycle', {...archive, idempotencyKey: 'saved-composed-restore-0001', expectedVersion: 2, action: 'restore'})).body.version, 3);
+  const archived = await f.call('/recipes/lifecycle', archive, {uid: 'staff'});
+  assert.equal(archived.status, 200);
+  assert.equal(archived.body.version, 2);
+  assert.equal(archived.body.isArchived, true);
+  const reconciled = await f.call('/recipes/reconcile', {operation: 'lifecycle', request: archive}, {uid: 'staff'});
+  assert.equal(reconciled.status, 200);
+  assert.deepEqual(reconciled.body,
+    {schemaVersion: 1, status: 'committed', result: {...archived.body, replayed: true}});
+  const restored = await f.call('/recipes/lifecycle', {...archive, idempotencyKey: 'saved-composed-restore-0001', expectedVersion: 2, action: 'restore'}, {uid: 'staff'});
+  assert.equal(restored.status, 200);
+  assert.equal(restored.body.version, 3);
+  assert.equal(restored.body.isArchived, false);
+  const ownerView = await f.call('/recipes/get', {...f.context, recipeId: ack.recipeId});
+  assert.equal(ownerView.status, 200);
+  assert.equal(ownerView.body.item.isArchived, false);
+  assert.equal(ownerView.body.item.version, 3);
   assert.deepEqual((await f.call('/recipes/reconcile', {operation: 'save', request}, {uid: 'staff'})).body,
     {schemaVersion: 1, status: 'committed', result: {...ack, replayed: true}});
   assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], initial['cafes/cafe/inventory/item']);
@@ -471,14 +524,16 @@ const aiCompletion = () => Response.json({choices: [{finish_reason: 'stop', mess
   {title: 'Rice dish', ingredients: [{itemId: 'i1', quantity: 1, unit: 'kg'}],
     steps: ['Cook rice safely.'], whyRecommended: 'Uses rice.'},
 ]})}}]});
-for (const mode of ['quota', 'owner', 'validation']) test(
+for (const mode of ['quota', 'owner', 'validation', 'maintenance']) test(
   mode === 'owner'
-    ? 'REAL Worker Groq-only generation supports an unverified Owner'
+    ? 'REAL Worker Groq-only generation supports a verified Owner'
     : mode === 'validation'
       ? 'REAL Worker Groq-only preserves valid candidates within Generate 1, 2 and 3 allocations'
-      : 'REAL Worker quota accepts Chrome preflight and authenticated reads without changing generation state',
+      : mode === 'maintenance'
+        ? 'REAL Worker Discover flag pauses AI routes without blocking Staff'
+        : 'REAL Worker quota accepts Chrome preflight and authenticated reads without changing generation state',
   async t => {
-  const unverifiedOwner = mode === 'owner';
+  const ownerMode = mode === 'owner';
   const hook = registerHooks({resolve(specifier, context, next) {
     return specifier === 'cloudflare:workers' ? {shortCircuit: true,
       url: 'data:text/javascript,export class DurableObject {} export class WorkerEntrypoint {}'} : next(specifier, context);
@@ -486,9 +541,8 @@ for (const mode of ['quota', 'owner', 'validation']) test(
   let worker;
   try { worker = (await import('../runtime/worker-entry.mjs')).default; } finally { hook.deregister(); }
   const f = fixture({real: true});
-  const uid = unverifiedOwner ? 'owner' : 'staff';
-  f.accounts[uid].emailVerified = !unverifiedOwner;
-  const bearer = f.token(uid, {email_verified: !unverifiedOwner});
+  const uid = ownerMode ? 'owner' : 'staff';
+  const bearer = f.token(uid);
   t.mock.method(Date, 'now', () => initial);
   let bindings = 0, providers = 0;
   let loseRelease = false;
@@ -546,9 +600,39 @@ for (const mode of ['quota', 'owner', 'validation']) test(
     const total = f.wireCalls.length + providers + bindings - start;
     t.diagnostic('REAL ' + uid + ' ' + operation + ': ' + total + ' external requests including binding RPCs');
     assert.equal(r.status, 200, JSON.stringify({body, wire: f.wireCalls.map(c => c.url.split('/').pop()), providers, bindings}));
-    assert.ok(total <= (unverifiedOwner ? 46 : 40), 'internal request budget exceeded: ' + total);
+    assert.ok(total <= (ownerMode ? 46 : 40), 'internal request budget exceeded: ' + total);
     return body;
   };
+  if (mode === 'maintenance') {
+    assert.equal(f.fake.snapshot()['ai_admission_control/current'], undefined);
+    const {ticketId} = await measure('issue', {maxRecipes: 1});
+    const before = f.fake.snapshot(), start = f.wireCalls.length;
+    const paused = {...env, VELORA_DISCOVER_AI: 'off'};
+    for (const path of ['/ai/issue', '/ai/generate', '/ai/status', '/ai/quota', '/recipes/history']) {
+      const response = await worker.fetch(new Request(url + path, {method: 'POST',
+        headers: {authorization: 'Bearer ' + bearer, 'content-type': 'application/json'},
+        body: JSON.stringify({...f.context, ticketId, maxRecipes: 1})}),
+        paused, {waitUntil() {}});
+      assert.equal(response.status, 404, path);
+    }
+    assert.equal(providers, 0);
+    assert.equal(f.wireCalls.length, start);
+    assert.deepEqual(f.fake.snapshot(), before);
+    const work = [];
+    const roster = await worker.fetch(new Request(url + '/staff/list', {method: 'POST',
+      headers: {authorization: 'Bearer ' + bearer, 'content-type': 'application/json'},
+      body: JSON.stringify(f.context)}), paused, {waitUntil: promise => work.push(promise)});
+    await Promise.all(work);
+    assert.equal(roster.status, 200);
+    assert.deepEqual(f.fake.snapshot(), before);
+    const result = await measure('generate', {ticketId, maxRecipes: 1});
+    assert.equal(result.status, 'ok');
+    assert.equal(providers, 1);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
+    assert.deepEqual(await measure('status', {ticketId, maxRecipes: 1}), result);
+    assert.equal(providers, 1);
+    return;
+  }
   if (mode === 'validation') {
     for (const maxRecipes of [1, 2, 3]) {
       const start = allocations.length;
@@ -564,7 +648,7 @@ for (const mode of ['quota', 'owner', 'validation']) test(
   const assertQuota = async remaining => {
     const before = f.fake.snapshot(), start = f.fake.calls.length, calls = providers;
     assert.deepEqual(await measure('quota', {}), {schemaVersion: 1, dailyLimit: 20, remaining,
-      resetAt: Date.UTC(2026, 10, 11, 16),
+      resetAt: remaining === 20 ? null : initial + 86400000,
       issuanceAvailable: true, workspaceBusy: false});
     const transactions = f.fake.calls.slice(start);
     assert.deepEqual(transactions.find(call => call.method === 'beginTransaction')?.body,
@@ -614,29 +698,76 @@ test('REAL Groq 429 settles one admission without an extra provider request', as
   assert.ok(count <= 40);
 });
 
+test('REAL classified Groq rate limit and validation failures stay distinct', async () => {
+  for (const [provider, status, error, reason, outcome] of [
+    [() => new Response(null, {status: 429}), 424, 'provider-rejected', 'provider-rate-limited', 'provider-rejected'],
+    [() => Response.json({choices: [{finish_reason: 'stop', message: {content: JSON.stringify({recipes: [{}]})}}]}),
+      422, 'data-loss', 'recipe-validation-rejected', 'invalid-output'],
+  ]) {
+    const f = aiFixture({real: true});
+    f.provider(async () => provider());
+    const auth = {uid: 'staff', headers: {accept: 'application/vnd.velora.recipe-v2+json'}};
+    const {ticketId} = (await f.issueAi({maxRecipes: 1}, auth)).body;
+    assert.deepEqual(await f.generateAi(ticketId, {maxRecipes: 1}, {
+      ...auth,
+      inspectHeaders: headers => {
+        assert.equal(headers.get('x-velora-ai-failure'), reason);
+        assert.equal(headers.get('access-control-expose-headers'), 'x-velora-ai-failure');
+      },
+    }), {status, body: {error}});
+    assert.equal(f.providerCalls.length, 1);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].successWindowCount, 0);
+    assert.equal(f.fake.snapshot()[`ai_generation_requests/${ticketId}`].outcome, outcome);
+  }
+});
+
 function aiFixture(options = {}) {
   const providerCalls = []; let provider = async () => aiCompletion();
   const f = fixture({...options, ai: {transport: async (url, request) => {
     providerCalls.push({url, ...request}); return provider(url, request);
-  }, getSecret: () => aiSecret, timeoutMs: 50}});
+  }, getSecret: () => aiSecret, isProviderLimited: options.isProviderLimited, timeoutMs: 50}});
   return {...f, providerCalls, provider: fn => { provider = fn; },
     issueAi: (data = {}, auth) => f.call('/ai/issue', {...f.context, ...data}, auth),
     generateAi: (ticketId, data = {}, auth) => f.call('/ai/generate', {...f.context, ticketId, ...data}, auth)};
 }
 
-for (const mode of ['timeout', 'invalid-output', 'last-admission', 'daily-limit']) test(`REAL Discover ${mode} budget`, async t => {
+test('REAL known Groq cooldown blocks dispatch without consuming workspace quota', async () => {
+  let limited = false;
+  const f = aiFixture({real: true, isProviderLimited: () => limited});
+  const actor = {uid: 'staff', headers: {accept: 'application/vnd.velora.recipe-v2+json'}};
+  const {ticketId} = (await f.issueAi({maxRecipes: 1}, actor)).body;
+  const before = f.fake.snapshot();
+  limited = true;
+  assert.deepEqual(await f.generateAi(ticketId, {maxRecipes: 1}, {...actor,
+    inspectHeaders: headers => assert.equal(headers.get('x-velora-ai-failure'), 'provider-rate-limited'),
+  }), {status: 424, body: {error: 'provider-rejected'}});
+  assert.deepEqual(f.fake.snapshot(), before);
+  assert.equal(f.providerCalls.length, 0);
+  limited = false;
+  assert.equal((await f.generateAi(ticketId, {maxRecipes: 1}, {uid: actor.uid})).status, 200);
+  assert.equal(f.providerCalls.length, 1);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].successWindowCount, 1);
+});
+
+for (const mode of ['timeout', 'invalid-output', 'last-admission', 'daily-limit', 'attempt-limit']) test(`REAL Discover ${mode} budget`, async t => {
   const f = aiFixture({real: true}), actor = {uid: 'staff'};
   const id = (await f.issueAi({}, actor)).body.ticketId;
-  if (mode === 'last-admission' || mode === 'daily-limit') {
+  if (['last-admission', 'daily-limit', 'attempt-limit'].includes(mode)) {
     const path = 'ai_usage_workspaces/cafe';
     f.fake.replace(path, {...f.fake.snapshot()[path],
       malaysiaDay: Math.floor(initial / 86400000),
-      malaysiaAttempts: mode === 'last-admission' ? 19 : 20});
+      malaysiaAttempts: mode === 'last-admission' ? 19 : 20,
+      successWindowStartedAt: initial - 1000,
+      successWindowCount: mode === 'last-admission' ? 19 : mode === 'attempt-limit' ? 5 : 20});
   } else {
     f.provider(mode === 'timeout' ? () => new Promise(() => {}) : async () => Response.json({}));
   }
   const start = f.wireCalls.length;
-  const result = await f.generateAi(id, {}, actor);
+  const inspectHeaders = mode === 'attempt-limit' ? headers => {
+    assert.equal(headers.get('x-velora-ai-failure'), 'provider-attempts-exhausted');
+  } : undefined;
+  const result = await f.generateAi(id, {}, {...actor, inspectHeaders});
   const count = f.wireCalls.length - start + f.providerCalls.length;
   t.diagnostic(`${mode}: ${count} external requests`);
   assert.ok(count <= 40);
@@ -644,6 +775,12 @@ for (const mode of ['timeout', 'invalid-output', 'last-admission', 'daily-limit'
     assert.equal(result.status, 200);
     assert.equal(f.providerCalls.length, 1);
     assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 20);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].successWindowCount, 20);
+  } else if (mode === 'attempt-limit') {
+    assert.deepEqual(result, {status: 429, body: {error: 'resource-exhausted', reason: 'workspace-busy'}});
+    assert.deepEqual(await f.issueAi({}, {...actor, inspectHeaders}), result);
+    assert.equal(f.providerCalls.length, 0);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].successWindowCount, 5);
   } else if (mode === 'daily-limit') {
     assert.deepEqual(result, {status: 429, body: {error: 'resource-exhausted', reason: 'quota-exhausted'}});
     assert.equal(f.providerCalls.length, 0);
@@ -1399,37 +1536,38 @@ for (const path of ['/workspace/create', '/staff/list', '/staff/remove', '/staff
   });
 }
 
-test('REAL composition bootstraps an unverified Owner by UID only', async () => {
+test('REAL composition blocks unverified provisioning and bootstraps a verified Owner once', async () => {
   const f = fixture({real: true, workspaceIdFactory: () => 'new-bakery'});
   const caller = uid => ({uid, bearer: f.token(uid, {email_verified: false})});
   f.accounts.outsider.emailVerified = false;
-  f.accounts.staff.emailVerified = false;
-  assert.equal((await f.call('/workspace/create', {...setupData, ownerUid: 'owner'}, caller('outsider'))).status, 400);
-  assert.equal((await f.call('/workspace/create', setupData, caller('staff'))).status, 409);
-  assert.equal((await f.call('/workspace/create', setupData, {
-    uid: 'outsider', bearer: f.token('outsider', {email_verified: false, email: f.accounts.owner.email}),
-  })).status, 401);
-  assert.deepEqual(await f.call('/workspace/create', setupData, caller('outsider')),
+  const stale = caller('outsider');
+  assert.equal((await f.call('/workspace/create', setupData, stale)).status, 401);
+  f.accounts.outsider.emailVerified = true;
+  assert.equal((await f.call('/workspace/create', setupData, stale)).status, 401);
+  assert.equal((await f.call('/workspace/create', setupData, {uid: 'staff'})).status, 409);
+  assert.deepEqual(await f.call('/workspace/create', setupData, {uid: 'outsider'}),
     {status: 200, body: {cafeId: 'new-bakery', created: true}});
-  assert.deepEqual(await f.call('/workspace/create', setupData, caller('outsider')),
+  assert.deepEqual(await f.call('/workspace/create', setupData, {uid: 'outsider'}),
     {status: 200, body: {cafeId: 'new-bakery', created: false}});
   assert.equal(f.fake.snapshot()['cafes/new-bakery'].ownerUid, 'outsider');
   assert.equal(f.fake.snapshot()['cafes/cafe'].ownerUid, 'owner');
 });
 
-test('unverified Owner can manage invitations while verified email remains required for redemption', async () => {
+test('invitation management and redemption require verified email', async () => {
   const f = fixture({real: true});
   const caller = uid => ({uid, bearer: f.token(uid, {email_verified: false})});
-  for (const uid of ['owner', 'staff', 'joiner']) f.accounts[uid].emailVerified = false;
+  for (const uid of ['owner', 'joiner']) f.accounts[uid].emailVerified = false;
   const request = {...f.context, ...invitationData};
-  assert.equal((await f.call('/staff/create', request, caller('staff'))).status, 403);
-  assert.equal((await f.call('/staff/create', request, caller('outsider'))).status, 403);
-  const issued = await f.call('/staff/create', request, caller('owner'));
+  assert.equal((await f.call('/staff/create', request, {uid: 'staff'})).status, 403);
+  assert.equal((await f.call('/staff/create', request, {uid: 'outsider'})).status, 403);
+  assert.equal((await f.call('/staff/create', request, caller('owner'))).status, 401);
+  f.accounts.owner.emailVerified = true;
+  const issued = await f.call('/staff/create', request, {uid: 'owner'});
   assert.equal(issued.status, 200);
   assert.equal(issued.body.delivery, 'unavailable');
   assert.match(issued.body.shortCode, /^[0-9]{6}$/);
-  assert.equal((await f.call('/staff/list', {...f.context, view: 'invitations'}, caller('owner'))).status, 200);
-  assert.equal((await f.call('/staff/list', f.context, caller('owner'))).body.members[0].uid, 'owner');
+  assert.equal((await f.call('/staff/list', {...f.context, view: 'invitations'}, {uid: 'owner'})).status, 200);
+  assert.equal((await f.call('/staff/list', f.context, {uid: 'owner'})).body.members[0].uid, 'owner');
   const redeem = {code: issued.body.shortCode};
   assert.equal((await f.call('/staff/redeem', redeem, caller('joiner'))).status, 401);
   assert.equal((await f.call('/staff/redeem', redeem, {uid: 'outsider'})).status, 403);
@@ -1588,7 +1726,7 @@ function requestHistory(f, uid = 'owner', data = {}) {
   }, {uid});
 }
 
-test('REAL Discover accepts an unverified Owner and rejects an unverified Staff account', async () => {
+test('REAL Discover requires verified email for both Owner and Staff', async () => {
   const f = aiFixture({real: true});
   f.accounts.owner.emailVerified = false;
   f.accounts.staff.emailVerified = false;
@@ -1596,10 +1734,12 @@ test('REAL Discover accepts an unverified Owner and rejects an unverified Staff 
   const staff = {uid: 'staff', bearer: f.token('staff', {email_verified: false})};
   assert.notEqual((await f.issueAi({}, staff)).status, 200);
   assert.equal(f.providerCalls.length, 0);
-  const issued = await f.issueAi({}, owner);
+  assert.equal((await f.issueAi({}, owner)).status, 401);
+  f.accounts.owner.emailVerified = true;
+  const issued = await f.issueAi({}, {uid: 'owner'});
   assert.equal(issued.status, 200);
   const start = f.wireCalls.length;
-  const generated = await f.generateAi(issued.body.ticketId, {}, owner);
+  const generated = await f.generateAi(issued.body.ticketId, {}, {uid: 'owner'});
   assert.equal(generated.status, 200);
   assert.ok(generated.body.recipes.length);
   assert.equal(f.providerCalls.length, 1);
@@ -1774,20 +1914,33 @@ test('REAL History REST excludes expired recipes', async () => {
   assert.deepEqual(f.fake.snapshot(), before);
 });
 
-test('closed AI admission preserves status, quota, and unrelated protected requests', async () => {
-  const f = aiFixture({real: true, enableSavedRecipes: true});
-  const prior = (await f.issueAi()).body.ticketId;
-  const generated = await f.generateAi(prior);
+test('REAL classified Discover negotiates through Accept and keeps legacy wire shape by default', async () => {
+  const f = aiFixture({real: true});
+  const classification = {version: 1, seasonings: [], optionalIngredients: [
+    {name: 'Spring Onion', quantity: 1, unit: 'pcs'},
+  ]};
+  f.provider(async (_, request) => {
+    const instructions = JSON.parse(request.body).messages[0].content;
+    assert.match(instructions, /In both English and Malay modes, prefer familiar Malaysian dish names/);
+    assert.match(instructions, /when the ingredients and cooking method genuinely match/);
+    assert.match(instructions, /Preserve established English and international menu names/);
+    const response = await aiCompletion().json();
+    const message = response.choices[0].message;
+    const payload = JSON.parse(message.content);
+    payload.recipes[0].classification = classification;
+    message.content = JSON.stringify(payload);
+    return Response.json(response);
+  });
+  const {ticketId} = (await f.issueAi({maxRecipes: 1}, {uid: 'staff'})).body;
+  const auth = {uid: 'staff', headers: {accept: 'application/vnd.velora.recipe-v2+json'}};
+  const data = {...f.context, ticketId, maxRecipes: 1};
+  const generated = await f.call('/ai/generate', data, auth);
   assert.equal(generated.status, 200);
-  const outstanding = (await f.issueAi()).body.ticketId;
-  f.fake.replace(quotaDomain.AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 1, closed: true});
-  const before = f.fake.snapshot();
-  assert.deepEqual(await f.generateAi(outstanding),
-    {status: 429, body: {error: 'resource-exhausted', reason: 'workspace-busy'}});
+  assert.deepEqual(generated.body.recipes[0].classification, classification);
+  const old = await f.call('/ai/status', data, {uid: 'staff'});
+  assert.equal(old.status, 200);
+  assert.equal(old.body.recipes[0].classification, undefined);
+  assert.deepEqual(await f.call('/ai/status', data, auth), generated);
   assert.equal(f.providerCalls.length, 1);
-  assert.deepEqual(f.fake.snapshot(), before);
-  assert.deepEqual(await f.call('/ai/status', {...f.context, ticketId: prior}), generated);
-  assert.equal((await f.call('/ai/quota', f.context)).body.remaining, 19);
-  assert.equal((await f.call('/recipes/list', {...f.context, mode: 'active', limit: 20, cursor: null})).status, 200);
-  assert.equal((await f.call('/staff/list', f.context)).status, 200);
+  assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
 });

@@ -169,17 +169,63 @@ class RecipeMissingIngredient {
       Map.unmodifiable({'name': name, 'quantity': quantity, 'unit': unit});
 }
 
+class RecipeClassification {
+  final Set<int> seasonings;
+  final List<RecipeMissingIngredient> optionalIngredients;
+  const RecipeClassification._(this.seasonings, this.optionalIngredients);
+
+  factory RecipeClassification.parse(Object? raw, int count) {
+    final data = SavedRecipeValidation.fields(raw, [
+      'version',
+      'seasonings',
+      'optionalIngredients',
+    ]);
+    final roles = data['seasonings'], extras = data['optionalIngredients'];
+    if (data['version'] != 1 ||
+        roles is! List ||
+        roles.length >= count ||
+        roles.any((i) => i is! int || i < 0 || i >= count) ||
+        roles.toSet().length != roles.length ||
+        extras is! List ||
+        extras.length > 3) {
+      SavedRecipeValidation.invalid();
+    }
+    final optional = [
+      for (final row in extras) RecipeMissingIngredient.parseList([row]).single,
+    ];
+    if (optional
+            .map((row) => recipeIngredientDuplicateKey(row.name))
+            .toSet()
+            .length !=
+        optional.length) {
+      SavedRecipeValidation.invalid();
+    }
+    return RecipeClassification._(
+      Set<int>.unmodifiable(roles.cast<int>()),
+      List.unmodifiable(optional),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'version': 1,
+    'seasonings': seasonings.toList()..sort(),
+    'optionalIngredients': optionalIngredients.map((i) => i.toJson()).toList(),
+  };
+}
+
 class SavedRecipeContent {
   final String title, whyRecommended;
   final List<SavedRecipeIngredient> ingredients;
   final List<String> steps;
   final List<RecipeMissingIngredient> missingIngredients;
+  final RecipeClassification? classification;
   SavedRecipeContent._(
     this.title,
     this.ingredients,
     this.steps,
     this.whyRecommended,
     this.missingIngredients,
+    this.classification,
   );
   factory SavedRecipeContent.parse(Object? raw) {
     final d = SavedRecipeValidation.fields(raw, [
@@ -189,6 +235,7 @@ class SavedRecipeContent {
       'whyRecommended',
       if (raw is Map && raw.containsKey('missingIngredients'))
         'missingIngredients',
+      if (raw is Map && raw.containsKey('classification')) 'classification',
     ]);
     final ingredients = d['ingredients'], steps = d['steps'];
     if (!SavedRecipeValidation.text(d['title'], 100) ||
@@ -220,6 +267,12 @@ class SavedRecipeContent {
       List<String>.unmodifiable(steps),
       d['whyRecommended'] as String,
       missing,
+      d.containsKey('classification')
+          ? RecipeClassification.parse(
+              d['classification'],
+              parsed.length + missing.length,
+            )
+          : null,
     );
     SavedRecipeValidation.bound(result.toJson(), 16384);
     return result;
@@ -233,6 +286,7 @@ class SavedRecipeContent {
       'missingIngredients': List.unmodifiable(
         missingIngredients.map((i) => i.toJson()),
       ),
+    if (classification != null) 'classification': classification!.toJson(),
   });
 }
 

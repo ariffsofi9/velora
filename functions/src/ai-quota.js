@@ -3,10 +3,10 @@
 const {randomBytes} = require('node:crypto');
 const {activeMembershipGeneration} = require('./membership-generation');
 const {mutationEpisode, assertMutationEpisode} = require('./mutation-episode');
-const AI_ADMISSION_CONTROL_PATH = 'ai_admission_control/current';
 const DAY = 86400000;
 const MALAYSIA_OFFSET = 8 * 60 * 60 * 1000;
 const WORKSPACE_ATTEMPT_LIMIT = 20;
+const WORKSPACE_SUCCESS_LIMIT = 20;
 const TICKET_MS = 300000;
 const LEASE_MS = 120000;
 const RETAIN_MS = 7 * DAY;
@@ -35,7 +35,7 @@ async function documents(tx, paths) {
 
 async function authority(tx, auth, expected, extraPaths = () => []) {
   if (!id(auth?.uid)) fail('unauthenticated');
-  if ((auth.token?.email_verified !== true && auth.unverifiedOwner !== true)) fail('failed-precondition');
+  if ((auth.token?.email_verified !== true)) fail('failed-precondition');
   const {episode, payload} = mutationEpisode(expected, AiQuotaError);
   if (Object.keys(payload).length) fail('invalid-argument');
   const uid = auth.uid;
@@ -78,10 +78,37 @@ function workspaceAttempts(doc, time) {
         !integer(doc.malaysiaAttempts) || doc.malaysiaAttempts > 60) fail('failed-precondition');
     return {malaysiaDay: day, malaysiaAttempts: doc.malaysiaDay === day ? doc.malaysiaAttempts : 0};
   }
-  // UTC usage from before 08:00 Malaysia time is lost once the legacy
-  // writer advances its UTC bucket. Without both buckets, close that day.
-  if (doc?.day === day) return {malaysiaDay: day, malaysiaAttempts: WORKSPACE_ATTEMPT_LIMIT};
-  return {malaysiaDay: day, malaysiaAttempts: doc?.day === day - 1 ? doc.admitted : 0};
+  // Preserve conservative provider accounting for old UTC records.
+  return {malaysiaDay: day, malaysiaAttempts: doc?.day === day ? WORKSPACE_ATTEMPT_LIMIT :
+    doc?.day === day - 1 ? doc.admitted : 0};
+}
+
+function workspaceSuccessWindow(doc, time, attempts) {
+  const startedAt = doc?.successWindowStartedAt;
+  const count = doc?.successWindowCount;
+  if (startedAt === undefined && count === undefined) {
+    // The previous writer counted attempts. Preserve its current budget
+    // without presenting uncertain historical attempts as successes.
+    const transitionUntil = attempts.malaysiaAttempts > 0
+      ? (attempts.malaysiaDay + 1) * DAY - MALAYSIA_OFFSET : null;
+    return {startedAt: null, count: 0, resetAt: transitionUntil, transitionUntil};
+  }
+  if (!integer(count) || count > WORKSPACE_SUCCESS_LIMIT ||
+      (startedAt === null ? count !== 0 : !integer(startedAt) || startedAt > time ||
+        startedAt > Number.MAX_SAFE_INTEGER - DAY || count === 0)) fail('failed-precondition');
+  const resetAt = startedAt === null ? null : startedAt + DAY;
+  if (resetAt === null || time >= resetAt) {
+    return {startedAt: null, count: 0, resetAt: null, transitionUntil: null};
+  }
+  return {startedAt, count, resetAt, transitionUntil: null};
+}
+
+function assertWorkspaceCapacity(window, attempts) {
+  if (window.transitionUntil !== null) fail('resource-exhausted', 'quota-transition');
+  if (window.count >= WORKSPACE_SUCCESS_LIMIT) fail('resource-exhausted', 'quota-exhausted');
+  if (attempts.malaysiaAttempts >= WORKSPACE_ATTEMPT_LIMIT) {
+    fail('resource-exhausted', 'provider-attempts-exhausted');
+  }
 }
 
 function validTicket(ticket, key) {
@@ -126,8 +153,7 @@ function adminQuotaStore(db) {
 
 // Trusted backend library only. No provider, callable, credentials, timers or network access.
 function createAiQuota({store, now = Date.now, random = () => randomBytes(32).toString('hex'),
-  requirePayloadDigest = false, recoverOnIssue = false, workspaceAttemptQuota = false,
-  enforceAdmissionControl = false}) {
+  requirePayloadDigest = false, recoverOnIssue = false, workspaceAttemptQuota = false}) {
   const transaction = async operation => {
     try { return await store.runTransaction(operation); }
     catch (error) {
@@ -136,29 +162,6 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       fail('unavailable');
     }
   };
-  const parseAdmissionControl = control => {
-    if (control === null || control === undefined) return null;
-    if (control.schemaVersion !== 1 || !integer(control.generation) ||
-        typeof control.closed !== 'boolean') fail('unavailable');
-    return control;
-  };
-
-  // Trusted server library only. No HTTP route or client identity grants access.
-  async function setAdmissionControl({expectedGeneration, closed}) {
-    if ((expectedGeneration !== null && !integer(expectedGeneration)) ||
-        typeof closed !== 'boolean') fail('invalid-argument');
-    return transaction(async tx => {
-      const current = parseAdmissionControl(await tx.get(AI_ADMISSION_CONTROL_PATH));
-      if ((current?.generation ?? null) !== expectedGeneration) fail('aborted');
-      if (current?.closed === closed) return current;
-      const generation = current ? current.generation + 1 : 0;
-      if (!integer(generation)) fail('failed-precondition');
-      const next = {schemaVersion: 1, generation, closed};
-      if (current) tx.update(AI_ADMISSION_CONTROL_PATH, next);
-      else tx.create(AI_ADMISSION_CONTROL_PATH, next);
-      return next;
-    });
-  }
 
   const clock = () => {
     const time = now();
@@ -190,8 +193,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         fail('resource-exhausted', 'workspace-busy');
       }
       const attempts = workspaceAttemptQuota ? workspaceAttempts(previousWorkspace, time) : null;
+      if (attempts) assertWorkspaceCapacity(workspaceSuccessWindow(previousWorkspace, time, attempts), attempts);
       if (attempts
-        ? attempts.malaysiaAttempts >= WORKSPACE_ATTEMPT_LIMIT || user.issued >= 40 || workspace.issued >= 60
+        ? user.issued >= 40 || workspace.issued >= 60
         : user.issued >= 40 || workspace.issued >= 60 || user.admitted >= 20 || workspace.admitted >= 30) {
         fail('resource-exhausted', 'quota-exhausted');
       }
@@ -199,7 +203,10 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         expiresAt: time + TICKET_MS, retainUntil: time + TICKET_MS + RETAIN_MS, state: 'issued',
         ...(payloadDigest === undefined ? {} : {payloadDigest})};
       writeUsage(tx, up, previousUser, {...user, issued: user.issued + 1});
-      writeUsage(tx, wp, previousWorkspace, {...workspace, ...attempts, issued: workspace.issued + 1});
+      writeUsage(tx, wp, previousWorkspace, {...workspace, ...attempts,
+        ...(attempts && previousWorkspace?.successWindowCount === undefined
+          ? {successWindowStartedAt: null, successWindowCount: 0} : {}),
+        issued: workspace.issued + 1});
       tx.create(ticketPath(ticketId), ticket);
       return {ticketId, expiresAt: ticket.expiresAt};
     });
@@ -220,9 +227,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     if (!nonce(ticketId) || !(workspaceAttemptQuota ? slots === 1 : [1, 2].includes(slots))) fail('invalid-argument');
     const fence = fresh();
     return transaction(async tx => {
-      const {current, cafe, records: [ticket, receipt, oldUser, oldWorkspace, controlRecord]} = await authority(
+      const {current, cafe, records: [ticket, receipt, oldUser, oldWorkspace]} = await authority(
         tx, auth, expected, (uid, cafeId) => [ticketPath(ticketId), receiptPath(ticketId),
-          userPath(uid), workspacePath(cafeId), ...(enforceAdmissionControl ? [AI_ADMISSION_CONTROL_PATH] : [])]);
+          userPath(uid), workspacePath(cafeId)]);
       const time = clock(); const day = Math.floor(time / DAY);
       validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
       if (ticket.state !== 'issued') {
@@ -232,19 +239,13 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       }
       if (time >= ticket.expiresAt) fail('failed-precondition', 'ticket-expired');
       if (receipt || time < ticket.issuedAt) fail('failed-precondition');
-      if (enforceAdmissionControl) {
-        const control = parseAdmissionControl(controlRecord);
-        if (!control) fail('unavailable');
-        if (control.closed) fail('resource-exhausted', 'workspace-busy');
-      }
       const up = userPath(current.uid); const wp = workspacePath(current.cafeId);
       if (!oldUser || !oldWorkspace) fail('failed-precondition');
       const user = usage(oldUser, day, current.uid); const workspace = usage(oldWorkspace, day, current.cafeId);
       if (workspace.lock) fail('resource-exhausted', 'workspace-busy');
       const attempts = workspaceAttemptQuota ? workspaceAttempts(oldWorkspace, time) : null;
-      if (attempts
-        ? attempts.malaysiaAttempts >= WORKSPACE_ATTEMPT_LIMIT
-        : user.admitted + slots > 20 || workspace.admitted + slots > 30) {
+      if (attempts) assertWorkspaceCapacity(workspaceSuccessWindow(oldWorkspace, time, attempts), attempts);
+      if (!attempts && (user.admitted + slots > 20 || workspace.admitted + slots > 30)) {
         fail('resource-exhausted', 'quota-exhausted');
       }
       const remaining = successfulQuota && !workspaceAttemptQuota
@@ -258,7 +259,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if (!workspaceAttemptQuota) tx.update(up, {...user, admitted: user.admitted + slots});
       tx.update(wp, {
         ...workspace,
-        ...(attempts ? {...attempts, malaysiaAttempts: attempts.malaysiaAttempts + 1}
+        ...(attempts ? {...attempts, malaysiaAttempts: attempts.malaysiaAttempts + 1,
+          ...(oldWorkspace.successWindowCount === undefined
+            ? {successWindowStartedAt: null, successWindowCount: 0} : {})}
           : {admitted: workspace.admitted + slots}),
         lock: {ticketId, fence, until: leaseUntil}
       });
@@ -416,6 +419,18 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
             !oldUser || !oldWorkspace) fail('failed-precondition');
 
         if (workspaceAttemptQuota) {
+          if (count) {
+            const time = clock();
+            const attempts = workspaceAttempts(oldWorkspace, time);
+            const window = workspaceSuccessWindow(oldWorkspace, time, attempts);
+            if (window.transitionUntil !== null || window.count >= WORKSPACE_SUCCESS_LIMIT) {
+              fail('resource-exhausted', 'quota-exhausted');
+            }
+            tx.update(workspacePath(current.cafeId), {
+              successWindowStartedAt: window.startedAt ?? time,
+              successWindowCount: window.count + 1,
+            });
+          }
           settled = true;
           return;
         }
@@ -496,13 +511,15 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
 
       if (workspaceAttemptQuota) {
         const attempts = workspaceAttempts(oldWorkspace, time);
-        const remaining = Math.max(0, WORKSPACE_ATTEMPT_LIMIT - attempts.malaysiaAttempts);
+        const window = workspaceSuccessWindow(oldWorkspace, time, attempts);
+        const remaining = WORKSPACE_SUCCESS_LIMIT - window.count;
         return {
           schemaVersion: 1,
-          dailyLimit: WORKSPACE_ATTEMPT_LIMIT,
+          dailyLimit: WORKSPACE_SUCCESS_LIMIT,
           remaining,
-          resetAt: (attempts.malaysiaDay + 1) * DAY - MALAYSIA_OFFSET,
-          issuanceAvailable: remaining > 0 && user.issued < 40 && workspace.issued < 60,
+          resetAt: window.resetAt,
+          issuanceAvailable: window.transitionUntil === null && remaining > 0 && attempts.malaysiaAttempts < WORKSPACE_ATTEMPT_LIMIT &&
+            user.issued < 40 && workspace.issued < 60,
           workspaceBusy: workspace.lock !== null,
         };
       }
@@ -523,9 +540,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  return {issue, admit, setAdmissionControl, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
+  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};
 }
-module.exports = {createAiQuota, adminQuotaStore, AiQuotaError, AI_ADMISSION_CONTROL_PATH};
+module.exports = {createAiQuota, adminQuotaStore, AiQuotaError};

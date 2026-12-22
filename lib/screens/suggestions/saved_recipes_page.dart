@@ -147,6 +147,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   String _mode = 'active';
   String _query = '';
   List<SavedRecipeSummary> _items = [];
+  final _verifiedPhotoTitles = <String, String>{};
   SessionSavedRecipeCursor? _cursor;
   bool _loading = false;
   bool _pending = false;
@@ -172,6 +173,7 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
   @override
   void clearData() {
     _items = [];
+    _verifiedPhotoTitles.clear();
     _pending = false;
     _lifecycleInFlight = false;
     _cursor = null;
@@ -230,9 +232,11 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
         return;
       }
       _items = more ? [..._items, ...page.items] : page.items;
+      if (!more) _verifiedPhotoTitles.clear();
       _cursor = page.nextCursor;
       _loading = false;
       refresh();
+      unawaited(_verifyGuardedPhotos(_items, requestRevision));
     } catch (error) {
       if (!mounted || requestRevision != revision) return;
       if (rejectAccess(error)) return;
@@ -240,6 +244,66 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
       _retryMore = more;
       _error = 'Saved recipes could not be loaded. Please try again.';
       refresh();
+    }
+  }
+
+  Future<void> _verifyGuardedPhotos(
+    List<SavedRecipeSummary> items,
+    int requestRevision,
+  ) async {
+    final source = repository;
+    final workspace = session?.workspace;
+    final inventory = widget.inventoryRepository;
+    final guarded = items
+        .where(
+          (item) =>
+              !_verifiedPhotoTitles.containsKey(item.recipeId) &&
+              DiscoverRecipePhotoCatalog.titleWithVerifiedIngredients(
+                item.title,
+                const [],
+              ).isEmpty,
+        )
+        .toList();
+    if (guarded.isEmpty || workspace == null) return;
+    Map<String, InventoryItem> stock = const {};
+    if (inventory != null &&
+        identical(inventory.session, workspace) &&
+        workspace.isActive &&
+        !workspace.limitedOffline) {
+      try {
+        stock = {
+          for (final item in await inventory.getItems().timeout(
+            const Duration(seconds: 8),
+          ))
+            if (!item.isArchived) item.id: item,
+        };
+      } on Exception {
+        // Missing ingredient evidence still uses the neutral thumbnail.
+      }
+    }
+    for (final summary in guarded) {
+      if (!accepts(requestRevision)) return;
+      try {
+        final item = await source.get(summary.recipeId);
+        if (!accepts(requestRevision)) return;
+        if (item.version != summary.version ||
+            item.recipe.title != summary.title) {
+          continue;
+        }
+        _verifiedPhotoTitles[summary.recipeId] =
+            DiscoverRecipePhotoCatalog.titleWithVerifiedIngredients(
+              item.recipe.title,
+              [
+                for (final ingredient in item.recipe.ingredients)
+                  if (stock[ingredient.itemId] case final match?) match.name,
+                for (final ingredient in item.recipe.missingIngredients)
+                  ingredient.name,
+              ],
+            );
+        refresh();
+      } on Exception {
+        // The list remains usable when a detail read fails.
+      }
     }
   }
 
@@ -297,7 +361,6 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
 
   bool get _canChange =>
       current &&
-      session?.workspace.isOwner == true &&
       repository.canMutate &&
       !_lifecycleInFlight &&
       !_pending &&
@@ -570,7 +633,12 @@ class _SavedRecipesPageState extends _ReadState<SavedRecipesPage> {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(14),
                             child: DiscoverRecipeThumbnail(
-                              title: item.title,
+                              title:
+                                  _verifiedPhotoTitles[item.recipeId] ??
+                                  DiscoverRecipePhotoCatalog.titleWithVerifiedIngredients(
+                                    item.title,
+                                    const [],
+                                  ),
                               ms: _ms,
                             ),
                           ),
@@ -972,7 +1040,7 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
   }
 
   Future<void> _change(SavedRecipe item) async {
-    if (_changing || !ensureCurrent() || !session!.workspace.isOwner) return;
+    if (_changing || !ensureCurrent() || !repository.canMutate) return;
     final epoch = revision;
     setState(() {
       _changing = true;
@@ -1117,10 +1185,7 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
         bookmark: IconButton(
           tooltip: item.isArchived ? 'Restore recipe' : 'Remove saved recipe',
           icon: Icon(item.isArchived ? Icons.bookmark_outline : Icons.bookmark),
-          onPressed:
-              _changing ||
-                  session?.workspace.isOwner != true ||
-                  !repository.canMutate
+          onPressed: _changing || !repository.canMutate
               ? null
               : () async {
                   final language = Localizations.localeOf(context).languageCode;
@@ -1221,7 +1286,7 @@ class _SavedRecipeDetailsState extends _ReadState<_SavedRecipeDetailsPage> {
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     Text(item.isArchived ? 'Archived' : 'Active'),
-                    if (session!.workspace.isOwner && repository.canMutate)
+                    if (repository.canMutate)
                       OutlinedButton(
                         onPressed: _changing ? null : () => _change(item),
                         child: Text(

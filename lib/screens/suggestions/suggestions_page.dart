@@ -584,66 +584,80 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
               );
               final theme = Theme.of(context);
               final small = theme.textTheme.bodySmall?.copyWith(fontSize: 12);
-              return ExpansionTile(
-                key: ObjectKey(_itemsStream),
-                tilePadding: EdgeInsets.zero,
-                collapsedShape: const Border(),
-                shape: const Border(),
-                expansionAnimationStyle: MediaQuery.disableAnimationsOf(context)
-                    ? AnimationStyle.noAnimation
-                    : const AnimationStyle(
-                        duration: Duration(milliseconds: 180),
+              return ListTileTheme.merge(
+                minVerticalPadding: 12,
+                child: ExpansionTile(
+                  key: ObjectKey(_itemsStream),
+                  tilePadding: EdgeInsets.zero,
+                  minTileHeight: 48,
+                  collapsedShape: const Border(),
+                  shape: const Border(),
+                  expansionAnimationStyle:
+                      MediaQuery.disableAnimationsOf(context)
+                      ? AnimationStyle.noAnimation
+                      : const AnimationStyle(
+                          duration: Duration(milliseconds: 180),
+                        ),
+                  title: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              ms
+                                  ? 'Cadangan Tambah Stok'
+                                  : 'Restock Suggestions',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              '${suggestions.length}',
+                              style: small?.copyWith(
+                                color: theme.colorScheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                title: Row(
+                      const SizedBox(height: 4),
+                      Text(
+                        ms
+                            ? 'Bahan yang memerlukan perhatian anda.'
+                            : 'Ingredients that need your attention.',
+                        style: small,
+                      ),
+                    ],
+                  ),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+                  childrenPadding: const EdgeInsets.only(top: 12),
                   children: [
-                    Flexible(
-                      child: Text(
-                        ms ? 'Cadangan Tambah Stok' : 'Restock Suggestions',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    if (suggestions.isEmpty)
+                      Text(
+                        ms
+                            ? 'Tiada cadangan tambah stok buat masa ini.'
+                            : 'No restock suggestions right now.',
+                        style: small,
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        '${suggestions.length}',
-                        style: small?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+                    for (final suggestion in suggestions)
+                      LocalRestockReminder(suggestion: suggestion),
                   ],
                 ),
-                subtitle: Text(
-                  ms
-                      ? 'Bahan yang memerlukan perhatian anda.'
-                      : 'Ingredients that need your attention.',
-                  style: small,
-                ),
-                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-                childrenPadding: const EdgeInsets.only(top: 12),
-                children: [
-                  if (suggestions.isEmpty)
-                    Text(
-                      ms
-                          ? 'Tiada cadangan tambah stok buat masa ini.'
-                          : 'No restock suggestions right now.',
-                      style: small,
-                    ),
-                  for (final suggestion in suggestions)
-                    LocalRestockReminder(suggestion: suggestion),
-                ],
               );
             },
           );

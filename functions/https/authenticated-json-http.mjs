@@ -5,6 +5,7 @@ export const DOMAIN_HTTP_STATUSES = Object.freeze({'unauthenticated': 401, 'perm
   'resource-exhausted': 429, 'not-found': 404});
 export const WORKSPACE_VALIDATION_HEADER = 'x-velora-setup-field';
 export const INVITATION_REASON_HEADER = 'x-velora-invitation-reason';
+export const AI_FAILURE_HEADER = 'x-velora-ai-failure';
 const workspaceFields = new Set(['businessName', 'businessType', 'address',
   'inventoryUnit', 'lowStockAlerts', 'expiryReminders', 'reminderDays']);
 const reply = (status, body) => Response.json(body, {status,
@@ -79,7 +80,7 @@ export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyId
         checkOpen();
         if (!auth || typeof auth.uid !== 'string' || auth.uid !== auth.token?.sub ||
             auth.token.aud !== projectId || auth.token.iss !== `https://securetoken.google.com/${projectId}` ||
-            (auth.token.email_verified !== true && auth?.unverifiedOwner !== true)) throw Error();
+            auth.token.email_verified !== true) throw Error();
       } catch (error) {
         if (error instanceof PreDomainFailure) throw error;
         checkOpen();
@@ -130,7 +131,7 @@ export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyId
       } catch { return reply(400, {error: 'invalid-argument'}); }
       // Domain owns strict field validation and all canonical authorization.
       checkOpen();
-      const result = await operation({auth, data});
+      const result = await operation({auth, data, accept: request.headers.get('accept')});
       return reply(200, result);
     } catch (error) {
       if (error instanceof PreDomainFailure) return reply(error.status, {error: error.code});
@@ -143,10 +144,20 @@ export function createAuthenticatedJsonHttp({projectId, storeProjectId, verifyId
         // serialize arbitrary messages, details, or callback return values.
         let reason;
         try { reason = domainReason(error); } catch { /* no public details */ }
+        const aiCapacityReason = error.code === 'resource-exhausted' &&
+          ['provider-attempts-exhausted', 'quota-transition'].includes(reason);
+        // Older clients understand workspace-busy. The existing header gives
+        // newer clients the precise reason without changing the JSON contract.
         const response = reply(statuses[error.code], {error: error.code,
+          ...(aiCapacityReason ? {reason: 'workspace-busy'} : {}),
           ...((error.code === 'failed-precondition' && reason === 'insufficient-stock') ||
             (error.code === 'resource-exhausted' && ['quota-exhausted', 'workspace-busy', 'inventory-capacity'].includes(reason))
             ? {reason} : {})});
+        if (aiCapacityReason ||
+            (error.code === 'provider-rejected' && reason === 'provider-rate-limited') ||
+            (error.code === 'data-loss' && reason === 'recipe-validation-rejected')) {
+          response.headers.set(AI_FAILURE_HEADER, reason);
+        }
         if (error.code === 'invalid-argument' && workspaceFields.has(reason)) {
           response.headers.set(WORKSPACE_VALIDATION_HEADER, reason);
         }

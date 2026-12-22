@@ -141,6 +141,13 @@ class AuthService {
         }
       }
       session.requireCurrent();
+      if (!staff) {
+        if (!await prefs.remove(_manualLoginKey)) {
+          throw const AuthFlowException('Unable to finish registration.');
+        }
+        session.requireCurrent();
+        return;
+      }
       await auth.signOut();
       if (auth.currentUser != null) {
         throw const AuthFlowException(

@@ -206,6 +206,8 @@ class _InventoryPageState extends State<InventoryPage> {
     final colors = theme.colorScheme;
     final radius = BorderRadius.circular(8);
     final foreground = active ? colors.primary : colors.onSurfaceVariant;
+    var pressed = false;
+
     return MenuAnchor(
       style: MenuStyle(
         backgroundColor: WidgetStatePropertyAll(colors.surface),
@@ -218,60 +220,77 @@ class _InventoryPageState extends State<InventoryPage> {
         ),
       ),
       menuChildren: choices,
-      builder: (context, controller, _) => Semantics(
-        value: selection,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: () {
-            if (!_hasVerifiedContext) return;
-            if (controller.isOpen) {
-              controller.close();
-            } else {
-              FocusScope.of(context).unfocus();
-              controller.open();
-            }
-          },
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            child: Align(
-              alignment: Alignment.topCenter,
-              widthFactor: 1,
-              heightFactor: 1,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: active
-                        ? colors.primary.withValues(alpha: .08)
-                        : colors.surface,
-                    borderRadius: radius,
-                    border: Border.all(
-                      color: active ? colors.primary : colors.outlineVariant,
-                      width: .8,
+      builder: (context, controller, _) => StatefulBuilder(
+        builder: (context, setPressedState) => Semantics(
+          value: selection,
+          child: InkWell(
+            borderRadius: radius,
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            splashColor: Colors.transparent,
+            onHighlightChanged: (value) {
+              if (pressed != value) {
+                setPressedState(() => pressed = value);
+              }
+            },
+            onTap: () {
+              if (!_hasVerifiedContext) return;
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                FocusScope.of(context).unfocus();
+                controller.open();
+              }
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              child: Align(
+                alignment: Alignment.topCenter,
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: pressed
+                          ? Color.alphaBlend(
+                              colors.onSurface.withValues(alpha: .08),
+                              active
+                                  ? colors.primary.withValues(alpha: .08)
+                                  : colors.surface,
+                            )
+                          : active
+                          ? colors.primary.withValues(alpha: .08)
+                          : colors.surface,
+                      borderRadius: radius,
+                      border: Border.all(
+                        color: active ? colors.primary : colors.outlineVariant,
+                        width: .8,
+                      ),
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          label,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: foreground,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            label,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: foreground,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 14,
-                        color: foreground,
-                      ),
-                    ],
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 14,
+                          color: foreground,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

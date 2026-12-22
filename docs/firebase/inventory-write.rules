@@ -48,9 +48,7 @@ function invMember(generation) {
 }
 function invAuthorized(generation) {
   return signedIn() && invMember(generation) &&
-    (request.auth.token.email_verified == true ||
-     (request.auth.token.email_verified == false &&
-      get(/databases/$(database)/documents/cafes/$(cafeId)).data.ownerUid == request.auth.uid));
+    request.auth.token.email_verified == true;
 }
 function invRead() { return invAuthorized(null); }
 function invMetadataValues(m) {

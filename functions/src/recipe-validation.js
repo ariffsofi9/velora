@@ -103,6 +103,15 @@ const canonicalUnit = value =>
   typeof value === 'string' ? unitAliases.get(value.trim().toLowerCase()) ?? value : value;
 const unitPair = new Map([['kg', 'g'], ['L', 'ml']]);
 
+const pantryNames = new Map([
+  ['oil', 'cooking oil'], ['minyak', 'cooking oil'], ['minyak masak', 'cooking oil'],
+  ['garam', 'salt'], ['table salt', 'salt'],
+]);
+function ingredientNameKey(name) {
+  const key = name.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ');
+  return pantryNames.get(key) ?? key;
+}
+
 // Normalize only fresh provider output. Stored recipes keep strict validation.
 function normalizeProviderRecipe(recipe, items) {
   if (!object(recipe)) return recipe;
@@ -121,23 +130,86 @@ function normalizeProviderRecipe(recipe, items) {
     const [digits, exponent = '0'] = String(quantity).split('e');
     return {...ingredient, unit: target, quantity: Number(`${digits}e${Number(exponent) + shift}`)};
   };
+  const ingredients = Array.isArray(recipe.ingredients)
+    ? recipe.ingredients.map(normalizeIngredient) : recipe.ingredients;
+  const missing = Array.isArray(recipe.missingIngredients)
+    ? recipe.missingIngredients.map(ingredient => object(ingredient) ? {
+      ...ingredient, name: trimmed(ingredient.name), unit: canonicalUnit(ingredient.unit),
+    } : ingredient) : recipe.missingIngredients;
+  const remaining = Array.isArray(missing) ? missing.filter(ingredient => {
+    if (!Array.isArray(ingredients) || missing.length > 2 ||
+        !exact(ingredient, ['name', 'quantity', 'unit']) ||
+        !text(ingredient.name, 80)) return true;
+    const key = ingredientNameKey(ingredient.name);
+    if (key !== 'cooking oil' && key !== 'salt') return true;
+    const candidates = items.filter(item => typeof item.name === 'string' &&
+      ingredientNameKey(item.name) === key);
+    if (candidates.length === 0) return true;
+    if (candidates.length !== 1 || ingredients.some(row => row?.itemId === candidates[0].id)) {
+      reject('internal', 'Invalid missing ingredients.', 'missing-ingredient-in-stock');
+    }
+    ingredients.push(normalizeIngredient({
+      itemId: candidates[0].id, quantity: ingredient.quantity, unit: ingredient.unit,
+    }));
+    return false;
+  }) : missing;
   return {
     ...recipe,
     title: trimmed(recipe.title),
-    whyRecommended: trimmed(recipe.whyRecommended),
+    whyRecommended: typeof recipe.whyRecommended === 'string'
+      ? recipe.whyRecommended.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim()
+      : recipe.whyRecommended,
     steps: Array.isArray(recipe.steps)
       ? recipe.steps.map(step => typeof step === 'string'
         ? step.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim()
         : step)
       : recipe.steps,
-    ingredients: Array.isArray(recipe.ingredients)
-      ? recipe.ingredients.map(normalizeIngredient) : recipe.ingredients,
-    ...(Array.isArray(recipe.missingIngredients) ? {
-      missingIngredients: recipe.missingIngredients.map(ingredient => object(ingredient) ? {
-        ...ingredient, name: trimmed(ingredient.name), unit: canonicalUnit(ingredient.unit),
-      } : ingredient),
-    } : {}),
+    ingredients,
+    ...(Array.isArray(missing) ? {missingIngredients: remaining} : {}),
   };
 }
 
-module.exports = {RecipeError, normalizeProviderRecipe, validateRecipes};
+// Apply culinary requirements to fresh provider output only.
+function validateProviderDish(recipe, items) {
+  const nameKey = name => name.normalize('NFKC').toLowerCase().replace(/[\s_-]+/gu, ' ').trim();
+  const title = nameKey(recipe.title);
+  const stock = new Map(items.map(item => [item.id, item.name]));
+  const names = [
+    ...recipe.ingredients.map(row => stock.get(row.itemId)),
+    ...(recipe.missingIngredients ?? []).map(row => row.name),
+  ].filter(name => typeof name === 'string').map(nameKey);
+  const drink = /\b(?:espresso|latte|smoothie|milkshake|frapp(?:e|\u00e9)|coffee|kopi|minuman|shake)\b/u;
+  if ((drink.test(title) || recipe.steps.some(step => drink.test(nameKey(step)))) &&
+      names.some(name => /\bespresso\b/u.test(name)) &&
+      names.some(name => /\b(?:bananas?|pisang)\b/u.test(name)) &&
+      names.some(name => /\b(?:strawberry|strawberries|strawberi)\b/u.test(name))) {
+    reject('internal', 'Recipe has an unsuitable beverage ingredient combination.', 'dish-ingredient-combination');
+  }
+  if (!/\bchar (?:(?:kway|kuey|koay|kuay) teow|kuetiau)\b/u.test(title)) return;
+  const flatRice = new Set(['flat rice noodles', 'kuetiau', 'kuey teow', 'kway teow']);
+  const yellow = /\b(?:yellow noodles?|m(?:i|ee) kuning)\b/u;
+  if (!names.some(name => flatRice.has(name)) || names.some(name => yellow.test(name)) ||
+      recipe.steps.some(step => yellow.test(nameKey(step)))) {
+    reject('internal', 'Recipe title does not match its essential ingredients.', 'dish-essential-ingredient');
+  }
+}
+
+function parseClassification(value, recipe, invalid, stock = []) {
+  if (!exact(value, ['version', 'seasonings', 'optionalIngredients']) || value.version !== 1 ||
+      !Array.isArray(value.seasonings) || !Array.isArray(value.optionalIngredients) ||
+      value.optionalIngredients.length > 3) invalid();
+  const count = recipe.ingredients.length + (recipe.missingIngredients?.length ?? 0);
+  const unique = new Set(value.seasonings);
+  if (unique.size !== value.seasonings.length || unique.size >= count ||
+      value.seasonings.some(index => !Number.isInteger(index) || index < 0 || index >= count)) invalid();
+  const optionalIngredients = value.optionalIngredients.map(row => parseMissingIngredients([row], invalid)[0]);
+  const names = optionalIngredients.map(row => ingredientNameKey(row.name));
+  if (new Set(names).size !== names.length ||
+      (recipe.missingIngredients ?? []).some(row => names.includes(ingredientNameKey(row.name))) ||
+      stock.some(item => typeof item.name === 'string' &&
+        recipe.ingredients.some(row => row.itemId === item.id) &&
+        names.includes(ingredientNameKey(item.name)))) invalid();
+  return {version: 1, seasonings: [...unique].sort((a, b) => a - b), optionalIngredients};
+}
+
+module.exports = {RecipeError, normalizeProviderRecipe, validateProviderDish, validateRecipes, parseClassification};

@@ -34,7 +34,7 @@ test('the authenticated owner email cannot receive a staff invitation', async ()
   const f = fixture();
   const before = [...f.store.docs];
   await assert.rejects(f.create(undefined, {
-    uid: 'owner', unverifiedOwner: true, token: {email: 'Staff@Example.Test'},
+    uid: 'owner', token: {email_verified: true, email: 'Staff@Example.Test'},
   }), {code: 'failed-precondition', reason: 'self-invitation'});
   assert.deepEqual([...f.store.docs], before);
 });

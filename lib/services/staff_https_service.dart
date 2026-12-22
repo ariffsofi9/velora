@@ -197,9 +197,7 @@ class StaffHttpsService implements PagedTeamMembers {
         return null;
       }
       final user = auth.currentUser;
-      return user?.uid == workspace.uid &&
-              (user?.emailVerified == true ||
-                  (workspace.isOwner && !pilotPolicy.isRestricted))
+      return user?.uid == workspace.uid && user?.emailVerified == true
           ? session
           : null;
     }
@@ -217,10 +215,7 @@ class StaffHttpsService implements PagedTeamMembers {
       client: client,
       currentSession: current,
       sessionChanges: () => auth.authStateChanges().map(
-        (user) =>
-            user?.uid == workspace.uid &&
-                (user?.emailVerified == true ||
-                    (workspace.isOwner && !pilotPolicy.isRestricted))
+        (user) => user?.uid == workspace.uid && user?.emailVerified == true
             ? current()
             : null,
       ),
@@ -306,8 +301,7 @@ class StaffHttpsService implements PagedTeamMembers {
         s.projectId != projectId ||
         !_id(s.uid) ||
         !_integer(s.revision) ||
-        (!s.emailVerified &&
-            !(projectId == realProject && s.workspace.isOwner)) ||
+        !s.emailVerified ||
         !s.workspace.isActive ||
         s.uid != s.workspace.uid ||
         !_id(s.workspace.cafeId) ||

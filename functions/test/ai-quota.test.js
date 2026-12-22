@@ -3,7 +3,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {createAiQuota, adminQuotaStore, AiQuotaError, AI_ADMISSION_CONTROL_PATH} = require('../src/ai-quota');
+const {createAiQuota, adminQuotaStore, AiQuotaError} = require('../src/ai-quota');
 
 // Optimistic, versioned snapshots: no callback serialization, reads precede writes,
 // commit validates read versions, conflicts rerun callback, failed commits are atomic.
@@ -523,7 +523,7 @@ test('daily quota rejects removed membership', async () => {
   assert.deepEqual(f.store.docs, before);
 });
 
-test('Malaysia quota admits twenty attempts shared across roles and resets without charging settlement', async () => {
+test('Malaysia quota bounds provider attempts across roles without charging failed results', async () => {
   const f = fixture({workspaceAttemptQuota: true});
   const quota = (uid = 'owner-a', exp = expected) =>
     f.q.inspectDailyQuota({auth: auth(uid), expected: exp});
@@ -531,14 +531,15 @@ test('Malaysia quota admits twenty attempts shared across roles and resets witho
   for (let index = 0; index < 19; index++) {
     await f.cycle(index % 2 ? 'owner-a' : 'a-staff-0', 'provider-rejected');
   }
-  assert.equal((await quota('a-staff-0')).remaining, 1);
+  assert.equal((await quota('a-staff-0')).remaining, 20);
   const {ticketId} = await f.issue('owner-a');
   const extra = await f.issue('a-staff-0');
   const lease = await f.admit(ticketId, 'owner-a');
   await f.dispatch(lease, 'owner-a');
   assert.equal((await f.admit(ticketId, 'owner-a')).admitted, false);
-  assert.equal((await quota()).remaining, 0);
-  assert.equal((await quota()).resetAt, Date.UTC(2026, 10, 6, 16));
+  assert.equal((await quota()).remaining, 20);
+  assert.equal((await quota()).issuanceAvailable, false);
+  assert.equal((await quota()).resetAt, null);
   assert.equal((await quota('owner-b', {expectedCafeId: 'b', expectedMembershipGeneration: 0})).remaining, 20);
   await f.q.complete({...lease, outcome: 'success'});
   await assert.rejects(f.admit(extra.ticketId), code('resource-exhausted'));
@@ -553,21 +554,24 @@ test('Malaysia quota admits twenty attempts shared across roles and resets witho
   assert.equal((await quota()).remaining, 20);
 });
 
-test('Malaysia quota conservatively carries overlapping UTC records until rollover', async () => {
+test('Legacy quota transition holds old spend without starting a successful window', async () => {
   const f = fixture({workspaceAttemptQuota: true});
   f.advance(-5 * 60 * 60 * 1000);
   f.store.put('ai_usage_workspaces/a', {schemaVersion: 1, subject: 'a',
     day: Math.floor(Date.UTC(2026, 10, 6, 7) / 86400000), admitted: 17,
     issued: 18, successful: 19, lock: null});
   const quota = () => f.q.inspectDailyQuota({auth: auth('owner-a'), expected});
-  assert.equal((await quota()).remaining, 0);
+  assert.equal((await quota()).remaining, 20);
+  assert.equal((await quota()).issuanceAvailable, false);
+  await assert.rejects(f.issue(), {reason: 'quota-transition'});
   const previousUtcDay = Math.floor(Date.UTC(2026, 10, 5, 23) / 86400000);
   f.store.put('ai_usage_workspaces/a', {...f.store.docs.get('ai_usage_workspaces/a'), day: previousUtcDay});
-  assert.equal((await quota()).remaining, 3);
-  await f.cycle();
-  assert.equal((await quota()).remaining, 2);
-  f.advance(9 * 60 * 60 * 1000);
   assert.equal((await quota()).remaining, 20);
+  assert.equal((await quota()).resetAt, Date.UTC(2026, 10, 6, 16));
+  await assert.rejects(f.issue(), {reason: 'quota-transition'});
+  f.advance(9 * 60 * 60 * 1000);
+  assert.equal((await quota()).issuanceAvailable, true);
+  assert.equal((await quota()).resetAt, null);
 });
 
 test('mirroring V23 spend into the legacy UTC bucket cannot make rollback safe', async () => {
@@ -592,7 +596,7 @@ test('mirroring V23 spend into the legacy UTC bucket cannot make rollback safe',
   await legacy.complete({...lease, outcome: 'provider-rejected'});
 
   f.advance(1000);
-  assert.equal((await f.q.inspectDailyQuota(actor)).remaining, 0);
+  assert.equal((await f.q.inspectDailyQuota(actor)).issuanceAvailable, false);
   const nextTicket = await legacy.issue(actor);
   const nextLease = await legacy.admit({...actor, ticketId: nextTicket.ticketId});
   assert.equal(nextLease.admitted, true);
@@ -602,69 +606,31 @@ test('mirroring V23 spend into the legacy UTC bucket cannot make rollback safe',
   await assert.rejects(f.issue(), code('resource-exhausted'));
 });
 
-test('AI admission control fails closed, fences operators and admits only after reopening', async () => {
-  const f = fixture({enforceAdmissionControl: true, workspaceAttemptQuota: true});
-  const {ticketId} = await f.issue();
-  const before = structuredClone(f.store.docs);
-  await assert.rejects(f.admit(ticketId), code('unavailable'));
-  assert.deepEqual(f.store.docs, before);
-  f.store.put(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 2, generation: 0, closed: false});
-  await assert.rejects(f.admit(ticketId), code('unavailable'));
-  await assert.rejects(f.q.setAdmissionControl({expectedGeneration: 0, closed: true}), code('unavailable'));
-  f.store.put(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 0, closed: 'false'});
-  await assert.rejects(f.admit(ticketId), code('unavailable'));
-  f.store.remove(AI_ADMISSION_CONTROL_PATH);
-  const closed = await f.q.setAdmissionControl({expectedGeneration: null, closed: true});
-  assert.deepEqual(closed, {schemaVersion: 1, generation: 0, closed: true});
-  assert.deepEqual(await f.q.setAdmissionControl({expectedGeneration: 0, closed: true}), closed);
-  const outcomes = await Promise.allSettled([
-    f.q.setAdmissionControl({expectedGeneration: 0, closed: false}),
-    f.service().setAdmissionControl({expectedGeneration: 0, closed: false}),
-  ]);
-  assert.equal(outcomes.filter(x => x.status === 'fulfilled').length, 1);
-  assert.ok(outcomes.some(x => x.status === 'rejected' && code('aborted')(x.reason)));
-  const lease = await f.admit(ticketId);
+test('shared quota admits without a control document and fences concurrent admissions and replay', async () => {
+  const f = fixture({workspaceAttemptQuota: true});
+  const ownerTicket = await f.issue('owner-a');
+  const staffTicket = await f.issue();
+  assert.equal(f.store.docs.has('ai_admission_control/current'), false);
+
+  const requests = [
+    {ticket: ownerTicket, uid: 'owner-a'},
+    {ticket: staffTicket, uid: 'a-staff-0'},
+  ];
+  const results = await Promise.allSettled(requests.map(({ticket, uid}) =>
+    f.admit(ticket.ticketId, uid)));
+  const winner = results.findIndex(result => result.status === 'fulfilled');
+  assert.notEqual(winner, -1);
+  const lease = results[winner].value;
   assert.equal(lease.admitted, true);
-  await f.q.setAdmissionControl({expectedGeneration: 1, closed: true});
-  assert.equal((await f.admit(ticketId)).admitted, false);
-  await f.dispatch(lease);
-  await f.q.complete({...lease, outcome: 'provider-rejected'});
+  const rejected = results[1 - winner];
+  assert.equal(rejected.status, 'rejected');
+  assert.equal(rejected.reason.reason, 'workspace-busy');
   assert.equal(f.store.docs.get('ai_usage_workspaces/a').malaysiaAttempts, 1);
-});
 
-test('concurrent closure retries admission and leaves an outstanding ticket uncharged', async () => {
-  const f = fixture({enforceAdmissionControl: true, workspaceAttemptQuota: true});
-  await f.q.setAdmissionControl({expectedGeneration: null, closed: false});
-  const {ticketId} = await f.issue();
-  const before = structuredClone(f.store.docs);
-  // Simulate the concurrent closure write becoming visible before commit.
-  f.store.beforeCommit = () =>
-    f.store.put(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 1, closed: true});
-  await assert.rejects(f.admit(ticketId), code('resource-exhausted'));
-  before.set(AI_ADMISSION_CONTROL_PATH, {schemaVersion: 1, generation: 1, closed: true});
-  assert.deepEqual(f.store.docs, before);
-  assert.equal(f.store.conflicts, 1);
-});
-
-test('legacy bridge and V23 modes share closure across UTC rollover and preserve legacy spend', async () => {
-  const f = fixture({enforceAdmissionControl: true});
-  f.advance(-5 * 60 * 60 * 1000);
-  await f.q.setAdmissionControl({expectedGeneration: null, closed: false});
-  await f.cycle('owner-a', 'provider-rejected');
-  const outstanding = await f.issue();
-  await f.q.setAdmissionControl({expectedGeneration: 0, closed: true});
-  const v23 = f.service({workspaceAttemptQuota: true});
-  const candidate = f.service({workspaceAttemptQuota: true});
-  const request = {auth: auth('a-staff-0'), expected, ticketId: outstanding.ticketId};
-  for (const writer of [f.q, v23, candidate, f.q]) {
-    await assert.rejects(writer.admit(request), code('resource-exhausted'));
-  }
-  assert.equal((await v23.inspectDailyQuota(request)).remaining, 0);
-  f.advance(9 * 60 * 60 * 1000);
-  assert.equal((await candidate.inspectDailyQuota(request)).remaining, 19);
-  await candidate.setAdmissionControl({expectedGeneration: 1, closed: false});
-  const next = await v23.issue(request);
-  const lease = await candidate.admit({...request, ticketId: next.ticketId});
-  assert.equal(lease.admitted, true);
-  assert.equal((await v23.inspectDailyQuota(request)).remaining, 18);
+  await f.dispatch(lease, requests[winner].uid);
+  await f.q.complete({...lease, outcome: 'provider-rejected'});
+  const beforeReplay = structuredClone(f.store.docs);
+  assert.deepEqual(await f.admit(lease.ticketId, requests[winner].uid),
+    {ticketId: lease.ticketId, admitted: false, state: 'completed'});
+  assert.deepEqual(f.store.docs, beforeReplay);
 });

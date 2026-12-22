@@ -74,11 +74,21 @@ test('Owner/Staff save, detail, pagination, lifecycle and historical reconciliat
   const next = await f.call('list', {...listing, cursor: page.body.nextCursor}, {uid: 'staff'});
   assert.equal(next.body.items.length, 1); assert.equal(next.body.nextCursor, null);
   const archive = lifecycle(first.body);
-  assert.equal((await f.call('lifecycle', archive, {uid: 'staff'})).status, 403);
-  const archived = await f.call('lifecycle', archive); assert.equal(archived.body.version, 2);
+  const archived = await f.call('lifecycle', archive, {uid: 'staff'});
+  assert.equal(archived.status, 200);
+  assert.equal(archived.body.version, 2);
+  assert.equal(archived.body.isArchived, true);
   assert.equal((await f.call('get', {...episode, recipeId: first.body.recipeId}, {uid: 'staff'})).body.item.isArchived, true);
-  assert.equal((await f.call('reconcile', {operation: 'lifecycle', request: archive}, {uid: 'staff'})).status, 403);
-  assert.equal((await f.call('lifecycle', lifecycle(archived.body, 'restore'))).body.version, 3);
+  const recovered = await f.call(
+    'reconcile',
+    {operation: 'lifecycle', request: archive},
+    {uid: 'staff'}
+  );
+  assert.equal(recovered.status, 200);
+  assert.deepEqual(recovered.body.result, {
+    ...archived.body, replayed: true
+  });
+  assert.equal((await f.call('lifecycle', lifecycle(archived.body, 'restore'), {uid: 'staff'})).body.version, 3);
   const observed = await f.call('reconcile', {operation: 'save', request: input()}, {uid: 'staff'});
   assert.deepEqual(observed.body, {schemaVersion: 1, status: 'committed', result: {...first.body, replayed: true}});
   assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], before['cafes/cafe/inventory/item']);

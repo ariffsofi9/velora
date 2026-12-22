@@ -28,6 +28,34 @@ class DiscoverRecipePhotoCatalog {
         .trim();
   }
 
+  static String titleWithVerifiedIngredients(
+    String title,
+    Iterable<String> ingredients,
+  ) {
+    final key = normalize(title);
+    final isCharKueyTeow = RegExp(
+      r'^char (?:(?:kway|kuey|koay|kuay) teow|kuetiau)$',
+    ).hasMatch(key);
+    const meeGoreng = {
+      'mee goreng',
+      'mi goreng',
+      'mee goreng ayam',
+      'mi goreng ayam',
+      'chicken fried noodles',
+    };
+    if (!isCharKueyTeow && !meeGoreng.contains(key)) return title;
+
+    final flatRice = RegExp(
+      r'\b(?:flat rice noodles?|kuetiau|(?:kway|kuey|koay|kuay) teow)\b',
+    );
+    final names = ingredients.map(normalize);
+    final hasFlatRice = names.any(flatRice.hasMatch);
+    if (!isCharKueyTeow) return hasFlatRice ? '' : title;
+
+    final yellow = RegExp(r'\b(?:yellow noodles?|m(?:i|ee) kuning)\b');
+    return hasFlatRice && !names.any(yellow.hasMatch) ? title : '';
+  }
+
   static Map<String, String> parse(String raw) {
     final decoded = jsonDecode(raw);
 

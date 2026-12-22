@@ -1,6 +1,6 @@
 import {BackendError, requireBackendProject} from './backend-errors.mjs';
 import {recordAdmission} from './admission-telemetry.mjs';
-import {WORKSPACE_VALIDATION_HEADER, INVITATION_REASON_HEADER} from '../https/authenticated-json-http.mjs';
+import {WORKSPACE_VALIDATION_HEADER, INVITATION_REASON_HEADER, AI_FAILURE_HEADER} from '../https/authenticated-json-http.mjs';
 
 export function exactHttpsOrigin(value) {
   try {
@@ -17,7 +17,7 @@ const localFrontendRoutes = new Set(['/workspace/create', '/staff/list', '/staff
 const localRecipeRoutes = new Set(['/ai/issue', '/ai/generate', '/ai/status', '/ai/quota', '/recipes/history', '/recipes/list', '/recipes/get',
   '/recipes/save', '/recipes/lifecycle', '/recipes/reconcile']);
 const localRecipeOrigin = 'http://localhost:58561';
-const securityHeaders = new Set([...routeHeaders, 'host', 'origin',
+const securityHeaders = new Set([...routeHeaders, 'accept', 'host', 'origin',
   'access-control-request-method', 'access-control-request-headers']);
 
 function isLocalFrontendOrigin(origin) {
@@ -60,7 +60,7 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
     result.set('vary', vary.join(', '));
     if (originAllowed) {
       result.set('access-control-allow-origin', origin);
-      const exposed = [WORKSPACE_VALIDATION_HEADER, INVITATION_REASON_HEADER].filter(name => result.has(name));
+      const exposed = [WORKSPACE_VALIDATION_HEADER, INVITATION_REASON_HEADER, AI_FAILURE_HEADER].filter(name => result.has(name));
       if (exposed.length) result.set('access-control-expose-headers', exposed.join(', '));
       if (preflight) {
         result.set('access-control-allow-methods', 'POST');
@@ -120,6 +120,10 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
       for (const name of routeHeaders) {
         const value = request.headers.get(name);
         if (value !== null) acceptedHeaders.set(name, value);
+      }
+      if ((url.pathname === '/ai/generate' || url.pathname === '/ai/status') &&
+          request.headers.get('accept') === 'application/vnd.velora.recipe-v2+json') {
+        acceptedHeaders.set('accept', 'application/vnd.velora.recipe-v2+json');
       }
       active++; admitted = true;
       if (admission) {

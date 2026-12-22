@@ -1,6 +1,7 @@
 'use strict';
 
 const {parseMissingIngredients} = require('./recipe-missing-ingredients');
+const {parseClassification} = require('./recipe-validation');
 
 const {createHash} = require('node:crypto');
 const {mutationEpisode} = require('./mutation-episode');
@@ -123,7 +124,8 @@ function parseRequest(operation, data) {
     list: ['mode', 'limit', 'cursor'], lifecycle: ['idempotencyKey', 'recipeId', 'expectedVersion', 'action']};
   if (typeof operation !== 'string' || !Object.hasOwn(operations, operation)) fail('invalid-argument');
   const keys = operations[operation];
-  fields(data, [...expectationKeys, ...keys]);
+  const classifiedGet = operation === 'get' && data?.recipeFormat === 2;
+  fields(data, [...expectationKeys, ...keys, ...(classifiedGet ? ['recipeFormat'] : [])]);
   const {episode} = mutationEpisode(data, SavedRecipeError);
   if (!validId(episode.expectedCafeId)) fail('invalid-argument');
   const input = {};
@@ -132,7 +134,12 @@ function parseRequest(operation, data) {
     input.idempotencyKey = data.idempotencyKey;
   }
   if (operation === 'save') {
-    input.recipe = parseRecipe(data.recipe); input.attribution = parseAttribution(data.attribution);
+    const {classification, ...base} = data.recipe ?? {};
+    input.recipe = parseRecipe(classification === undefined ? data.recipe : base);
+    if (classification !== undefined) {
+      input.classification = parseClassification(classification, input.recipe, () => fail('invalid-argument'));
+    }
+    input.attribution = parseAttribution(data.attribution);
   } else if (operation === 'get' || operation === 'lifecycle') {
     if (!recipeId(data.recipeId)) fail('invalid-argument');
     input.recipeId = data.recipeId;
@@ -145,7 +152,7 @@ function parseRequest(operation, data) {
     input.mode = data.mode; input.limit = data.limit; input.cursor = parseCursor(data.cursor);
   }
   boundedJson(data, 32768);
-  return {episode, input};
+  return {episode, input, classifiedGet};
 }
 function requestBinding(projectId, uid, cafeId, operation, parsed) {
   const {episode, input} = parsed;

@@ -179,3 +179,19 @@ The bundled WebP files were resized, cropped where needed, and placed on a white
 | `yellow-noodles.webp` | Whtyuum Jemi | [HK food yellow noodle March 2020 SS2.jpg](<https://commons.wikimedia.org/wiki/File:HK_food_yellow_noodle_March_2020_SS2.jpg>) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). The WebP derivative uses the same license. |
 | `water-spinach-red.webp` | Tu7uh | [Bayam Merah Topview.jpg](<https://commons.wikimedia.org/wiki/File:Bayam_Merah_Topview.jpg>) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0) |
 | `food-plastic-bags.webp` | Maksym Kozlenko | [Street vendor sells drinks in plastic bags.jpg](<https://commons.wikimedia.org/wiki/File:Street_vendor_sells_drinks_in_plastic_bags.jpg>) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). The WebP derivative uses the same license. |
+
+
+## Final demo ingredient photo additions
+
+These derivatives use a 320 ? 320 white canvas, resized and encoded as WebP. The listed ShareAlike license applies to the corresponding derivative.
+
+| Asset | Photographer | Source | License |
+| --- | --- | --- | --- |
+| `bagel.webp` | Evan-Amos | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Bagel-Plain-Alt.jpg) | Public domain (see source dedication) |
+| `croissant.webp` | JidGom | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Croissant.jpg) | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/) |
+| `maple-syrup.webp` | Miguel Andrade | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Maple_syrup.jpg) | Public domain (see source dedication) |
+| `raspberry.webp` | Ivar Leidus | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Raspberries_(Rubus_idaeus).jpg) | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) |
+| `sourdough-bread.webp` | Anasuyas | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Sourdough_bread.jpg) | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) |
+| `espresso.webp` | Takeaway | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Crema_espresso_Akha_Ama.jpg) | CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0) |
+| `fermented-fish-sauce.webp` | Mx. Granger | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lao_fish_sauce.jpg) | CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) |
+| `matcha-powder.webp` | Pinnaclematcha | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Matcha_powder.jpg) | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) |

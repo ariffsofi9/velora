@@ -118,6 +118,80 @@ void main() {
     },
   );
 
+  test('normal token acquisition accepts a valid bound token', () async {
+    final provider = WorkspaceInventoryFirebaseTokenProvider(
+      auth: auth,
+      projectId: _project,
+      currentSession: () => fixture.current,
+      now: () => _now,
+    );
+
+    final token = await provider.call(fixture.current!, forceRefresh: false);
+
+    expect(token, _token());
+    expect(user.requests, [false]);
+  });
+
+  test('normal token acquisition rejects an expired token', () async {
+    configure(account: _User(() async => _token({'exp': _seconds})));
+
+    final provider = WorkspaceInventoryFirebaseTokenProvider(
+      auth: auth,
+      projectId: _project,
+      currentSession: () => fixture.current,
+      now: () => _now,
+    );
+
+    expect(await provider.call(fixture.current!, forceRefresh: false), isNull);
+    expect(user.requests, [false]);
+    expect(fixture.client.requests, isEmpty);
+  });
+
+  test('normal token acquisition rejects an unverified user', () async {
+    configure(account: _User(() async => _token(), emailVerified: false));
+
+    final provider = WorkspaceInventoryFirebaseTokenProvider(
+      auth: auth,
+      projectId: _project,
+      currentSession: () => fixture.current,
+      now: () => _now,
+    );
+
+    expect(await provider.call(fixture.current!, forceRefresh: false), isNull);
+    expect(user.requests, isEmpty);
+    expect(fixture.client.requests, isEmpty);
+  });
+
+  test('normal token acquisition rejects a changed session', () async {
+    final began = Completer<void>();
+    final pending = Completer<String?>();
+
+    configure(
+      account: _User(() {
+        began.complete();
+        return pending.future;
+      }),
+    );
+
+    final provider = WorkspaceInventoryFirebaseTokenProvider(
+      auth: auth,
+      projectId: _project,
+      currentSession: () => fixture.current,
+      now: () => _now,
+    );
+
+    final captured = fixture.current!;
+    final result = provider.call(captured, forceRefresh: false);
+
+    await began.future;
+    fixture.current = null;
+    pending.complete(_token());
+
+    expect(await result, isNull);
+    expect(user.requests, [false]);
+    expect(fixture.client.requests, isEmpty);
+  });
+
   test('wrong Firebase project blocks before refresh', () async {
     configure(authProject: 'velora-73222');
     await expectRejected();

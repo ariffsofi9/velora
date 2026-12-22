@@ -31,6 +31,98 @@ void main() {
   }
 
   test(
+    'classified seasonings are required and optional rows never enter deduction',
+    () {
+      final base = {
+        'title': 'Test recipe',
+        'steps': ['Cook.'],
+        'whyRecommended': 'Uses stock.',
+        'ingredients': [ingredient(0.125, 'kg').toJson()],
+        'classification': {
+          'version': 1,
+          'seasonings': <int>[],
+          'optionalIngredients': [
+            {'name': 'Lime', 'quantity': 1, 'unit': 'pcs'},
+            {'name': 'Mint', 'quantity': 2, 'unit': 'g'},
+            {'name': 'Sesame', 'quantity': 1, 'unit': 'g'},
+          ],
+        },
+      };
+      final item = stock(1, 'kg');
+      final inventory = {item.id: item};
+      final recipe = SavedRecipeContent.parse(base);
+      expect(recipe.classification!.optionalIngredients, hasLength(3));
+      expect(
+        SavedRecipeContent.parse(recipe.toJson()).toJson(),
+        recipe.toJson(),
+      );
+      expect(previewRecipeAvailability(recipe, inventory, now).issues, isEmpty);
+      expect(
+        recipeStockOutPlan(recipe, inventory, now, 1)!.ingredients,
+        hasLength(1),
+      );
+      final withSalt = SavedRecipeContent.parse({
+        ...base,
+        'missingIngredients': [
+          {'name': 'Salt', 'quantity': 2, 'unit': 'g'},
+        ],
+        'classification': {
+          ...base['classification'] as Map,
+          'seasonings': [1],
+        },
+      });
+      expect(
+        previewRecipeAvailability(withSalt, inventory, now).issues,
+        contains(RecipeAvailability.missing),
+      );
+      expect(recipeStockOutPlan(withSalt, inventory, now, 1), isNull);
+      final salt = InventoryItem(
+        id: 'salt',
+        name: 'Salt',
+        category: 'Other',
+        quantity: 200,
+        unit: 'g',
+        imageUrl: '',
+        expiryDate: now.add(const Duration(days: 7)),
+        createdAt: now,
+      );
+      final matched = SavedRecipeContent.parse({
+        ...base,
+        'ingredients': [
+          ingredient(0.125, 'kg').toJson(),
+          {'itemId': salt.id, 'quantity': 2, 'unit': 'g'},
+        ],
+        'classification': {
+          ...base['classification'] as Map,
+          'seasonings': [1],
+        },
+      });
+      final available = {...inventory, salt.id: salt};
+      expect(
+        previewRecipeAvailability(matched, available, now).issues,
+        isEmpty,
+      );
+      final plan = recipeStockOutPlan(matched, available, now, 1)!;
+      expect(plan.ingredients.map((row) => row['itemId']), [item.id, salt.id]);
+      expect(plan.requirements.last, {'quantity': '2', 'unit': 'g'});
+      expect(
+        () => SavedRecipeContent.parse({
+          ...base,
+          'classification': {
+            ...base['classification'] as Map,
+            'optionalIngredients': List.filled(4, {
+              'name': 'Mint',
+              'quantity': 2,
+              'unit': 'g',
+            }),
+          },
+        }),
+        throwsFormatException,
+      );
+    },
+  );
+
+  test(
     'Cook Now only plans verified, sufficient stock and scales exact units',
     () {
       final recipe = SavedRecipeContent.parse({

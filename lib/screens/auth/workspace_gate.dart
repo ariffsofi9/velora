@@ -279,11 +279,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
       if (!mounted || revision != _revision || !identical(pilot, _pilot)) {
         return false;
       }
-      final requiresVerifiedEmail =
-          widget.joiningWithInvitation ||
-          offline ||
-          pilot?.policy.isRestricted == true;
-      if (requiresVerifiedEmail) {
+      {
         final verification = _verification ??=
             widget.ownerVerification ??
             FirebaseOwnerEmailVerification(
@@ -360,8 +356,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
             return false;
           }
           bound.requireCurrent();
-          if (requiresVerifiedEmail &&
-              auth.currentUser?.emailVerified != true) {
+          if (auth.currentUser?.emailVerified != true) {
             throw const WorkspaceResolutionException(
               WorkspaceFailure.sessionChanged,
             );
@@ -377,8 +372,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
             return false;
           }
           bound.requireCurrent();
-          if (requiresVerifiedEmail &&
-              auth.currentUser?.emailVerified != true) {
+          if (auth.currentUser?.emailVerified != true) {
             throw const WorkspaceResolutionException(
               WorkspaceFailure.sessionChanged,
             );
@@ -387,8 +381,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
       }
       bound.requireCurrent();
       if (workspace.uid != bound.uid ||
-          ((requiresVerifiedEmail || workspace.role != CafeRole.owner) &&
-              auth.currentUser?.emailVerified != true)) {
+          auth.currentUser?.emailVerified != true) {
         throw const WorkspaceResolutionException(
           WorkspaceFailure.sessionChanged,
         );
@@ -446,7 +439,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
         },
         '/workspace-home',
         bound,
-        requireVerifiedEmail: requiresVerifiedEmail || !session.isOwner,
+        requireVerifiedEmail: true,
       );
       return true;
     } on WorkspaceResolutionException catch (error) {
@@ -664,6 +657,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
     if (_showVerification) {
       return OwnerEmailVerificationPage(
         verification: _verification!,
+        autoSend: !widget.joiningWithInvitation,
         checkAndContinue: () => _resolve(fromVerificationPage: true),
       );
     }

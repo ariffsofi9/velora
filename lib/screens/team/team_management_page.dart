@@ -162,7 +162,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
         if (!initialIdentity.isCompleted &&
             workspace?.isActive == true &&
             user?.uid == workspace?.uid &&
-            (user?.emailVerified == true || workspace?.isOwner == true)) {
+            user?.emailVerified == true) {
           _rosterIdentityVerified = true;
           initialIdentity.complete();
           return;
@@ -376,8 +376,7 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
       return false;
     }
     final user = _auth.currentUser;
-    return user?.uid == session.uid &&
-        (user?.emailVerified == true || session.isOwner);
+    return user?.uid == session.uid && user?.emailVerified == true;
   }
 
   Future<void> _openInvitations(int binding, Future<TeamRoster> request) async {

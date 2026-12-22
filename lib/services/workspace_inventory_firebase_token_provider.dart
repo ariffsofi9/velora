@@ -54,24 +54,18 @@ final class WorkspaceInventoryFirebaseTokenProvider {
         session.uid != session.workspace.uid ||
         session.workspace.cafeId.isEmpty ||
         session.revision < 0 ||
-        (!session.emailVerified && !_allowsUnverifiedOwner(session)) ||
+        !session.emailVerified ||
         !session.matches(_currentSession())) {
       return null;
     }
     final user = _auth.currentUser;
-    return user?.uid == session.uid &&
-            (user?.emailVerified == true || _allowsUnverifiedOwner(session))
+    return user?.uid == session.uid && user?.emailVerified == true
         ? user
         : null;
   }
 
   // This is local admission only. The trusted backend verifies the signature,
   // current account status, and workspace authorization independently.
-  bool _allowsUnverifiedOwner(InventoryHttpsSession session) =>
-      _projectId == HttpsWorkspaceInventory.realProject &&
-      session.workspace.isOwner &&
-      !session.workspace.limitedOffline;
-
   bool _hasBoundClaims(
     String token,
     InventoryHttpsSession session,
@@ -102,9 +96,7 @@ final class WorkspaceInventoryFirebaseTokenProvider {
         claims['iss'] == 'https://securetoken.google.com/$_projectId' &&
         claims['sub'] == session.uid &&
         claims['email'] == email &&
-        (claims['email_verified'] == true ||
-            (claims['email_verified'] == false &&
-                _allowsUnverifiedOwner(session))) &&
+        claims['email_verified'] == true &&
         expiry is int &&
         expiry > now &&
         expiry <= 253402300799 &&

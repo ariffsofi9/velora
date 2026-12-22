@@ -237,6 +237,18 @@ class _BusinessSetupPageState extends State<BusinessSetupPage> {
       if (_recoveryRequired && recovery == null) {
         throw StateError(_recoveryUnavailable);
       }
+      final recoverySession = _recoverySession;
+      if (_recheckOnly && recoverySession != null) {
+        if (!await FirebaseOwnerEmailVerification(
+          session: recoverySession,
+        ).refreshVerified()) {
+          throw const WorkspaceProvisioningException(
+            WorkspaceProvisioningFailure.emailUnverified,
+            outcomeUncertain: false,
+          );
+        }
+        recoverySession.requireCurrent();
+      }
       var operationId = await recovery?.pending();
       if (!current()) return;
       if (operationId != null) setState(() => _creationUncertain = true);
