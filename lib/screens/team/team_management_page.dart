@@ -880,7 +880,7 @@ class _MemberRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Flexible(child: TeamRoleBadge(role: member.role)),
-            ?action,
+            action ?? const SizedBox(width: AppSpacing.minTouchTarget),
           ],
         ),
       ),

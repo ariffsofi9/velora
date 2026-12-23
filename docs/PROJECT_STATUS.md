@@ -2,13 +2,41 @@
 
 ## Current verified checkpoint
 
-V30 is the accepted Android release candidate. The release owner reported **13/13 physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. Approved UI/UX, functionality, architecture and security are **FULL LOCK**. Earlier APKs and results are historical checkpoints.
+On 23 December 2026, the project owner confirmed that V31 passed physical Android acceptance. V31 is the latest accepted APK baseline (version `1.0.0+31`). The Team Management alignment is **COMPLETED, PHYSICALLY ACCEPTED, APPROVED and FULL LOCK**. V30 is the previous accepted APK, with **13/13 owner-reported physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. All existing non-AI modules are **COMPLETED, APPROVED and FULL LOCK**, including their UI/UX, functionality, architecture, security and permissions.
 
 - APK: `VELORA-V30.apk`, `com.example.velora`, version `1.0.0+30`, SHA-256 `3FCB7FD8BFAE9B5A38C3FFA72EF9B0C8D56E7D8D25B6A61EFE7CE70F2B90AF23`. Local bytes matched. The archived build record reports Android min SDK 24, target SDK 36 and a verified signature. Physical results are user-confirmed.
 - Production control-plane readback confirmed Worker V66 `0e99fdb5-c6cd-4345-b7de-f09b9bd1cad9` at 100% on deployment `7c0a7655-0b0d-4b85-adb0-bbe82378c4ba`. Discover is enabled, Cook Now is set to production and all 18 binding records are present. The previous exact remote module SHA-256 is recorded under [production activation](#ai-diversity-and-reliability---production-activation). The active Ruleset is `51da4051-3d8a-4b76-9f2c-04150f9751cc`. Its source hash was rechecked. Older deployment metadata remains historical.
-- FC03-R4 is verified complete. Firestore went from **1,231 to 317** documents after **914/914** approved deletions. All 317 retained records, including the four additional records, were unchanged. Workspace roots went from **15 to 1** through removal of the 14 approved testing roots. Only Moka Cafe remains, with all **50 inventory items** preserved. Auth went from **5 to 2** accounts, with A003, A004 and A005 deleted and A001 Owner and A002 Staff unchanged. Ten guarded Firestore commits and three Auth delete requests were verified. No uncertain outcomes remain.
-- Next milestone is separately authorized Restaurant Demo work. Final GitHub synchronization and handover remain separately gated.
+- FC03-R4 is verified complete. Firestore went from **1,231 to 317** documents after **914/914** approved deletions. All 317 retained records, including the four additional records, were unchanged. Workspace roots went from **15 to 1** through removal of the 14 approved testing roots. At the FC03-R4 checkpoint, Moka Cafe was the sole remaining workspace and all **50 inventory items** were preserved. Auth went from **5 to 2** accounts, with A003, A004 and A005 deleted and A001 Owner and A002 Staff unchanged. Ten guarded Firestore commits and three Auth delete requests were verified. No uncertain outcomes remain.
+- Preserve the accepted Moka Cafe and Wood & Fire Restaurant demo setups, with 50 verified inventory ingredients per workspace (100 total) and owner-reported Staff and demo acceptance.
+- V31 Team Management alignment is implemented, tested, built, technically verified and physically accepted by the project owner. **DEFER** Final Architecture & Obsolete Cleanup and standalone Final Security & Regression Verification. Both are outside the immediate execution roadmap and remain incomplete. Retain targeted testing for future approved AI changes. FC03-R4 testing-data cleanup remains a separate verified completion. GitHub synchronization, final release and handover remain separately gated.
 - Readback, an offline test, a signed APK and operator-reported physical acceptance are separate evidence. Existing test suites were reused for documentation. Background push delivery and physical inspection of the Android recovery database remain unverified.
+
+### Team Management alignment verification
+
+Previously, rows without a Remove action omitted the trailing widget and shifted the role label. The local source now reserves the existing 48-logical-pixel action width with an empty slot. The Remove button, confirmation flow, invitation flow and workspace permissions retain their existing implementation.
+
+Offline verification passed targeted Dart formatting and analysis and 271 Team Management and Staff Invitation tests. Responsive widget cases cover phone and tablet widths, both themes, both locales and 1x and 2x text scale. The accepted V30 APK and protected repository files matched their pre-edit hashes. The owner confirmed physical acceptance on 23 December 2026.
+
+Rollback uses the seven pre-edit copies under `C:/Users/23000/AppData/Local/Temp/velora-team-alignment-_cuqsro4`. Restore only this batch's files when there are no later edits, then compare their SHA-256 values with `baseline.json`. The copies include the prior local Restaurant Demo documentation.
+
+### V31 Team Management APK
+
+V31 was built and technically verified for the Team Management alignment, with 271/271 targeted offline passes recorded before the build. The project owner subsequently confirmed physical acceptance on 23 December 2026. This supersedes the original build record's pending status. V31 is the latest accepted APK and V30 is the previous accepted APK.
+
+- Artifact: `C:/Users/23000/Downloads/VELORA-V31.apk` (72,590,485 bytes). SHA-256 `B993101732541B206D113D1E649201ABAF117C26B30F56E747AB15DB7E4E7D5F`.
+- Package `com.example.velora`, version name `1.0.0`, version code `31`, min SDK 24, target SDK 36, compile SDK 36. The APK contains the Flutter runtime and AOT app for `armeabi-v7a`, `arm64-v8a` and `x86_64`.
+- The manifest matched V30 apart from version code and had debugging disabled. APK Signature Scheme v2 verified and the single signing certificate matched V30, SHA-256 `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. This is the existing Android Debug signing identity used for release-build installation compatibility. Final signing review remains pending.
+- Flutter release used the archived V30 arguments with build number 31. It used `VELORA_FIREBASE_PROJECT=velora-73222`, `VELORA_FIRESTORE_INVENTORY=true` and `VELORA_COOK_NOW_QUALIFICATION=production`. Packaged Firebase resources identify `velora-73222`. Diagnostic, demo, staging, emulator and pilot overrides were omitted. Build arguments and source defaults establish the configuration. The build checks established package configuration. Physical acceptance is separately attributed to the project owner.
+- Reused the recorded 271 offline test passes after matching protected hashes and checking the approved one-line source diff at `881fbe8`. All 980 protected repository files and 8 previous APKs matched pre-build hashes. Only the six documentation files changed during the recorded build batch.
+- Recovery evidence and verified pre-build copies are under `C:/Users/23000/AppData/Local/Temp/velora-v31-build-x9f12tnr`. Restore the six documents from `before` for this batch's documentation rollback and confirm hashes using `baseline.json`. Prior APKs are preserved. Android may reject an in-place downgrade from V31 to V30. Protect application data and pending operations during device recovery.
+
+## Supervisor decision and remaining work - 23 December 2026
+
+AI enhancement is the sole remaining feature-development focus. The supervisor directed VELORA to go beyond inventory management by helping F&B businesses use available ingredients to produce commercially relevant food products and pursue profitability. Keep inventory-based recipe generation, with future emphasis on ingredient freshness, suitability and business relevance.
+
+**CANCEL** near-expiry ingredient prioritization as a future recommendation strategy. This supersedes the earlier preference for suitable near-expiry stock. Removal from source and production is pending. Preserve inventory expiry tracking, expiry alerts, stock management and existing safety validation, including exclusion of expired ingredients.
+
+Implementation awaits the project owner's complete supervisor feedback list and explicit approval. The direction authorizes no additional features, database fields, APIs, pricing models or architecture changes. Keep Groq as the sole AI provider, production Worker V66, Firestore, Firebase Authentication, SQLite recovery, Smart Cache, fixed 24-hour successful-generation quota enforcement and existing security contracts.
 
 ## Development history at a glance
 
@@ -1056,7 +1084,7 @@ Master Plan progression is V27 physical acceptance 8/10, local naming repair and
 
 <!-- VELORA-V64-AI-LOCK-20261223 -->
 
-## Current checkpoint - V64 AI acceptance and lock (23 December 2026)
+## Historical checkpoint - V64 AI acceptance and lock (23 December 2026)
 
 This checkpoint supersedes earlier AI deployment and acceptance status where they conflict. Historical decisions remain retained.
 
@@ -1065,7 +1093,7 @@ This checkpoint supersedes earlier AI deployment and acceptance status where the
 - Exact remote module SHA-256: CEE242866F20919BE1EBF383E923589D22480C9F856B2FE2CE0BE42906096619.
 - Verified: 18/18 exposed binding records, Durable Object metadata, additional modules and runtime configuration parity.
 - User-reported physical AI acceptance: 10/10 PASS using V27 APK and production V64.
-- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache.
+- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache. The 23 December 2026 supervisor decision supersedes near-expiry priority as a future strategy. Removal remains pending.
 - KEEP: Groq-only approved AI architecture, mandatory Owner verification, workspace isolation and existing security controls.
 - KEEP: Fixed 24-hour workspace quota of 20 successful generations; existing cache and failed-generation policy.
 - KEEP: V27 APK, SHA-256 4BBEF57E171BA0B0263E9434D599F73790E88971CB31442C718377B59540C3C1.
@@ -2108,3 +2136,11 @@ FC03-R4 deleted and verified 914 approved Firestore documents and 3 exact Auth u
 The batch preserves all database mechanisms and application source. Sequential readbacks are not globally atomic. The execution journal and recovery evidence are external to Git. Firestore backups do not restore original server metadata, and Auth metadata cannot restore original credentials or sessions. No automatic restoration is authorized.
 
 Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-FIREBASE-FC03R4-89eedb80-8545-4f4c-b0b2-e06099f737eb.
+
+### VELORA-RESTAURANT-DEMO-2026-12-23
+
+Wood & Fire Restaurant inventory population verified: 0 to 50 items, 50 initial stock movements and 50 creation activities. Moka inventory, movements and activities unchanged. Staff and physical demo acceptance remain separately verified milestones.
+
+Verification: 50/50 authenticated creations; 150 new inventory-related records; protected Moka collections unchanged; V30 APK and protected source hashes unchanged. No backend deployment or GitHub synchronization in this batch.
+
+Recovery: retained local manifest, before/after snapshots and mutation journal. No automatic deletion or rollback of production records.

@@ -1,15 +1,21 @@
 # VELORA — Working Instructions
 
-## Current decision control - V30
+## Current decision control - V31
 
-V30 is the accepted Android release candidate. The release owner reported **13/13 physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. Approved UI/UX, functionality, architecture and security are **FULL LOCK**. Earlier APKs and results are historical checkpoints.
+On 23 December 2026, the project owner confirmed that V31 passed physical Android acceptance. V31 is the latest accepted APK baseline (version `1.0.0+31`). The Team Management alignment is **COMPLETED, PHYSICALLY ACCEPTED, APPROVED and FULL LOCK**. V30 is the previous accepted APK, with **13/13 owner-reported physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. All existing non-AI modules are **COMPLETED, APPROVED and FULL LOCK**, including their UI/UX, functionality, architecture, security and permissions.
 
-- **LOCK / KEEP.** Preserve V30 and all approved behavior, including mandatory Owner and Staff verification, canonical workspace isolation, fixed 24-hour successful-generation quota, Smart Cache and original-operation recovery. The supported targets are Android phones and tablets. iOS and an FYP Web release are cancelled.
-- **REPLACE / MODIFY.** Use V30 as the release reference. V66 is the currently verified production Worker. Earlier APK, quota, provider and pending deployment statements are historical. The [Architecture decision registry](docs/ARCHITECTURE.md#major-decision-registry) maps changes to source and evidence.
-- **ADD / REMOVE / CANCEL.** Add only explicitly approved scope. Inventories and compatibility consumers must be traced before removal. Permanently cancelled features and tooling remain excluded. Data cleanup removes only the approved testing records and keeps every application mechanism.
-- **MERGE.** Preserve unrelated work. Repository synchronization remains manual and requires explicit approval. Local evidence and production metadata do not imply GitHub publication.
-- **DEFER.** FC03-R3 prepared the baseline. FC03-R4 execution and verification are complete, followed by separate Restaurant Demo and handover gates. The grey pressed-state clipping refinement remains deferred.
-- After each approved batch review all six existing documents, update affected current sections, preserve dated history, explain the previous and replacement decision, and record verification and rollback. Review the [current checkpoint](docs/PROJECT_STATUS.md#current-verified-checkpoint) and [current roadmap](docs/ROADMAP.md#current-finalization-order) before acting. Do not use an archived pending statement as present authorization.
+- **KEEP.** Preserve the accepted Moka Cafe and Wood & Fire Restaurant demo setups, with 50 verified inventory ingredients per workspace (100 total) and owner-reported Staff and demo acceptance.
+- **ACCEPTANCE.** `C:/Users/23000/Downloads/VELORA-V31.apk` (version `1.0.0+31`) has SHA-256 `B993101732541B206D113D1E649201ABAF117C26B30F56E747AB15DB7E4E7D5F`. The recorded 271/271 targeted tests and technical APK verification precede the owner-reported physical pass. See [V31 Team Management APK](docs/PROJECT_STATUS.md#v31-team-management-apk).
+- **DEFER.** Final Architecture & Obsolete Cleanup and standalone Final Security & Regression Verification. Both are outside the immediate execution roadmap and remain incomplete. Retain targeted testing for future approved AI changes. FC03-R4 testing-data cleanup remains a separate verified completion. The grey pressed-state clipping refinement, final release and handover remain deferred or separately gated.
+- **CHANGE CONTROL.** Work remains local. Repository synchronization requires explicit approval. Review all six existing documents after each approved batch and retain historical evidence. Use the [current checkpoint](docs/PROJECT_STATUS.md#current-verified-checkpoint), [roadmap](docs/ROADMAP.md#current-finalization-order) and [decision registry](docs/ARCHITECTURE.md#major-decision-registry) for present authorization. Earlier pending statements and implementation directions record prior checkpoints.
+
+### Supervisor direction - 23 December 2026
+
+AI enhancement is the sole remaining feature-development focus. The supervisor directed VELORA to go beyond inventory management by helping F&B businesses use available ingredients to produce commercially relevant food products and pursue profitability. Keep inventory-based recipe generation, with future emphasis on ingredient freshness, suitability and business relevance.
+
+**CANCEL** near-expiry ingredient prioritization as a future recommendation strategy. This supersedes the earlier preference for suitable near-expiry stock. Removal from source and production is pending. Preserve inventory expiry tracking, expiry alerts, stock management and existing safety validation, including exclusion of expired ingredients.
+
+Implementation awaits the project owner's complete supervisor feedback list and explicit approval. The direction authorizes no additional features, database fields, APIs, pricing models or architecture changes. Keep Groq as the sole AI provider, production Worker V66, Firestore, Firebase Authentication, SQLite recovery, Smart Cache, fixed 24-hour successful-generation quota enforcement and existing security contracts.
 
 ## 1. Project Overview
 
@@ -100,7 +106,7 @@ Owner and Staff functionality is approved and locked.
 Preserve:
 
 - Owner registration and direct Business Setup flow.
-- Owner email verification is mandatory. Local enforcement is implemented and production rollout remains pending.
+- Owner email verification is mandatory. The coordinated production rollout verified Owner and Staff email enforcement. The earlier pending rollout is historical.
 - UID-based workspace ownership.
 - Shared role-based Team Management.
 - Owner-controlled Staff invitations.
@@ -245,12 +251,7 @@ Keep familiar Malay names for Malaysian dishes and authentic or commonly recogni
 
 ### Current Discover AI Status
 
-- Approved provider architecture: Groq only.
-- Accepted application baseline: V22.
-- Remaining refinement and acceptance must follow the latest approved roadmap.
-- Historical HTTP 404 and Gemini runtime blockers must not be treated as current without fresh evidence.
-- Verify actual provider routing, recipe generation, Smart Cache, diversity, photos and related acceptance evidence before assigning completion.
-- Preserve existing working functionality and do not repeat completed repairs without a confirmed defect.
+Follow the supervisor direction above and the [current roadmap](docs/ROADMAP.md#current-finalization-order). V31 is the accepted Android baseline and V66 is the recorded production Worker. The V23 naming and deployment notes record historical scope.
 
 ## 10. Smart Cache and AI Quota
 
@@ -426,7 +427,7 @@ A pattern-based secret scan is not a complete Git history or credential audit.
 
 ## 17. Final Cleanup
 
-Perform scoped cleanup after relevant functionality is verified. Final repository cleanup follows remaining acceptance and global verification.
+Final Architecture & Obsolete Cleanup is deferred. The potential scope below is retained for a separately authorized batch.
 
 Cleanup scope includes:
 
@@ -449,7 +450,7 @@ Keep AGENTS.md, docs/PROJECT_STATUS.md, docs/ROADMAP.md and README.md accurate.
 
 `VELORA_PROGRESS.md` is absent from the repository. Keep project status in the existing documentation. The final cleanup pass removed only the unreferenced Dashboard style file and retained compatibility, recovery and test consumers.
 
-## 18. Latest verified implementation and acceptance checkpoint
+## 18. Historical V22 and V23 acceptance checkpoints
 
 V22 application source checkpoint: `80e7e7cbe3ee4b56ffe745d08aa37b80db7dd749` on `ariffsofi9/velora` main. The V22 GitHub checkpoint was synchronized. The recorded V22 outcomes are 6/6 physical Android checks and 271 regression passes. The separate user-confirmed inventory and offline consistency test recorded 10 passes and zero failures. See [Project Status](docs/PROJECT_STATUS.md) for attribution and limits.
 
@@ -465,7 +466,7 @@ The separately approved release candidate is `VELORA-V23.apk`, built from the is
 
 ## 19. Master plan and documentation maintenance
 
-[Roadmap](docs/ROADMAP.md) records completed milestones and the ordered on-hold work. FYP Report Writing remains open and is deferred until production completion, final APK, physical acceptance and handover. V23-A is the completed read-only audit. V23-B is the approved local AI repair and verification scope. V22 remains frozen outside that scope. GitHub synchronization, deployment and APK acceptance require separate approval. Treat documentation synchronization and eventual final-release synchronization as separate milestones.
+[Roadmap](docs/ROADMAP.md) records the owner-confirmed V31 acceptance and the AI feedback approval gate. FYP report writing remains open after final handover as authorized. V23-A and V23-B retain their historical audit and repair evidence. GitHub synchronization, deployment and final release remain separately gated.
 
 Update the relevant existing documents for every approved scope, architecture or progress change. Use AGENTS.md for constraints, Architecture for implementation and decision history, Project Status for evidence, Roadmap for milestones, Specification for mobile requirements, and README for the overview and setup.
 
@@ -508,7 +509,7 @@ Never invent progress, conceal errors or assume deployed runtime matches local s
 
 ## Strict UI/UX and Functional Lock Policy
 
-Production metadata verification confirmed the existing Worker version and bindings. V23 APK readiness remains blocked pending backend contract compatibility evidence. Permanent FULL LOCK applies to approved UI/UX, functionality and architecture, including active pages, navigation, themes, localization, assets, typography, animations, responsive layouts, authorization, backend contracts and data integrity. Final system verification is read-only for source, tests and configuration. Report confirmed defects before any separately approved repair.
+Production metadata verification recorded Worker V66 and its bindings. The V23 APK compatibility blocker belongs to the earlier release path. Permanent FULL LOCK applies to approved UI/UX, functionality and architecture, including active pages, navigation, themes, localization, assets, typography, animations, responsive layouts, authorization, backend contracts and data integrity. Final system verification is read-only for source, tests and configuration. Report confirmed defects before any separately approved repair.
 
 - All approved UI/UX and verified working functionality are LOCKED.
 - Modify only the exact issue or component explicitly authorized.
@@ -528,7 +529,7 @@ Production metadata verification confirmed the existing Worker version and bindi
 
 ### Current execution scope
 
-Approved V22 application development remains frozen under the full lock. V23-B authorizes the scoped AI repairs in existing files. Cleanup and subsequent release work require separate approval.
+All existing non-AI development is completed, approved and FULL LOCK. AI enhancement awaits the project owner's complete supervisor feedback list and explicit approval. Standalone cleanup and final security and regression verification are deferred.
 
 ## Strict Codebase Simplification Policy
 
@@ -1059,7 +1060,7 @@ Master Plan progression is V27 physical acceptance 8/10, local naming repair and
 
 <!-- VELORA-V64-AI-LOCK-20261223 -->
 
-## Current checkpoint - V64 AI acceptance and lock (23 December 2026)
+## Historical checkpoint - V64 AI acceptance and lock (23 December 2026)
 
 This checkpoint supersedes earlier AI deployment and acceptance status where they conflict. Historical decisions remain retained.
 
@@ -1068,7 +1069,7 @@ This checkpoint supersedes earlier AI deployment and acceptance status where the
 - Exact remote module SHA-256: CEE242866F20919BE1EBF383E923589D22480C9F856B2FE2CE0BE42906096619.
 - Verified: 18/18 exposed binding records, Durable Object metadata, additional modules and runtime configuration parity.
 - User-reported physical AI acceptance: 10/10 PASS using V27 APK and production V64.
-- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache.
+- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache. The 23 December 2026 supervisor decision supersedes near-expiry priority as a future strategy. Removal remains pending.
 - KEEP: Groq-only approved AI architecture, mandatory Owner verification, workspace isolation and existing security controls.
 - KEEP: Fixed 24-hour workspace quota of 20 successful generations; existing cache and failed-generation policy.
 - KEEP: V27 APK, SHA-256 4BBEF57E171BA0B0263E9434D599F73790E88971CB31442C718377B59540C3C1.
@@ -2100,3 +2101,11 @@ FC03-R4 deleted and verified 914 approved Firestore documents and 3 exact Auth u
 The batch preserves all database mechanisms and application source. Sequential readbacks are not globally atomic. The execution journal and recovery evidence are external to Git. Firestore backups do not restore original server metadata, and Auth metadata cannot restore original credentials or sessions. No automatic restoration is authorized.
 
 Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-FIREBASE-FC03R4-89eedb80-8545-4f4c-b0b2-e06099f737eb.
+
+### VELORA-RESTAURANT-DEMO-2026-12-23
+
+ADD: Approved Restaurant demo inventory data only. KEEP/LOCK: V30 application, architecture, authorization, Rules and existing Moka inventory.
+
+Verification: 50/50 authenticated creations; 150 new inventory-related records; protected Moka collections unchanged; V30 APK and protected source hashes unchanged. No backend deployment or GitHub synchronization in this batch.
+
+Recovery: retained local manifest, before/after snapshots and mutation journal. No automatic deletion or rollback of production records.

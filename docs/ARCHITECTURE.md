@@ -4,7 +4,7 @@ This document describes the current application design and the boundaries for pl
 
 ## Current approved architecture
 
-V30 is the accepted Android release candidate. The release owner reported **13/13 physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. Approved UI/UX, functionality, architecture and security are **FULL LOCK**. Earlier APKs and results are historical checkpoints.
+On 23 December 2026, the project owner confirmed that V31 passed physical Android acceptance. V31 is the latest accepted APK baseline (version `1.0.0+31`). The Team Management alignment is **COMPLETED, PHYSICALLY ACCEPTED, APPROVED and FULL LOCK**. V30 is the previous accepted APK, with **13/13 owner-reported physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. All existing non-AI modules are **COMPLETED, APPROVED and FULL LOCK**, including their UI/UX, functionality, architecture, security and permissions.
 
 | Layer | Production responsibility and source |
 | --- | --- |
@@ -31,6 +31,21 @@ V30 is the accepted Android release candidate. The release owner reported **13/1
 | V27 | REPLACE / KEEP | Mandatory Owner verification replaced the Owner exemption. Fixed 24-hour successful-generation accounting replaced both older UTC and Malaysia-day policies. Preserve a separate provider-attempt cap. | Published Rules, paired live Owner 200/401 and non-member 403, integrated Worker and quota checkpoints below. |
 | V28?V30 | ADD / MODIFY / LOCK | Diversity and recipe selection refinements and V30 client acceptance preserve Cook Now, strict validation, neutral photo fallback and locked UI. | Recorded V66 deployment and 471 prior backend checks. V30 13/13 operator-reported. Rotated-stock receipt recovery can be unavailable under legacy rollback. |
 | FC03-R3 | DEFER / KEEP | Testing-data removal prepared against qualified baseline. Preserve all mechanisms, 317 retained documents and protected accounts. | Evidence-backed baseline and verified FC03-R4 closure. See [Project Status](PROJECT_STATUS.md#current-verified-checkpoint). |
+| Final demos | KEEP | The release owner accepted Moka Cafe and Wood & Fire Restaurant, each with 50 inventory ingredients. | FC03-R4 and Restaurant Demo evidence below. |
+| Verified Members alignment | MODIFY / KEEP | Replaced the omitted trailing child with an empty slot using the existing minimum touch target width. The shared row flex aligns both role labels to the same leading edge. | `lib/screens/team/team_management_page.dart` only. Existing action eligibility and callbacks are preserved. The project owner confirmed physical acceptance on V31. |
+| V31 APK | ACCEPT / LOCK | Build 31 replaces V30 as the accepted APK baseline. Verified Members alignment is complete and FULL LOCK. V30 remains the previous accepted APK. | 271/271 targeted tests, technical APK verification and owner-reported physical acceptance are separate records. [V31 evidence](PROJECT_STATUS.md#v31-team-management-apk). |
+| Supervisor consultation, 23 December 2026 | CANCEL / KEEP | Replace near-expiry priority as a future strategy with inventory-based recommendations emphasizing freshness, suitability and business relevance. | Source and production removal pending. Existing expiry safety, runtime and persistence contracts remain in force. |
+| Finalization, 23 December 2026 | DEFER | Remove Final Architecture & Obsolete Cleanup and standalone Final Security & Regression Verification from immediate execution. | Both remain incomplete. FC03-R4 is completed and targeted AI verification remains required. |
+
+### Approved AI direction - 23 December 2026
+
+AI enhancement is the sole remaining feature-development focus. The supervisor directed VELORA to go beyond inventory management by helping F&B businesses use available ingredients to produce commercially relevant food products and pursue profitability. Keep inventory-based recipe generation, with future emphasis on ingredient freshness, suitability and business relevance.
+
+**CANCEL** near-expiry ingredient prioritization as a future recommendation strategy. This supersedes the earlier preference for suitable near-expiry stock. Removal from source and production is pending. Preserve inventory expiry tracking, expiry alerts, stock management and existing safety validation, including exclusion of expired ingredients.
+
+Implementation awaits the project owner's complete supervisor feedback list and explicit approval. The direction authorizes no additional features, database fields, APIs, pricing models or architecture changes. Keep Groq as the sole AI provider, production Worker V66, Firestore, Firebase Authentication, SQLite recovery, Smart Cache, fixed 24-hour successful-generation quota enforcement and existing security contracts.
+
+Preserve the accepted Moka Cafe and Wood & Fire Restaurant demo setups, with 50 verified inventory ingredients per workspace (100 total) and owner-reported Staff and demo acceptance. `C:/Users/23000/Downloads/VELORA-V31.apk` (version `1.0.0+31`) has SHA-256 `B993101732541B206D113D1E649201ABAF117C26B30F56E747AB15DB7E4E7D5F`.
 
 The superseded architecture baseline and dated records below remain historical evidence.
 
@@ -156,7 +171,7 @@ by that checkpoint. The runtime cache was excluded.
 
 No cancelled feature may be restored without explicit Owner approval.
 
-## Approved AI architecture and unresolved functionality
+## Historical V23 AI architecture and unresolved functionality
 
 The Worker routes generation to Groq only and configures model `openai/gpt-oss-20b`. V22 already selects expiry-aware inventory context, validates structured results against usable stock, keeps valid sibling recipes, and uses local recipe photo matching with a neutral fallback. Smart Cache can reuse eligible workspace-session results without a provider call, and workspace recipe history supports diversity. The separate counters track issued tickets, admitted provider slots and successful recipes. V22 caps issued tickets at 40 per user and 60 per workspace, and admitted slots and successful recipes at 20 per user and 30 per workspace each. A normal admitted cache miss uses one provider slot and can return up to three successful recipes. The day resets at 00:00 UTC / 08:00 MYT. An exact limit of 20 daily generations remains a V23 requirement.
 
@@ -1313,7 +1328,7 @@ Master Plan progression is V27 physical acceptance 8/10, local naming repair and
 
 <!-- VELORA-V64-AI-LOCK-20261223 -->
 
-## Current checkpoint - V64 AI acceptance and lock (23 December 2026)
+## Historical checkpoint - V64 AI acceptance and lock (23 December 2026)
 
 This checkpoint supersedes earlier AI deployment and acceptance status where they conflict. Historical decisions remain retained.
 
@@ -1322,7 +1337,7 @@ This checkpoint supersedes earlier AI deployment and acceptance status where the
 - Exact remote module SHA-256: CEE242866F20919BE1EBF383E923589D22480C9F856B2FE2CE0BE42906096619.
 - Verified: 18/18 exposed binding records, Durable Object metadata, additional modules and runtime configuration parity.
 - User-reported physical AI acceptance: 10/10 PASS using V27 APK and production V64.
-- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache.
+- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache. The 23 December 2026 supervisor decision supersedes near-expiry priority as a future strategy. Removal remains pending.
 - KEEP: Groq-only approved AI architecture, mandatory Owner verification, workspace isolation and existing security controls.
 - KEEP: Fixed 24-hour workspace quota of 20 successful generations; existing cache and failed-generation policy.
 - KEEP: V27 APK, SHA-256 4BBEF57E171BA0B0263E9434D599F73790E88971CB31442C718377B59540C3C1.
@@ -2357,3 +2372,11 @@ FC03-R4 deleted and verified 914 approved Firestore documents and 3 exact Auth u
 The batch preserves all database mechanisms and application source. Sequential readbacks are not globally atomic. The execution journal and recovery evidence are external to Git. Firestore backups do not restore original server metadata, and Auth metadata cannot restore original credentials or sessions. No automatic restoration is authorized.
 
 Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-FIREBASE-FC03R4-89eedb80-8545-4f4c-b0b2-e06099f737eb.
+
+### VELORA-RESTAURANT-DEMO-2026-12-23
+
+Restaurant population reused authenticated inventory creation. Each creation produced an inventory item, initial stock movement and activity record through the existing atomic mutation contract. No architecture changes.
+
+Verification: 50/50 authenticated creations; 150 new inventory-related records; protected Moka collections unchanged; V30 APK and protected source hashes unchanged. No backend deployment or GitHub synchronization in this batch.
+
+Recovery: retained local manifest, before/after snapshots and mutation journal. No automatic deletion or rollback of production records.

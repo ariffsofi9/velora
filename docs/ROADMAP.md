@@ -4,14 +4,23 @@ Android smartphones are the primary platform. Android tablets are supported and 
 
 ## Current finalization order
 
-V30 is the accepted Android release candidate. The release owner reported **13/13 physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. Approved UI/UX, functionality, architecture and security are **FULL LOCK**. Earlier APKs and results are historical checkpoints.
+On 23 December 2026, the project owner confirmed that V31 passed physical Android acceptance. V31 is the latest accepted APK baseline (version `1.0.0+31`). The Team Management alignment is **COMPLETED, PHYSICALLY ACCEPTED, APPROVED and FULL LOCK**. V30 is the previous accepted APK, with **13/13 owner-reported physical checks passed**, including smartphone and tablet layout, Cook Now and Owner/Staff permissions. All existing non-AI modules are **COMPLETED, APPROVED and FULL LOCK**, including their UI/UX, functionality, architecture, security and permissions.
 
-1. FC03-R4 cleanup and retained-state verification completed.
-2. Complete the separately approved Restaurant Demo work using the existing catalog and approved fallback. Keep Moka Cafe and its 50 inventory items intact.
-3. Reconcile final evidence and obtain explicit approval before staging, committing or pushing a GitHub checkpoint.
-4. Complete the final FYP APK handover and then resume FYP report writing as authorized. Preserve the accepted binary and recorded acceptance.
+`C:/Users/23000/Downloads/VELORA-V31.apk` (version `1.0.0+31`) has SHA-256 `B993101732541B206D113D1E649201ABAF117C26B30F56E747AB15DB7E4E7D5F`. The recorded 271/271 targeted tests and technical APK verification precede the owner-reported physical pass. See [V31 Team Management APK](PROJECT_STATUS.md#v31-team-management-apk).
 
-Production security and AI activation, the V30 APK and its 13/13 operator-reported acceptance are completed checkpoints. FC03-R3 is baseline preparation. FC03-R4 deletion and retained-state readback are verified. [Project Status](PROJECT_STATUS.md#current-verified-checkpoint) is the current evidence index.
+FC03-R4 cleanup and retained-state verification are complete. Preserve the accepted Moka Cafe and Wood & Fire Restaurant demo setups, with 50 verified inventory ingredients per workspace (100 total) and owner-reported Staff and demo acceptance.
+
+### Sole remaining feature-development focus
+
+AI enhancement is the sole remaining feature-development focus. The supervisor directed VELORA to go beyond inventory management by helping F&B businesses use available ingredients to produce commercially relevant food products and pursue profitability. Keep inventory-based recipe generation, with future emphasis on ingredient freshness, suitability and business relevance.
+
+**CANCEL** near-expiry ingredient prioritization as a future recommendation strategy. This supersedes the earlier preference for suitable near-expiry stock. Removal from source and production is pending. Preserve inventory expiry tracking, expiry alerts, stock management and existing safety validation, including exclusion of expired ingredients.
+
+Implementation awaits the project owner's complete supervisor feedback list and explicit approval. The direction authorizes no additional features, database fields, APIs, pricing models or architecture changes. Keep Groq as the sole AI provider, production Worker V66, Firestore, Firebase Authentication, SQLite recovery, Smart Cache, fixed 24-hour successful-generation quota enforcement and existing security contracts.
+
+Once the project owner supplies and approves the complete list, scope the AI batch and verify the approved changes with targeted testing.
+
+**DEFER** Final Architecture & Obsolete Cleanup and standalone Final Security & Regression Verification. Both are outside the immediate execution roadmap and remain incomplete. Retain targeted testing for future approved AI changes. FC03-R4 testing-data cleanup remains a separate verified completion. GitHub synchronization, final release and handover remain separately gated. FYP report writing remains open after handover as authorized. [Project Status](PROJECT_STATUS.md#current-verified-checkpoint) records the current evidence.
 
 ## Master Plan evolution
 
@@ -669,7 +678,7 @@ Master Plan progression is V27 physical acceptance 8/10, local naming repair and
 
 <!-- VELORA-V64-AI-LOCK-20261223 -->
 
-## Current checkpoint - V64 AI acceptance and lock (23 December 2026)
+## Historical checkpoint - V64 AI acceptance and lock (23 December 2026)
 
 This checkpoint supersedes earlier AI deployment and acceptance status where they conflict. Historical decisions remain retained.
 
@@ -678,7 +687,7 @@ This checkpoint supersedes earlier AI deployment and acceptance status where the
 - Exact remote module SHA-256: CEE242866F20919BE1EBF383E923589D22480C9F856B2FE2CE0BE42906096619.
 - Verified: 18/18 exposed binding records, Durable Object metadata, additional modules and runtime configuration parity.
 - User-reported physical AI acceptance: 10/10 PASS using V27 APK and production V64.
-- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache.
+- LOCK: AI generation, natural genuine recipe naming, recipe accuracy, ingredient quantities, method, photo/fallback, near-expiry priority, readiness, quota and Smart Cache. The 23 December 2026 supervisor decision supersedes near-expiry priority as a future strategy. Removal remains pending.
 - KEEP: Groq-only approved AI architecture, mandatory Owner verification, workspace isolation and existing security controls.
 - KEEP: Fixed 24-hour workspace quota of 20 successful generations; existing cache and failed-generation policy.
 - KEEP: V27 APK, SHA-256 4BBEF57E171BA0B0263E9434D599F73790E88971CB31442C718377B59540C3C1.
@@ -1737,3 +1746,11 @@ FC03-R4 deleted and verified 914 approved Firestore documents and 3 exact Auth u
 The batch preserves all database mechanisms and application source. Sequential readbacks are not globally atomic. The execution journal and recovery evidence are external to Git. Firestore backups do not restore original server metadata, and Auth metadata cannot restore original credentials or sessions. No automatic restoration is authorized.
 
 Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-FIREBASE-FC03R4-89eedb80-8545-4f4c-b0b2-e06099f737eb.
+
+### VELORA-RESTAURANT-DEMO-2026-12-23
+
+Restaurant Demo inventory population completed. Restaurant Staff readiness and physical demo verification remain pending where not independently confirmed. At that checkpoint, Final Architecture & Obsolete Cleanup was planned after demo readiness. The 23 December 2026 supervisor reconciliation supersedes that sequence and defers the batch.
+
+Verification: 50/50 authenticated creations; 150 new inventory-related records; protected Moka collections unchanged; V30 APK and protected source hashes unchanged. No backend deployment or GitHub synchronization in this batch.
+
+Recovery: retained local manifest, before/after snapshots and mutation journal. No automatic deletion or rollback of production records.
