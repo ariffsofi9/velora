@@ -39,6 +39,8 @@ const _fields = <String, List<String>>{
     'ingredients',
     'portions',
     'requirements',
+    'menuId',
+    'expectedMenuVersion',
   ],
   'create': [
     'idempotencyKey',
@@ -147,13 +149,37 @@ String mutationJournalCanonicalJson(
     _bad();
   }
   final required = fields.where(
-    (key) =>
-        !['reason', 'portions', 'requirements', 'movementUnit'].contains(key),
+    (key) => ![
+      'reason',
+      'portions',
+      'requirements',
+      'movementUnit',
+      'menuId',
+      'expectedMenuVersion',
+    ].contains(key),
   );
   if (required.any((key) => !request.containsKey(key))) _bad();
   if (operation == 'recipe-stock-out') {
     final items = recipeStockOutItems(request);
-    if (request.containsKey('portions') ||
+    final menuBased =
+        request.containsKey('menuId') ||
+        request.containsKey('expectedMenuVersion');
+    if (menuBased) {
+      final id = request['menuId'];
+      final portions = request['portions'];
+      if (id is! String ||
+          !_id(id) ||
+          id.length > 123 ||
+          id.contains('%') ||
+          RegExp(r'^__.*__$').hasMatch(id) ||
+          !_int(request['expectedMenuVersion'], 1) ||
+          portions is! int ||
+          portions < 1 ||
+          portions > 20 ||
+          request.containsKey('requirements')) {
+        _bad();
+      }
+    } else if (request.containsKey('portions') ||
         request.containsKey('requirements')) {
       final portions = request['portions'];
       final encoded = request['requirements'];

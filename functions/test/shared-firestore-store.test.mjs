@@ -581,20 +581,32 @@ test('Saved Recipes lifecycle patch masks preserve immutable content and restore
   const doc = f.fake.snapshot()[savedPath(first)];
   assert.deepEqual(doc.recipe, original.recipe); assert.deepEqual(doc.createdAt, original.createdAt);
   assert.deepEqual(doc.archivedAt, doc.updatedAt); assert.equal(doc.archivedBy, 'owner');
-  for (const action of ['archive', 'restore']) {
-    const count = commits(f).length;
-    await assert.rejects(f.recipes('lifecycle', savedLifecycle(archived, action, `staff-${action}-0001`), 'staff'), savedFailure('permission-denied'));
-    assert.equal(commits(f).length, count);
-  }
+  const count = commits(f).length;
+  await assert.rejects(
+    f.recipes('lifecycle',
+      savedLifecycle(archived, 'archive', 'staff-archive-0001'),
+      'staff'),
+    savedFailure('failed-precondition')
+  );
+  assert.equal(commits(f).length, count);
   const duplicate = await f.recipes('save', savedInput('archived-save-0001'), 'staff');
   assert.equal(duplicate.outcome, 'existing-archived');
   assert.equal((await f.recipes('get', {recipeId: first.recipeId}, 'staff')).item.isArchived, true);
-  const restored = await f.recipes('lifecycle', savedLifecycle(archived, 'restore', 'restore-saved-0001'));
+  const restored = await f.recipes('lifecycle',
+    savedLifecycle(archived, 'restore', 'restore-saved-0001'),
+    'staff');
   assert.equal(restored.version, 3); assert.equal(restored.isArchived, false);
   const restorePatch = commits(f).at(-1).body.writes[0];
   assert.deepEqual(restorePatch.update.fields.archivedAt, {nullValue: null});
   assert.ok(restorePatch.updateMask.fieldPaths.includes('`archivedAt`'));
-  assert.equal(f.fake.snapshot()[savedPath(first)].archivedBy, null);
+  const restoredDoc = f.fake.snapshot()[savedPath(first)];
+  assert.equal(restoredDoc.archivedBy, null);
+  assert.equal(restoredDoc.archivedAt, null);
+  assert.equal(restoredDoc.updatedBy, 'staff');
+  assert.equal(restoredDoc.isArchived, false);
+  assert.deepEqual(restoredDoc.recipe, original.recipe);
+  assert.deepEqual(restoredDoc.createdAt, original.createdAt);
+  assert.equal(restoredDoc.createdBy, original.createdBy);
   const beforeReplay = f.fake.snapshot();
   assert.deepEqual(await f.recipes('lifecycle', savedLifecycle(first)), {...archived, replayed: true});
   assert.deepEqual(f.fake.snapshot(), beforeReplay);
@@ -798,4 +810,722 @@ test('Saved Recipes query uses existing closed/read-before-write transaction saf
   }), storeFailure(false));
   assert.equal(commits(f).length, count);
   assert.equal(f.fake.calls.filter(c => c.method === 'runQuery').length, 0);
+});
+
+
+test('Saved Recipes approved Staff unsave and undo preserve immutable content', async () => {
+  const f = savedFixture();
+  const first = await f.recipes('save', savedInput());
+  const original = f.fake.snapshot()[savedPath(first)];
+
+  const archiveKey = 'staff-unsave-operation-0001';
+  const restoreKey = 'staff-restore-operation-0001';
+
+  const archived = await f.recipes(
+    'lifecycle',
+    savedLifecycle(first, 'archive', archiveKey),
+    'staff'
+  );
+
+  assert.equal(archived.version, 2);
+  assert.equal(archived.isArchived, true);
+
+  const archivedDoc = f.fake.snapshot()[savedPath(first)];
+
+  assert.equal(archivedDoc.archivedBy, 'staff');
+  assert.equal(archivedDoc.updatedBy, 'staff');
+  assert.deepEqual(archivedDoc.recipe, original.recipe);
+  assert.deepEqual(archivedDoc.createdAt, original.createdAt);
+  assert.equal(archivedDoc.createdBy, original.createdBy);
+
+  const restored = await f.recipes(
+    'lifecycle',
+    savedLifecycle(archived, 'restore', restoreKey),
+    'staff'
+  );
+
+  assert.equal(restored.version, 3);
+  assert.equal(restored.isArchived, false);
+
+  const restoredDoc = f.fake.snapshot()[savedPath(first)];
+
+  assert.equal(restoredDoc.archivedBy, null);
+  assert.equal(restoredDoc.archivedAt, null);
+  assert.equal(restoredDoc.updatedBy, 'staff');
+  assert.deepEqual(restoredDoc.recipe, original.recipe);
+  assert.deepEqual(restoredDoc.createdAt, original.createdAt);
+  assert.equal(restoredDoc.createdBy, original.createdBy);
+
+  const beforeReplay = f.fake.snapshot();
+
+  assert.deepEqual(
+    await f.recipes(
+      'lifecycle',
+      savedLifecycle(archived, 'restore', restoreKey),
+      'staff'
+    ),
+    {...restored, replayed: true}
+  );
+
+  assert.deepEqual(f.fake.snapshot(), beforeReplay);
+});
+
+function salesQueryFixture() {
+  return fixture();
+}
+
+const salesQueryId = ch => ch.repeat(64);
+
+const salesQueryInput = overrides => ({
+  start: '2026-12-01',
+  end: '2026-12-31',
+  limit: 2,
+  afterDate: null,
+  afterId: null,
+  ...overrides,
+});
+
+const salesQueryRow = (f, ch, date, overrides = {}) => ({
+  document: f.fake.doc(
+    `cafes/cafe/sales_events/${salesQueryId(ch)}`,
+    {
+      cafeId: 'cafe',
+      schemaVersion: 1,
+      eventId: salesQueryId(ch),
+      type: 'sale',
+      businessDate: date,
+      ...overrides,
+    }
+  ),
+});
+
+test('Sales Query uses workspace parent and inclusive monthly bounds', async () => {
+  const f = salesQueryFixture();
+
+  f.fake.hooks.runQuery = () => f.fake.json([
+    salesQueryRow(f, 'f', '2026-12-01'),
+    salesQueryRow(f, 'a', '2026-12-31'),
+  ]);
+
+  const rows = await f.store.runReadOnlyTransaction(
+    tx => tx.salesEvents('cafe', salesQueryInput())
+  );
+
+  assert.deepEqual(
+    rows.map(r => r.id),
+    [salesQueryId('f'), salesQueryId('a')]
+  );
+
+  const call = f.fake.calls.find(c => c.method === 'runQuery');
+  const q = call.body.structuredQuery;
+
+  assert.ok(call.url.endsWith('/cafes/cafe:runQuery'));
+  assert.deepEqual(q.from, [{collectionId: 'sales_events'}]);
+  assert.equal(q.limit, 2);
+
+  assert.deepEqual(q.orderBy, [
+    {field: {fieldPath: 'businessDate'}, direction: 'ASCENDING'},
+    {field: {fieldPath: '__name__'}, direction: 'ASCENDING'},
+  ]);
+
+  assert.deepEqual(q.where, {
+    compositeFilter: {
+      op: 'AND',
+      filters: [
+        {fieldFilter: {
+          field: {fieldPath: 'businessDate'},
+          op: 'GREATER_THAN_OR_EQUAL',
+          value: {stringValue: '2026-12-01'},
+        }},
+        {fieldFilter: {
+          field: {fieldPath: 'businessDate'},
+          op: 'LESS_THAN_OR_EQUAL',
+          value: {stringValue: '2026-12-31'},
+        }},
+      ],
+    },
+  });
+
+  assert.equal(q.startAt, undefined);
+  assert.equal(commits(f).length, 0);
+});
+
+test('Sales Query uses date and document cursor together', async () => {
+  const f = salesQueryFixture();
+
+  f.fake.hooks.runQuery = () => f.fake.json([
+    salesQueryRow(f, 'b', '2026-12-10'),
+    salesQueryRow(f, 'a', '2026-12-11'),
+  ]);
+
+  const rows = await f.store.runReadOnlyTransaction(
+    tx => tx.salesEvents('cafe', salesQueryInput({
+      afterDate: '2026-12-10',
+      afterId: salesQueryId('a'),
+    }))
+  );
+
+  assert.equal(rows.length, 2);
+
+  const q = f.fake.calls.find(
+    c => c.method === 'runQuery'
+  ).body.structuredQuery;
+
+  assert.deepEqual(q.startAt, {
+    values: [
+      {stringValue: '2026-12-10'},
+      {referenceValue:
+        `${root}/cafes/cafe/sales_events/${salesQueryId('a')}`},
+    ],
+    before: false,
+  });
+
+  assert.equal(commits(f).length, 0);
+});
+
+test('Sales Query preserves reversal event identity', async () => {
+  const f = salesQueryFixture();
+
+  f.fake.hooks.runQuery = () => f.fake.json([
+    salesQueryRow(f, 'a', '2026-12-10'),
+    salesQueryRow(f, 'b', '2026-12-10', {type: 'reversal'}),
+  ]);
+
+  const rows = await f.store.runReadOnlyTransaction(
+    tx => tx.salesEvents('cafe', salesQueryInput())
+  );
+
+  assert.deepEqual(rows.map(r => r.data.type), ['sale', 'reversal']);
+  assert.equal(commits(f).length, 0);
+});
+
+test('Sales Query accepts bounded maximum and detaches input', async () => {
+  const f = salesQueryFixture();
+  const input = salesQueryInput({limit: 101});
+
+  f.fake.hooks.runQuery = () => f.fake.json([]);
+
+  const rows = await f.store.runReadOnlyTransaction(async tx => {
+    const pending = tx.salesEvents('cafe', input);
+    input.limit = 999;
+    input.start = '2020-01-01';
+    input.afterId = 'bad';
+    return pending;
+  });
+
+  assert.deepEqual(rows, []);
+
+  const q = f.fake.calls.find(
+    c => c.method === 'runQuery'
+  ).body.structuredQuery;
+
+  assert.equal(q.limit, 101);
+  assert.equal(q.where.compositeFilter.filters[0]
+    .fieldFilter.value.stringValue, '2026-12-01');
+
+  assert.equal(commits(f).length, 0);
+});
+
+for (const [label, patch] of [
+  ['zero limit', {limit: 0}],
+  ['overflow limit', {limit: 102}],
+  ['fractional limit', {limit: 1.5}],
+  ['invalid calendar date', {start: '2026-12-32'}],
+  ['invalid leap date', {start: '2026-02-29', end: '2026-02-29'}],
+  ['reversed range', {start: '2026-12-31', end: '2026-12-01'}],
+  ['cross-month range', {end: '2027-01-01'}],
+  ['partial cursor date', {afterDate: '2026-12-10'}],
+  ['partial cursor ID', {afterId: salesQueryId('a')}],
+  ['invalid cursor ID', {afterDate: '2026-12-10', afterId: '../other'}],
+  ['cursor outside range', {afterDate: '2026-11-30', afterId: salesQueryId('a')}],
+  ['collection override', {collectionId: 'inventory'}],
+]) {
+  test(`Sales Query rejects ${label} before query dispatch`, async () => {
+    const f = salesQueryFixture();
+
+    await assert.rejects(
+      f.store.runTransaction(tx => {
+        assert.throws(
+          () => tx.salesEvents('cafe', salesQueryInput(patch)),
+          storeFailure(false)
+        );
+      }),
+      storeFailure(false)
+    );
+
+    assert.equal(commits(f).length, 0);
+    assert.equal(
+      f.fake.calls.filter(c => c.method === 'runQuery').length,
+      0
+    );
+  });
+}
+
+for (const mode of [
+  'foreign-workspace-path',
+  'foreign-project',
+  'foreign-workspace-data',
+  'nested-document',
+  'invalid-event-id',
+  'event-id-mismatch',
+  'invalid-schema',
+  'metadata-event',
+  'invalid-date',
+  'outside-month',
+  'duplicate',
+  'unsorted-date',
+  'unsorted-same-date',
+  'overflow',
+  'cursor-replay',
+  'malformed-codec',
+]) {
+  test(`Sales Query rejects ${mode} response without writes`, async () => {
+    const f = salesQueryFixture();
+
+    f.fake.hooks.runQuery = () => {
+      let rows = [
+        salesQueryRow(f, 'b', '2026-12-10'),
+        salesQueryRow(f, 'c', '2026-12-11'),
+      ];
+
+      switch (mode) {
+        case 'foreign-workspace-path':
+          rows[0].document.name =
+            `${root}/cafes/other/sales_events/${salesQueryId('b')}`;
+          break;
+        case 'foreign-project':
+          rows[0].document.name =
+            rows[0].document.name.replace(projectId, 'velora-73222');
+          break;
+        case 'foreign-workspace-data':
+          rows[0] = salesQueryRow(f, 'b', '2026-12-10', {cafeId: 'other'});
+          break;
+        case 'nested-document':
+          rows[0].document.name += '/nested/child';
+          break;
+        case 'invalid-event-id':
+          rows[0].document.name = `${root}/cafes/cafe/sales_events/bad`;
+          break;
+        case 'event-id-mismatch':
+          rows[0] = salesQueryRow(f, 'b', '2026-12-10', {
+            eventId: salesQueryId('d'),
+          });
+          break;
+        case 'invalid-schema':
+          rows[0] = salesQueryRow(f, 'b', '2026-12-10', {schemaVersion: 2});
+          break;
+        case 'metadata-event':
+          rows[0] = salesQueryRow(f, 'b', '2026-12-10', {type: 'menu_identity'});
+          break;
+        case 'invalid-date':
+          rows[0] = salesQueryRow(f, 'b', '2026-12-00');
+          break;
+        case 'outside-month':
+          rows[0] = salesQueryRow(f, 'b', '2026-11-30');
+          break;
+        case 'duplicate':
+          rows[1] = rows[0];
+          break;
+        case 'unsorted-date':
+          rows.reverse();
+          break;
+        case 'unsorted-same-date':
+          rows = [
+            salesQueryRow(f, 'c', '2026-12-10'),
+            salesQueryRow(f, 'b', '2026-12-10'),
+          ];
+          break;
+        case 'overflow':
+          rows.push(salesQueryRow(f, 'd', '2026-12-12'));
+          break;
+        case 'cursor-replay':
+          rows[0] = salesQueryRow(f, 'a', '2026-12-10');
+          break;
+        case 'malformed-codec':
+          rows[1].document.fields.quantity = {
+            integerValue: '9007199254740992',
+          };
+          break;
+      }
+
+      return f.fake.json(rows);
+    };
+
+    const input = salesQueryInput(
+      mode === 'cursor-replay'
+        ? {afterDate: '2026-12-10', afterId: salesQueryId('a')}
+        : {}
+    );
+
+    await assert.rejects(
+      f.store.runReadOnlyTransaction(
+        tx => tx.salesEvents('cafe', input)
+      ),
+      storeFailure(false)
+    );
+
+    assert.equal(commits(f).length, 0);
+  });
+}
+
+test('Sales Query native index rejection never becomes empty analytics', async () => {
+  const f = salesQueryFixture();
+
+  f.fake.hooks.runQuery = () =>
+    f.fake.nativeError(400, 'FAILED_PRECONDITION');
+
+  await assert.rejects(
+    f.store.runReadOnlyTransaction(
+      tx => tx.salesEvents('cafe', salesQueryInput())
+    ),
+    storeFailure(false)
+  );
+
+  assert.equal(begins(f).length, 1);
+  assert.equal(commits(f).length, 0);
+  assert.equal(f.sleeps.length, 0);
+});
+
+test('Sales Query cannot run after staged mutation', async () => {
+  const f = salesQueryFixture();
+
+  await assert.rejects(
+    f.store.runTransaction(async tx => {
+      tx.create('cafes/cafe/inventory/synthetic', {quantity: 1});
+      await tx.salesEvents('cafe', salesQueryInput());
+    }),
+    storeFailure(false)
+  );
+
+  assert.equal(commits(f).length, 0);
+  assert.equal(
+    f.fake.calls.filter(c => c.method === 'runQuery').length,
+    0
+  );
+});
+
+test('Sales Query cannot reuse closed transaction', async () => {
+  const f = salesQueryFixture();
+  let closed;
+
+  await f.store.runReadOnlyTransaction(tx => {
+    closed = tx;
+  });
+
+  await assert.rejects(
+    closed.salesEvents('cafe', salesQueryInput()),
+    storeFailure(false)
+  );
+
+  assert.equal(commits(f).length, 0);
+});
+
+// Monthly Ledger Query qualification:
+for (const [method, collection] of [
+  ['inventoryMovements', 'inventory_movements'],
+  ['recipeStockReceipts', 'recipe_stock_receipts'],
+]) {
+  const input = patch => ({
+    month: '2026-12',
+    limit: 100,
+    afterTime: null,
+    afterId: null,
+    ...patch,
+  });
+
+  const row = (id, time, cafeId = 'cafe') => ({
+    document: {
+      name: `${root}/cafes/${cafeId}/${collection}/${id}`,
+      createTime: '2026-11-30T16:00:00.000Z',
+      updateTime: '2026-12-23T00:00:00.000Z',
+      fields: {
+        cafeId: {stringValue: cafeId},
+        schemaVersion: {integerValue: '1'},
+        createdAt: {timestampValue: time},
+      },
+    },
+  });
+
+  test(`${method}: Malaysia monthly boundaries and read-only query`, async () => {
+    const f = salesQueryFixture();
+    f.fake.hooks.runQuery = () => f.fake.json([]);
+
+    const result = await f.store.runReadOnlyTransaction(
+      tx => tx[method]('cafe', input())
+    );
+
+    assert.deepEqual(result, []);
+
+    const q = f.fake.calls.find(
+      c => c.method === 'runQuery'
+    ).body.structuredQuery;
+
+    assert.deepEqual(q.from, [{collectionId: collection}]);
+
+    const filters = q.where.compositeFilter.filters.map(
+      entry => entry.fieldFilter
+    );
+
+    assert.equal(filters[0].field.fieldPath, 'createdAt');
+    assert.equal(filters[0].op, 'GREATER_THAN_OR_EQUAL');
+    assert.equal(filters[0].value.timestampValue,
+      '2026-11-30T16:00:00.000Z');
+
+    assert.equal(filters[1].op, 'LESS_THAN');
+    assert.equal(filters[1].value.timestampValue,
+      '2026-12-31T16:00:00.000Z');
+
+    assert.deepEqual(q.orderBy, [
+      {field: {fieldPath: 'createdAt'}, direction: 'ASCENDING'},
+      {field: {fieldPath: '__name__'}, direction: 'ASCENDING'},
+    ]);
+
+    assert.equal(q.limit, 100);
+    assert.equal(commits(f).length, 0);
+  });
+
+  test(`${method}: preserves sub-millisecond cursor precision`, async () => {
+    const f = salesQueryFixture();
+    const id = 'a'.repeat(64);
+    const nextId = 'b'.repeat(64);
+    const time = '2026-12-01T00:00:00.123456000Z';
+
+    f.fake.hooks.runQuery = () => f.fake.json([
+      row(nextId, '2026-12-01T00:00:00.123457Z'),
+    ]);
+
+    const result = await f.store.runReadOnlyTransaction(
+      tx => tx[method]('cafe', input({
+        afterTime: time,
+        afterId: id,
+      }))
+    );
+
+    const q = f.fake.calls.find(
+      c => c.method === 'runQuery'
+    ).body.structuredQuery;
+
+    assert.deepEqual(q.startAt, {
+      values: [
+        {timestampValue: time},
+        {referenceValue: `${root}/cafes/cafe/${collection}/${id}`},
+      ],
+      before: false,
+    });
+
+    assert.equal(result.length, 1);
+    assert.equal(result[0].id, nextId);
+    assert.equal(result[0].cursorTime,
+      '2026-12-01T00:00:00.123457000Z');
+
+    assert.ok(result[0].data.createdAt instanceof Date);
+    assert.equal(commits(f).length, 0);
+  });
+
+  for (const [label, patch] of [
+    ['invalid month', {month: '2026-13'}],
+    ['invalid year', {month: '0000-12'}],
+    ['zero limit', {limit: 0}],
+    ['overflow limit', {limit: 102}],
+    ['fractional limit', {limit: 1.5}],
+    ['partial cursor time', {
+      afterTime: '2026-12-01T00:00:00Z',
+    }],
+    ['partial cursor ID', {afterId: 'a'.repeat(64)}],
+    ['invalid cursor ID', {
+      afterTime: '2026-12-01T00:00:00Z',
+      afterId: '../foreign',
+    }],
+    ['outside month cursor', {
+      afterTime: '2026-11-01T00:00:00Z',
+      afterId: 'a'.repeat(64),
+    }],
+    ['collection override', {collectionId: 'members'}],
+  ]) {
+    test(`${method}: rejects ${label}`, async () => {
+      const f = salesQueryFixture();
+
+      await assert.rejects(
+        f.store.runReadOnlyTransaction(
+          tx => tx[method]('cafe', input(patch))
+        ),
+        storeFailure(false)
+      );
+
+      assert.equal(f.fake.calls.filter(
+        c => c.method === 'runQuery'
+      ).length, 0);
+
+      assert.equal(commits(f).length, 0);
+    });
+  }
+
+  for (const mode of [
+    'foreign workspace path',
+    'foreign workspace data',
+    'foreign project',
+    'nested document',
+    'invalid schema',
+    'invalid timestamp',
+    'outside month',
+    'exclusive end boundary',
+    'duplicate',
+    'unsorted timestamp',
+    'unsorted ID',
+    'overflow',
+    'cursor replay',
+  ]) {
+    test(`${method}: rejects ${mode} response`, async () => {
+      const f = salesQueryFixture();
+      const a = 'a'.repeat(64);
+      const b = 'b'.repeat(64);
+      const time = '2026-12-01T00:00:00.123456Z';
+
+      let rows = [
+        row(a, time),
+        row(b, '2026-12-02T00:00:00Z'),
+      ];
+
+      switch (mode) {
+        case 'foreign workspace path':
+          rows[0].document.name =
+            `${root}/cafes/other/${collection}/${a}`;
+          break;
+        case 'foreign workspace data':
+          rows[0].document.fields.cafeId = {
+            stringValue: 'other',
+          };
+          break;
+        case 'foreign project':
+          rows[0].document.name =
+            rows[0].document.name.replace(
+              projectId, 'foreign-project'
+            );
+          break;
+        case 'nested document':
+          rows[0].document.name += '/nested/child';
+          break;
+        case 'invalid schema':
+          rows[0].document.fields.schemaVersion = {
+            integerValue: '2',
+          };
+          break;
+        case 'invalid timestamp':
+          rows[0].document.fields.createdAt = {
+            timestampValue: 'invalid',
+          };
+          break;
+        case 'outside month':
+          rows[0] = row(a, '2026-11-01T00:00:00Z');
+          break;
+        case 'exclusive end boundary':
+          rows[1] = row(b, '2026-12-31T16:00:00Z');
+          break;
+        case 'duplicate':
+          rows[1] = rows[0];
+          break;
+        case 'unsorted timestamp':
+          rows.reverse();
+          break;
+        case 'unsorted ID':
+          rows = [row(b, time), row(a, time)];
+          break;
+        case 'overflow':
+          rows.push(row('c'.repeat(64),
+            '2026-12-03T00:00:00Z'));
+          break;
+      }
+
+      f.fake.hooks.runQuery = () => f.fake.json(rows);
+
+      await assert.rejects(
+        f.store.runReadOnlyTransaction(
+          tx => tx[method]('cafe', input({
+            limit: 2,
+            ...(mode === 'cursor replay'
+              ? {afterTime: time, afterId: a}
+              : {}),
+          }))
+        ),
+        storeFailure(false)
+      );
+
+      assert.equal(commits(f).length, 0);
+    });
+  }
+
+  test(`${method}: native index failure is not empty analytics`, async () => {
+    const f = salesQueryFixture();
+
+    f.fake.hooks.runQuery = () =>
+      f.fake.nativeError(400, 'FAILED_PRECONDITION');
+
+    await assert.rejects(
+      f.store.runReadOnlyTransaction(
+        tx => tx[method]('cafe', input())
+      ),
+      storeFailure(false)
+    );
+
+    assert.equal(commits(f).length, 0);
+  });
+
+  test(`${method}: cannot query after staged mutation`, async () => {
+    const f = salesQueryFixture();
+
+    await assert.rejects(
+      f.store.runTransaction(async tx => {
+        tx.create('cafes/cafe/inventory/synthetic', {
+          quantity: 1,
+        });
+
+        await tx[method]('cafe', input());
+      }),
+      storeFailure(false)
+    );
+
+    assert.equal(commits(f).length, 0);
+    assert.equal(f.fake.calls.filter(
+      c => c.method === 'runQuery'
+    ).length, 0);
+  });
+
+  test(`${method}: closed transaction cannot be reused`, async () => {
+    const f = salesQueryFixture();
+    let closed;
+
+    await f.store.runReadOnlyTransaction(tx => {
+      closed = tx;
+    });
+
+    await assert.rejects(
+      closed[method]('cafe', input()),
+      storeFailure(false)
+    );
+
+    assert.equal(commits(f).length, 0);
+  });
+}
+
+test('native menu query rejects foreign scope, wrong identity type and out-of-bounds limits', async () => {
+  const row = {type: 'menu_identity', schemaVersion: 2, cafeId: 'cafe', menuId: 'alpha', menuState: 'active'};
+  const path = 'cafes/cafe/sales_events/menu_alpha';
+  const f = fixture({[path]: row, 'cafes/other/sales_events/menu_beta': {...row, cafeId: 'other', menuId: 'beta'}});
+  const query = (patch = {}) => f.store.runReadOnlyTransaction(tx =>
+    tx.menuIdentities('cafe', {mode: 'active', limit: 1, afterId: null, ...patch}));
+  assert.deepEqual(await query(), [{id: 'menu_alpha', data: row}]);
+  assert.deepEqual(await query({afterId: 'menu_alpha'}), []);
+  const call = f.fake.calls.filter(call => call.method === 'runQuery').at(-1);
+  assert.ok(call.url.endsWith('/documents/cafes/cafe:runQuery'));
+  assert.deepEqual(call.body.structuredQuery.startAt, {
+    values: [{referenceValue: `${root}/${path}`}], before: false,
+  });
+  await assert.rejects(query({limit: 22}), storeFailure(false));
+  await assert.rejects(query({afterId: 'menu_../other'}), storeFailure(false));
+  f.fake.replace(path, {...row, cafeId: 'other'});
+  await assert.rejects(query(), storeFailure(false));
+  f.fake.replace(path, {...row, type: 'reversal_marker'});
+  await assert.rejects(query(), storeFailure(false));
+  f.fake.replace(path, {...row, menuId: 'mismatch'});
+  await assert.rejects(query(), storeFailure(false));
 });

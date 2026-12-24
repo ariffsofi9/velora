@@ -1,3 +1,4 @@
+import 'package:velora/screens/suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/logic/inventory_quantity_codec.dart';
@@ -8,6 +9,452 @@ import 'package:velora/models/saved_recipe.dart';
 import 'package:velora/screens/suggestions/workspace_recipe_details.dart';
 
 void main() {
+  group('Workspace Menu presentation qualification', () {
+    Map<String, InventoryItem> stock(int grams) => {
+      'flour': InventoryItem(
+        id: 'flour',
+        name: 'Flour',
+        category: 'Dry',
+        quantity: grams,
+        unit: 'g',
+        imageUrl: '',
+        expiryDate: DateTime.utc(2099),
+        createdAt: DateTime.utc(2026),
+      ),
+    };
+
+    Map<String, Object?> menu(String? photoId) => {
+      'configuration': 'registered',
+      'state': 'active',
+      'menuId': 'pancakes',
+      'cafeId': 'cafe',
+      'menuName': 'Pancakes',
+      'version': 1,
+      'servingYield': 5,
+      'photoId': photoId,
+      'ingredientRequirements': [
+        {'itemId': 'flour', 'quantity': '100', 'unit': 'g'},
+      ],
+    };
+
+    testWidgets('registered photo follows stored catalog identity', (
+      tester,
+    ) async {
+      final photos = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
+      expect(photos.length, greaterThan(1));
+
+      final first = photos.entries.first;
+      final second = photos.entries.last;
+
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(500));
+      final access = ValueNotifier(true);
+
+      addTearDown(inventory.dispose);
+      addTearDown(access.dispose);
+
+      Future<void> show(String? photoId) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: WorkspaceRecipeDetails.menuPreparation(
+              registeredMenu: menu(photoId),
+              inventory: inventory,
+              access: access,
+              isCurrent: () => true,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Finder asset(String path) => find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName == path,
+      );
+
+      final firstPath = await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(
+        first.key,
+      );
+      final secondPath = await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(
+        second.key,
+      );
+
+      expect(firstPath, isNotNull);
+      expect(secondPath, isNotNull);
+      expect(firstPath, isNot(secondPath));
+
+      await show(first.key);
+      expect(asset(firstPath!), findsOneWidget);
+
+      await show(second.key);
+      expect(asset(secondPath!), findsOneWidget);
+      expect(asset(firstPath), findsNothing);
+
+      await show(null);
+      expect(find.text('No recipe photo'), findsOneWidget);
+      expect(asset(secondPath), findsNothing);
+
+      await show('unknown-catalog-photo');
+      expect(find.text('No recipe photo'), findsOneWidget);
+    });
+
+    testWidgets('maximum servings follows live verified stock', (tester) async {
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(100));
+      final access = ValueNotifier(true);
+
+      addTearDown(inventory.dispose);
+      addTearDown(access.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceRecipeDetails.menuPreparation(
+            registeredMenu: menu(null),
+            inventory: inventory,
+            access: access,
+            isCurrent: () => true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final label = find.byKey(const ValueKey('menu-maximum-servings'));
+
+      void capacity(String expected) {
+        expect(label, findsOneWidget);
+        expect(tester.widget<Text>(label).data, expected);
+      }
+
+      capacity('Maximum servings: 1');
+      expect(find.text('Ready to make'), findsNothing);
+
+      for (final entry in {
+        400: 4,
+        500: 5,
+        1000: 10,
+        2000: 20,
+        3000: 20,
+        0: 0,
+      }.entries) {
+        inventory.value = stock(entry.key);
+        await tester.pumpAndSettle();
+
+        capacity('Maximum servings: ${entry.value}');
+        expect(inventory.value!['flour']!.quantity, entry.key);
+      }
+
+      inventory.value = null;
+      await tester.pumpAndSettle();
+
+      capacity('Maximum servings: Unverified');
+      expect(find.text('Ready to make'), findsNothing);
+
+      access.value = false;
+      await tester.pumpAndSettle();
+
+      expect(label, findsNothing);
+    });
+
+    testWidgets('open Menu review hides confirmation after authority loss', (
+      tester,
+    ) async {
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(500));
+      final access = ValueNotifier(true);
+
+      addTearDown(inventory.dispose);
+      addTearDown(access.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WorkspaceRecipeDetails.menuPreparation(
+            registeredMenu: menu(null),
+            inventory: inventory,
+            access: access,
+            isCurrent: () => access.value,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cook = find.text('Cook Now');
+      await tester.scrollUntilVisible(cook, 200);
+      await tester.tap(cook);
+      await tester.pumpAndSettle();
+
+      expect(find.text('5\u00d7'), findsOneWidget);
+      expect(find.text('Confirm & Cook'), findsOneWidget);
+
+      access.value = false;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm & Cook'), findsNothing);
+      expect(inventory.value!['flour']!.quantity, 500);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm & Cook'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Workspace Menu batch readiness qualification', () {
+    Map<String, InventoryItem> stock(int grams) => {
+      'flour': InventoryItem(
+        id: 'flour',
+        name: 'Flour',
+        category: 'Dry',
+        quantity: grams,
+        unit: 'g',
+        imageUrl: '',
+        expiryDate: DateTime.utc(2099),
+        createdAt: DateTime.utc(2026),
+      ),
+    };
+
+    Future<void> openMenu(
+      WidgetTester tester,
+      ValueNotifier<Map<String, InventoryItem>?> inventory,
+    ) async {
+      final access = ValueNotifier(true);
+
+      addTearDown(inventory.dispose);
+      addTearDown(access.dispose);
+
+      final details = WorkspaceRecipeDetails.menuPreparation(
+        registeredMenu: const {
+          'configuration': 'registered',
+          'state': 'active',
+          'menuId': 'pancakes',
+          'cafeId': 'cafe',
+          'menuName': 'Pancakes',
+          'version': 1,
+          'servingYield': 5,
+          'ingredientRequirements': [
+            {'itemId': 'flour', 'quantity': '100', 'unit': 'g'},
+          ],
+        },
+        inventory: inventory,
+        access: access,
+        isCurrent: () => true,
+      );
+
+      await tester.pumpWidget(MaterialApp(home: details));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('one serving does not qualify a five-serving batch', (
+      tester,
+    ) async {
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(100));
+
+      await openMenu(tester, inventory);
+
+      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Check ingredients'), findsOneWidget);
+      expect(inventory.value!['flour']!.quantity, 100);
+    });
+
+    testWidgets('exact full batch qualifies', (tester) async {
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(500));
+
+      await openMenu(tester, inventory);
+
+      expect(find.text('Ready to make'), findsOneWidget);
+      expect(find.text('Check ingredients'), findsNothing);
+      expect(inventory.value!['flour']!.quantity, 500);
+    });
+
+    testWidgets('live stock reduction invalidates batch readiness', (
+      tester,
+    ) async {
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(500));
+
+      await openMenu(tester, inventory);
+
+      expect(find.text('Ready to make'), findsOneWidget);
+
+      inventory.value = stock(100);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Check ingredients'), findsOneWidget);
+      expect(inventory.value!['flour']!.quantity, 100);
+
+      inventory.value = stock(500);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ready to make'), findsOneWidget);
+      expect(inventory.value!['flour']!.quantity, 500);
+    });
+
+    testWidgets('unverified stock cannot qualify batch', (tester) async {
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>(null);
+
+      await openMenu(tester, inventory);
+
+      expect(find.text('Ready to make'), findsNothing);
+      expect(inventory.value, isNull);
+
+      inventory.value = stock(500);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ready to make'), findsOneWidget);
+
+      inventory.value = null;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ready to make'), findsNothing);
+      expect(inventory.value, isNull);
+    });
+  });
+
+  group('Workspace Menu catalog behavioral qualification', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+
+    test('all 94 catalog IDs resolve to bundled photo paths', () async {
+      final photos = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
+
+      expect(photos.length, 94);
+
+      for (final entry in photos.entries) {
+        expect(entry.key, isNotEmpty);
+        expect(entry.value, startsWith('assets/recipe_catalog/photos/'));
+
+        expect(
+          await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(entry.key),
+          entry.value,
+        );
+      }
+    });
+
+    test('registered photo identity resolves independently of title', () async {
+      final photos = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
+
+      expect(photos.containsKey('spaghetti_carbonara'), isTrue);
+
+      expect(
+        await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(
+          'spaghetti_carbonara',
+        ),
+        photos['spaghetti_carbonara'],
+      );
+    });
+
+    test('unknown photo identity does not fabricate a photo', () async {
+      expect(
+        await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(
+          'unknown_velora_test_photo',
+        ),
+        isNull,
+      );
+    });
+
+    test('empty photo identity does not fabricate a photo', () async {
+      expect(await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(''), isNull);
+    });
+
+    test('known menu title matches canonical photo identity', () async {
+      expect(
+        await DiscoverRecipePhotoCatalog.matchMenuPhoto('Spaghetti Carbonara', [
+          'Spaghetti',
+          'Egg',
+          'Cheese',
+        ]),
+        'spaghetti_carbonara',
+      );
+    });
+
+    test('unknown menu title does not select unrelated photo', () async {
+      expect(
+        await DiscoverRecipePhotoCatalog.matchMenuPhoto(
+          'Unknown Velora Test Dish',
+          ['Rice'],
+        ),
+        isNull,
+      );
+    });
+
+    test('catalog lookup remains stable across repeated reads', () async {
+      final first = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
+
+      final second = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
+
+      expect(second, first);
+    });
+  });
+
+  testWidgets(
+    'menu Cook Now starts at full batch and uses the same custom portion preview',
+    (tester) async {
+      final inventory = ValueNotifier<Map<String, InventoryItem>?>({
+        'flour': InventoryItem(
+          id: 'flour',
+          name: 'Flour',
+          category: 'Dry',
+          quantity: 2,
+          unit: 'kg',
+          imageUrl: '',
+          expiryDate: DateTime.utc(2099),
+          createdAt: DateTime.utc(2026),
+        ),
+      });
+      final access = ValueNotifier(true);
+      addTearDown(inventory.dispose);
+      addTearDown(access.dispose);
+      final details = WorkspaceRecipeDetails.menuPreparation(
+        registeredMenu: const {
+          'configuration': 'registered',
+          'state': 'active',
+          'menuId': 'pancakes',
+          'cafeId': 'cafe',
+          'menuName': 'Pancakes',
+          'version': 1,
+          'servingYield': 5,
+          'ingredientRequirements': [
+            {'itemId': 'flour', 'quantity': '100', 'unit': 'g'},
+          ],
+        },
+        inventory: inventory,
+        access: access,
+        isCurrent: () => true,
+      );
+      final now = DateTime.utc(2026, 12, 24);
+      expect(
+        recipeStockOutPlan(
+          details.recipe,
+          inventory.value,
+          now,
+          5,
+        )!.ingredients.single['quantity'],
+        500,
+      );
+      expect(
+        recipeStockOutPlan(
+          details.recipe,
+          inventory.value,
+          now,
+          3,
+        )!.ingredients.single['quantity'],
+        300,
+      );
+      await tester.pumpWidget(MaterialApp(home: details));
+      await tester.pumpAndSettle();
+      final cook = find.text('Cook Now');
+      await tester.scrollUntilVisible(cook, 200);
+      await tester.tap(cook);
+      await tester.pumpAndSettle();
+      expect(find.text('5\u00d7'), findsOneWidget);
+      final decrease = find.byIcon(Icons.remove);
+      await tester.tap(decrease);
+      await tester.pumpAndSettle();
+      await tester.tap(decrease);
+      await tester.pumpAndSettle();
+      expect(find.text('3\u00d7'), findsOneWidget);
+    },
+  );
+
   testWidgets('compatible Flour is ready while deduction stays unavailable', (
     tester,
   ) async {
@@ -98,7 +545,12 @@ void main() {
     expect(previewRecipeAvailability(recipe, stock, now).issues, isEmpty);
     final plan = recipeStockOutPlan(recipe, stock, now, 1)!;
     expect(plan.ingredients.map((row) => row['quantity']), [50, 200, 1, 100]);
-    expect(plan.ingredients.map((row) => row['unit']), ['ml', 'ml', 'pcs', 'g']);
+    expect(plan.ingredients.map((row) => row['unit']), [
+      'ml',
+      'ml',
+      'pcs',
+      'g',
+    ]);
     expect(plan.ingredients.map((row) => row['expectedVersion']), [2, 2, 2, 2]);
   });
 

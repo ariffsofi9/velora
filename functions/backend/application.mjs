@@ -9,6 +9,7 @@ import {createWorkspaceHttp} from '../https/workspace-http.mjs';
 import {createStaffHttp} from '../https/staff-http.mjs';
 import {createAiHttp} from '../https/ai-http.mjs';
 import {createSavedRecipesHttp} from '../https/saved-recipes-http.mjs';
+import {createSalesHttp, salesRoutes, insightsRoute, menuRoutes, menuReadRoutes} from '../https/sales-http.mjs';
 import {createHttpPolicy} from './http-policy.mjs';
 import {createStaffInvitationLanding} from '../https/staff-invitation-landing.mjs';
 import {createAccountPublicPages} from '../https/account-public-pages.mjs';
@@ -85,6 +86,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
   createStaffHttp({...common, verifyIdentity, store, timestamp: store.timestamp, getAccount,
     accountTimeoutMs: identityTimeoutMs});
   if (enableSavedRecipes) createSavedRecipesHttp({...common, realWorker, verifyIdentity, store, timestamp: store.timestamp});
+  createSalesHttp({...common, realWorker, verifyIdentity, store, timestamp: store.timestamp, now});
   // Trusted explicit injection only. Existing callers keep AI unavailable;
   // provider traffic never passes through the Google-only transport.
   if (ai !== undefined && (!ai || typeof ai !== 'object' || Array.isArray(ai) ||
@@ -96,8 +98,10 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     ...(ai.timeoutMs === undefined ? {} : {timeoutMs: ai.timeoutMs}),
     now, getAccount,
     accountTimeoutMs: identityTimeoutMs};
-  const enabledAiRoutes = realWorker ? [...aiRoutes, '/ai/status', '/ai/quota'] : aiRoutes;
+  const enabledAiRoutes = realWorker ? [...aiRoutes, '/ai/status', '/ai/quota', '/ai/promotion'] : aiRoutes;
   if (aiOptions) createAiHttp({...common, ...aiOptions, verifyIdentity, store});
+
+  const enabledSalesRoutes = realWorker ? [...salesRoutes, ...menuRoutes] : salesRoutes;
 
   const handler = async request => {
     const path = new URL(request.url).pathname;
@@ -108,7 +112,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     // AI generation spans multiple independent transactions. A contention
     // failure ends that attempt and preserves the ticket's recovery state.
     const attempts = enabledAiRoutes.includes(path) ||
-      path === '/inventory/recipe-stock-out' ? 1 :
+      path === '/inventory/recipe-stock-out' || path === insightsRoute || enabledSalesRoutes.includes(path) ? 1 :
       path === '/staff/list' || recipeRoutes.includes(path) ? 2 : undefined;
     const {getAccount, verifyIdentity, store} = realWorker
       ? bindGoogle(attempts, request.admission?.acquireOAuth) : google;
@@ -123,7 +127,9 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     };
     // Preserve the trusted verifier binding for the token-based Saved Recipes domain.
     Object.assign(capture, {projectId});
-    const runTransaction = path === '/ai/quota' ? store.runReadOnlyTransaction : store.runTransaction;
+    const readOnly = path === '/ai/quota' || path === insightsRoute || path === '/sales/status' ||
+      menuReadRoutes.includes(path);
+    const runTransaction = readOnly ? store.runReadOnlyTransaction : store.runTransaction;
     const scopedStore = Object.freeze({...store, runTransaction: async callback => {
       if (request.signal?.aborted) throw new BackendError('request', 'unavailable');
       if (!capturedToken || !capturedIdentity) throw new BackendError('identity', 'unauthenticated');
@@ -150,14 +156,17 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
               ? createSavedRecipesHttp({...common, realWorker, verifyIdentity: capture, store: scopedStore, timestamp: store.timestamp})
             : aiOptions && enabledAiRoutes.includes(path)
               ? createAiHttp({...common, ...aiOptions, getAccount, verifyIdentity: capture, store: scopedStore})
-              : createInvitationHttp({...common, ...rejoin, verifyIdentity: capture, store: scopedStore,
+              : enabledSalesRoutes.includes(path) || path === insightsRoute
+                ? createSalesHttp({...common, realWorker, verifyIdentity: capture, store: scopedStore,
+                  timestamp: store.timestamp, now})
+                : createInvitationHttp({...common, ...rejoin, verifyIdentity: capture, store: scopedStore,
                 now: () => new Date(now()), emailDispatch, approvedLanding: emailLanding});
     // No universal membership gate: onboarding/redemption retain their actual
     // canonical admission policies. Callable disabled flags remain untouched.
     return operation(request);
   };
   const fetch = createHttpPolicy({projectId, realWorker, publicOrigin, allowedOrigins, enableLocalFrontend, recipeQualification, maxConcurrent, admission,
-    routes: [...enabledInventoryRoutes, ...invitationRoutes, ...workspaceRoutes, ...staffRoutes,
+    routes: [...enabledInventoryRoutes, ...invitationRoutes, ...workspaceRoutes, ...staffRoutes, ...enabledSalesRoutes, insightsRoute,
       ...(aiOptions ? enabledAiRoutes : []), ...(enableSavedRecipes ? recipeRoutes : [])], handler});
   const landing = approvedLanding
     ? createStaffInvitationLanding(approvedLanding)

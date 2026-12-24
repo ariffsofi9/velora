@@ -79,6 +79,126 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
       assert.deepEqual(Object.keys(body).sort(), ['structuredQuery', 'transaction']);
       const match = parsed.pathname.match(/\/documents\/cafes\/([^/]+):runQuery$/);
       const q = body.structuredQuery;
+
+      if (q.from?.[0]?.collectionId === 'sales_events' && q.where?.fieldFilter) {
+        assert.ok(match, 'Menu queries must use the workspace parent');
+        assert.deepEqual(q.from, [{collectionId: 'sales_events'}]);
+        assert.deepEqual(q.orderBy, [{field: {fieldPath: '__name__'}, direction: 'ASCENDING'}]);
+        assert.ok(Number.isInteger(q.limit) && q.limit >= 1 && q.limit <= 21);
+        const {field, op, value} = q.where.fieldFilter;
+        const fieldPath = field.fieldPath;
+        assert.equal(op, 'EQUAL');
+        assert.ok(fieldPath === 'type' && value.stringValue === 'menu_identity' ||
+          fieldPath === 'menuState' && ['active', 'archived'].includes(value.stringValue));
+
+        const prefix = `cafes/${decodeURIComponent(match[1])}/sales_events/`;
+        const compare = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+        let after = '';
+        if (q.startAt) {
+          const reference = q.startAt.values[0].referenceValue;
+          assert.deepEqual(q.startAt, {values: [{referenceValue: reference}], before: false});
+          after = relative(reference);
+          assert.ok(after.startsWith(prefix + 'menu_') && !after.slice(prefix.length).includes('/'));
+        }
+        const rows = Object.entries(tx.records).filter(([path, data]) =>
+          path.startsWith(prefix) && !path.slice(prefix.length).includes('/') &&
+          data[fieldPath] === value.stringValue && compare(path, after) > 0);
+        rows.sort(([a], [b]) => compare(a, b));
+        return json(rows.slice(0, q.limit).map(([path, data]) => ({document: doc(path, data), readTime: instant})));
+      }
+
+      // Native monthly sales query qualification.
+      // Keep all existing non-sales query assertions unchanged.
+      if (q.from?.[0]?.collectionId === 'sales_events') {
+        assert.ok(match, 'Sales must use the workspace parent');
+        assert.deepEqual(q.from, [{collectionId: 'sales_events'}]);
+
+        assert.deepEqual(q.orderBy, [
+          {field: {fieldPath: 'businessDate'}, direction: 'ASCENDING'},
+          {field: {fieldPath: '__name__'}, direction: 'ASCENDING'},
+        ]);
+
+        assert.ok(Number.isInteger(q.limit));
+        assert.ok(q.limit >= 1 && q.limit <= 101);
+
+        const cafeId = decodeURIComponent(match[1]);
+        const prefix = `cafes/${cafeId}/sales_events/`;
+
+        const composite = q.where?.compositeFilter;
+        assert.equal(composite?.op, 'AND');
+        assert.equal(composite?.filters?.length, 2);
+
+        const filters = composite.filters.map(
+          filter => filter.fieldFilter);
+
+        for (const filter of filters) {
+          assert.equal(filter.field.fieldPath, 'businessDate');
+          assert.match(filter.value.stringValue, /^\d{4}-\d{2}-\d{2}$/);
+        }
+
+        const lower = filters.find(
+          filter => filter.op === 'GREATER_THAN_OR_EQUAL');
+
+        const upper = filters.find(
+          filter => filter.op === 'LESS_THAN_OR_EQUAL');
+
+        assert.ok(lower && upper);
+
+        const start = lower.value.stringValue;
+        const end = upper.value.stringValue;
+
+        assert.ok(start <= end);
+        assert.equal(start.slice(0, 7), end.slice(0, 7));
+
+        const compare = (a, b) =>
+          Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+        let rows = Object.entries(tx.records).filter(
+          ([path, data]) =>
+            path.startsWith(prefix) &&
+            !path.slice(prefix.length).includes('/') &&
+            typeof data.businessDate === 'string' &&
+            data.businessDate >= start &&
+            data.businessDate <= end
+        );
+
+        rows.sort(([a, x], [b, y]) =>
+          compare(x.businessDate, y.businessDate) ||
+          compare(a, b)
+        );
+
+        if (q.startAt) {
+          assert.equal(q.startAt.before, false);
+          assert.equal(q.startAt.values.length, 2);
+
+          const date = q.startAt.values[0].stringValue;
+          const cursor = q.startAt.values[1].referenceValue;
+
+          assert.ok(date >= start && date <= end);
+          assert.ok(cursor.startsWith(resource(prefix)));
+
+          assert.match(
+            cursor.slice(resource(prefix).length),
+            /^[a-f0-9]{64}$/
+          );
+
+          rows = rows.filter(([path, data]) =>
+            data.businessDate > date ||
+            (data.businessDate === date &&
+             compare(resource(path), cursor) > 0)
+          );
+        }
+
+        rows = rows.slice(0, q.limit);
+
+        return json(rows.length
+          ? rows.map(([path, data]) => ({
+              document: doc(path, data),
+              readTime: instant,
+            }))
+          : [{readTime: instant}]);
+      }
+
       assert.deepEqual(q.orderBy, [{field: {fieldPath: '__name__'}, direction: 'ASCENDING'}]);
       assert.equal(q.from.length, 1);
       assert.deepEqual(Object.keys(q.from[0]), ['collectionId']);

@@ -1,4 +1,5 @@
 import groq from '../src/secure-groq-handler.js';
+import {readPromotionMonth, readBusinessMonth} from './sales-http.mjs';
 import quotaDomain from '../src/ai-quota.js';
 import {bounded, requireBackendProject, validBudget} from '../backend/backend-errors.mjs';
 import {createAuthenticatedJsonHttp, DOMAIN_HTTP_STATUSES} from './authenticated-json-http.mjs';
@@ -22,16 +23,87 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
   const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, isProviderLimited, timeoutMs, historyEnabled: !!realWorker, workspaceAttemptQuota: !!realWorker,
     diagnose: realWorker ? (stage, category) => console.info({event: 'recipe-generation-failure', stage, category}) : undefined,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
+  const promotion = realWorker ? groq.createPromotionLifecycle({
+    quota,
+    transport,
+    getSecret,
+    isProviderLimited,
+    timeoutMs,
+    requireAccount: async auth => {
+      const reject = () => {
+        throw new groq.SecureGroqError('unauthenticated');
+      };
+      if (typeof auth?.uid !== 'string' ||
+          !/^[A-Za-z0-9_-]{1,128}$/.test(auth.uid) ||
+          auth.token?.email_verified !== true ||
+          !Number.isSafeInteger(auth.token?.auth_time) ||
+          auth.token.auth_time < 0) reject();
+
+      let user;
+      try {
+        user = await bounded(
+          () => getAccount(auth.uid), accountTimeoutMs, 'account');
+      } catch (_) {
+        reject();
+      }
+
+      if (!user || user.uid !== auth.uid ||
+          user.disabled !== false ||
+          user.emailVerified !== true) reject();
+
+      if (user.tokensValidAfterTime != null) {
+        const validAfter = Date.parse(user.tokensValidAfterTime);
+        if (!Number.isFinite(validAfter) ||
+            auth.token.auth_time * 1000 < validAfter) reject();
+      }
+    },
+    readTrustedMonth: async ({
+      auth, expected, month, resultVersion = 1
+    }) => {
+      try {
+        return resultVersion === 2
+          ? await readBusinessMonth(store, auth, expected, month, now)
+          : await readPromotionMonth(store, auth, expected, month);
+      } catch (error) {
+        if (['invalid-argument', 'unauthenticated',
+             'permission-denied', 'not-found',
+             'failed-precondition', 'data-loss',
+             'resource-exhausted', 'aborted',
+             'unavailable'].includes(error?.code)) {
+          throw new groq.SecureGroqError(error.code);
+        }
+        throw new groq.SecureGroqError('unavailable');
+      }
+    },
+  }) : undefined;
+
   return createAuthenticatedJsonHttp({projectId, storeProjectId, verifyIdentity,
     verificationTimeoutMs, bodyTimeoutMs, cleanupTimeoutMs,
     domainReason: error => realWorker ? error.reason : undefined,
     ...(scheduleTimeout === undefined ? {} : {scheduleTimeout}),
     domainErrorTypes: [groq.SecureGroqError], domainStatuses: {...DOMAIN_HTTP_STATUSES, aborted: 409,
       ...(realWorker ? {'data-loss': 422, 'provider-rejected': 424, 'provider-timeout': 504} : {})},
-    routes: new Map((realWorker ? ['issue', 'generate', 'status', 'history', 'quota'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, ({auth, data, accept}) => {
+    routes: new Map((realWorker ? ['issue', 'generate', 'status', 'history', 'quota', 'promotion'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, async ({auth, data, accept}) => {
       // Operation comes exclusively from the route; even an identical client
       // selector is rejected instead of silently overriding a privileged field.
       if (Object.hasOwn(data, 'operation')) throw new groq.SecureGroqError('invalid-argument');
+      if (operation === 'promotion') {
+        const {action, ...payload} = data;
+        if (!['issue', 'generate', 'status'].includes(action)) {
+          throw new groq.SecureGroqError('invalid-argument');
+        }
+        try {
+          return await promotion({
+            auth,
+            data: {...payload, operation: action},
+          });
+        } catch (error) {
+          if (error instanceof quotaDomain.AiQuotaError) {
+            throw new groq.SecureGroqError(error.code, error.reason);
+          }
+          throw error;
+        }
+      }
       const classified = (operation === 'generate' || operation === 'status') &&
         accept === 'application/vnd.velora.recipe-v2+json' && data.maxRecipes === 1;
       return handler({auth, data: {...data, ...(classified && !Object.hasOwn(data, 'recipeFormat') ? {recipeFormat: 2} : {}), operation}});

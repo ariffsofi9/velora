@@ -1,3 +1,7 @@
+import '../suggestions/workspace_recipe_details.dart';
+import 'dart:async';
+import '../suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
+import '../../services/business_insights_service.dart';
 import '../../repositories/workspace_activity_repository.dart';
 import 'dart:math' as math;
 
@@ -38,6 +42,9 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceInventoryMovementReader? movementReader;
   final WorkspaceActivityReader? activityReader;
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
+  final BusinessInsightsService? menuService;
+  final WorkspaceMenuCoordinator? menuCoordinator;
+  final WorkspaceInventoryTransport? menuCookNow;
   final bool showStandaloneAdd;
   final bool reserveBottomNavigationInset;
 
@@ -53,6 +60,9 @@ class InventoryPage extends StatefulWidget {
     this.movementReader,
     this.activityReader,
     this.lifecycleManager,
+    this.menuService,
+    this.menuCoordinator,
+    this.menuCookNow,
     this.showStandaloneAdd = true,
     this.reserveBottomNavigationInset = false,
   });
@@ -609,8 +619,69 @@ class _InventoryPageState extends State<InventoryPage> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.workspaceSession,
     builder: (context, _) => LayoutBuilder(
-      builder: (context, constraints) =>
-          _buildContent(context, constraints.maxWidth),
+      builder: (context, constraints) {
+        final ingredients = _buildContent(context, constraints.maxWidth);
+
+        final service = widget.menuService;
+
+        if (widget.stockAction != null ||
+            service == null ||
+            !widget.workspaceSession.isActive ||
+            !identical(service.workspace, widget.workspaceSession)) {
+          return ingredients;
+        }
+
+        final malay = Localizations.localeOf(context).languageCode == 'ms';
+
+        return DefaultTabController(
+          key: ObjectKey(service),
+          length: 2,
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppLayout.inventoryMaxWidth,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: AppLayout.pageMargin(constraints.maxWidth),
+                      ),
+                      child: TabBar(
+                        tabs: [
+                          Tab(text: malay ? 'Bahan' : 'Ingredients'),
+                          const Tab(text: 'Menu'),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: TabBarView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      ingredients,
+                      _WorkspaceMenuContent(
+                        key: ObjectKey(service),
+                        service: service,
+                        watchIngredients: _watchVerifiedItems,
+                        cookNow: widget.menuCookNow,
+                        coordinator:
+                            identical(widget.menuCoordinator?.service, service)
+                            ? widget.menuCoordinator
+                            : null,
+                        reserveBottomInset: widget.reserveBottomNavigationInset,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     ),
   );
 
@@ -945,6 +1016,1543 @@ class _InventoryPageState extends State<InventoryPage> {
           visible: visibleItems.length,
         );
       },
+    );
+  }
+}
+
+class _WorkspaceMenuContent extends StatefulWidget {
+  final BusinessInsightsService service;
+  final WorkspaceMenuCoordinator? coordinator;
+  final WorkspaceInventoryTransport? cookNow;
+  final bool reserveBottomInset;
+  final Stream<List<InventoryItem>> Function() watchIngredients;
+
+  const _WorkspaceMenuContent({
+    super.key,
+    required this.service,
+    this.coordinator,
+    this.cookNow,
+    required this.reserveBottomInset,
+    required this.watchIngredients,
+  });
+
+  @override
+  State<_WorkspaceMenuContent> createState() => _WorkspaceMenuContentState();
+}
+
+class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent>
+    with AutomaticKeepAliveClientMixin {
+  final List<BusinessJson> _menus = [];
+  BusinessJson? _cursor;
+
+  bool _inactive = false;
+  bool _loading = false;
+  bool _failed = false;
+  bool _loaded = false;
+  bool _busy = false;
+
+  int _request = 0;
+  late int _revision;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  String _text(String en, String ms) =>
+      Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
+
+  bool get _owner =>
+      widget.service.workspace.isActive && widget.service.workspace.isOwner;
+
+  bool get _manage => _owner && widget.coordinator != null;
+
+  bool _current(int revision) =>
+      mounted &&
+      widget.service.workspace.isActive &&
+      widget.service.workspace.authorityRevision == revision;
+
+  @override
+  void initState() {
+    super.initState();
+    _revision = widget.service.workspace.authorityRevision;
+    widget.service.workspace.addListener(_authorityChanged);
+    _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _request++;
+    widget.service.workspace.removeListener(_authorityChanged);
+    super.dispose();
+  }
+
+  void _authorityChanged() {
+    final revision = widget.service.workspace.authorityRevision;
+
+    if (revision == _revision && widget.service.workspace.isActive) {
+      return;
+    }
+
+    _revision = revision;
+    _request++;
+
+    if (!mounted) return;
+
+    setState(() {
+      _inactive = false;
+      _menus.clear();
+      _cursor = null;
+      _loading = false;
+      _loaded = false;
+      _failed = true;
+    });
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (_loading ||
+        !widget.service.workspace.isActive ||
+        (_inactive && !_owner)) {
+      return;
+    }
+
+    final request = ++_request;
+    final revision = widget.service.workspace.authorityRevision;
+    final inactive = _inactive;
+
+    setState(() {
+      _loading = true;
+      _failed = false;
+
+      if (reset) {
+        _menus.clear();
+        _cursor = null;
+        _loaded = false;
+      }
+    });
+
+    try {
+      final result = await widget.service.readWorkspaceMenus(
+        cursor: reset ? null : _cursor,
+        inactive: inactive,
+      );
+
+      if (!_current(revision) || request != _request || inactive != _inactive) {
+        return;
+      }
+
+      final rows = (result['menus'] as List).map(businessObject).toList();
+
+      final ids = _menus.map((m) => m['menuId']).toSet();
+
+      for (final row in rows) {
+        if (!ids.add(row['menuId'])) {
+          throw StateError('Duplicate menu.');
+        }
+      }
+
+      setState(() {
+        _menus.addAll(rows);
+        _cursor = result['nextCursor'] == null
+            ? null
+            : businessObject(result['nextCursor']);
+        _loading = false;
+        _loaded = true;
+      });
+    } catch (_) {
+      if (!_current(revision) || request != _request) {
+        return;
+      }
+
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  void _notice(String en, String ms) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(_text(en, ms))));
+  }
+
+  Future<void> _switchMode(bool inactive) async {
+    if (!_owner || _busy || _loading || _inactive == inactive) {
+      return;
+    }
+
+    setState(() => _inactive = inactive);
+    await _load(reset: true);
+  }
+
+  Future<void> _recover() async {
+    final coordinator = widget.coordinator;
+
+    if (!_manage || _busy || _loading || coordinator == null) {
+      return;
+    }
+
+    final revision = widget.service.workspace.authorityRevision;
+    setState(() => _busy = true);
+
+    try {
+      final result = await coordinator.recoverPending();
+
+      if (!_current(revision)) return;
+
+      if (result == null) {
+        _notice('No pending Menu operation.', 'Tiada operasi Menu tertunda.');
+      } else {
+        _notice('Menu operation confirmed.', 'Operasi Menu disahkan.');
+        await _load(reset: true);
+      }
+    } catch (_) {
+      if (_current(revision)) {
+        _notice(
+          'Outcome not confirmed. Do not repeat the operation.',
+          'Hasil belum disahkan. Jangan ulang operasi.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _edit([BusinessJson? menu]) async {
+    final coordinator = widget.coordinator;
+
+    if (!_manage || _busy || _loading || coordinator == null) {
+      return;
+    }
+
+    final revision = widget.service.workspace.authorityRevision;
+    setState(() => _busy = true);
+
+    try {
+      final stream = widget.watchIngredients();
+
+      final configuration = await showModalBottomSheet<BusinessJson>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (_) => _WorkspaceMenuEditor(
+          menu: menu,
+          ingredients: stream,
+          authority: widget.service.workspace,
+          isCurrent: () => _current(revision) && _manage,
+        ),
+      );
+
+      if (configuration == null || !_current(revision) || !_manage) {
+        return;
+      }
+
+      await coordinator.mutate(
+        operation: menu == null ? 'create' : 'update',
+        configuration: configuration,
+        menuId: menu?['menuId'] as String?,
+        expectedVersion: menu?['version'] as int?,
+      );
+
+      if (!_current(revision)) return;
+
+      _notice('Menu saved.', 'Menu disimpan.');
+      await _load(reset: true);
+    } catch (_) {
+      if (_current(revision)) {
+        _notice(
+          'Menu save not confirmed. Check pending operation.',
+          'Simpanan belum disahkan. Semak operasi tertunda.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _lifecycle(BusinessJson menu) async {
+    final coordinator = widget.coordinator;
+
+    if (!_manage || _busy || _loading || coordinator == null) {
+      return;
+    }
+
+    final revision = widget.service.workspace.authorityRevision;
+    final inactive = menu['state'] == 'archived';
+
+    setState(() => _busy = true);
+
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(
+            inactive
+                ? _text('Activate Menu?', 'Aktifkan Menu?')
+                : _text('Deactivate Menu?', 'Nyahaktifkan Menu?'),
+          ),
+          content: Text(
+            _text(
+              'Inventory and sales history will be preserved.',
+              'Inventori dan sejarah jualan dikekalkan.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(_text('Cancel', 'Batal')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(_text('Confirm', 'Sahkan')),
+            ),
+          ],
+        ),
+      );
+
+      if (confirmed != true || !_current(revision) || !_manage) {
+        return;
+      }
+
+      await coordinator.mutate(
+        operation: inactive ? 'restore' : 'archive',
+        menuId: menu['menuId'] as String,
+        expectedVersion: menu['version'] as int,
+      );
+
+      if (!_current(revision)) return;
+
+      _notice('Menu updated.', 'Menu dikemas kini.');
+      await _load(reset: true);
+    } catch (_) {
+      if (_current(revision)) {
+        _notice(
+          'Menu change not confirmed. Check pending operation.',
+          'Perubahan belum disahkan. Semak operasi tertunda.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openPreparation(BusinessJson menu) async {
+    if (_busy || _loading || menu['state'] != 'active') {
+      return;
+    }
+
+    final workspace = widget.service.workspace;
+    final service = widget.service;
+    final transport = widget.cookNow;
+    final revision = workspace.authorityRevision;
+
+    if (!_current(revision) || !_menus.contains(menu)) {
+      return;
+    }
+
+    final inventory = ValueNotifier<Map<String, InventoryItem>?>(null);
+    final access = ValueNotifier<bool>(true);
+
+    StreamSubscription<List<InventoryItem>>? subscription;
+
+    var closed = false;
+    var revoked = false;
+
+    bool current() =>
+        !closed &&
+        !revoked &&
+        mounted &&
+        identical(widget.service, service) &&
+        identical(widget.cookNow, transport) &&
+        _current(revision) &&
+        workspace.canReadCached &&
+        _menus.contains(menu) &&
+        menu['state'] == 'active';
+
+    void authorityChanged() {
+      if (!current()) {
+        revoked = true;
+        access.value = false;
+        inventory.value = null;
+      }
+    }
+
+    workspace.addListener(authorityChanged);
+
+    try {
+      subscription = widget.watchIngredients().listen(
+        (items) {
+          if (!current()) {
+            authorityChanged();
+            return;
+          }
+
+          final verified = <String, InventoryItem>{};
+
+          for (final item in items) {
+            if (item.isArchived) continue;
+
+            if (verified.containsKey(item.id)) {
+              inventory.value = null;
+              return;
+            }
+
+            verified[item.id] = item;
+          }
+
+          inventory.value = Map.unmodifiable(verified);
+        },
+        onError: (Object error, StackTrace stack) {
+          if (!closed) inventory.value = null;
+        },
+        onDone: () {
+          if (!closed) inventory.value = null;
+        },
+      );
+
+      if (!current()) return;
+
+      final preparation = WorkspaceRecipeDetails.menuPreparation(
+        registeredMenu: menu,
+        inventory: inventory,
+        access: access,
+        isCurrent: current,
+        cookNow: transport,
+      );
+
+      await showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) {
+          return ListenableBuilder(
+            listenable: workspace,
+            builder: (context, _) {
+              if (!current()) {
+                return Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Text(
+                    _text(
+                      'Menu preparation unavailable.',
+                      'Penyediaan menu tidak tersedia.',
+                    ),
+                  ),
+                );
+              }
+
+              return FractionallySizedBox(
+                heightFactor: .88,
+                child: preparation,
+              );
+            },
+          );
+        },
+      );
+    } catch (_) {
+      if (mounted && current()) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _text(
+                'Unable to open menu preparation.',
+                'Penyediaan menu tidak dapat dibuka.',
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      closed = true;
+      workspace.removeListener(authorityChanged);
+      await subscription?.cancel();
+      inventory.dispose();
+      access.dispose();
+    }
+  }
+
+  Future<void> _showDetails(BusinessJson menu) async {
+    if (_busy || _loading) return;
+
+    final revision = widget.service.workspace.authorityRevision;
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => ListenableBuilder(
+        listenable: widget.service.workspace,
+        builder: (context, _) {
+          if (!_current(revision) || !_menus.contains(menu)) {
+            return Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Text(_text('Menu unavailable.', 'Menu tidak tersedia.')),
+            );
+          }
+
+          final theme = Theme.of(context);
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _WorkspaceMenuPhoto(
+                      photoId: menu['photoId'] as String?,
+                      size: 72,
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Text(
+                        menu['menuName'] as String,
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  businessMoneyLabel(menu['sellingPriceSen'] as int),
+                  style: theme.textTheme.titleMedium,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  '${menu['servingYield']} '
+                  '${_text('servings', 'hidangan')}',
+                ),
+                Text(
+                  '${(menu['ingredientRequirements'] as List).length} '
+                  '${_text('linked ingredients', 'bahan dipautkan')}',
+                ),
+                if (menu['state'] == 'active') ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () => Navigator.pop(sheetContext, 'prepare'),
+                      child: Text(
+                        _text('Check Stock & Prepare', 'Semak Stok & Sediakan'),
+                      ),
+                    ),
+                  ),
+                ],
+                if (_manage) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  if (menu['state'] == 'active')
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(sheetContext, 'edit'),
+                        child: Text(_text('Edit Menu', 'Edit Menu')),
+                      ),
+                    ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(sheetContext, 'lifecycle'),
+                      child: Text(
+                        menu['state'] == 'archived'
+                            ? _text('Activate', 'Aktifkan')
+                            : _text('Deactivate', 'Nyahaktifkan'),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    if (!_current(revision) || !_menus.contains(menu)) return;
+
+    if (action == 'prepare') {
+      await _openPreparation(menu);
+      return;
+    }
+
+    if (!_manage) return;
+
+    if (action == 'edit') {
+      await _edit(menu);
+    } else if (action == 'lifecycle') {
+      await _lifecycle(menu);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final theme = Theme.of(context);
+
+    return LayoutBuilder(
+      builder: (context, constraints) => RefreshIndicator(
+        onRefresh: () async {
+          if (!_busy) await _load(reset: true);
+        },
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppLayout.inventoryMaxWidth,
+            ),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                AppLayout.pageMargin(constraints.maxWidth),
+                AppSpacing.lg,
+                AppLayout.pageMargin(constraints.maxWidth),
+                widget.reserveBottomInset ? 112 : AppSpacing.lg,
+              ),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _text('Workspace Menu', 'Menu Ruang Kerja'),
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                    if (_manage && !_inactive)
+                      IconButton(
+                        tooltip: _text('Add Menu', 'Tambah Menu'),
+                        onPressed: _busy || _loading ? null : () => _edit(),
+                        icon: const Icon(Icons.add_rounded),
+                      ),
+                    if (_manage)
+                      PopupMenuButton<String>(
+                        enabled: !_busy && !_loading,
+                        onSelected: (_) => _recover(),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: 'recover',
+                            child: Text(
+                              _text(
+                                'Check pending operation',
+                                'Semak operasi tertunda',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                Text(
+                  _text(
+                    'Menus offered by your business',
+                    'Menu yang ditawarkan oleh perniagaan anda',
+                  ),
+                  style: theme.textTheme.bodySmall,
+                ),
+                if (_owner) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    children: [
+                      ChoiceChip(
+                        label: Text(_text('Active', 'Aktif')),
+                        selected: !_inactive,
+                        onSelected: _busy || _loading
+                            ? null
+                            : (_) => _switchMode(false),
+                      ),
+                      ChoiceChip(
+                        label: Text(_text('Inactive', 'Tidak Aktif')),
+                        selected: _inactive,
+                        onSelected: _busy || _loading
+                            ? null
+                            : (_) => _switchMode(true),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.md),
+                if (_loading || _busy) const LinearProgressIndicator(),
+                if (_failed) ...[
+                  Text(
+                    _text(
+                      'Unable to load menus.',
+                      'Menu tidak dapat dimuatkan.',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _load(reset: true),
+                    child: Text(_text('Retry', 'Cuba lagi')),
+                  ),
+                ],
+                if (_loaded && !_loading && !_failed && _menus.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.restaurant_menu_rounded,
+                          color: theme.colorScheme.onSurfaceVariant,
+                          size: 36,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          _inactive
+                              ? _text(
+                                  'No inactive menus.',
+                                  'Tiada menu tidak aktif.',
+                                )
+                              : _text(
+                                  'No registered menus yet.',
+                                  'Belum ada menu berdaftar.',
+                                ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                for (final menu in _menus)
+                  Card(
+                    child: ListTile(
+                      leading: _WorkspaceMenuPhoto(
+                        photoId: menu['photoId'] as String?,
+                        size: 48,
+                      ),
+                      title: Text(
+                        menu['menuName'] as String,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      subtitle: Text(
+                        '${businessMoneyLabel(menu['sellingPriceSen'] as int)}'
+                        ' | ${menu['servingYield']} '
+                        '${_text('servings', 'hidangan')}',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: _busy || _loading
+                          ? null
+                          : () => _showDetails(menu),
+                    ),
+                  ),
+                if (_cursor != null)
+                  TextButton(
+                    onPressed: _busy || _loading ? null : () => _load(),
+                    child: Text(_text('Load more', 'Muat lagi')),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkspaceMenuEditor extends StatefulWidget {
+  final BusinessJson? menu;
+  final Stream<List<InventoryItem>> ingredients;
+  final Listenable authority;
+  final bool Function() isCurrent;
+
+  const _WorkspaceMenuEditor({
+    required this.menu,
+    required this.ingredients,
+    required this.authority,
+    required this.isCurrent,
+  });
+
+  @override
+  State<_WorkspaceMenuEditor> createState() => _WorkspaceMenuEditorState();
+}
+
+class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
+  final _form = GlobalKey<FormState>();
+
+  late final TextEditingController _name;
+  late final TextEditingController _price;
+  late final TextEditingController _yield;
+
+  final Map<String, TextEditingController> _quantities = {};
+  final Map<String, String> _units = {};
+
+  String? _error;
+  String? _photoId;
+  bool _photoBusy = false;
+  bool _photoChanged = false;
+
+  String _text(String en, String ms) =>
+      Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
+
+  @override
+  void initState() {
+    super.initState();
+
+    final menu = widget.menu;
+    _photoId = menu?['photoId'] as String?;
+    final price = menu?['sellingPriceSen'] as int? ?? 0;
+
+    _name = TextEditingController(text: menu?['menuName'] as String? ?? '');
+
+    _price = TextEditingController(
+      text: menu == null ? '' : (price / 100).toStringAsFixed(2),
+    );
+
+    _yield = TextEditingController(text: '${menu?['servingYield'] ?? 1}');
+
+    for (final raw in menu?['ingredientRequirements'] as List? ?? []) {
+      final item = businessObject(raw);
+      final id = item['itemId'] as String;
+
+      _quantities[id] = TextEditingController(text: item['quantity'] as String);
+
+      _units[id] = item['unit'] as String;
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _price.dispose();
+    _yield.dispose();
+
+    for (final controller in _quantities.values) {
+      controller.dispose();
+    }
+
+    super.dispose();
+  }
+
+  String? _required(String? value) => value == null || value.trim().isEmpty
+      ? _text('Required', 'Diperlukan')
+      : null;
+
+  bool _validQuantity(String value, String unit) {
+    if (!const {'g', 'kg', 'ml', 'L', 'pcs'}.contains(unit) ||
+        value.length > 32 ||
+        !RegExp(r'^\d+(?:\.\d+)?$').hasMatch(value)) {
+      return false;
+    }
+
+    final parts = value.split('.');
+    final fraction = parts.length == 2
+        ? parts.last.replaceFirst(RegExp(r'0+$'), '')
+        : '';
+
+    final precision = unit == 'kg' || unit == 'L' ? 3 : 0;
+
+    if (fraction.length > precision) return false;
+
+    final base =
+        BigInt.parse(parts.first) * BigInt.from(precision == 3 ? 1000 : 1) +
+        (fraction.isEmpty
+            ? BigInt.zero
+            : BigInt.parse(fraction.padRight(precision, '0')));
+
+    return base > BigInt.zero &&
+        base * BigInt.from(20) <= BigInt.from(9007199254740991);
+  }
+
+  Future<void> _choosePhoto() async {
+    if (_photoBusy || !widget.isCurrent()) return;
+
+    setState(() => _photoBusy = true);
+
+    try {
+      final assets = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
+
+      if (!mounted || !widget.isCurrent()) return;
+
+      if (assets.isEmpty) {
+        setState(() {
+          _error = _text(
+            'Photo catalog unavailable.',
+            'Katalog gambar tidak tersedia.',
+          );
+        });
+        return;
+      }
+
+      final ids = assets.keys.toList()..sort();
+
+      final selected = await showModalBottomSheet<String>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) {
+          var query = '';
+
+          return StatefulBuilder(
+            builder: (context, update) {
+              final filtered = ids.where((id) {
+                return id
+                    .replaceAll('_', ' ')
+                    .toLowerCase()
+                    .contains(query.toLowerCase().trim());
+              }).toList();
+
+              return ListenableBuilder(
+                listenable: widget.authority,
+                builder: (context, _) {
+                  if (!widget.isCurrent()) {
+                    return Padding(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Text(
+                        _text('Menu unavailable.', 'Menu tidak tersedia.'),
+                      ),
+                    );
+                  }
+
+                  return SizedBox(
+                    height: MediaQuery.sizeOf(context).height * .75,
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _text('Choose Photo', 'Pilih Gambar'),
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextField(
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search),
+                              hintText: _text('Search photos', 'Cari gambar'),
+                            ),
+                            onChanged: (value) {
+                              update(() => query = value);
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Expanded(
+                            child: filtered.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      _text(
+                                        'No matching photos.',
+                                        'Tiada gambar sepadan.',
+                                      ),
+                                    ),
+                                  )
+                                : GridView.builder(
+                                    gridDelegate:
+                                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                                          maxCrossAxisExtent: 150,
+                                          mainAxisExtent: 144,
+                                          crossAxisSpacing: AppSpacing.sm,
+                                          mainAxisSpacing: AppSpacing.sm,
+                                        ),
+                                    itemCount: filtered.length,
+                                    itemBuilder: (context, index) {
+                                      final id = filtered[index];
+                                      final name = id.replaceAll('_', ' ');
+
+                                      return Card(
+                                        clipBehavior: Clip.antiAlias,
+                                        child: InkWell(
+                                          onTap: () {
+                                            if (widget.isCurrent()) {
+                                              Navigator.pop(sheetContext, id);
+                                            }
+                                          },
+                                          child: Column(
+                                            children: [
+                                              Expanded(
+                                                child: SizedBox(
+                                                  width: double.infinity,
+                                                  child: Image.asset(
+                                                    assets[id]!,
+                                                    fit: BoxFit.cover,
+                                                    errorBuilder: (_, _, _) =>
+                                                        const Icon(
+                                                          Icons.restaurant_menu,
+                                                        ),
+                                                  ),
+                                                ),
+                                              ),
+                                              Padding(
+                                                padding: const EdgeInsets.all(
+                                                  AppSpacing.sm,
+                                                ),
+                                                child: Text(
+                                                  name,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: Theme.of(
+                                                    context,
+                                                  ).textTheme.bodySmall,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
+          );
+        },
+      );
+
+      if (!mounted ||
+          !widget.isCurrent() ||
+          selected == null ||
+          !assets.containsKey(selected)) {
+        return;
+      }
+
+      setState(() {
+        _photoId = selected;
+        _photoChanged = true;
+        _error = null;
+      });
+    } catch (_) {
+      if (mounted && widget.isCurrent()) {
+        setState(() {
+          _error = _text(
+            'Unable to open photo catalog.',
+            'Katalog gambar tidak dapat dibuka.',
+          );
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
+  Future<void> _matchPhoto(Map<String, InventoryItem> stock) async {
+    if (_photoBusy ||
+        !widget.isCurrent() ||
+        _quantities.isEmpty ||
+        !_quantities.keys.every(stock.containsKey)) {
+      return;
+    }
+
+    final title = _name.text.trim();
+    final ingredientIds = _quantities.keys.toList();
+
+    final ingredients = [for (final id in ingredientIds) stock[id]!.name];
+
+    setState(() => _photoBusy = true);
+
+    try {
+      final matched = await DiscoverRecipePhotoCatalog.matchMenuPhoto(
+        title,
+        ingredients,
+      );
+
+      if (!mounted ||
+          !widget.isCurrent() ||
+          _name.text.trim() != title ||
+          ingredientIds.length != _quantities.length ||
+          !ingredientIds.every(_quantities.containsKey)) {
+        return;
+      }
+
+      setState(() {
+        if (matched == null) {
+          _error = _text(
+            'No exact catalog photo found.',
+            'Tiada gambar katalog yang sepadan.',
+          );
+        } else {
+          _photoId = matched;
+          _photoChanged = true;
+          _error = null;
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
+  Widget _photoSection(Map<String, InventoryItem> stock, bool ready) {
+    final theme = Theme.of(context);
+    final enabled = !_photoBusy && widget.isCurrent();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _text('Menu Photo (Optional)', 'Gambar Menu (Pilihan)'),
+          style: theme.textTheme.titleMedium,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            _WorkspaceMenuPhoto(photoId: _photoId, size: 72),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Text(
+                _photoId == null
+                    ? _text('No Photo', 'Tiada Gambar')
+                    : _text('Catalog Photo', 'Gambar Katalog'),
+                style: theme.textTheme.bodyMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            OutlinedButton(
+              onPressed: enabled ? _choosePhoto : null,
+              child: Text(
+                _photoId == null
+                    ? _text('Choose Photo', 'Pilih Gambar')
+                    : _text('Replace Photo', 'Tukar Gambar'),
+              ),
+            ),
+            TextButton(
+              onPressed: enabled && ready ? () => _matchPhoto(stock) : null,
+              child: Text(_text('Find Match', 'Cari Padanan')),
+            ),
+            if (_photoId != null)
+              TextButton(
+                onPressed: enabled
+                    ? () => setState(() {
+                        _photoId = null;
+                        _photoChanged = true;
+                        _error = null;
+                      })
+                    : null,
+                child: Text(_text('Remove', 'Buang')),
+              ),
+          ],
+        ),
+        if (_photoBusy) const LinearProgressIndicator(),
+      ],
+    );
+  }
+
+  Future<void> _save(Map<String, InventoryItem> stock) async {
+    if (!widget.isCurrent() || !_form.currentState!.validate()) {
+      return;
+    }
+
+    try {
+      final name = _name.text.trim();
+      final priceText = _price.text.trim();
+      final servings = int.tryParse(_yield.text.trim());
+
+      if (!RegExp(r'^\d{1,7}(?:\.\d{1,2})?$').hasMatch(priceText)) {
+        throw const FormatException('Invalid price.');
+      }
+
+      final priceParts = priceText.split('.');
+      final price =
+          int.parse(priceParts.first) * 100 +
+          (priceParts.length == 2
+              ? int.parse(priceParts.last.padRight(2, '0'))
+              : 0);
+
+      if (name.isEmpty ||
+          name.length > 120 ||
+          servings == null ||
+          servings < 1 ||
+          servings > 20 ||
+          price > 100000000 ||
+          _quantities.isEmpty ||
+          _quantities.length > 10) {
+        throw const FormatException('Invalid configuration.');
+      }
+
+      final requirements = <BusinessJson>[];
+
+      for (final entry in _quantities.entries) {
+        final item = stock[entry.key];
+        final unit = _units[entry.key];
+        final quantity = entry.value.text.trim();
+
+        if (item == null ||
+            item.isArchived ||
+            unit == null ||
+            item.unit != unit ||
+            !_validQuantity(quantity, unit)) {
+          throw const FormatException('Invalid ingredient.');
+        }
+
+        requirements.add({
+          'itemId': item.id,
+          'unit': unit,
+          'quantity': quantity,
+        });
+      }
+
+      if (_photoBusy) return;
+
+      if (widget.menu == null && !_photoChanged && _photoId == null) {
+        setState(() => _photoBusy = true);
+
+        String? matched;
+
+        try {
+          matched = await DiscoverRecipePhotoCatalog.matchMenuPhoto(name, [
+            for (final row in requirements) stock[row['itemId']]!.name,
+          ]);
+        } finally {
+          if (mounted) {
+            setState(() => _photoBusy = false);
+          }
+        }
+
+        if (!mounted || !widget.isCurrent()) return;
+
+        // Do not commit a stale draft after asynchronous matching.
+        if (_name.text.trim() != name ||
+            _price.text.trim() != priceText ||
+            int.tryParse(_yield.text.trim()) != servings ||
+            _quantities.length != requirements.length ||
+            requirements.any(
+              (row) =>
+                  _quantities[row['itemId']]?.text.trim() != row['quantity'] ||
+                  _units[row['itemId']] != row['unit'],
+            )) {
+          return;
+        }
+
+        _photoId = matched;
+      }
+
+      if (!mounted || !widget.isCurrent()) return;
+
+      Navigator.pop(context, <String, Object?>{
+        'menuName': name,
+        'sellingPriceSen': price,
+        'servingYield': servings,
+        'photoId': _photoId,
+        'savedRecipeId': widget.menu?['savedRecipeId'],
+        'ingredientRequirements': requirements,
+      });
+    } catch (_) {
+      setState(() {
+        _error = _text(
+          'Check price, servings and ingredient quantities.',
+          'Semak harga, hidangan dan kuantiti bahan.',
+        );
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return ListenableBuilder(
+      listenable: widget.authority,
+      builder: (context, _) {
+        if (!widget.isCurrent()) {
+          return Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Text(_text('Menu unavailable.', 'Menu tidak tersedia.')),
+          );
+        }
+
+        return StreamBuilder<List<InventoryItem>>(
+          stream: widget.ingredients,
+          builder: (context, snapshot) {
+            final stock = <String, InventoryItem>{
+              for (final item in snapshot.data ?? <InventoryItem>[])
+                if (!item.isArchived) item.id: item,
+            };
+
+            final ready = snapshot.hasData && !snapshot.hasError;
+
+            return Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppLayout.inventoryMaxWidth,
+                ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: Form(
+                    key: _form,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.menu == null
+                              ? _text('Add Menu', 'Tambah Menu')
+                              : _text('Edit Menu', 'Edit Menu'),
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        _photoSection(stock, ready),
+                        const SizedBox(height: AppSpacing.lg),
+                        TextFormField(
+                          controller: _name,
+                          maxLength: 120,
+                          validator: _required,
+                          decoration: InputDecoration(
+                            labelText: _text('Menu Name', 'Nama Menu'),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        TextFormField(
+                          controller: _price,
+                          validator: _required,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: _text(
+                              'Selling Price (RM)',
+                              'Harga Jualan (RM)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        TextFormField(
+                          controller: _yield,
+                          validator: _required,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: _text(
+                              'Serving Yield (1-20)',
+                              'Jumlah Hidangan (1-20)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        Text(
+                          _text(
+                            'Ingredients per serving',
+                            'Bahan setiap hidangan',
+                          ),
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        if (!ready)
+                          Text(
+                            snapshot.hasError
+                                ? _text(
+                                    'Inventory unavailable.',
+                                    'Inventori tidak tersedia.',
+                                  )
+                                : _text(
+                                    'Loading ingredients...',
+                                    'Memuatkan bahan...',
+                                  ),
+                          ),
+                        for (final entry in _quantities.entries)
+                          Padding(
+                            key: ValueKey(entry.key),
+                            padding: const EdgeInsets.only(
+                              bottom: AppSpacing.md,
+                            ),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        stock[entry.key]?.name ??
+                                            _text(
+                                              'Unavailable ingredient',
+                                              'Bahan tidak tersedia',
+                                            ),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: _text('Remove', 'Buang'),
+                                      onPressed: () {
+                                        final removed = _quantities.remove(
+                                          entry.key,
+                                        );
+                                        _units.remove(entry.key);
+                                        setState(() {});
+
+                                        WidgetsBinding.instance
+                                            .addPostFrameCallback((_) {
+                                              removed?.dispose();
+                                            });
+                                      },
+                                      icon: const Icon(Icons.close_rounded),
+                                    ),
+                                  ],
+                                ),
+                                TextFormField(
+                                  controller: entry.value,
+                                  validator: _required,
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  decoration: InputDecoration(
+                                    labelText: _text('Quantity', 'Kuantiti'),
+                                    suffixText: _units[entry.key],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (ready && _quantities.length < 10)
+                          DropdownButtonFormField<String>(
+                            key: ValueKey(_quantities.length),
+                            isExpanded: true,
+                            decoration: InputDecoration(
+                              labelText: _text(
+                                'Add Ingredient',
+                                'Tambah Bahan',
+                              ),
+                            ),
+                            items: [
+                              for (final item in stock.values)
+                                if (!_quantities.containsKey(item.id))
+                                  DropdownMenuItem(
+                                    value: item.id,
+                                    child: Text(
+                                      '${item.name} (${item.unit})',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                            ],
+                            onChanged: (id) {
+                              if (id == null ||
+                                  !widget.isCurrent() ||
+                                  _quantities.containsKey(id) ||
+                                  _quantities.length >= 10) {
+                                return;
+                              }
+
+                              final item = stock[id];
+                              if (item == null) return;
+
+                              setState(() {
+                                _quantities[id] = TextEditingController();
+                                _units[id] = item.unit;
+                              });
+                            },
+                          ),
+                        if (_error != null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            _error!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: AppSpacing.lg),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: ready && !_photoBusy
+                                ? () => _save(stock)
+                                : null,
+                            child: Text(_text('Save Menu', 'Simpan Menu')),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _WorkspaceMenuPhoto extends StatefulWidget {
+  final String? photoId;
+  final double size;
+
+  const _WorkspaceMenuPhoto({required this.photoId, required this.size});
+
+  @override
+  State<_WorkspaceMenuPhoto> createState() => _WorkspaceMenuPhotoState();
+}
+
+class _WorkspaceMenuPhotoState extends State<_WorkspaceMenuPhoto> {
+  late Future<String?> _asset;
+
+  Future<String?> _resolve() {
+    final id = widget.photoId;
+
+    return id == null
+        ? Future<String?>.value()
+        : DiscoverRecipePhotoCatalog.resolveMenuPhotoId(id);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _asset = _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant _WorkspaceMenuPhoto oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.photoId != widget.photoId) {
+      _asset = _resolve();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+
+    Widget fallback() => Center(
+      child: Icon(
+        Icons.restaurant_menu_outlined,
+        color: colors.onSurfaceVariant,
+        size: 24,
+      ),
+    );
+
+    return Container(
+      width: widget.size,
+      height: widget.size,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: FutureBuilder<String?>(
+        key: ValueKey(widget.photoId),
+        future: _asset,
+        builder: (context, snapshot) {
+          final asset = snapshot.data;
+
+          if (snapshot.connectionState != ConnectionState.done ||
+              snapshot.hasError ||
+              asset == null) {
+            return fallback();
+          }
+
+          return Image.asset(
+            asset,
+            fit: BoxFit.cover,
+            semanticLabel: ms ? 'Gambar rujukan menu' : 'Menu reference photo',
+            errorBuilder: (_, _, _) => fallback(),
+          );
+        },
+      ),
     );
   }
 }

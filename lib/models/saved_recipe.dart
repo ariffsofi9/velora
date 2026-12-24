@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../logic/recipe_ingredient_normalization.dart';
+import '../logic/inventory_quantity_codec.dart';
 
 /// Wire validation only. Digest strings remain server evidence: this library
 /// does not implement ECMAScript canonicalization or verify SHA-256 content.
@@ -227,6 +228,61 @@ class SavedRecipeContent {
     this.missingIngredients,
     this.classification,
   );
+
+  /// Projects the registered menu's per-serving requirements for Cook Now.
+  factory SavedRecipeContent.menuPreparation(
+    String title,
+    List<Object?> requirements,
+  ) {
+    if (!SavedRecipeValidation.text(title, 120) ||
+        requirements.isEmpty ||
+        requirements.length > 10) {
+      throw const FormatException('Invalid menu preparation.');
+    }
+    final ids = <String>{};
+    final ingredients = requirements.map((raw) {
+      final row = SavedRecipeValidation.fields(raw, [
+        'itemId',
+        'quantity',
+        'unit',
+      ]);
+      final id = row['itemId'];
+      final quantity = row['quantity'];
+      final unit = row['unit'];
+      if (id is! String ||
+          !SavedRecipeValidation.id(id) ||
+          !ids.add(id) ||
+          quantity is! String ||
+          !RegExp(r'^\d+(?:\.\d+)?$').hasMatch(quantity) ||
+          unit is! String) {
+        throw const FormatException('Invalid menu ingredient.');
+      }
+      final base = InventoryQuantityCodec.recipeRequirementBase(
+        quantity,
+        unit,
+        20,
+      );
+      final number = num.parse(quantity);
+      if (InventoryQuantityCodec.recipeRequirementBase(
+            number.toString(),
+            unit,
+            20,
+          ) !=
+          base) {
+        throw const FormatException('Inexact menu ingredient.');
+      }
+      return SavedRecipeIngredient._(id, number, unit);
+    });
+    return SavedRecipeContent._(
+      title,
+      List.unmodifiable(ingredients),
+      const [],
+      '',
+      const [],
+      null,
+    );
+  }
+
   factory SavedRecipeContent.parse(Object? raw) {
     final d = SavedRecipeValidation.fields(raw, [
       'title',

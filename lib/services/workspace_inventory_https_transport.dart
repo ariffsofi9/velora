@@ -1219,6 +1219,8 @@ class WorkspaceInventoryTransport
     required List<Map<String, Object>> ingredients,
     int? portions,
     List<Map<String, String>>? requirements,
+    String? menuId,
+    int? expectedMenuVersion,
   }) async {
     _requirePolicy();
     if ((!supportsRecipeStockOut &&
@@ -1239,13 +1241,25 @@ class WorkspaceInventoryTransport
         outcomeUnknown: false,
       );
     }
+    final menuBased = menuId != null || expectedMenuVersion != null;
     final request = <String, Object>{
       'idempotencyKey': operationId,
       'ingredients': encoded,
+      'menuId': ?menuId,
+      'expectedMenuVersion': ?expectedMenuVersion,
       'portions': ?portions,
       if (requirements != null) 'requirements': jsonEncode(requirements),
     };
-    if (supportsRecipeStockOut && (portions == null || requirements == null)) {
+    if ((menuBased &&
+            (!supportsRecipeStockOut ||
+                _firestore != null ||
+                menuId == null ||
+                expectedMenuVersion == null ||
+                portions == null ||
+                requirements != null)) ||
+        (!menuBased &&
+            supportsRecipeStockOut &&
+            (portions == null || requirements == null))) {
       throw const InventoryHttpsFailure(
         'invalid-argument',
         outcomeUnknown: false,

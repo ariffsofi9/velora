@@ -1671,3 +1671,1638 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
 
   assert.equal(checked, true);
 });
+
+
+/* VELORA promotion provider qualification */
+{
+  const pt = require('node:test');
+  const pa = require('node:assert/strict');
+  const {
+    promotionContext,
+    validatePromotionOutput,
+    requestGroqPromotion,
+  } = require('../src/secure-groq-handler');
+
+  const summary = () => ({
+    schemaVersion: 1,
+    cafeId: 'synthetic-cafe',
+    month: '2026-12',
+    hasRecordedSales: true,
+    daily: Array.from({length: 3}, () => ({
+      status: 'recorded',
+      quantity: 5,
+    })),
+    menus: [
+      {
+        menuId: 'coffee',
+        menuName: 'Coffee',
+        quantity: 20,
+        revenueSen: 10000,
+      },
+      {
+        menuId: 'tea',
+        menuName: 'Tea',
+        quantity: 5,
+        revenueSen: 1500,
+      },
+    ],
+  });
+
+  const output = () => ({
+    recommendations: [
+      {menuRef: 'm1', strategy: 'feature'},
+      {menuRef: 'm2', strategy: 'visibility'},
+    ],
+  });
+
+  const fakeKey = 'synthetic-provider-test-value';
+
+  function response(value) {
+    return new Response(JSON.stringify({
+      choices: [{
+        finish_reason: 'stop',
+        message: {content: JSON.stringify(value)},
+      }],
+    }), {status: 200});
+  }
+
+  pt.test('promotion provider: insufficient data', () => {
+    const data = summary();
+    data.daily.pop();
+    pa.equal(promotionContext(data), null);
+  });
+
+  pt.test('promotion provider: no recorded sales', () => {
+    pa.equal(promotionContext({
+      ...summary(),
+      hasRecordedSales: false,
+    }), null);
+  });
+
+  pt.test('promotion provider: duplicate menu rejected', () => {
+    const data = summary();
+    data.menus.push(data.menus[0]);
+    pa.throws(() => promotionContext(data));
+  });
+
+  pt.test('promotion provider: trusted identity and evidence', () => {
+    const result = validatePromotionOutput(
+      output(), promotionContext(summary())
+    );
+
+    pa.equal(result.recommendations[0].menuId, 'coffee');
+    pa.equal(result.recommendations[0].recordedQuantity, 20);
+    pa.equal(result.recommendations[1].menuId, 'tea');
+    pa.equal(result.recommendations[1].recordedRevenueSen, 1500);
+  });
+
+  for (const [label, entry] of [
+    ['unknown menu', {menuRef: 'm9', strategy: 'feature'}],
+    ['invented discount', {
+      menuRef: 'm1', strategy: 'feature', discount: 50,
+    }],
+    ['unknown strategy', {menuRef: 'm1', strategy: 'guarantee'}],
+    ['incorrect ranking', {menuRef: 'm2', strategy: 'feature'}],
+  ]) {
+    pt.test('promotion provider: rejects ' + label, () => {
+      pa.throws(() => validatePromotionOutput({
+        recommendations: [entry],
+      }, promotionContext(summary())));
+    });
+  }
+
+  pt.test('promotion provider: rejects duplicate recommendations', () => {
+    const entry = {menuRef: 'm1', strategy: 'feature'};
+    pa.throws(() => validatePromotionOutput({
+      recommendations: [entry, entry],
+    }, promotionContext(summary())));
+  });
+
+  pt.test('promotion provider: equal performance has no false ranking', () => {
+    const data = summary();
+    data.menus[1].quantity = data.menus[0].quantity;
+    const context = promotionContext(data);
+
+    pa.ok(context.menus.every(
+      menu => menu.relativePerformance === 'equal'
+    ));
+
+    pa.throws(() => validatePromotionOutput({
+      recommendations: [{menuRef: 'm1', strategy: 'feature'}],
+    }, context));
+  });
+
+  pt.test('promotion provider: one bounded provider request', async () => {
+    let calls = 0;
+
+    const result = await requestGroqPromotion({
+      context: promotionContext(summary()),
+      getSecret: () => fakeKey,
+      transport: async (url, options) => {
+        calls++;
+        pa.equal(url,
+          'https://api.groq.com/openai/v1/chat/completions');
+        pa.equal(options.redirect, 'error');
+        pa.equal(options.method, 'POST');
+        pa.equal(options.headers.Authorization, `Bearer ${fakeKey}`);
+        pa.equal(options.body.includes(fakeKey), false);
+        pa.equal(JSON.parse(options.body).model, 'openai/gpt-oss-20b');
+        return response(output());
+      },
+    });
+
+    pa.equal(calls, 1);
+    pa.equal(result.recommendations.length, 2);
+  });
+
+  pt.test('promotion provider: invalid output never returned', async () => {
+    await pa.rejects(requestGroqPromotion({
+      context: promotionContext(summary()),
+      getSecret: () => fakeKey,
+      transport: async () => response({
+        recommendations: [{menuRef: 'm9', strategy: 'feature'}],
+      }),
+    }), error => error.invalidPromotionOutput === true);
+  });
+
+  pt.test('promotion provider: HTTP rejection is classified', async () => {
+    await pa.rejects(requestGroqPromotion({
+      context: promotionContext(summary()),
+      getSecret: () => fakeKey,
+      transport: async () => new Response('', {status: 429}),
+    }), error =>
+      error.code === 'resource-exhausted' &&
+      error.providerRejected === true
+    );
+  });
+
+  pt.test('promotion provider: timeout aborts without retry', async () => {
+    let calls = 0;
+    let signal;
+
+    await pa.rejects(requestGroqPromotion({
+      context: promotionContext(summary()),
+      getSecret: () => fakeKey,
+      timeoutMs: 10,
+      transport: async (url, options) => {
+        calls++;
+        signal = options.signal;
+        return new Promise(() => {});
+      },
+    }), error => error.code === 'deadline-exceeded');
+
+    pa.equal(calls, 1);
+    pa.equal(signal.aborted, true);
+  });
+
+  pt.test('promotion provider: no default live transport', async () => {
+    await pa.rejects(requestGroqPromotion({
+      context: promotionContext(summary()),
+      getSecret: () => fakeKey,
+    }));
+  });
+}
+
+
+/* VELORA promotion lifecycle qualification */
+{
+  const lt = require('node:test');
+  const la = require('node:assert/strict');
+  const {
+    createPromotionLifecycle,
+  } = require('../src/secure-groq-handler');
+
+  function setup() {
+    const calls = [];
+    const ticketId = 'a'.repeat(64);
+    const fence = 'b'.repeat(64);
+    let stored;
+    let issued = false;
+    let admitted = false;
+    let dispatched = false;
+    let denyAccount = false;
+
+    const monthly = {
+      schemaVersion: 1,
+      cafeId: 'synthetic-cafe',
+      month: '2026-12',
+      coverage: {salesComplete: true},
+      sales: {
+        schemaVersion: 1,
+        cafeId: 'synthetic-cafe',
+        month: '2026-12',
+        hasRecordedSales: true,
+        daily: Array.from({length: 3}, () => ({
+          status: 'recorded',
+          quantity: 5,
+        })),
+        menus: [
+          {
+            menuId: 'coffee',
+            menuName: 'Coffee',
+            quantity: 20,
+            revenueSen: 10000,
+          },
+          {
+            menuId: 'tea',
+            menuName: 'Tea',
+            quantity: 5,
+            revenueSen: 1500,
+          },
+        ],
+      },
+    };
+
+    const quota = {
+      issue: async input => {
+        calls.push('issue');
+        la.equal(input.purpose, 'promotion');
+        issued = true;
+        return {ticketId};
+      },
+      inspectPromotion: async () => {
+        calls.push('status');
+        return stored
+          ? {status: 'completed', result: stored}
+          : {status: 'pending'};
+      },
+      admit: async input => {
+        calls.push('admit');
+        la.equal(input.purpose, 'promotion');
+        if (!issued) throw Error('Ticket not issued');
+        if (admitted) return {admitted: false};
+        admitted = true;
+        return {admitted: true, ticketId, fence};
+      },
+      dispatch: async input => {
+        calls.push('dispatch');
+        la.equal(input.fence, fence);
+        la.equal(dispatched, false);
+        dispatched = true;
+      },
+      complete: async input => {
+        calls.push(input.outcome);
+      },
+      completePromotion: async input => {
+        calls.push('settle');
+        la.equal(input.fence, fence);
+        stored = structuredClone(input.result);
+        return stored;
+      },
+    };
+
+    const options = {
+      quota,
+      requireAccount: async () => {
+        calls.push('account');
+        if (denyAccount) throw Error('Account denied');
+      },
+      readTrustedMonth: async () => {
+        calls.push('read');
+        return structuredClone(monthly);
+      },
+      getSecret: () => 'synthetic-promotion-test-key',
+      transport: async () => {
+        calls.push('provider');
+        return new Response(JSON.stringify({
+          choices: [{
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                recommendations: [{
+                  menuRef: 'm1',
+                  strategy: 'feature',
+                }],
+              }),
+            },
+          }],
+        }), {status: 200});
+      },
+    };
+
+    const request = (operation, extra = {}) => ({
+      auth: {
+        uid: 'synthetic-owner',
+        token: {email_verified: true},
+      },
+      data: {
+        operation,
+        expectedCafeId: 'synthetic-cafe',
+        expectedMembershipGeneration: 0,
+        month: '2026-12',
+        ...(operation === 'issue' ? {} : {ticketId}),
+        ...extra,
+      },
+    });
+
+    return {
+      options,
+      calls,
+      monthly,
+      request,
+      deny: () => { denyAccount = true; },
+      handler: () => createPromotionLifecycle(options),
+    };
+  }
+
+  lt.test('promotion lifecycle: issuance never calls provider', async () => {
+    const f = setup();
+    const result = await f.handler()(f.request('issue'));
+
+    la.equal(result.status, 'issued');
+    la.ok(f.calls.includes('issue'));
+    la.ok(!f.calls.includes('provider'));
+    la.ok(!f.calls.includes('admit'));
+  });
+
+  lt.test('promotion lifecycle: insufficient data has no quota writes', async () => {
+    const f = setup();
+    f.monthly.sales.daily.pop();
+
+    const result = await f.handler()(f.request('issue'));
+
+    la.equal(result.status, 'insufficient-data');
+    la.ok(!f.calls.includes('issue'));
+    la.ok(!f.calls.includes('provider'));
+  });
+
+  lt.test('promotion lifecycle: incomplete monthly coverage rejected', async () => {
+    const f = setup();
+    f.monthly.coverage.salesComplete = false;
+
+    const result = await f.handler()(f.request('issue'));
+
+    la.equal(result.status, 'insufficient-data');
+    la.ok(!f.calls.includes('issue'));
+  });
+
+  lt.test('promotion lifecycle: foreign snapshot rejected', async () => {
+    const f = setup();
+    f.monthly.cafeId = 'other-cafe';
+
+    await la.rejects(f.handler()(f.request('issue')));
+
+    la.ok(!f.calls.includes('issue'));
+    la.ok(!f.calls.includes('provider'));
+  });
+
+  lt.test('promotion lifecycle: client analytics rejected', async () => {
+    const f = setup();
+
+    await la.rejects(f.handler()(f.request('issue', {
+      sales: [],
+    })));
+
+    la.deepEqual(f.calls, []);
+  });
+
+  lt.test('promotion lifecycle: successful issue and generation', async () => {
+    const f = setup();
+    const handler = f.handler();
+
+    await handler(f.request('issue'));
+    const result = await handler(f.request('generate'));
+
+    la.equal(result.status, 'completed');
+    la.equal(result.result.recommendations[0].menuId, 'coffee');
+
+    la.ok(f.calls.indexOf('admit') < f.calls.indexOf('dispatch'));
+    la.ok(f.calls.indexOf('dispatch') < f.calls.indexOf('provider'));
+    la.ok(f.calls.indexOf('provider') < f.calls.indexOf('settle'));
+    la.equal(f.calls.filter(c => c === 'provider').length, 1);
+  });
+
+  lt.test('promotion lifecycle: completed replay never redispatches', async () => {
+    const f = setup();
+    const handler = f.handler();
+
+    await handler(f.request('issue'));
+    const first = await handler(f.request('generate'));
+    const second = await handler(f.request('generate'));
+
+    la.deepEqual(second, first);
+    la.equal(f.calls.filter(c => c === 'provider').length, 1);
+    la.equal(f.calls.filter(c => c === 'settle').length, 1);
+  });
+
+  lt.test('promotion lifecycle: status recovers without provider or analytics', async () => {
+    const f = setup();
+    const handler = f.handler();
+
+    await handler(f.request('issue'));
+    const first = await handler(f.request('generate'));
+
+    f.calls.length = 0;
+
+    la.deepEqual(
+      await handler(f.request('status')),
+      first
+    );
+
+    la.deepEqual(f.calls, ['account', 'status', 'account']);
+  });
+
+  lt.test('promotion lifecycle: denied account prevents issuance', async () => {
+    const f = setup();
+    f.deny();
+
+    await la.rejects(f.handler()(f.request('issue')));
+
+    la.deepEqual(f.calls, ['account']);
+  });
+
+  lt.test('promotion lifecycle: missing provider secret prevents issuance', async () => {
+    const f = setup();
+    f.options.getSecret = () => '';
+
+    await la.rejects(f.handler()(f.request('issue')));
+
+    la.ok(!f.calls.includes('issue'));
+    la.ok(!f.calls.includes('provider'));
+  });
+
+  lt.test('promotion lifecycle: provider limit prevents issuance', async () => {
+    const f = setup();
+    f.options.isProviderLimited = () => true;
+
+    await la.rejects(f.handler()(f.request('issue')));
+
+    la.ok(!f.calls.includes('issue'));
+    la.ok(!f.calls.includes('provider'));
+  });
+
+  lt.test('promotion lifecycle: changed snapshot prevents dispatch', async () => {
+    const f = setup();
+    const handler = f.handler();
+
+    await handler(f.request('issue'));
+
+    const admit = f.options.quota.admit;
+
+    f.options.quota.admit = async input => {
+      const lease = await admit(input);
+      f.monthly.sales.menus[0].quantity++;
+      return lease;
+    };
+
+    await la.rejects(handler(f.request('generate')));
+
+    la.ok(!f.calls.includes('dispatch'));
+    la.ok(!f.calls.includes('provider'));
+    la.ok(!f.calls.includes('settle'));
+  });
+
+  lt.test('promotion lifecycle: changed post-provider snapshot withholds result', async () => {
+    const f = setup();
+    const original = f.options.transport;
+
+    f.options.transport = async (...args) => {
+      const result = await original(...args);
+      f.monthly.sales.menus[0].quantity++;
+      return result;
+    };
+
+    const handler = f.handler();
+
+    await handler(f.request('issue'));
+    await la.rejects(handler(f.request('generate')));
+
+    la.ok(f.calls.includes('invalid-output'));
+    la.ok(!f.calls.includes('settle'));
+  });
+
+  lt.test('promotion lifecycle: provider failure never settles success', async () => {
+    const f = setup();
+
+    f.options.transport = async () => {
+      f.calls.push('provider');
+      return new Response('', {status: 429});
+    };
+
+    const handler = f.handler();
+
+    await handler(f.request('issue'));
+    await la.rejects(handler(f.request('generate')));
+
+    la.ok(f.calls.includes('provider-rejected'));
+    la.ok(!f.calls.includes('settle'));
+    la.equal(f.calls.filter(c => c === 'provider').length, 1);
+  });
+
+  lt.test('promotion lifecycle: settlement failure never retries provider', async () => {
+    const f = setup();
+
+    f.options.quota.completePromotion = async () => {
+      f.calls.push('settle');
+      throw Error('Synthetic commit failure');
+    };
+
+    const handler = f.handler();
+
+    await handler(f.request('issue'));
+    await la.rejects(handler(f.request('generate')));
+
+    la.equal(f.calls.filter(c => c === 'provider').length, 1);
+    la.equal(f.calls.filter(c => c === 'settle').length, 1);
+  });
+}
+
+// VELORA Business-First AI result qualification
+{
+  const bt = require('node:test');
+  const ba = require('node:assert/strict');
+  const {validateBusinessOutput: validate} =
+    require('../src/secure-groq-handler');
+
+  function fixture() {
+    const base = {
+      menuVersion: 1,
+      recordedQuantity: 10,
+      recordedRevenueSen: 8000,
+      servings: 5,
+      shortages: [],
+    };
+
+    return {
+      cafeId: 'business-cafe',
+      month: '2026-12',
+      recordedDays: 5,
+      candidates: [
+        {
+          ...base,
+          reference: 'b1',
+          category: 'prepare',
+          menuId: 'menu-a',
+          menuName: 'Nasi Goreng Ayam',
+        },
+        {
+          ...base,
+          reference: 'b2',
+          category: 'promote',
+          menuId: 'menu-b',
+          menuName: 'Mee Goreng',
+        },
+        {
+          ...base,
+          reference: 'b3',
+          category: 'restock',
+          menuId: 'menu-c',
+          menuName: 'Nasi Ayam',
+          shortages: [{
+            itemId: 'chicken',
+            unit: 'g',
+            requiredBase: 500,
+            availableBase: 200,
+            missingBase: 300,
+          }],
+        },
+      ],
+    };
+  }
+
+  const output = (...references) => ({
+    recommendations: references.map(reference => ({
+      reference,
+    })),
+  });
+
+  bt('Business result: integrated categories', () => {
+    const result = validate(
+      output('b1', 'b2', 'b3'), fixture()
+    );
+
+    ba.equal(result.schemaVersion, 2);
+    ba.equal(result.provider, 'groq');
+    ba.equal(result.cafeId, 'business-cafe');
+    ba.deepEqual(
+      result.recommendations.map(row => row.category),
+      ['prepare', 'promote', 'restock']
+    );
+    ba.equal(
+      result.recommendations[2].shortages[0].missingBase,
+      300
+    );
+  });
+
+  bt('Business result: available subset accepted', () => {
+    const result = validate(output('b1'), fixture());
+    ba.equal(result.recommendations.length, 1);
+  });
+
+  bt('Business result: unknown reference rejected', () => {
+    ba.throws(() => validate(output('b99'), fixture()));
+  });
+
+  bt('Business result: duplicate selection rejected', () => {
+    ba.throws(() => validate(output('b1', 'b1'), fixture()));
+  });
+
+  bt('Business result: provider quantity override rejected', () => {
+    ba.throws(() => validate({
+      recommendations: [{reference: 'b1', servings: 20}],
+    }, fixture()));
+  });
+
+  bt('Business result: provider menu override rejected', () => {
+    ba.throws(() => validate({
+      recommendations: [{
+        reference: 'b1',
+        menuName: 'Invented menu',
+      }],
+    }, fixture()));
+  });
+
+  bt('Business result: empty recommendation rejected', () => {
+    ba.throws(() => validate(output(), fixture()));
+  });
+
+  bt('Business result: invalid shortage arithmetic rejected', () => {
+    const context = fixture();
+    context.candidates[2].shortages[0].missingBase = 301;
+    ba.throws(() => validate(output('b3'), context));
+  });
+
+  bt('Business result: prepare with shortage rejected', () => {
+    const context = fixture();
+    context.candidates[0].shortages =
+      context.candidates[2].shortages;
+    ba.throws(() => validate(output('b1'), context));
+  });
+
+  bt('Business result: restock without shortage rejected', () => {
+    const context = fixture();
+    context.candidates[2].shortages = [];
+    ba.throws(() => validate(output('b3'), context));
+  });
+
+  bt('Business result: duplicate context reference rejected', () => {
+    const context = fixture();
+    context.candidates[1].reference = 'b1';
+    ba.throws(() => validate(output('b1'), context));
+  });
+
+  bt('Business result: duplicate menu selection rejected', () => {
+    const context = fixture();
+    context.candidates[1].menuId =
+      context.candidates[0].menuId;
+    ba.throws(() => validate(output('b1', 'b2'), context));
+  });
+
+  bt('Business result: duplicate category rejected', () => {
+    const context = fixture();
+    context.candidates[1].category = 'prepare';
+    ba.throws(() => validate(output('b1', 'b2'), context));
+  });
+
+  bt('Business result: invalid menu version rejected', () => {
+    const context = fixture();
+    context.candidates[0].menuVersion = 0;
+    ba.throws(() => validate(output('b1'), context));
+  });
+
+  bt('Business result: detached trusted result', () => {
+    const context = fixture();
+    const result = validate(output('b3'), context);
+
+    context.candidates[2].shortages[0].missingBase = 1;
+
+    ba.equal(
+      result.recommendations[0].shortages[0].missingBase,
+      300
+    );
+  });
+}
+
+// VELORA trusted business menu qualification
+{
+  const ct = require('node:test');
+  const ca = require('node:assert/strict');
+  const {qualifyBusinessMenu: qualify} =
+    require('../src/secure-groq-handler');
+
+  function fixture() {
+    const cafeId = 'business-cafe';
+    const menuId = 'menu-a';
+    const createdAt = new Date('2026-12-01T00:00:00Z');
+
+    return {
+      cafeId,
+      menuId,
+      now: Date.parse('2026-12-24T04:00:00Z'),
+      persistedMenu: {
+        type: 'menu_identity',
+        schemaVersion: 2,
+        cafeId,
+        menuId,
+        menuName: 'Nasi Goreng Ayam',
+        savedRecipeId: null,
+        photoId: null,
+        ingredientRequirements: [
+          {itemId: 'chicken', unit: 'g', quantity: '100'},
+          {itemId: 'rice', unit: 'kg', quantity: '0.2'},
+          {itemId: 'egg', unit: 'pcs', quantity: '1'},
+        ],
+        servingYield: 5,
+        sellingPriceSen: 800,
+        menuState: 'active',
+        version: 2,
+        createdBy: 'owner-a',
+        updatedBy: 'owner-a',
+        createdAt,
+        updatedAt: createdAt,
+      },
+      inventory: new Map([
+        ['chicken', {
+          cafeId,
+          schemaVersion: 1,
+          lifecycleState: 'active',
+          quantity: 2,
+          unit: 'kg',
+          version: 1,
+          expiryDate: new Date('2026-12-25T00:00:00Z'),
+        }],
+        ['rice', {
+          cafeId,
+          quantity: 1000,
+          unit: 'g',
+          version: 1,
+          expiryDate: new Date('2026-12-30T00:00:00Z'),
+        }],
+        ['egg', {
+          cafeId,
+          quantity: 10,
+          unit: 'pcs',
+          version: 1,
+          expiryDate: new Date('2026-12-25T00:00:00Z'),
+        }],
+      ]),
+    };
+  }
+
+  ct('Business context: registered menu is ready', () => {
+    const result = qualify(fixture());
+    ca.equal(result.eligible, true);
+    ca.equal(result.ready, true);
+    ca.equal(result.maximumServings, 5);
+    ca.equal(result.menuVersion, 2);
+    ca.deepEqual(result.shortages, []);
+  });
+
+  ct('Business context: exact kg and g conversion', () => {
+    const f = fixture();
+    f.inventory.get('chicken').quantity = 200;
+    f.inventory.get('chicken').unit = 'g';
+
+    const result = qualify(f);
+
+    ca.equal(result.ready, false);
+    ca.equal(result.maximumServings, 2);
+    ca.deepEqual(result.shortages, [{
+      itemId: 'chicken',
+      unit: 'g',
+      requiredBase: 500,
+      availableBase: 200,
+      missingBase: 300,
+    }]);
+  });
+
+  ct('Business context: zero stock shortage', () => {
+    const f = fixture();
+    f.inventory.get('egg').quantity = 0;
+
+    const result = qualify(f);
+
+    ca.equal(result.maximumServings, 0);
+    ca.equal(result.shortages[0].missingBase, 5);
+  });
+
+  ct('Business context: expired stock is unusable', () => {
+    const f = fixture();
+
+    f.inventory.get('chicken').expiryDate =
+      new Date('2026-12-23T00:00:00Z');
+
+    const result = qualify(f);
+
+    ca.equal(result.ready, false);
+    ca.equal(result.shortages[0].availableBase, 0);
+    ca.equal(result.shortages[0].missingBase, 500);
+  });
+
+  ct('Business context: expiry on business day', () => {
+    const f = fixture();
+
+    f.inventory.get('chicken').expiryDate =
+      new Date('2026-12-24T00:00:00Z');
+
+    ca.equal(qualify(f).ready, true);
+  });
+
+  ct('Business context: Malaysia midnight boundary', () => {
+    const f = fixture();
+
+    f.now = Date.parse('2026-12-24T16:00:00Z');
+
+    f.inventory.get('chicken').expiryDate =
+      new Date('2026-12-24T00:00:00Z');
+
+    ca.equal(qualify(f).ready, false);
+  });
+
+  ct('Business context: archived menu excluded', () => {
+    const f = fixture();
+    f.persistedMenu.menuState = 'archived';
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: legacy menu excluded', () => {
+    const f = fixture();
+    const menu = f.persistedMenu;
+
+    menu.schemaVersion = 1;
+
+    for (const key of [
+      'menuState', 'version',
+      'ingredientRequirements',
+      'servingYield', 'sellingPriceSen',
+    ]) delete menu[key];
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: foreign menu rejected', () => {
+    const f = fixture();
+    f.persistedMenu.cafeId = 'foreign-cafe';
+
+    ca.throws(() => qualify(f));
+  });
+
+  ct('Business context: foreign inventory excluded', () => {
+    const f = fixture();
+    f.inventory.get('egg').cafeId = 'foreign-cafe';
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: missing inventory excluded', () => {
+    const f = fixture();
+    f.inventory.delete('egg');
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: archived inventory excluded', () => {
+    const f = fixture();
+    f.inventory.get('egg').lifecycleState = 'archived';
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: incompatible units excluded', () => {
+    const f = fixture();
+    f.inventory.get('rice').unit = 'ml';
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: malformed expiry excluded', () => {
+    const f = fixture();
+    f.inventory.get('rice').expiryDate = 'invalid';
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: fractional inventory excluded', () => {
+    const f = fixture();
+    f.inventory.get('egg').quantity = 1.5;
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: invalid version excluded', () => {
+    const f = fixture();
+    f.inventory.get('egg').version = 0;
+
+    ca.equal(qualify(f).eligible, false);
+  });
+
+  ct('Business context: unsafe stock overflow rejected', () => {
+    const f = fixture();
+
+    f.inventory.get('chicken').quantity =
+      Number.MAX_SAFE_INTEGER;
+
+    ca.throws(() => qualify(f));
+  });
+
+  const {buildBusinessCandidates: classify} =
+    require('../src/secure-groq-handler');
+
+  function businessSnapshot() {
+    const f = fixture();
+
+    const second = {
+      ...f.persistedMenu,
+      menuId: 'menu-b',
+      menuName: 'Mee Goreng',
+    };
+
+    return {
+      schemaVersion: 2,
+      cafeId: f.cafeId,
+      month: '2026-12',
+      businessDay: '2026-12-24',
+      coverage: {
+        salesComplete: true,
+        menusComplete: true,
+      },
+      sales: {
+        schemaVersion: 1,
+        cafeId: f.cafeId,
+        month: '2026-12',
+        hasRecordedSales: true,
+        daily: [
+          {status: 'recorded', quantity: 10},
+          {status: 'recorded', quantity: 10},
+          {status: 'recorded', quantity: 10},
+        ],
+        menus: [
+          {
+            menuId: f.menuId,
+            quantity: 20,
+            revenueSen: 16000,
+          },
+          {
+            menuId: second.menuId,
+            quantity: 10,
+            revenueSen: 6000,
+          },
+        ],
+      },
+      menus: [
+        {
+          menuId: f.menuId,
+          persistedMenu: f.persistedMenu,
+        },
+        {
+          menuId: second.menuId,
+          persistedMenu: second,
+        },
+      ],
+      inventory: [...f.inventory].map(
+        ([itemId, data]) => ({itemId, data})
+      ),
+    };
+  }
+
+  ct('Business candidates: prepare and promote', () => {
+    const f = businessSnapshot();
+    const result = classify(f);
+
+    ca.equal(result.recordedDays, 3);
+    ca.equal(result.candidates.length, 2);
+
+    const prepare = result.candidates.find(
+      c => c.category === 'prepare'
+    );
+
+    const promote = result.candidates.find(
+      c => c.category === 'promote'
+    );
+
+    ca.equal(prepare.menuId, f.menus[0].menuId);
+    ca.equal(prepare.recordedQuantity, 20);
+    ca.equal(promote.menuId, 'menu-b');
+    ca.equal(promote.recordedQuantity, 10);
+  });
+
+  ct('Business candidates: exact restock shortages', () => {
+    const f = businessSnapshot();
+
+    const chicken = f.inventory.find(
+      item => item.itemId === 'chicken'
+    ).data;
+
+    chicken.quantity = 200;
+    chicken.unit = 'g';
+
+    const result = classify(f);
+
+    ca.equal(result.candidates.length, 2);
+
+    for (const candidate of result.candidates) {
+      ca.equal(candidate.category, 'restock');
+
+      const shortage = candidate.shortages.find(
+        item => item.itemId === 'chicken'
+      );
+
+      ca.equal(shortage.missingBase, 300);
+    }
+  });
+
+  ct('Business candidates: incomplete sales excluded', () => {
+    const f = businessSnapshot();
+    f.coverage.salesComplete = false;
+    ca.equal(classify(f), null);
+  });
+
+  ct('Business candidates: incomplete menus excluded', () => {
+    const f = businessSnapshot();
+    f.coverage.menusComplete = false;
+    ca.equal(classify(f), null);
+  });
+
+  ct('Business candidates: no invented demand', () => {
+    const f = businessSnapshot();
+    f.sales.menus = [];
+    f.sales.daily = [];
+    ca.equal(classify(f), null);
+  });
+
+  ct('Business candidates: no sales is not poor performance', () => {
+    const f = businessSnapshot();
+    f.sales.menus.pop();
+
+    const result = classify(f);
+
+    ca.equal(result.candidates.length, 1);
+    ca.equal(result.candidates[0].category, 'prepare');
+    ca.equal(result.candidates[0].menuId, f.menus[0].menuId);
+  });
+
+  ct('Business candidates: promotion needs recorded days', () => {
+    const f = businessSnapshot();
+    f.sales.daily = f.sales.daily.slice(0, 2);
+
+    const result = classify(f);
+
+    ca.equal(result.candidates.length, 1);
+    ca.equal(result.candidates[0].category, 'prepare');
+  });
+
+  ct('Business candidates: equal sales not falsely ranked', () => {
+    const f = businessSnapshot();
+    f.sales.menus[1].quantity = 20;
+
+    const result = classify(f);
+
+    ca.deepEqual(
+      result.candidates.map(c => c.category),
+      ['prepare', 'prepare']
+    );
+  });
+
+  ct('Business candidates: missing ingredient excluded', () => {
+    const f = businessSnapshot();
+    f.inventory = [];
+    ca.equal(classify(f), null);
+  });
+
+  ct('Business candidates: foreign sales rejected', () => {
+    const f = businessSnapshot();
+    f.sales.cafeId = 'foreign-cafe';
+    ca.throws(() => classify(f));
+  });
+
+  ct('Business candidates: duplicate menu rejected', () => {
+    const f = businessSnapshot();
+    f.menus.push(f.menus[0]);
+    ca.throws(() => classify(f));
+  });
+
+  ct('Business candidates: duplicate inventory rejected', () => {
+    const f = businessSnapshot();
+    f.inventory.push(f.inventory[0]);
+    ca.throws(() => classify(f));
+  });
+
+  ct('Business candidates: deterministic order', () => {
+    const f = businessSnapshot();
+    const before = classify(f);
+
+    f.menus.reverse();
+    f.inventory.reverse();
+    f.sales.menus.reverse();
+
+    ca.deepEqual(classify(f), before);
+  });
+
+  ct('Business candidates: no source data mutation', () => {
+    const f = businessSnapshot();
+    const before = JSON.stringify(f);
+
+    classify(f);
+
+    ca.equal(JSON.stringify(f), before);
+  });
+
+  ct('Business context: qualification never deducts', () => {
+    const f = fixture();
+    const before = JSON.stringify([...f.inventory]);
+
+    qualify(f);
+    qualify(f);
+
+    ca.equal(
+      JSON.stringify([...f.inventory]),
+      before
+    );
+  });
+}
+
+/* VELORA Business AI V2 lifecycle qualification */
+{
+  const bt = require('node:test');
+  const ba = require('node:assert/strict');
+  const domain = require('../src/secure-groq-handler.js');
+  const {createAiQuota} = require('../src/ai-quota.js');
+
+  const cafeId = 'business-cafe';
+  const uid = 'business-owner';
+  const month = '2026-12';
+  const now = Date.parse('2026-12-24T04:00:00Z');
+
+  const auth = {
+    uid,
+    token: {
+      email_verified: true,
+      auth_time: Math.floor(now / 1000),
+    },
+  };
+
+  const expected = {
+    expectedCafeId: cafeId,
+    expectedMembershipGeneration: 0,
+  };
+
+  function menu(menuId, menuName, itemId) {
+    return {
+      schemaVersion: 2,
+      type: 'menu_identity',
+      cafeId,
+      menuId,
+      menuName,
+      savedRecipeId: null,
+      photoId: null,
+      ingredientRequirements: [
+        {itemId, unit: 'g', quantity: '100'},
+      ],
+      servingYield: 5,
+      sellingPriceSen: 800,
+      version: 1,
+      menuState: 'active',
+      createdBy: uid,
+      updatedBy: uid,
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+    };
+  }
+
+  function context() {
+    return {
+      schemaVersion: 2,
+      cafeId,
+      month,
+      businessDay: '2026-12-24',
+      coverage: {
+        salesComplete: true,
+        menusComplete: true,
+      },
+      sales: {
+        schemaVersion: 1,
+        cafeId,
+        month,
+        menus: [
+          {
+            menuId: 'menu-a',
+            quantity: 20,
+            revenueSen: 16000,
+          },
+          {
+            menuId: 'menu-b',
+            quantity: 10,
+            revenueSen: 8000,
+          },
+        ],
+        daily: [1, 2, 3].map(day => ({
+          date: `2026-12-0${day}`,
+          status: 'recorded',
+          quantity: 10,
+        })),
+      },
+      menus: [
+        {
+          menuId: 'menu-a',
+          persistedMenu: menu('menu-a', 'Nasi Ayam', 'item-a'),
+        },
+        {
+          menuId: 'menu-b',
+          persistedMenu: menu('menu-b', 'Mee Goreng', 'item-b'),
+        },
+        {
+          menuId: 'menu-c',
+          persistedMenu: menu('menu-c', 'Nasi Goreng', 'item-c'),
+        },
+      ],
+      inventory: [
+        ['item-a', 2000],
+        ['item-b', 2000],
+        ['item-c', 200],
+      ].map(([itemId, quantity]) => ({
+        itemId,
+        data: {
+          schemaVersion: 1,
+          cafeId,
+          quantity,
+          unit: 'g',
+          version: 1,
+          lifecycleState: 'active',
+          expiryDate: new Date('2026-12-30T00:00:00Z'),
+        },
+      })),
+    };
+  }
+
+  function memoryStore(initial) {
+    let records = new Map(Object.entries(initial));
+
+    return {
+      snapshot: () => structuredClone(records),
+
+      async runTransaction(operation) {
+        const draft = structuredClone(records);
+
+        const result = await operation({
+          get: async path =>
+            structuredClone(draft.get(path) ?? null),
+
+          getMany: async paths =>
+            paths.map(path =>
+              structuredClone(draft.get(path) ?? null)),
+
+          create: (path, data) => {
+            if (draft.has(path)) throw Error('Already exists');
+            draft.set(path, structuredClone(data));
+          },
+
+          update: (path, data) => {
+            if (!draft.has(path)) throw Error('Missing record');
+
+            draft.set(path, {
+              ...draft.get(path),
+              ...structuredClone(data),
+            });
+          },
+
+          delete: path => draft.delete(path),
+        });
+
+        records = draft;
+        return result;
+      },
+    };
+  }
+
+  function setup() {
+    const membership = {
+      schemaVersion: 1,
+      uid,
+      cafeId,
+      role: 'owner',
+      status: 'active',
+      membershipGeneration: 0,
+    };
+
+    const store = memoryStore({
+      [`user_cafe_memberships/${uid}`]: membership,
+      [`cafes/${cafeId}/members/${uid}`]: membership,
+      [`cafes/${cafeId}`]: {
+        schemaVersion: 1,
+        ownerUid: uid,
+        status: 'active',
+      },
+    });
+
+    let sequence = 0;
+
+    const quota = createAiQuota({
+      store,
+      now: () => now,
+      random: () =>
+        (++sequence).toString(16).padStart(64, '0'),
+      requirePayloadDigest: true,
+      workspaceAttemptQuota: true,
+      recoverOnIssue: true,
+    });
+
+    const state = {
+      context: context(),
+      providerCalls: 0,
+      reads: 0,
+      invalidOutput: false,
+      changeOnRead: null,
+      changeAfterProvider: false,
+    };
+
+    const lifecycle = domain.createPromotionLifecycle({
+      quota,
+
+      requireAccount: async actor => {
+        if (actor.uid !== uid ||
+            actor.token?.email_verified !== true) {
+          throw new domain.SecureGroqError('unauthenticated');
+        }
+      },
+
+      readTrustedMonth: async request => {
+        ba.equal(request.resultVersion, 2);
+        ba.equal(request.expected.expectedCafeId, cafeId);
+        ba.equal(request.month, month);
+
+        state.reads++;
+
+        if (state.changeOnRead === state.reads) {
+          state.context.inventory[0].data.quantity = 0;
+        }
+
+        return structuredClone(state.context);
+      },
+
+      getSecret: () => 'synthetic-business-secret',
+
+      transport: async (url, request) => {
+        state.providerCalls++;
+
+        const body = JSON.parse(request.body);
+        const supplied = JSON.parse(body.messages[1].content);
+
+        ba.ok(Array.isArray(supplied.candidates));
+
+        const selected = ['prepare', 'promote', 'restock']
+          .map(category => supplied.candidates.find(
+            candidate => candidate.category === category))
+          .filter(Boolean)
+          .map(candidate => ({
+            reference: candidate.reference,
+          }));
+
+        if (state.changeAfterProvider) {
+          state.context.inventory[0].data.quantity = 0;
+        }
+
+        return new Response(JSON.stringify({
+          choices: [{
+            finish_reason: 'stop',
+            message: {
+              content: JSON.stringify({
+                recommendations: state.invalidOutput
+                  ? [{reference: 'unknown'}]
+                  : selected,
+              }),
+            },
+          }],
+        }), {status: 200});
+      },
+    });
+
+    const call = (operation, ticketId, patch = {}) =>
+      lifecycle({
+        auth,
+        data: {
+          ...expected,
+          month,
+          operation,
+          resultVersion: 2,
+          ...(ticketId ? {ticketId} : {}),
+          ...patch,
+        },
+      });
+
+    // A real legacy request omits resultVersion completely.
+    const legacyCall = (operation, ticketId) =>
+      lifecycle({
+        auth,
+        data: {
+          ...expected,
+          month,
+          operation,
+          ticketId,
+        },
+      });
+
+    return {
+      state,
+      store,
+      quota,
+      call,
+      legacyCall,
+      usage: () =>
+        store.snapshot().get(`ai_usage_workspaces/${cafeId}`),
+    };
+  }
+
+  bt('Business AI V2 E2E: fixture qualifies three categories', () => {
+    const result = domain.buildBusinessCandidates(context());
+
+    ba.ok(result);
+
+    ba.deepEqual(
+      [...new Set(result.candidates.map(c => c.category))].sort(),
+      ['prepare', 'promote', 'restock'],
+    );
+  });
+
+  bt('Business AI V2 E2E: successful generation and settlement', async () => {
+    const f = setup();
+
+    const issued = await f.call('issue');
+    ba.equal(issued.status, 'issued');
+
+    const result = await f.call('generate', issued.ticketId);
+
+    ba.equal(result.status, 'completed');
+    ba.equal(result.result.schemaVersion, 2);
+    ba.equal(result.result.provider, 'groq');
+    ba.equal(result.result.cafeId, cafeId);
+    ba.equal(result.result.month, month);
+    ba.equal(result.result.recommendations.length, 3);
+    ba.equal(f.state.providerCalls, 1);
+
+    ba.deepEqual(
+      result.result.recommendations.map(r => r.category).sort(),
+      ['prepare', 'promote', 'restock'],
+    );
+
+    ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.usage().malaysiaAttempts, 1);
+    ba.equal(f.usage().lock, null);
+
+    const receipt = f.store.snapshot().get(
+      `ai_generation_requests/${issued.ticketId}`);
+
+    ba.equal(receipt.schemaVersion, 1);
+    ba.equal(receipt.outcome, 'success');
+    ba.equal(receipt.promotionResult.schemaVersion, 2);
+  });
+
+  bt('Business AI V2 E2E: replay does not charge or dispatch twice', async () => {
+    const f = setup();
+
+    const issued = await f.call('issue');
+    const original = await f.call('generate', issued.ticketId);
+    const before = f.store.snapshot();
+
+    const recovered = await f.call('status', issued.ticketId);
+    const replay = await f.call('generate', issued.ticketId);
+
+    ba.deepEqual(recovered, original);
+    ba.deepEqual(replay, original);
+    ba.deepEqual(f.store.snapshot(), before);
+    ba.equal(f.state.providerCalls, 1);
+    ba.equal(f.usage().successWindowCount, 1);
+  });
+
+  bt('Business AI V2 E2E: incomplete context does not consume quota', async () => {
+    const f = setup();
+
+    f.state.context.coverage.menusComplete = false;
+
+    const before = f.store.snapshot();
+    const result = await f.call('issue');
+
+    ba.equal(result.status, 'insufficient-data');
+    ba.equal(f.state.providerCalls, 0);
+    ba.deepEqual(f.store.snapshot(), before);
+  });
+
+  bt('Business AI V2 E2E: invalid provider output is not a success', async () => {
+    const f = setup();
+
+    f.state.invalidOutput = true;
+
+    const issued = await f.call('issue');
+
+    await ba.rejects(
+      f.call('generate', issued.ticketId),
+      error => error.code === 'failed-precondition',
+    );
+
+    ba.equal(f.state.providerCalls, 1);
+    ba.equal(f.usage().successWindowCount, 0);
+    ba.equal(f.usage().lock, null);
+
+    const recovered = await f.call('status', issued.ticketId);
+    ba.equal(recovered.status, 'unavailable');
+  });
+
+  bt('Business AI V2 E2E: changed context prevents provider dispatch', async () => {
+    const f = setup();
+
+    const issued = await f.call('issue');
+
+    f.state.changeOnRead = f.state.reads + 2;
+
+    await ba.rejects(
+      f.call('generate', issued.ticketId),
+      error => error.code === 'failed-precondition',
+    );
+
+    ba.equal(f.state.providerCalls, 0);
+    ba.equal(f.usage().successWindowCount, 0);
+  });
+
+  bt('Business AI V2 E2E: changed context prevents successful settlement', async () => {
+    const f = setup();
+
+    const issued = await f.call('issue');
+
+    f.state.changeAfterProvider = true;
+
+    await ba.rejects(
+      f.call('generate', issued.ticketId),
+      error => error.code === 'failed-precondition',
+    );
+
+    ba.equal(f.state.providerCalls, 1);
+    ba.equal(f.usage().successWindowCount, 0);
+    ba.equal(f.usage().lock, null);
+  });
+
+  bt('Business AI V2 E2E: malformed version selector rejected', async () => {
+    const f = setup();
+
+    const issued = await f.call('issue');
+    await f.call('generate', issued.ticketId);
+
+    const before = f.store.snapshot();
+
+    await ba.rejects(
+      f.call('status', issued.ticketId, {
+        resultVersion: undefined,
+      }),
+      error => error.code === 'invalid-argument',
+    );
+
+    ba.deepEqual(f.store.snapshot(), before);
+    ba.equal(f.state.providerCalls, 1);
+  });
+
+  bt('Business AI V2 E2E: foreign workspace rejected canonically', async () => {
+    const f = setup();
+
+    const issued = await f.call('issue');
+    await f.call('generate', issued.ticketId);
+
+    const before = f.store.snapshot();
+    const reads = f.state.reads;
+
+    await ba.rejects(
+      f.call('status', issued.ticketId, {
+        expectedCafeId: 'foreign-cafe',
+      }),
+      error => error.code === 'aborted',
+    );
+
+    await ba.rejects(
+      f.call('status', issued.ticketId, {
+        expectedMembershipGeneration: 1,
+      }),
+      error => error.code === 'aborted',
+    );
+
+    ba.deepEqual(f.store.snapshot(), before);
+    ba.equal(f.state.providerCalls, 1);
+    ba.equal(f.state.reads, reads);
+  });
+
+  bt('Business AI V2 E2E: legacy request cannot replay V2 ticket', async () => {
+    const f = setup();
+
+    const issued = await f.call('issue');
+    const original = await f.call('generate', issued.ticketId);
+
+    const before = f.store.snapshot();
+    const reads = f.state.reads;
+
+    // Omission selects the real legacy V1 digest.
+    await ba.rejects(
+      f.legacyCall('status', issued.ticketId),
+      error => error.code === 'failed-precondition',
+    );
+
+    await ba.rejects(
+      f.legacyCall('generate', issued.ticketId),
+      error => error.code === 'failed-precondition',
+    );
+
+    ba.deepEqual(f.store.snapshot(), before);
+    ba.equal(f.state.providerCalls, 1);
+    ba.equal(f.state.reads, reads);
+    ba.equal(f.usage().successWindowCount, 1);
+
+    const recovered = await f.call('status', issued.ticketId);
+    ba.deepEqual(recovered, original);
+  });
+}

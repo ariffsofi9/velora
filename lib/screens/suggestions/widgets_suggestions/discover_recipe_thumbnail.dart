@@ -126,6 +126,40 @@ class DiscoverRecipePhotoCatalog {
     }
   }
 
+  /// Catalog-only identities. No network or custom storage access.
+  static Future<Map<String, String>> menuPhotoAssets() async {
+    final catalog = _catalog ?? await (_loading ??= _load());
+    final result = <String, String>{};
+
+    for (final asset in catalog.values) {
+      final id = asset.split('/').last.split('.').first;
+      result[id] = asset;
+    }
+
+    return Map.unmodifiable(result);
+  }
+
+  static Future<String?> resolveMenuPhotoId(String id) async {
+    final assets = await menuPhotoAssets();
+    return assets[id];
+  }
+
+  static Future<String?> matchMenuPhoto(
+    String title,
+    Iterable<String> ingredients,
+  ) async {
+    final verified = titleWithVerifiedIngredients(title, ingredients);
+    if (verified.isEmpty) return null;
+
+    final asset = await resolve(verified);
+    if (asset == null) return null;
+
+    final id = asset.split('/').last.split('.').first;
+    final assets = await menuPhotoAssets();
+
+    return assets[id] == asset ? id : null;
+  }
+
   static Future<String?> resolve(String title) {
     final key = normalize(title);
     final catalog = _catalog;

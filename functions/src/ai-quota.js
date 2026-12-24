@@ -170,13 +170,18 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   };
   const fresh = () => { const value = random(); if (!nonce(value)) fail('failed-precondition'); return value; };
   const writeUsage = (tx, path, previous, next) => previous ? tx.update(path, next) : tx.create(path, next);
-  const checkDigest = (ticket, digest) => {
+  const checkDigest = (ticket, digest, purpose) => {
+    if (ticket.purpose !== purpose) fail('failed-precondition');
     if (requirePayloadDigest || Object.hasOwn(ticket, 'payloadDigest') || digest !== undefined) {
       if (!nonce(digest) || !nonce(ticket.payloadDigest) || digest !== ticket.payloadDigest) fail('failed-precondition');
     }
   };
 
-  async function issue({auth, expected, payloadDigest}) {
+  async function issue({auth, expected, payloadDigest, purpose}) {
+    if (purpose !== undefined && purpose !== 'promotion') fail('invalid-argument');
+    if (purpose === 'promotion' && (!workspaceAttemptQuota || !nonce(payloadDigest))) {
+      fail('failed-precondition');
+    }
     if ((requirePayloadDigest || payloadDigest !== undefined) && !nonce(payloadDigest)) fail('invalid-argument');
     // Generated once outside retryable callback; native create rejects collisions.
     const ticketId = fresh();
@@ -201,6 +206,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       }
       const ticket = {schemaVersion: 1, ticketId, ...current, issuedAt: time,
         expiresAt: time + TICKET_MS, retainUntil: time + TICKET_MS + RETAIN_MS, state: 'issued',
+        ...(purpose === undefined ? {} : {purpose}),
         ...(payloadDigest === undefined ? {} : {payloadDigest})};
       writeUsage(tx, up, previousUser, {...user, issued: user.issued + 1});
       writeUsage(tx, wp, previousWorkspace, {...workspace, ...attempts,
@@ -222,7 +228,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     return attempt(false);
   }
 
-  async function admit({auth, expected, ticketId, payloadDigest, providerCalls, successfulQuota = false, read}) {
+  async function admit({auth, expected, ticketId, payloadDigest, providerCalls, successfulQuota = false, read, purpose}) {
     const slots = providerCalls === undefined ? 1 : providerCalls;
     if (!nonce(ticketId) || !(workspaceAttemptQuota ? slots === 1 : [1, 2].includes(slots))) fail('invalid-argument');
     const fence = fresh();
@@ -231,7 +237,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         tx, auth, expected, (uid, cafeId) => [ticketPath(ticketId), receiptPath(ticketId),
           userPath(uid), workspacePath(cafeId)]);
       const time = clock(); const day = Math.floor(time / DAY);
-      validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest);
+      validTicket(ticket, ticketId); sameAuthority(ticket, current); checkDigest(ticket, payloadDigest, purpose);
       if (ticket.state !== 'issued') {
         validReceipt(receipt, ticket, ticketId);
         // Replay never returns a dispatch capability or charges again.
@@ -273,7 +279,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  async function transition({ticketId, fence, action, auth, expected, outcome, payloadDigest, admittedCafeId, read, includeRecipeHistory}) {
+  async function transition({ticketId, fence, action, auth, expected, outcome, payloadDigest, admittedCafeId, read, includeRecipeHistory, purpose}) {
     if (!nonce(ticketId) || !nonce(fence)) fail('invalid-argument');
     if (action === 'complete' && !['success', 'provider-rejected', 'invalid-output', 'partial-unknown', 'unknown', 'timeout'].includes(outcome)) {
       fail('invalid-argument');
@@ -292,7 +298,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         if (ticket.cafeId !== current.cafeId) fail('permission-denied');
       }
       if (action === 'dispatch') {
-        sameAuthority(ticket, dispatch.current); checkDigest(ticket, payloadDigest);
+        sameAuthority(ticket, dispatch.current); checkDigest(ticket, payloadDigest, purpose);
       }
       validReceipt(receipt, ticket, ticketId);
       const wp = workspacePath(ticket.cafeId); const old = dispatch || batchWorkspace ? usageRecord : await tx.get(wp);
@@ -313,6 +319,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         state = ticket.state === 'admitted' ? 'abandoned' : 'quarantined';
       } else {
         if (ticket.state !== 'dispatched') fail('failed-precondition');
+        if (ticket.purpose === 'promotion' && outcome === 'success') {
+          fail('failed-precondition');
+        }
         if (outcome === 'partial-unknown' && time >= lock.until) fail('failed-precondition');
         state = ['unknown', 'timeout', 'partial-unknown'].includes(outcome) || time >= lock.until ? 'quarantined' : 'completed';
       }
@@ -472,14 +481,14 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
 
   // Status is observation only. Bind both records to the original actor and
   // membership episode before the caller can read any workspace result.
-  async function inspectResult({auth, expected, ticketId, payloadDigest, read}) {
+  async function inspectResult({auth, expected, ticketId, payloadDigest, read, purpose}) {
     if (!nonce(ticketId) || typeof read !== 'function') fail('invalid-argument');
     return transaction(async tx => {
       const {current, cafe, records: [ticket, receipt]} = await authority(tx, auth, expected,
         () => [ticketPath(ticketId), receiptPath(ticketId)]);
       validTicket(ticket, ticketId);
       sameAuthority(ticket, current);
-      checkDigest(ticket, payloadDigest);
+      checkDigest(ticket, payloadDigest, purpose);
       if (ticket.state === 'issued') {
         if (receipt) fail('failed-precondition');
         return {status: clock() < ticket.expiresAt ? 'pending' : 'unavailable'};
@@ -492,6 +501,118 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if ((!partial && (ticket.state !== 'completed' || receipt.outcome !== 'success')) ||
           clock() >= ticket.retainUntil) return {status: 'unavailable'};
       return read(tx, current, receipt, cafe);
+    });
+  }
+
+
+  async function completePromotion({
+    auth, expected, ticketId, payloadDigest, fence, result,
+    resultVersion = 1
+  }) {
+    if (!workspaceAttemptQuota || !nonce(ticketId) ||
+        !nonce(payloadDigest) || !nonce(fence) ||
+        !result || Object.getPrototypeOf(result) !== Object.prototype ||
+        ![1, 2].includes(resultVersion) ||
+        result.schemaVersion !== resultVersion ||
+        result.provider !== 'groq' ||
+        !Array.isArray(result.recommendations) ||
+        result.recommendations.length < 1 ||
+        result.recommendations.length > 3) {
+      fail('invalid-argument');
+    }
+
+    let detached;
+    try {
+      const encoded = JSON.stringify(result);
+      if (Buffer.byteLength(encoded, 'utf8') > 8192) {
+        fail('invalid-argument');
+      }
+      detached = JSON.parse(encoded);
+    } catch (_) {
+      fail('invalid-argument');
+    }
+
+    return transaction(async tx => {
+      const {current, records: [ticket, receipt, old]} =
+        await authority(tx, auth, expected, (uid, cafeId) => [
+          ticketPath(ticketId),
+          receiptPath(ticketId),
+          workspacePath(cafeId),
+        ]);
+
+      validTicket(ticket, ticketId);
+      sameAuthority(ticket, current);
+      checkDigest(ticket, payloadDigest, 'promotion');
+      validReceipt(receipt, ticket, ticketId);
+
+      if (detached.cafeId !== current.cafeId ||
+          receipt.fence !== fence) fail('permission-denied');
+
+      const time = clock();
+
+      if (ticket.state === 'completed' &&
+          receipt.outcome === 'success' &&
+          receipt.promotionResult !== undefined &&
+          time < ticket.retainUntil) {
+        if (receipt.promotionResult.schemaVersion !== resultVersion) {
+          fail('failed-precondition');
+        }
+        return receipt.promotionResult;
+      }
+
+      const workspace = usage(old, Math.floor(time / DAY), current.cafeId);
+
+      if (!old || ticket.state !== 'dispatched' ||
+          workspace.lock?.ticketId !== ticketId ||
+          workspace.lock?.fence !== fence ||
+          workspace.lock?.until !== receipt.leaseUntil ||
+          time < receipt.admittedAt ||
+          time >= receipt.leaseUntil ||
+          receipt.promotionResult !== undefined) {
+        fail('failed-precondition');
+      }
+
+      const attempts = workspaceAttempts(old, time);
+      const window = workspaceSuccessWindow(old, time, attempts);
+
+      if (window.transitionUntil !== null ||
+          window.count >= WORKSPACE_SUCCESS_LIMIT) {
+        fail('resource-exhausted', 'quota-exhausted');
+      }
+
+      tx.update(ticketPath(ticketId), {state: 'completed'});
+      tx.update(receiptPath(ticketId), {
+        state: 'completed',
+        updatedAt: time,
+        outcome: 'success',
+        promotionResult: detached,
+      });
+      tx.update(workspacePath(current.cafeId), {
+        ...workspace,
+        lock: null,
+        successWindowStartedAt: window.startedAt ?? time,
+        successWindowCount: window.count + 1,
+      });
+
+      return detached;
+    });
+  }
+
+  async function inspectPromotion({
+    auth, expected, ticketId, payloadDigest
+  }) {
+    return inspectResult({
+      auth, expected, ticketId, payloadDigest,
+      purpose: 'promotion',
+      read: async (tx, current, receipt) => {
+        const result = receipt.promotionResult;
+        if (!result || result.cafeId !== current.cafeId ||
+            result.provider !== 'groq' ||
+            ![1, 2].includes(result.schemaVersion)) {
+          return {status: 'unavailable'};
+        }
+        return {status: 'completed', result};
+      },
     });
   }
 
@@ -540,7 +661,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  return {issue, admit, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
+  return {issue, admit, completePromotion, inspectPromotion, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};

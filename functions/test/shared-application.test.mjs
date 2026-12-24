@@ -1944,3 +1944,846 @@ test('REAL classified Discover negotiates through Accept and keeps legacy wire s
   assert.equal(f.providerCalls.length, 1);
   assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].malaysiaAttempts, 1);
 });
+
+const saleInput = {idempotencyKey: 'sales-integration-0001', menuName: 'Nasi Lemak',
+  photoId: 'nasi_lemak', businessDate: '2026-11-11', quantity: 3, unitPriceSen: 755, unitCostSen: 241};
+const insightsPath = '/business-insights/read';
+
+function enableMonthlyFixture(f) {
+  const fields = {sales_events: 'businessDate', inventory_movements: 'createdAt',
+    recipe_stock_receipts: 'createdAt'};
+  f.fake.hooks.runQuery = ({url, body}) => {
+    const q = body.structuredQuery;
+    const collection = q.from[0].collectionId;
+    const field = fields[collection];
+    if (!field) return;
+    assert.match(url, /\/documents\/cafes\/cafe:runQuery$/);
+    assert.equal(typeof body.transaction, 'string');
+    assert.deepEqual(q.orderBy.map(o => [o.field.fieldPath, o.direction]),
+      [[field, 'ASCENDING'], ['__name__', 'ASCENDING']]);
+    const filters = q.where.compositeFilter.filters.map(x => x.fieldFilter);
+    const wireType = field === 'createdAt' ? 'timestampValue' : 'stringValue';
+    assert.deepEqual(filters.map(x => [x.field.fieldPath, x.op]),
+      [[field, 'GREATER_THAN_OR_EQUAL'], [field, wireType === 'timestampValue' ? 'LESS_THAN' : 'LESS_THAN_OR_EQUAL']]);
+    const first = filters[0].value[wireType], last = filters[1].value[wireType];
+    const timestampKey = value => typeof value === 'string' && value.endsWith('Z')
+      ? value.replace(/\.(\d+)Z$/, (_, digits) => '.' + digits.padEnd(9, '0') + 'Z') : value;
+    const prefix = 'cafes/cafe/' + collection + '/';
+    const cursor = q.startAt?.values;
+    const rows = Object.entries(f.fake.snapshot()).filter(([path, data]) =>
+      path.startsWith(prefix) && Object.hasOwn(data, field)).map(([path, data]) => {
+      const document = f.fake.doc(path, data);
+      return {document, sort: timestampKey(document.fields[field][wireType])};
+    }).filter(({document, sort}) => sort >= timestampKey(first) &&
+      (wireType === 'timestampValue' ? sort < timestampKey(last) : sort <= last) &&
+      (!cursor || sort > timestampKey(cursor[0][wireType]) ||
+        (sort === timestampKey(cursor[0][wireType]) && document.name > cursor[1].referenceValue)))
+      .sort((a, b) => a.sort.localeCompare(b.sort) || a.document.name.localeCompare(b.document.name))
+      .slice(0, q.limit).map(({document}) => ({document, readTime: f.fake.instant}));
+    return f.fake.json(rows);
+  };
+}
+
+test('canonical REAL Sales records with exact MYR, recovers a lost acknowledgment and reverses once', async () => {
+  const f = fixture({real: true, generation: 1});
+  enableMonthlyFixture(f);
+  const original = {...f.context, ...saleInput};
+  const stock = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  const observe = {operation: 'record', original};
+  assert.equal((await f.call('/sales/status', observe, {uid: 'staff'})).body.status, 'unknown');
+  f.fake.commitModes.push('applied-lost');
+  assert.deepEqual(await f.call('/sales/record', original, {uid: 'staff'}),
+    {status: 503, body: {error: 'unavailable', outcomeUnknown: true}});
+  const recovered = (await f.call('/sales/status', observe, {uid: 'staff'})).body;
+  assert.equal(recovered.status, 'committed');
+  assert.equal(recovered.result.revenueSen, 2265);
+  assert.equal(recovered.result.grossProfitSen, 1542);
+  assert.equal(recovered.result.photoId, 'nasi_lemak');
+  assert.deepEqual((await f.call('/sales/record', original, {uid: 'staff'})).body, recovered.result);
+  assert.equal((await f.call('/sales/record', {...original, quantity: 4}, {uid: 'staff'})).status, 409);
+  const correction = {...f.context, idempotencyKey: 'sales-correction-0001',
+    originalEventId: recovered.result.eventId, reason: 'Incorrect quantity'};
+  assert.equal((await f.call('/sales/correct', correction, {uid: 'staff'})).status, 403);
+  const reversed = (await f.call('/sales/correct', correction)).body;
+  assert.equal(reversed.originalEventId, recovered.result.eventId);
+  assert.equal(reversed.quantity, -3);
+  assert.equal((await f.call('/sales/status', {operation: 'correct', original: correction})).body.status, 'committed');
+  assert.equal((await f.call('/sales/correct', correction)).body.replayed, true);
+  const commitsBeforeRead = commits(f).length;
+  const read = await f.call(insightsPath, {...f.context, month: '2026-11'}, {uid: 'staff'});
+  assert.equal(read.status, 200);
+  assert.equal(read.body.salesHistory.length, 2);
+  assert.equal(read.body.sales.totals.revenueSen, 0);
+  assert.equal(read.body.sales.hasRecordedSales, false);
+  assert.equal(read.body.inventory.coverage, 'query-complete');
+  assert.equal(commits(f).length, commitsBeforeRead);
+  assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], stock);
+  const writes = commits(f).flatMap(row => row.body.writes);
+  assert.ok(writes.length > 0 && writes.every(write => write.update.name.includes('/sales_events/')));
+});
+
+test('canonical Sales and Insights deny stale or unauthorized context and reject invalid contracts', async () => {
+  const f = fixture(), input = {...f.context, ...saleInput}, month = {...f.context, month: '2026-11'};
+  assert.equal((await f.call(insightsPath, month, {bearer: null})).status, 401);
+  assert.equal((await f.call(insightsPath, {...month, month: '2026-13'})).status, 400);
+  assert.equal((await f.call(insightsPath, {...month, expectedCafeId: 'other'})).status, 403);
+  assert.equal((await f.call(insightsPath, {...month, expectedMembershipGeneration: 2})).status, 409);
+  assert.equal((await f.call('/sales/record', {...input, unitPriceSen: 7.55})).status, 400);
+  assert.equal((await f.call('/sales/record', {...input, quantity: 0})).status, 400);
+  assert.equal((await f.call('/sales/status', {operation: 'record', original: input, actorUid: 'staff'})).status, 400);
+  f.fake.replace('cafes/cafe/members/staff', undefined);
+  assert.equal((await f.call('/sales/record', input, {uid: 'staff'})).status, 403);
+  f.accounts.owner.disabled = true;
+  assert.equal((await f.call(insightsPath, month)).status, 401);
+  assert.equal((await f.call('/sales/record', input)).status, 401);
+  assert.equal(commits(f).length, 0);
+});
+
+test('canonical monthly Insights joins verified Cook Now receipts without inventory writes', async () => {
+  const f = fixture({enableRecipeStockOut: true});
+  enableMonthlyFixture(f);
+  assert.equal((await f.call('/inventory/recipe-stock-out', {...f.context,
+    idempotencyKey: 'insights-cook-now-0001', portions: 2,
+    ingredients: JSON.stringify([{expectedVersion: 1, itemId: 'item', quantity: 250, unit: 'g'}]),
+    requirements: JSON.stringify([{quantity: '0.125', unit: 'kg'}])})).status, 200);
+  const response = await f.call(insightsPath, {...f.context, month: '2026-11'});
+  assert.equal(response.status, 200);
+  assert.equal(response.body.inventory.items[0].totals.cookNowStockOut, 250);
+  assert.equal(response.body.inventory.items[0].totals.otherStockOut, 0);
+  assert.equal(response.body.sales.daily[0].status, 'unobserved');
+  assert.equal(commits(f).length, 1);
+  const receipt = Object.keys(f.fake.snapshot()).find(path => path.includes('/recipe_stock_receipts/'));
+  f.fake.replace(receipt, undefined);
+  const incomplete = await f.call(insightsPath, {...f.context, month: '2026-11'});
+  assert.equal(incomplete.body.inventory.coverage, 'partial');
+  assert.equal(incomplete.body.coverage.unmatchedRecipeMovements, 1);
+});
+
+test('canonical Insights bounds monthly sales pagination and withholds truncated analytics', async () => {
+  const f = fixture({real: true, generation: 1});
+  enableMonthlyFixture(f);
+  const input = {...f.context, ...saleInput};
+  const {body: sale} = await f.call('/sales/record', input);
+  const event = f.fake.snapshot()['cafes/cafe/sales_events/' + sale.eventId];
+  for (let index = 0; index < 119; index++) {
+    const eventId = index.toString(16).padStart(64, '0');
+    f.fake.replace('cafes/cafe/sales_events/' + eventId, {...event, eventId});
+  }
+  const callsBefore = f.wireCalls.length;
+  const month = {...f.context, month: '2026-11'};
+  const exact = await f.call(insightsPath, month, {uid: 'staff'});
+  assert.equal(exact.status, 200);
+  assert.equal(exact.body.salesHistory.length, 120);
+  assert.equal(exact.body.sales.totals.revenueSen, 120 * 2265);
+  assert.ok(f.wireCalls.length - callsBefore <= 20);
+  const eventId = 'f'.repeat(64);
+  f.fake.replace('cafes/cafe/sales_events/' + eventId, {...event, eventId});
+  const truncated = await f.call(insightsPath, month);
+  assert.equal(truncated.status, 200);
+  assert.equal(truncated.body.coverage.salesComplete, false);
+  assert.equal(truncated.body.sales, null);
+  assert.equal(truncated.body.salesHistory, null);
+  assert.equal(commits(f).length, 1);
+});
+
+
+/* VELORA REAL promotion qualification */
+{
+  const createPromotionFixture = () => fixture({
+    real: true,
+    ai: {
+      getSecret: () => 'synthetic-promotion-test-secret',
+      transport: async () => {
+        assert.fail('Unexpected promotion provider dispatch');
+      },
+    },
+  });
+  const promotionEpisode = {expectedCafeId:'cafe',expectedMembershipGeneration:0};
+
+  const payload = {
+    ...promotionEpisode,
+    action: 'issue',
+    month: '2026-11',
+  };
+
+  test('REAL promotion: route rejects operation override', async () => {
+    const f = createPromotionFixture();
+    const result = await f.call('/ai/promotion', {
+      ...payload,
+      operation: 'generate',
+    });
+    assert.equal(result.status, 400);
+  });
+
+  test('REAL promotion: unsupported action rejected', async () => {
+    const f = createPromotionFixture();
+    const result = await f.call('/ai/promotion', {
+      ...payload,
+      action: 'delete',
+    });
+    assert.equal(result.status, 400);
+  });
+
+  test('REAL promotion: client analytics rejected', async () => {
+    const f = createPromotionFixture();
+    for (const field of [
+      'sales', 'forecast', 'inventory',
+      'recommendations', 'provider',
+    ]) {
+      const result = await f.call('/ai/promotion', {
+        ...payload,
+        [field]: [],
+      });
+      assert.equal(result.status, 400);
+    }
+  });
+
+  test('REAL promotion: invalid month rejected', async () => {
+    const f = createPromotionFixture();
+    for (const month of [
+      '2026-00', '2026-13', '0000-01',
+      '9999-12', '2026-1', 'invalid',
+    ]) {
+      const result = await f.call('/ai/promotion', {
+        ...payload, month,
+      });
+      assert.equal(result.status, 400);
+    }
+  });
+
+  test('REAL promotion: invalid ticket rejected', async () => {
+    const f = createPromotionFixture();
+    for (const action of ['generate', 'status']) {
+      const result = await f.call('/ai/promotion', {
+        ...payload, action, ticketId: 'invalid',
+      });
+      assert.equal(result.status, 400);
+    }
+  });
+
+  test('REAL promotion: unauthenticated request denied', async () => {
+    const f = createPromotionFixture();
+    const result = await f.call('/ai/promotion', payload, {
+      bearer: null,
+    });
+    assert.equal(result.status, 401);
+  });
+
+  test('REAL promotion: outsider denied', async () => {
+    const f = createPromotionFixture();
+    const result = await f.call('/ai/promotion', payload, {
+      uid: 'outsider',
+    });
+    assert.equal(result.status, 403);
+  });
+
+  test('REAL promotion: unsupported result versions rejected', async () => {
+    const f = createPromotionFixture();
+
+    for (const resultVersion of [0, 1, 3, null, '2']) {
+      const response = await f.call('/ai/promotion', {
+        ...payload,
+        resultVersion,
+      });
+      assert.equal(response.status, 400);
+    }
+  });
+
+  test('REAL promotion V2: client context remains forbidden', async () => {
+    const f = createPromotionFixture();
+
+    for (const field of ['candidates', 'sales', 'inventory', 'forecast']) {
+      const response = await f.call('/ai/promotion', {
+        ...payload,
+        resultVersion: 2,
+        [field]: [],
+      });
+      assert.equal(response.status, 400);
+    }
+  });
+
+  test('REAL promotion V2: unauthenticated request denied', async () => {
+    const f = createPromotionFixture();
+    const response = await f.call('/ai/promotion', {
+      ...payload,
+      resultVersion: 2,
+    }, {bearer: null});
+    assert.equal(response.status, 401);
+  });
+
+  test('REAL promotion V2: outsider denied', async () => {
+    const f = createPromotionFixture();
+    const response = await f.call('/ai/promotion', {
+      ...payload,
+      resultVersion: 2,
+    }, {uid: 'outsider'});
+    assert.equal(response.status, 403);
+  });
+
+  test('REAL promotion: insufficient sales', async () => {
+    const f = createPromotionFixture();
+    const before = f.fake.snapshot();
+    const result = await f.call('/ai/promotion', payload);
+
+    assert.equal(result.status, 200);
+    assert.equal(result.body.status, 'insufficient-data');
+    assert.deepEqual(f.fake.snapshot(), before);
+  });
+}
+
+function workspaceMenuRequest(f, patch = {}) {
+  return {...f.context, idempotencyKey: 'menu-create-000001', menuName: 'Rice Plate',
+    ingredientRequirements: [{itemId: 'item', quantity: '6.001', unit: 'kg'}],
+    servingYield: 4, sellingPriceSen: 900, ...patch};
+}
+
+test('REAL Workspace Menu enforces authorization and validates workspace references before writes', async () => {
+  const f = fixture({real: true, generation: 7, enableSavedRecipes: true});
+  const route = '/workspace-menu/create';
+  const data = workspaceMenuRequest(f);
+  assert.equal((await fixture().call(route, data)).status, 404);
+  assert.equal((await f.call(route, data, {bearer: null})).status, 401);
+  assert.equal((await f.call(route, data, {uid: 'staff'})).status, 403);
+  assert.equal((await f.call(route, {...data, expectedMembershipGeneration: 6})).status, 409);
+  assert.equal((await f.call(route, {...data, expectedCafeId: 'other'})).status, 403);
+  for (const row of [
+    {itemId: 'missing', quantity: '1', unit: 'kg'},
+    {itemId: 'item', quantity: '0.0001', unit: 'kg'},
+    {itemId: 'item', quantity: '1', unit: 'L'},
+    {itemId: 'other/item', quantity: '1', unit: 'kg'},
+    {itemId: 'item', quantity: '1', unit: 'bag'},
+    {itemId: 'item', quantity: '0', unit: 'kg'},
+  ]) {
+    assert.equal((await f.call(route, {...data, ingredientRequirements: [row]})).status, 400);
+  }
+  assert.equal((await f.call(route, {...data, ingredientRequirements: data.ingredientRequirements.flatMap(row => [row, row])})).status, 400);
+  for (const invalid of [{servingYield: 0}, {sellingPriceSen: 1.5}, {savedRecipeId: 'recipe_' + 'a'.repeat(64)},
+    {photoId: 'unknown-photo'}, {actorUid: 'owner'}]) {
+    assert.equal((await f.call(route, {...data, ...invalid})).status, 400);
+  }
+  const stockPath = 'cafes/cafe/inventory/item';
+  const stock = f.fake.snapshot()[stockPath];
+  f.fake.replace('cafes/other/inventory/item', {...stock, cafeId: 'other'});
+  f.fake.replace(stockPath, undefined);
+  assert.equal((await f.call(route, data)).status, 400);
+  f.fake.replace(stockPath, {...stock, cafeId: 'other'});
+  assert.equal((await f.call(route, data)).status, 400);
+  assert.equal(commits(f).length, 0);
+  f.fake.replace(stockPath, stock);
+
+  const saved = await f.call('/recipes/save', savedInput(f.context));
+  assert.equal(saved.status, 200);
+  const {recipeId} = saved.body;
+  assert.ok(recipeId);
+  const recipePath = `cafes/cafe/saved_recipes/${recipeId}`;
+  const recipe = f.fake.snapshot()[recipePath];
+  const response = await f.call(route, {...data, savedRecipeId: recipeId});
+  assert.equal(response.status, 200);
+  assert.ok(response.body.menuId);
+  assert.deepEqual(f.fake.snapshot()[recipePath], recipe);
+  assert.deepEqual(f.fake.snapshot()[stockPath], stock);
+  assert.equal(Object.values(f.fake.snapshot()).some(row => row.type === 'sale'), false);
+
+  const get = {...f.context, menuId: response.body.menuId};
+  assert.equal((await f.call('/workspace-menu/get', get, {uid: 'staff'})).body.menu.savedRecipeId, recipeId);
+  assert.equal((await f.call('/workspace-menu/get', {...get, menuId: 'outside'}, {uid: 'staff'})).status, 404);
+  f.fake.replace('cafes/other/sales_events/menu_outside', {type: 'menu_identity', cafeId: 'other', menuId: 'outside'});
+  assert.equal((await f.call('/workspace-menu/get', {...get, menuId: 'outside'}, {uid: 'staff'})).status, 404);
+  const memberPath = 'cafes/cafe/members/staff';
+  f.fake.replace(memberPath, {...f.fake.snapshot()[memberPath], status: 'inactive'});
+  assert.equal((await f.call('/workspace-menu/list', f.context, {uid: 'staff'})).status, 403);
+});
+
+test('REAL Workspace Menu lists a bounded workspace page, preserves legacy rows and rejects malformed records', async () => {
+  const f = fixture({real: true});
+  const create = key => f.call('/workspace-menu/create', workspaceMenuRequest(f, {idempotencyKey: key}));
+  const a = (await create('menu-create-000001')).body;
+  const b = (await create('menu-create-000002')).body;
+  const list = (patch = {}, uid = 'staff') => f.call('/workspace-menu/list', {...f.context, ...patch}, {uid});
+  const active = await list({mode: 'active', limit: 1});
+  assert.equal(active.status, 200);
+  assert.equal(active.body.menus.length, 1);
+  const cursor = active.body.nextCursor;
+  const next = await list({mode: 'active', limit: 1, cursor});
+  assert.deepEqual(new Set([...active.body.menus, ...next.body.menus].map(row => row.menuId)), new Set([a.menuId, b.menuId]));
+  assert.equal(next.body.nextCursor, null);
+  for (const patch of [{limit: 21}, {mode: 'archived', cursor}, {mode: 'active', cursor: {...cursor, cafeId: 'other'}},
+    {mode: 'active', cursor: {...cursor, menuId: 'missing'}}]) {
+    assert.equal((await list(patch)).status, 400);
+  }
+  const legacySale = await f.call('/sales/record', {...f.context, menuName: 'Legacy Plate',
+    idempotencyKey: 'legacy-menu-sale-001', quantity: 2, unitPriceSen: 700, businessDate: '2026-11-10'}, {uid: 'staff'});
+  assert.equal(legacySale.status, 200);
+  const legacyPath = `cafes/cafe/sales_events/menu_${legacySale.body.menuId}`;
+  const all = await list();
+  assert.equal(all.body.menus.length, 3);
+  const legacy = all.body.menus.find(row => row.menuId === legacySale.body.menuId);
+  assert.equal(legacy.configuration, 'legacy-incomplete');
+  assert.equal(Object.hasOwn(legacy, 'sellingPriceSen'), false);
+  assert.equal(Object.hasOwn(legacy, 'ingredientRequirements'), false);
+
+  const versioned = {...f.context, menuId: a.menuId, expectedVersion: 1, idempotencyKey: 'menu-archive-00001'};
+  assert.equal((await f.call('/workspace-menu/archive', versioned, {uid: 'staff'})).status, 403);
+  assert.equal((await f.call('/workspace-menu/archive', versioned)).status, 200);
+  assert.deepEqual((await list({mode: 'archived'})).body.menus.map(row => row.menuId), [a.menuId]);
+  assert.deepEqual((await list({mode: 'active'})).body.menus.map(row => row.menuId), [b.menuId]);
+  const restore = {...versioned, expectedVersion: 2, idempotencyKey: 'menu-restore-00001'};
+  assert.equal((await f.call('/workspace-menu/restore', restore)).body.state, 'active');
+  assert.deepEqual((await list({mode: 'archived'})).body.menus, []);
+  f.fake.replace(legacyPath, {...f.fake.snapshot()[legacyPath], createdAt: 'bad date'});
+  assert.equal((await list()).status, 503);
+});
+
+test('REAL Workspace Menu recovers lost commits read-only and keeps historical price through edits and reversal', async () => {
+  const f = fixture({real: true});
+  const original = workspaceMenuRequest(f);
+  const status = (operation, request = original) => f.call('/workspace-menu/status', {operation, original: request});
+  assert.equal((await status('create')).body.status, 'unknown');
+  f.fake.commitModes.push('applied-lost');
+  assert.deepEqual(await f.call('/workspace-menu/create', original),
+    {status: 503, body: {error: 'unavailable', outcomeUnknown: true}});
+  const recovered = await status('create');
+  assert.equal(recovered.body.status, 'committed');
+  const {menuId} = recovered.body.result;
+  const menuPath = `cafes/cafe/sales_events/menu_${menuId}`;
+  const first = {...f.context, menuId, menuName: 'Client Input', unitPriceSen: 850,
+    quantity: 2, unitCostSen: 400, businessDate: '2026-11-10', idempotencyKey: 'registered-sale-001'};
+  const sale = await f.call('/sales/record', first, {uid: 'staff'});
+  assert.equal(sale.status, 200);
+  assert.equal(sale.body.menuName, 'Rice Plate');
+  const salePath = `cafes/cafe/sales_events/${sale.body.eventId}`;
+  const historical = f.fake.snapshot()[salePath];
+
+  const update = workspaceMenuRequest(f, {menuId, expectedVersion: 1, menuName: 'Rice Bowl',
+    sellingPriceSen: 1200, idempotencyKey: 'menu-update-000001'});
+  assert.equal((await f.call('/workspace-menu/update', update)).body.version, 2);
+  assert.equal((await f.call('/workspace-menu/update', {...update, idempotencyKey: 'menu-update-000002'})).status, 409);
+  const configured = f.fake.snapshot()[menuPath];
+  const next = await f.call('/sales/record', {...first, unitPriceSen: 1200, idempotencyKey: 'registered-sale-002'});
+  assert.equal(next.body.menuName, 'Rice Bowl');
+  assert.equal(next.body.unitPriceSen, 1200);
+  assert.deepEqual(f.fake.snapshot()[menuPath], configured);
+  assert.deepEqual(f.fake.snapshot()[salePath], historical);
+  assert.equal((await f.call('/sales/record', first, {uid: 'staff'})).body.replayed, true);
+  const reversal = await f.call('/sales/correct', {...f.context, originalEventId: sale.body.eventId,
+    reason: 'Wrong entry', idempotencyKey: 'registered-reverse-1'});
+  assert.equal(reversal.body.unitPriceSen, 850);
+  assert.equal(reversal.body.revenueSen, -1700);
+  assert.equal((await status('update', update)).body.result.version, 2);
+  enableMonthlyFixture(f);
+  const monthlyFixture = f.fake.hooks.runQuery;
+  f.fake.hooks.runQuery = call =>
+    call.body.structuredQuery.from[0].collectionId === 'sales_events' ? undefined : monthlyFixture(call);
+  const monthly = await f.call(insightsPath, {...f.context, month: '2026-11'});
+  assert.equal(monthly.status, 200);
+  assert.equal(monthly.body.salesHistory.length, 3);
+  assert.equal(monthly.body.sales.totals.revenueSen, 2400);
+});
+
+test('registered menu Cook Now commits once and recovers after archive', async () => {
+  const f = fixture({real: true, recipeQualification: 'production'});
+  const path = 'cafes/cafe/sales_events/menu_rice';
+  const date = new Date('2029-01-01T00:00:00Z');
+  const menu = {type: 'menu_identity', schemaVersion: 2, cafeId: 'cafe', menuId: 'rice',
+    menuName: 'Rice', menuState: 'active', version: 1, servingYield: 5,
+    sellingPriceSen: 500, createdAt: date, updatedAt: date, updatedBy: 'owner', createdBy: 'owner',
+    ingredientRequirements: [{itemId: 'item', quantity: '0.125', unit: 'kg'}]};
+  f.fake.replace(path, menu);
+  const route = '/inventory/recipe-stock-out';
+  const data = {...f.context, idempotencyKey: 'menu-operation-0001', menuId: 'rice', expectedMenuVersion: 1,
+    portions: 3, ingredients: JSON.stringify([{itemId: 'item', expectedVersion: 1, quantity: 375, unit: 'g'}])};
+  const cook = (body = data) => f.call(route, body, {uid: 'staff'});
+  assert.equal((await cook({...data, expectedMenuVersion: 2})).status, 409);
+  const inventoryPath = 'cafes/cafe/inventory/item';
+  const stock = f.fake.snapshot()[inventoryPath];
+  for (const bad of [
+    {...data, menuId: 'unknown'},
+    {...data, menuId: '../rice'},
+    {...data, expectedMembershipGeneration: f.context.expectedMembershipGeneration + 1},
+    {...data, ingredients: data.ingredients.replace('375', '374')},
+    {...data, requirements: '[]'},
+    {...data, portions: 21},
+  ]) assert.notEqual((await cook(bad)).status, 200);
+  for (const invalidMenu of [
+    {...menu, cafeId: 'foreign'},
+    {...menu, schemaVersion: 1},
+    {...menu, ingredientRequirements: [{itemId: 'item', quantity: '0.0001', unit: 'kg'}]},
+  ]) {
+    f.fake.replace(path, invalidMenu);
+    assert.notEqual((await cook()).status, 200);
+  }
+  f.fake.replace(path, menu);
+  for (const invalidStock of [
+    {...stock, cafeId: 'foreign'},
+    {...stock, quantity: 0},
+    {...stock, expiryDate: new Date('2000-01-01T00:00:00Z')},
+    {...stock, version: 2},
+  ]) {
+    f.fake.replace(inventoryPath, invalidStock);
+    assert.notEqual((await cook()).status, 200);
+  }
+  f.fake.replace(inventoryPath, stock);
+  assert.equal(commits(f).filter(call => call.body.writes.length).length, 0);
+  const cooked = await cook();
+  assert.equal(cooked.status, 200);
+  assert.deepEqual(cooked.body.results,
+    [{itemId: 'item', quantity: 375, unit: 'g', version: 2, resultingQuantity: 4625}]);
+  f.fake.replace(path, {...menu, version: 2, ingredientRequirements: [
+    {itemId: 'item', quantity: '0.2', unit: 'kg'},
+  ]});
+  const observe = () => f.call('/inventory/reconcile',
+    {operation: 'recipe-stock-out', request: data}, {uid: 'staff'});
+  assert.deepEqual((await observe()).body, {state: 'committed', result: cooked.body});
+  f.fake.replace(path, {...menu, version: 3, menuState: 'archived'});
+  assert.equal((await cook()).body.adjusted, false);
+  assert.deepEqual((await f.call('/inventory/reconcile',
+    {operation: 'recipe-stock-out', request: data}, {uid: 'staff'})).body,
+    {state: 'committed', result: cooked.body});
+  assert.equal((await cook({...data, idempotencyKey: 'menu-operation-0002', expectedMenuVersion: 3})).status, 409);
+  assert.deepEqual(Object.keys(f.fake.snapshot()).filter(key => key.includes('/sales_events/')), [path]);
+  assert.deepEqual(commits(f).filter(call => call.body.writes.length).map(call => call.body.writes.length), [4]);
+});
+
+test('Owner full-batch menu deduction preserves exact ordered units and rolls back on any ineligible row', async () => {
+  const f = fixture({real: true, recipeQualification: 'production'});
+  const base = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  const date = new Date('2029-01-01T00:00:00Z');
+  const units = [
+    ['g', '100', 'g', 500], ['kg', '0.125', 'g', 625],
+    ['ml', '10', 'ml', 50], ['L', '0.005', 'ml', 25], ['pcs', '2', 'pcs', 10],
+  ];
+  const ingredientRequirements = units.map(([unit, quantity], index) => ({itemId: `item-${index}`, unit, quantity}));
+  const ingredients = units.map(([, , unit, quantity], index) => ({itemId: `item-${index}`, expectedVersion: 1, unit, quantity}));
+  const paths = ingredients.map(row => `cafes/cafe/inventory/${row.itemId}`);
+  for (const [index, path] of paths.entries()) f.fake.replace(path, {...base, unit: ingredients[index].unit, quantity: 5000});
+  const menu = {type: 'menu_identity', schemaVersion: 2, cafeId: 'cafe', menuId: 'batch',
+    menuName: 'Batch', menuState: 'active', version: 1, servingYield: 5, sellingPriceSen: 500,
+    createdAt: date, updatedAt: date, updatedBy: 'owner', createdBy: 'owner', ingredientRequirements};
+  f.fake.replace('cafes/cafe/sales_events/menu_batch', menu);
+  const cook = list => f.call('/inventory/recipe-stock-out', {...f.context,
+    idempotencyKey: 'menu-full-batch-0001', menuId: 'batch', expectedMenuVersion: 1,
+    portions: menu.servingYield, ingredients: JSON.stringify(list)});
+  assert.equal((await cook([...ingredients].reverse())).status, 400);
+  f.fake.replace(paths[4], {...base, unit: 'pcs', quantity: 9});
+  assert.notEqual((await cook(ingredients)).status, 200);
+  assert.equal(f.fake.snapshot()[paths[0]].quantity, 5000);
+  assert.equal(commits(f).filter(call => call.body.writes.length).length, 0);
+  f.fake.replace(paths[4], {...base, unit: 'pcs', quantity: 5000});
+  const result = await cook(ingredients);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.results, ingredients.map(({expectedVersion, ...row}) =>
+    ({...row, version: expectedVersion + 1, resultingQuantity: 5000 - row.quantity})));
+  const snapshot = f.fake.snapshot();
+  assert.equal(Object.keys(snapshot).filter(key => key.includes('/inventory_movements/')).length, 5);
+  assert.equal(Object.keys(snapshot).filter(key => key.includes('/activities/')).length, 5);
+  assert.equal(Object.keys(snapshot).filter(key => key.includes('/sales_events/')).length, 1);
+});
+
+
+/* VELORA native Business AI V2 qualification */
+{
+  const route = '/ai/promotion';
+  const month = new Date(initial + 28800000)
+    .toISOString().slice(0, 7);
+
+  const previousDays = Array.from({length: 3}, (_, index) =>
+    new Date(initial + 28800000 - index * 86400000)
+      .toISOString().slice(0, 10));
+
+  function nativeFixture() {
+    const providerCalls = [];
+
+    const f = fixture({
+      real: true,
+      ai: {
+        getSecret: () => 'synthetic-native-business-ai-secret',
+        transport: async (url, options) => {
+          assert.equal(new URL(url).hostname, 'api.groq.com');
+
+          const request = JSON.parse(options.body);
+
+          const context = JSON.parse(
+            request.messages.find(row => row.role === 'user').content
+          );
+
+          assert.ok(Array.isArray(context.candidates));
+          assert.ok(context.candidates.length > 0);
+
+          providerCalls.push(context);
+
+          const selected = [];
+          const categories = new Set();
+          const menus = new Set();
+
+          for (const row of context.candidates) {
+            if (categories.has(row.category)) continue;
+            if (row.menuId && menus.has(row.menuId)) continue;
+
+            categories.add(row.category);
+            if (row.menuId) menus.add(row.menuId);
+
+            selected.push({reference: row.reference});
+
+            if (selected.length === 3) break;
+          }
+
+          return Response.json({
+            choices: [{
+              finish_reason: 'stop',
+              message: {
+                content: JSON.stringify({
+                  recommendations: selected,
+                }),
+              },
+            }],
+          });
+        },
+      },
+    });
+
+    return {
+      ...f,
+      providerCalls,
+      payload: {
+        ...f.context,
+        month,
+        resultVersion: 2,
+      },
+    };
+  }
+
+  async function createMenu(f, key, name, amount) {
+    const result = await f.call(
+      '/workspace-menu/create',
+      workspaceMenuRequest(f, {
+        idempotencyKey: key,
+        menuName: name,
+        ingredientRequirements: [{
+          itemId: 'item',
+          quantity: amount,
+          unit: 'kg',
+        }],
+        servingYield: 4,
+      })
+    );
+
+    assert.equal(
+      result.status,
+      200,
+      `Menu create ${name}: ${JSON.stringify(result.body)}`
+    );
+
+    assert.ok(result.body.menuId);
+    return result.body.menuId;
+  }
+
+  async function seedBusiness(f) {
+    assert.ok(
+      previousDays.every(date => date.startsWith(month)),
+      'Synthetic clock must provide three dates in the same month.'
+    );
+
+    const prepare = await createMenu(
+      f,
+      'native-ai-menu-prepare',
+      'Rice Plate',
+      '0.125'
+    );
+
+    const promote = await createMenu(
+      f,
+      'native-ai-menu-promote',
+      'Rice Bowl',
+      '0.25'
+    );
+
+    const restock = await createMenu(
+      f,
+      'native-ai-menu-restock',
+      'Family Rice Set',
+      '6.001'
+    );
+
+    for (const [index, businessDate] of previousDays.entries()) {
+      for (const [menuId, menuName, quantity, label] of [
+        [prepare, 'Rice Plate', 8, 'prepare'],
+        [promote, 'Rice Bowl', 3, 'promote'],
+      ]) {
+        // Match the existing successful registered-menu sales
+        // fixture. The server remains the canonical menu authority.
+        const payload = {
+          ...f.context,
+          menuId,
+          menuName,
+          idempotencyKey: `native-ai-sale-${label}-${index}`,
+          quantity,
+          unitPriceSen: 900,
+          unitCostSen: 400,
+          businessDate,
+        };
+
+        const sale = await f.call(
+          '/sales/record',
+          payload,
+          {uid: 'staff'}
+        );
+
+        assert.equal(
+          sale.status,
+          200,
+          `Sale ${label} ${businessDate}: ${JSON.stringify(sale.body)}`
+        );
+
+        assert.equal(sale.body.menuId, menuId);
+        assert.equal(sale.body.menuName, menuName);
+        assert.equal(sale.body.quantity, quantity);
+        assert.equal(sale.body.revenueSen, quantity * 900);
+      }
+    }
+
+    return {prepare, promote, restock};
+  }
+
+  function protectedBusinessRecords(f) {
+    return Object.fromEntries(
+      Object.entries(f.fake.snapshot()).filter(([path]) =>
+        path.startsWith('cafes/cafe/inventory/') ||
+        path.startsWith('cafes/cafe/sales_events/')
+      )
+    );
+  }
+
+  test('Native Business AI V2: empty context is read-only', async () => {
+    const f = nativeFixture();
+    const before = f.fake.snapshot();
+
+    const result = await f.call(route, {
+      ...f.payload,
+      action: 'issue',
+    });
+
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.equal(result.body.status, 'insufficient-data');
+    assert.equal(f.providerCalls.length, 0);
+    assert.deepEqual(f.fake.snapshot(), before);
+  });
+
+  test('Native Business AI V2: trusted menu and sales reach Groq and recover once', async () => {
+    const f = nativeFixture();
+    const ids = await seedBusiness(f);
+
+    const before = protectedBusinessRecords(f);
+
+    const issued = await f.call(route, {
+      ...f.payload,
+      action: 'issue',
+    });
+
+    assert.equal(
+      issued.status,
+      200,
+      `Issue: ${JSON.stringify(issued.body)}`
+    );
+
+    assert.equal(issued.body.status, 'issued');
+    assert.match(issued.body.ticketId, /^[a-f0-9]{64}$/);
+    assert.equal(f.providerCalls.length, 0);
+
+    const request = {
+      ...f.payload,
+      ticketId: issued.body.ticketId,
+    };
+
+    const generated = await f.call(route, {
+      ...request,
+      action: 'generate',
+    });
+
+    assert.equal(
+      generated.status,
+      200,
+      `Generate: ${JSON.stringify(generated.body)}`
+    );
+
+    assert.equal(generated.body.status, 'completed');
+    assert.equal(generated.body.result.schemaVersion, 2);
+    assert.equal(generated.body.result.provider, 'groq');
+    assert.equal(f.providerCalls.length, 1);
+
+    const recommendations = generated.body.result.recommendations;
+
+    assert.equal(recommendations.length, 3);
+
+    const byCategory = Object.fromEntries(
+      recommendations.map(row => [row.category, row])
+    );
+
+    assert.equal(byCategory.prepare.menuId, ids.prepare);
+    assert.equal(byCategory.promote.menuId, ids.promote);
+    assert.equal(byCategory.restock.menuId, ids.restock);
+
+    assert.equal(byCategory.prepare.recordedQuantity, 24);
+    assert.equal(byCategory.promote.recordedQuantity, 9);
+
+    assert.equal(byCategory.prepare.recordedRevenueSen, 21600);
+    assert.equal(byCategory.promote.recordedRevenueSen, 8100);
+
+    assert.equal(generated.body.result.recordedDays, 3);
+
+    assert.ok(byCategory.restock.shortages.length > 0);
+
+    for (const shortage of byCategory.restock.shortages) {
+      assert.equal(
+        shortage.missingBase,
+        shortage.requiredBase - shortage.availableBase
+      );
+
+      assert.ok(shortage.missingBase > 0);
+    }
+
+    const settled = f.fake.snapshot();
+
+    const status = await f.call(route, {
+      ...request,
+      action: 'status',
+    });
+
+    assert.equal(status.status, 200, JSON.stringify(status.body));
+    assert.equal(status.body.status, 'completed');
+    assert.deepEqual(status.body.result, generated.body.result);
+
+    const replay = await f.call(route, {
+      ...request,
+      action: 'generate',
+    });
+
+    assert.equal(replay.status, 200, JSON.stringify(replay.body));
+    assert.deepEqual(replay.body.result, generated.body.result);
+
+    assert.equal(f.providerCalls.length, 1);
+    assert.deepEqual(f.fake.snapshot(), settled);
+    assert.deepEqual(protectedBusinessRecords(f), before);
+  });
+
+  test('Native Business AI V2: outsider cannot access populated context', async () => {
+    const f = nativeFixture();
+
+    await createMenu(
+      f,
+      'native-ai-denied-menu',
+      'Rice Plate',
+      '6.001'
+    );
+
+    const before = f.fake.snapshot();
+
+    const result = await f.call(route, {
+      ...f.payload,
+      action: 'issue',
+    }, {uid: 'outsider'});
+
+    assert.equal(result.status, 403);
+    assert.equal(f.providerCalls.length, 0);
+    assert.deepEqual(f.fake.snapshot(), before);
+  });
+}

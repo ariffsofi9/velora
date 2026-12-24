@@ -198,12 +198,180 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
             poison ??= failure; throw failure;
           }
         }
+        function monthlyLedgerQuery(cafeId, collectionId, input) {
+          const fields = ['month', 'limit', 'afterTime', 'afterId'];
+
+          // Keep native timestamp precision for pagination.
+          const canonicalTime = value => {
+            if (typeof value !== 'string') return null;
+            const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/.exec(value);
+            if (!match) return null;
+            const date = new Date(`${match[1]}.000Z`);
+            if (!Number.isFinite(date.getTime()) ||
+                date.toISOString().slice(0, 19) !== match[1]) return null;
+            return `${match[1]}.${(match[2] ?? '').padEnd(9, '0')}Z`;
+          };
+
+          const rejectQuery = () => {
+            const failure = new FirestoreStoreError('invalid-query');
+            poison ??= failure;
+            throw failure;
+          };
+
+          if (!['inventory_movements', 'recipe_stock_receipts'].includes(collectionId) ||
+              !ownKeys(input, fields) ||
+              !fields.every(key => Object.hasOwn(input, key)) ||
+              typeof input.month !== 'string' ||
+              !/^[2-9]\d{3}-(0[1-9]|1[0-2])$/.test(input.month) ||
+              !Number.isInteger(input.limit) ||
+              input.limit < 1 || input.limit > 101) rejectQuery();
+
+          const {month, limit, afterTime, afterId} = input;
+          const [year, number] = month.split('-').map(Number);
+          if (year === 9999 && number === 12) rejectQuery();
+
+          const start = new Date(
+            Date.UTC(year, number - 1, 1) - 28800000
+          ).toISOString();
+
+          const end = new Date(
+            Date.UTC(year, number, 1) - 28800000
+          ).toISOString();
+
+          const first = canonicalTime(start);
+          const last = canonicalTime(end);
+          const cursorTime = afterTime === null
+            ? null : canonicalTime(afterTime);
+
+          if (!(afterTime === null && afterId === null) &&
+              (!cursorTime || !validId(afterId) ||
+                cursorTime < first || cursorTime >= last)) rejectQuery();
+
+          return read(async () => {
+            const segment = firestoreCafeSegment(cafeId);
+            const prefix = `${name(`cafes/${cafeId}`)}/${collectionId}/`;
+
+            const timeFilter = (op, value) => ({
+              fieldFilter: {
+                field: {fieldPath: 'createdAt'},
+                op,
+                value: {timestampValue: value},
+              },
+            });
+
+            const structuredQuery = {
+              from: [{collectionId}],
+              where: {
+                compositeFilter: {
+                  op: 'AND',
+                  filters: [
+                    timeFilter('GREATER_THAN_OR_EQUAL', start),
+                    timeFilter('LESS_THAN', end),
+                  ],
+                },
+              },
+              orderBy: [
+                {field: {fieldPath: 'createdAt'}, direction: 'ASCENDING'},
+                {field: {fieldPath: '__name__'}, direction: 'ASCENDING'},
+              ],
+              limit,
+            };
+
+            if (cursorTime !== null) {
+              structuredQuery.startAt = {
+                values: [
+                  {timestampValue: cursorTime},
+                  {referenceValue: prefix + afterId},
+                ],
+                before: false,
+              };
+            }
+
+            const rows = await rpc(
+              'runQuery',
+              {transaction, structuredQuery},
+              `${endpoint}/cafes/${segment}:runQuery`
+            );
+
+            if (!Array.isArray(rows) || rows.length > limit + 2) {
+              invalid('invalid-response');
+            }
+
+            const result = [];
+            const seen = new Set();
+            let previousTime = cursorTime;
+            let previousId = afterId;
+
+            for (const row of rows) {
+              if (!ownKeys(row, [
+                'document', 'transaction', 'readTime',
+                'skippedResults', 'done',
+              ])) invalid('invalid-response');
+
+              metadata(row);
+
+              if (row.done !== undefined &&
+                  typeof row.done !== 'boolean') invalid('invalid-response');
+
+              if (!row.document) {
+                if (row.readTime === undefined &&
+                    row.transaction === undefined) invalid('invalid-response');
+                continue;
+              }
+
+              const full = row.document.name;
+
+              if (typeof full !== 'string' ||
+                  !full.startsWith(prefix)) invalid('invalid-response');
+
+              const id = full.slice(prefix.length);
+
+              if (!validId(id) || seen.has(id)) invalid('invalid-response');
+
+              const rawTime = row.document.fields?.createdAt?.timestampValue;
+              const time = canonicalTime(rawTime);
+
+              if (!time || time < first || time >= last ||
+                  (previousTime !== null &&
+                    (time < previousTime ||
+                      (time === previousTime &&
+                        Buffer.compare(
+                          Buffer.from(id),
+                          Buffer.from(previousId)
+                        ) <= 0)))) invalid('invalid-response');
+
+              const data = document(row.document, full);
+
+              if (data.cafeId !== cafeId ||
+                  data.schemaVersion !== 1 ||
+                  !(data.createdAt instanceof Date) ||
+                  !Number.isFinite(data.createdAt.getTime())) {
+                invalid('invalid-response');
+              }
+
+              if (collectionId === 'recipe_stock_receipts' &&
+                  !/^[a-f0-9]{64}$/.test(id)) invalid('invalid-response');
+
+              result.push({id, data, cursorTime: time});
+              seen.add(id);
+              previousTime = time;
+              previousId = id;
+            }
+
+            if (result.length > limit) invalid('invalid-response');
+
+            return result;
+          });
+        }
+
         async function query(cafeId, collectionId, limit, input) {
           return read(async () => {
             const segment = firestoreCafeSegment(cafeId);
             const invitations = collectionId === 'workspace_invitations';
             if (!Number.isInteger(limit) || limit < 1 || limit > 101) invalid('invalid-query');
             const saved = collectionId === 'saved_recipes';
+            const menus = input?.menuMode !== undefined;
+            const sales = collectionId === 'sales_events' && !menus;
             const archived = saved ? (input.mode === 'all' ? null : input.mode === 'archived')
               : input && !input.includeArchived ? false : null;
             const cursor = saved ? input.afterId : input?.cursor ?? null;
@@ -214,6 +382,12 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               field: {fieldPath: 'role'}, op: 'EQUAL', value: {stringValue: 'staff'}}};
             if (archived !== null) structuredQuery.where = {fieldFilter: {
               field: {fieldPath: 'isArchived'}, op: 'EQUAL', value: {booleanValue: archived}}};
+            if (menus) {
+              const fieldFilter = input.menuMode === 'all'
+                ? {field: {fieldPath: 'type'}, value: {stringValue: 'menu_identity'}}
+                : {field: {fieldPath: 'menuState'}, value: {stringValue: input.menuMode}};
+              structuredQuery.where = {fieldFilter: {...fieldFilter, op: 'EQUAL'}};
+            }
             if (invitations) {
               const equal = (fieldPath, stringValue) => ({fieldFilter: {
                 field: {fieldPath}, op: 'EQUAL', value: {stringValue}}});
@@ -221,7 +395,46 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               structuredQuery.where = input.email === undefined ? scoped : {compositeFilter: {op: 'AND',
                 filters: [scoped, equal('email', input.email), equal('status', 'pending')]}};
             }
-            if (cursor !== null) structuredQuery.startAt = {
+            if (sales) {
+              const dateFilter = (op, value) => ({
+                fieldFilter: {
+                  field: {fieldPath: 'businessDate'},
+                  op,
+                  value: {stringValue: value},
+                },
+              });
+
+              structuredQuery.where = {
+                compositeFilter: {
+                  op: 'AND',
+                  filters: [
+                    dateFilter('GREATER_THAN_OR_EQUAL', input.start),
+                    dateFilter('LESS_THAN_OR_EQUAL', input.end),
+                  ],
+                },
+              };
+
+              structuredQuery.orderBy = [
+                {
+                  field: {fieldPath: 'businessDate'},
+                  direction: 'ASCENDING',
+                },
+                {
+                  field: {fieldPath: '__name__'},
+                  direction: 'ASCENDING',
+                },
+              ];
+
+              if (cursor !== null) {
+                structuredQuery.startAt = {
+                  values: [
+                    {stringValue: input.afterDate},
+                    {referenceValue: prefix + cursor},
+                  ],
+                  before: false,
+                };
+              }
+            } else if (cursor !== null) structuredQuery.startAt = {
               values: [{referenceValue: prefix + cursor}], before: false};
             const rows = await rpc('runQuery', {transaction, structuredQuery},
               invitations ? `${endpoint}:runQuery` : `${endpoint}/cafes/${segment}:runQuery`);
@@ -239,12 +452,55 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               if (typeof full !== 'string' || !full.startsWith(prefix)) invalid('invalid-response');
               const id = full.slice(prefix.length);
               if (!validId(id) || (saved && !recipeId(id)) || seen.has(id) ||
-                  (result.length && Buffer.compare(Buffer.from(result.at(-1).id), Buffer.from(id)) >= 0)) invalid('invalid-response');
+                  (!sales && result.length && Buffer.compare(Buffer.from(result.at(-1).id), Buffer.from(id)) >= 0)) invalid('invalid-response');
               const data = document(row.document, full);
+
+              if (menus && (data.type !== 'menu_identity' || data.cafeId !== cafeId ||
+                  !id.startsWith('menu_') || !validId(data.menuId) || id !== `menu_${data.menuId}` ||
+                  ![1, 2].includes(data.schemaVersion) || (input.menuMode !== 'all' &&
+                    (data.schemaVersion !== 2 || data.menuState !== input.menuMode)))) invalid('invalid-response');
+
+              if (sales) {
+                const date = data.businessDate;
+                const previous = result.at(-1);
+
+                if (data.cafeId !== cafeId ||
+                    data.schemaVersion !== 1 ||
+                    !['sale', 'reversal'].includes(data.type) ||
+                    data.eventId !== id ||
+                    !/^[a-f0-9]{64}$/.test(id) ||
+                    typeof date !== 'string' ||
+                    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+                    date < input.start || date > input.end) {
+                  invalid('invalid-response');
+                }
+
+                const parsed = new Date(`${date}T00:00:00.000Z`);
+
+                if (!Number.isFinite(parsed.getTime()) ||
+                    parsed.toISOString().slice(0, 10) !== date) {
+                  invalid('invalid-response');
+                }
+
+                const follows = (otherDate, otherId) =>
+                  date > otherDate ||
+                  (date === otherDate &&
+                    Buffer.compare(
+                      Buffer.from(id),
+                      Buffer.from(otherId)
+                    ) > 0);
+
+                if ((previous &&
+                      !follows(previous.data.businessDate, previous.id)) ||
+                    (cursor !== null &&
+                      !follows(input.afterDate, cursor))) {
+                  invalid('invalid-response');
+                }
+              }
               if ((invitations && (data.cafeId !== cafeId || !/^[a-f0-9]{32}$/.test(id))) ||
                   (invitations && input.email !== undefined && (data.email !== input.email || data.status !== 'pending')) ||
                   (input?.staffOnly && data.role !== 'staff') || (archived !== null && data.isArchived !== archived) ||
-                  (cursor !== null && Buffer.compare(Buffer.from(id), Buffer.from(cursor)) <= 0)) invalid('invalid-response');
+                  (!sales && cursor !== null && Buffer.compare(Buffer.from(id), Buffer.from(cursor)) <= 0)) invalid('invalid-response');
               result.push({id, data}); seen.add(id);
             }
             if (result.length > limit) invalid('invalid-response');
@@ -290,6 +546,73 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               query(cafeId, 'workspace_invitations', 21, {includeArchived: true, cursor, email}),
           } : {}),
           inventory: (cafeId, limit) => query(cafeId, 'inventory', limit),
+          inventoryMovements: (cafeId, input) =>
+            monthlyLedgerQuery(cafeId, 'inventory_movements', input),
+          recipeStockReceipts: (cafeId, input) =>
+            monthlyLedgerQuery(cafeId, 'recipe_stock_receipts', input),
+          menuIdentities: (cafeId, input) => {
+            const fields = ['mode', 'limit', 'afterId'];
+            if (!ownKeys(input, fields) || !fields.every(key => Object.hasOwn(input, key)) ||
+                !['all', 'active', 'archived'].includes(input.mode) ||
+                !Number.isInteger(input.limit) || input.limit < 1 || input.limit > 21 ||
+                (input.afterId !== null && (!validId(input.afterId) ||
+                  !input.afterId.startsWith('menu_') || !validId(input.afterId.slice(5))))) {
+              const failure = new FirestoreStoreError('invalid-query');
+              poison ??= failure;
+              throw failure;
+            }
+            return query(cafeId, 'sales_events', input.limit, {
+              includeArchived: true, cursor: input.afterId, menuMode: input.mode,
+            });
+          },
+          salesEvents: (cafeId, input) => {
+            const fields = [
+              'start', 'end', 'limit', 'afterDate', 'afterId',
+            ];
+
+            const validDate = value => {
+              if (typeof value !== 'string' ||
+                  !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+
+              const parsed = new Date(`${value}T00:00:00.000Z`);
+
+              return Number.isFinite(parsed.getTime()) &&
+                parsed.toISOString().slice(0, 10) === value;
+            };
+
+            const validRange = value =>
+              validDate(value.start) &&
+              validDate(value.end) &&
+              value.start <= value.end &&
+              value.start.slice(0, 7) === value.end.slice(0, 7);
+
+            const validCursor = value =>
+              (value.afterDate === null && value.afterId === null) ||
+              (validDate(value.afterDate) &&
+                value.afterDate >= value.start &&
+                value.afterDate <= value.end &&
+                typeof value.afterId === 'string' &&
+                /^[a-f0-9]{64}$/.test(value.afterId));
+
+            if (!ownKeys(input, fields) ||
+                !fields.every(key => Object.hasOwn(input, key)) ||
+                !validRange(input) ||
+                !validCursor(input) ||
+                !Number.isInteger(input.limit) ||
+                input.limit < 1 || input.limit > 101) {
+              const failure = new FirestoreStoreError('invalid-query');
+              poison ??= failure;
+              throw failure;
+            }
+
+            return query(cafeId, 'sales_events', input.limit, {
+              start: input.start,
+              end: input.end,
+              cursor: input.afterId,
+              afterDate: input.afterDate,
+              includeArchived: true,
+            });
+          },
           savedRecipes: (cafeId, input) => {
             if (!ownKeys(input, ['mode', 'limit', 'afterId']) ||
                 !['mode', 'limit', 'afterId'].every(key => Object.hasOwn(input, key)) ||

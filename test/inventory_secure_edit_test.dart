@@ -1,3 +1,8 @@
+import 'package:velora/services/business_insights_service.dart' as menu_journal;
+import 'package:http/testing.dart' as menu_mock;
+import 'package:velora/services/business_insights_service.dart'
+    as menu_business;
+import 'home_saved_recipes_injection_test.dart' as menu_home;
 import 'package:velora/services/android_pilot_policy.dart';
 import 'package:velora/screens/auth/workspace_gate.dart';
 import 'dart:async';
@@ -181,6 +186,631 @@ class _CatalogTestAssetBundle extends PlatformAssetBundle {
 }
 
 void main() {
+  testWidgets('Workspace Menu R4 Owner confirmed mutation lifecycle', (
+    tester,
+  ) async {
+    final workspace = menu_home.e8Session();
+    final engine = journal.FakeTransactionalJournalEngine();
+
+    final menuJournal = menu_journal.WorkspaceMenuJournal(
+      store: journal.store(engine),
+      projectId: 'synthetic-project',
+      workspace: workspace,
+    );
+
+    final routes = <String>[];
+    final mutations = <String>[];
+    final keys = <String>{};
+    final records = <String, Map<String, dynamic>>{};
+
+    Map<String, dynamic>? original;
+    Map<String, dynamic>? receipt;
+    String? pendingOperation;
+
+    Object? transportError;
+
+    http.Response response(Map<String, dynamic> data) => http.Response(
+      jsonEncode(data),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+
+    final client = menu_mock.MockClient((request) async {
+      try {
+        final route = request.url.path;
+        routes.add(route);
+
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+
+        if (route == '/workspace-menu/list') {
+          expect(body['expectedCafeId'], workspace.cafeId);
+
+          return response({
+            'schemaVersion': 1,
+            'cafeId': workspace.cafeId,
+            'menus': [
+              for (final record in records.values)
+                if (record['state'] == body['mode']) record,
+            ],
+            'nextCursor': null,
+          });
+        }
+
+        expect(await menuJournal.pending(), isNotNull);
+
+        if (route == '/workspace-menu/status') {
+          expect(body['operation'], pendingOperation);
+          expect(body['original'], original);
+          expect(receipt, isNotNull);
+
+          return response({
+            'schemaVersion': 1,
+            'status': 'committed',
+            'result': {...receipt!, 'replayed': true},
+          });
+        }
+
+        final operation = route.split('/').last;
+
+        expect(operation, isIn(['create', 'update', 'archive', 'restore']));
+
+        expect(body['expectedCafeId'], workspace.cafeId);
+        expect(
+          body['expectedMembershipGeneration'],
+          workspace.membershipGeneration,
+        );
+
+        final key = body['idempotencyKey'];
+        expect(key, isA<String>());
+        expect(keys.add(key as String), isTrue);
+
+        final previous = records['menu-1'];
+
+        if (operation == 'create') {
+          expect(previous, isNull);
+        } else {
+          expect(previous, isNotNull);
+          expect(body['menuId'], 'menu-1');
+          expect(body['expectedVersion'], previous!['version']);
+        }
+
+        // Accept only the existing request configuration shape.
+        // Validate the exact submitted values independently.
+        if (operation == 'create' || operation == 'update') {
+          final configuration = body['configuration'] is Map
+              ? Map<String, dynamic>.from(body['configuration'] as Map)
+              : body;
+
+          expect(
+            configuration['menuName'],
+            operation == 'create' ? 'Synthetic Soup' : 'Updated Soup',
+          );
+
+          expect(
+            configuration['sellingPriceSen'],
+            operation == 'create' ? 550 : 650,
+          );
+
+          expect(configuration['servingYield'], 2);
+
+          expect(configuration['ingredientRequirements'], [
+            {'itemId': 'item-a', 'unit': 'L', 'quantity': '1'},
+          ]);
+
+          records['menu-1'] = {
+            'menuId': 'menu-1',
+            'cafeId': workspace.cafeId,
+            'configuration': 'registered',
+            'state': 'active',
+            'menuName': configuration['menuName'],
+            'sellingPriceSen': configuration['sellingPriceSen'],
+            'servingYield': configuration['servingYield'],
+            'photoId': configuration['photoId'],
+            'ingredientRequirements': configuration['ingredientRequirements'],
+            'version': operation == 'create'
+                ? 1
+                : (previous!['version'] as int) + 1,
+          };
+        } else {
+          expect(
+            previous!['state'],
+            operation == 'archive' ? 'active' : 'archived',
+          );
+
+          records['menu-1'] = {
+            ...previous,
+            'state': operation == 'archive' ? 'archived' : 'active',
+            'version': (previous['version'] as int) + 1,
+          };
+        }
+
+        mutations.add(operation);
+        pendingOperation = operation;
+        original = body;
+
+        receipt = {
+          'schemaVersion': 1,
+          'menuId': 'menu-1',
+          'cafeId': workspace.cafeId,
+          'version': records['menu-1']!['version'],
+          'state': records['menu-1']!['state'],
+          'replayed': false,
+        };
+
+        return response(receipt!);
+      } catch (error) {
+        transportError = error;
+        rethrow;
+      }
+    });
+
+    final service = menu_business.BusinessInsightsService(
+      workspace: workspace,
+      currentWorkspace: () => workspace,
+      transport: menu_business.BusinessInsightsTransport(
+        client: client,
+        origin: Uri.https('fixture.invalid', ''),
+        freshToken: () async => 'synthetic-token',
+        requireCurrent: () {},
+      ),
+    );
+
+    final coordinator = menu_business.WorkspaceMenuCoordinator(
+      service: service,
+      journal: menuJournal,
+    );
+
+    final source = _Source([
+      WorkspaceInventoryDocument(
+        id: 'item-a',
+        data: {
+          'name': 'Milk',
+          'category': 'Dairy',
+          'quantity': 4,
+          'unit': 'L',
+          'expiryDate': DateTime(2030, 1, 2),
+          'imageUrl': '',
+          'createdAt': DateTime(2026),
+          'version': 1,
+        },
+      ),
+    ]);
+
+    final repository = WorkspaceInventoryRepository(
+      session: workspace,
+      dataSource: source,
+    );
+
+    Future<void> advance(String stage) async {
+      debugPrint('R4: $stage');
+
+      for (var turn = 0; turn < 20; turn++) {
+        await tester.pump(const Duration(milliseconds: 100));
+
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        });
+      }
+
+      expect(transportError, isNull, reason: stage);
+      expect(tester.takeException(), isNull, reason: stage);
+    }
+
+    Future<void> tap(Finder finder, String stage) async {
+      expect(finder, findsOneWidget, reason: stage);
+      await tester.ensureVisible(finder);
+      await tester.pump();
+      await tester.tap(finder);
+      await advance(stage);
+    }
+
+    Future<void> enter(String label, String value) async {
+      final field = find.widgetWithText(TextFormField, label);
+
+      expect(field, findsOneWidget);
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+      await tester.pump();
+    }
+
+    Future<void> verifyCommitted(String operation, int version) async {
+      expect(mutations.last, operation);
+      expect(records['menu-1']!['version'], version);
+      expect(coordinator.isBusy, isFalse);
+
+      await tester.runAsync(() async {
+        expect(await menuJournal.pending(), isNull);
+      });
+
+      expect(
+        routes.where((route) => route == '/workspace-menu/$operation'),
+        hasLength(1),
+      );
+
+      expect(
+        routes.where((route) => route == '/workspace-menu/status'),
+        hasLength(version),
+      );
+
+      expect(engine.commits, version * 2);
+    }
+
+    try {
+      await tester.pumpWidget(
+        DefaultAssetBundle(
+          bundle: _CatalogTestAssetBundle(),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: InventoryPage(
+                workspaceSession: workspace,
+                repository: repository,
+                menuService: service,
+                menuCoordinator: coordinator,
+                movementReader: EmptyHistoryMovementReader(),
+                activityReader: EmptyHistoryActivityReader(),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await advance('Inventory mounted');
+      await tap(find.text('Menu'), 'Menu opened');
+
+      await tap(find.byTooltip('Add Menu'), 'Create editor opened');
+
+      await enter('Menu Name', 'Synthetic Soup');
+      await enter('Selling Price (RM)', '5.50');
+      await enter('Serving Yield (1-20)', '2');
+
+      final dropdown = find.byType(DropdownButtonFormField<String>);
+
+      await tap(dropdown, 'Ingredient picker opened');
+
+      await tap(find.text('Milk (L)').last, 'Ingredient selected');
+
+      await enter('Quantity', '1');
+
+      tester.testTextInput.hide();
+      await tester.pump();
+
+      await tap(
+        find.widgetWithText(FilledButton, 'Save Menu'),
+        'Create submitted',
+      );
+
+      await verifyCommitted('create', 1);
+      expect(find.text('Synthetic Soup'), findsOneWidget);
+
+      await tap(find.text('Synthetic Soup'), 'Created menu details');
+
+      await tap(find.text('Edit Menu'), 'Update editor opened');
+
+      await enter('Menu Name', 'Updated Soup');
+      await enter('Selling Price (RM)', '6.50');
+
+      tester.testTextInput.hide();
+      await tester.pump();
+
+      await tap(
+        find.widgetWithText(FilledButton, 'Save Menu'),
+        'Update submitted',
+      );
+
+      await verifyCommitted('update', 2);
+      expect(find.text('Updated Soup'), findsOneWidget);
+      expect(find.text('Synthetic Soup'), findsNothing);
+
+      await tap(find.text('Updated Soup'), 'Updated menu details');
+
+      await tap(find.text('Deactivate'), 'Deactivate dialog');
+
+      expect(find.text('Deactivate Menu?'), findsOneWidget);
+
+      await tap(find.text('Confirm'), 'Deactivate confirmed');
+
+      await verifyCommitted('archive', 3);
+
+      expect(records['menu-1']!['state'], 'archived');
+      expect(find.text('Updated Soup'), findsNothing);
+
+      await tap(find.text('Inactive'), 'Inactive list');
+
+      await tap(find.text('Updated Soup'), 'Inactive menu details');
+
+      expect(find.text('Check Stock & Prepare'), findsNothing);
+
+      await tap(find.text('Activate'), 'Activate dialog');
+
+      expect(find.text('Activate Menu?'), findsOneWidget);
+
+      await tap(find.text('Confirm'), 'Activate confirmed');
+
+      await verifyCommitted('restore', 4);
+
+      expect(records['menu-1']!['state'], 'active');
+      expect(find.text('Updated Soup'), findsNothing);
+
+      await tap(find.text('Active'), 'Active list restored');
+
+      expect(find.text('Updated Soup'), findsOneWidget);
+
+      expect(mutations, ['create', 'update', 'archive', 'restore']);
+
+      expect(keys, hasLength(4));
+      expect(engine.commits, 8);
+
+      // Menu management must not mutate ingredient stock.
+      expect(source.documents, hasLength(1));
+      expect(
+        routes.every((route) => route.startsWith('/workspace-menu/')),
+        isTrue,
+      );
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await advance('Fixture disposed');
+      client.close();
+      workspace.dispose();
+    }
+  });
+
+  group('Workspace Menu R3 qualification', () {
+    for (final owner in <bool>[true, false]) {
+      testWidgets('${owner ? "Owner" : "Staff"} Menu interaction', (
+        tester,
+      ) async {
+        final workspace = menu_home.e8Session(
+          role: owner ? CafeRole.owner : CafeRole.staff,
+        );
+
+        final routes = <String>[];
+        final modes = <String>[];
+
+        Future<void> advance(String stage) async {
+          for (var turn = 0; turn < 12; turn++) {
+            await tester.pump(const Duration(milliseconds: 100));
+
+            await tester.runAsync(() async {
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+            });
+          }
+
+          expect(tester.takeException(), isNull, reason: stage);
+        }
+
+        final client = menu_mock.MockClient((request) async {
+          routes.add(request.url.path);
+
+          expect(request.url.path, '/workspace-menu/list');
+
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+
+          final mode = body['mode'] as String;
+          modes.add(mode);
+
+          expect(body['expectedCafeId'], workspace.cafeId);
+
+          return http.Response(
+            jsonEncode({
+              'schemaVersion': 1,
+              'cafeId': workspace.cafeId,
+              'menus': [
+                {
+                  'menuId': 'menu-1',
+                  'cafeId': workspace.cafeId,
+                  'configuration': 'registered',
+                  'state': mode,
+                  'menuName': 'Synthetic Soup',
+                  'sellingPriceSen': 500,
+                  'servingYield': 2,
+                  'version': 1,
+                  'photoId': null,
+                  'ingredientRequirements': [
+                    {'itemId': 'item-a', 'unit': 'L', 'quantity': '1'},
+                  ],
+                },
+              ],
+              'nextCursor': null,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+
+        final service = menu_business.BusinessInsightsService(
+          workspace: workspace,
+          currentWorkspace: () => workspace,
+          transport: menu_business.BusinessInsightsTransport(
+            client: client,
+            origin: Uri.https('fixture.invalid', ''),
+            freshToken: () async => 'synthetic-token',
+            requireCurrent: () {},
+          ),
+        );
+
+        final engine = journal.FakeTransactionalJournalEngine();
+
+        final coordinator = menu_business.WorkspaceMenuCoordinator(
+          service: service,
+          journal: menu_journal.WorkspaceMenuJournal(
+            store: journal.store(engine),
+            projectId: 'synthetic-project',
+            workspace: workspace,
+          ),
+        );
+
+        final source = _Source([
+          WorkspaceInventoryDocument(
+            id: 'item-a',
+            data: {
+              'name': 'Milk',
+              'category': 'Dairy',
+              'quantity': 4,
+              'unit': 'L',
+              'expiryDate': DateTime(2030, 1, 2),
+              'imageUrl': '',
+              'createdAt': DateTime(2026),
+              'version': 1,
+            },
+          ),
+        ]);
+
+        final repository = WorkspaceInventoryRepository(
+          session: workspace,
+          dataSource: source,
+        );
+
+        Future<void> closeModal() async {
+          tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+
+          await advance('Modal dismissed');
+        }
+
+        Future<void> verifyEditor(String title) async {
+          expect(find.text(title), findsWidgets);
+
+          final save = find.widgetWithText(FilledButton, 'Save Menu');
+
+          expect(save, findsOneWidget);
+
+          expect(
+            tester.widget<FilledButton>(save).onPressed,
+            isNotNull,
+            reason: 'Ingredient stream must be ready',
+          );
+
+          expect(source.subscriptions, greaterThan(0));
+        }
+
+        try {
+          await tester.pumpWidget(
+            DefaultAssetBundle(
+              bundle: _CatalogTestAssetBundle(),
+              child: MaterialApp(
+                theme: AppTheme.light,
+                home: Scaffold(
+                  body: InventoryPage(
+                    workspaceSession: workspace,
+                    repository: repository,
+                    menuService: service,
+                    menuCoordinator: coordinator,
+                    movementReader: EmptyHistoryMovementReader(),
+                    activityReader: EmptyHistoryActivityReader(),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          await advance('Inventory mounted');
+
+          await tester.tap(find.text('Menu'));
+          await advance('Menu loaded');
+
+          expect(find.text('Synthetic Soup'), findsOneWidget);
+          expect(modes, contains('active'));
+
+          expect(
+            find.byTooltip('Add Menu'),
+            owner ? findsOneWidget : findsNothing,
+          );
+
+          expect(find.text('Inactive'), owner ? findsOneWidget : findsNothing);
+
+          await tester.tap(find.text('Synthetic Soup'));
+          await advance('Menu details opened');
+
+          expect(find.text('Check Stock & Prepare'), findsOneWidget);
+
+          expect(find.text('Edit Menu'), owner ? findsOneWidget : findsNothing);
+
+          expect(
+            find.text('Deactivate'),
+            owner ? findsOneWidget : findsNothing,
+          );
+
+          if (owner) {
+            await tester.tap(find.text('Edit Menu'));
+            await advance('Edit Menu opened');
+
+            await verifyEditor('Edit Menu');
+
+            final nameField = find.byWidgetPredicate(
+              (widget) =>
+                  widget is TextFormField &&
+                  widget.controller?.text == 'Synthetic Soup',
+            );
+
+            expect(nameField, findsOneWidget);
+
+            await closeModal();
+
+            // Normalize navigation if details remain open.
+            if (find.text('Check Stock & Prepare').evaluate().isNotEmpty) {
+              await closeModal();
+            }
+
+            await tester.tap(find.byTooltip('Add Menu'));
+            await advance('Add Menu opened');
+
+            await verifyEditor('Add Menu');
+            await closeModal();
+
+            await tester.tap(find.text('Synthetic Soup'));
+            await advance('Active details opened');
+
+            await tester.tap(find.text('Deactivate'));
+            await advance('Deactivate confirmation');
+
+            expect(find.text('Deactivate Menu?'), findsOneWidget);
+
+            await tester.tap(find.text('Cancel'));
+            await advance('Deactivate cancelled');
+
+            if (find.text('Check Stock & Prepare').evaluate().isNotEmpty) {
+              await closeModal();
+            }
+
+            await tester.tap(find.text('Inactive'));
+            await advance('Inactive Menu loaded');
+
+            expect(modes, contains('archived'));
+            expect(find.byTooltip('Add Menu'), findsNothing);
+
+            await tester.tap(find.text('Synthetic Soup'));
+            await advance('Inactive details opened');
+
+            expect(find.text('Activate'), findsOneWidget);
+            expect(find.text('Edit Menu'), findsNothing);
+            expect(find.text('Check Stock & Prepare'), findsNothing);
+
+            await tester.tap(find.text('Activate'));
+            await advance('Activate confirmation');
+
+            expect(find.text('Activate Menu?'), findsOneWidget);
+
+            await tester.tap(find.text('Cancel'));
+            await advance('Activate cancelled');
+          } else {
+            await closeModal();
+            expect(modes, everyElement('active'));
+          }
+
+          expect(routes, isNotEmpty);
+          expect(routes, everyElement('/workspace-menu/list'));
+          expect(engine.commits, 0);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await advance('Fixture disposed');
+          client.close();
+          workspace.dispose();
+        }
+      });
+    }
+  });
+
   setUpAll(() async {
     _preloadedInventoryCatalog = await rootBundle.loadString(
       InventoryCatalog.asset,

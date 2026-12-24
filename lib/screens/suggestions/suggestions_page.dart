@@ -1,3 +1,5 @@
+import '../../services/business_insights_service.dart';
+import 'business_insights_page.dart';
 import '../../core/theme/app_tokens.dart';
 import 'dart:async';
 
@@ -21,6 +23,8 @@ import 'widgets_suggestions/recipe_suggestions_content.dart';
 import 'saved_recipes_page.dart' as saved_ui;
 
 class SuggestionsPage extends StatefulWidget {
+  final BusinessInsightsService? businessInsightsService;
+  final BusinessSalesCoordinator? businessSalesCoordinator;
   final WorkspaceSession? workspaceSession;
   final WorkspaceInventoryRepository? repository;
   final saved.WorkspaceSavedRecipeRepository? savedRecipesRepository;
@@ -29,6 +33,8 @@ class SuggestionsPage extends StatefulWidget {
   final bool _discover;
 
   const SuggestionsPage({
+    this.businessInsightsService,
+    this.businessSalesCoordinator,
     super.key,
     this.workspaceSession,
     this.repository,
@@ -38,6 +44,8 @@ class SuggestionsPage extends StatefulWidget {
        cookNow = null;
 
   const SuggestionsPage.discover({
+    this.businessInsightsService,
+    this.businessSalesCoordinator,
     super.key,
     this.workspaceSession,
     this.repository,
@@ -313,7 +321,44 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
       return Scaffold(
         appBar: AppBar(
           title: Text(widget._discover && ms ? 'Teroka' : 'Discover'),
-          actions: [if (!widget._discover) savedRecipesAction],
+          actions: [
+            if (widget._discover &&
+                _verified &&
+                widget.workspaceSession?.isActive == true &&
+                widget.businessInsightsService != null &&
+                identical(
+                  widget.businessInsightsService!.workspace,
+                  widget.workspaceSession,
+                ))
+              IconButton(
+                tooltip: Localizations.localeOf(context).languageCode == 'ms'
+                    ? 'Analisis Perniagaan'
+                    : 'Business Insights',
+                icon: const Icon(Icons.insights_outlined),
+                onPressed: () {
+                  final service = widget.businessInsightsService!;
+                  try {
+                    service.requireCurrent();
+                  } catch (_) {
+                    return;
+                  }
+
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BusinessInsightsPage(
+                        service: service,
+                        coordinator: widget.businessSalesCoordinator,
+                        savedRecipes: _savedRecipesAvailable
+                            ? _savedRecipesRepository
+                            : null,
+                        inventoryItems: _itemsStream,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            if (!widget._discover) savedRecipesAction,
+          ],
         ),
         body: SafeArea(
           child: Column(
@@ -350,7 +395,44 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
               ? 'Teroka'
               : 'Discover',
         ),
-        actions: [if (!widget._discover) savedRecipesAction],
+        actions: [
+          if (widget._discover &&
+              _verified &&
+              widget.workspaceSession?.isActive == true &&
+              widget.businessInsightsService != null &&
+              identical(
+                widget.businessInsightsService!.workspace,
+                widget.workspaceSession,
+              ))
+            IconButton(
+              tooltip: Localizations.localeOf(context).languageCode == 'ms'
+                  ? 'Analisis Perniagaan'
+                  : 'Business Insights',
+              icon: const Icon(Icons.insights_outlined),
+              onPressed: () {
+                final service = widget.businessInsightsService!;
+                try {
+                  service.requireCurrent();
+                } catch (_) {
+                  return;
+                }
+
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => BusinessInsightsPage(
+                      service: service,
+                      coordinator: widget.businessSalesCoordinator,
+                      savedRecipes: _savedRecipesAvailable
+                          ? _savedRecipesRepository
+                          : null,
+                      inventoryItems: _itemsStream,
+                    ),
+                  ),
+                );
+              },
+            ),
+          if (!widget._discover) savedRecipesAction,
+        ],
       ),
       body: SafeArea(
         child: Column(

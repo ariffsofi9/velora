@@ -313,6 +313,146 @@ class _PolicyPersistence extends FakeMutationPersistence {
 }
 
 void main() {
+  group('Workspace Menu stale callback qualification', () {
+    for (final disposePage in [false, true]) {
+      testWidgets(
+        disposePage
+            ? 'disposed preparation rejects captured confirmation'
+            : 'authority loss rejects captured confirmation',
+        (tester) async {
+          final f = Fixture();
+          addTearDown(f.close);
+
+          final transport = (await tester.runAsync(() async {
+            return f.adapter(
+              guardedStore: journal_test.store(
+                journal_test.FakeTransactionalJournalEngine(),
+              ),
+              enableIsolatedRecipeStockOut: true,
+            );
+          }))!;
+
+          final inventory = ValueNotifier<Map<String, InventoryItem>?>({
+            'rice': InventoryItem(
+              id: 'rice',
+              name: 'Rice',
+              category: 'Dry',
+              quantity: 2,
+              unit: 'kg',
+              imageUrl: '',
+              expiryDate: DateTime.utc(2099),
+              createdAt: DateTime.utc(2026),
+            ),
+          });
+
+          final access = ValueNotifier(true);
+          addTearDown(inventory.dispose);
+          addTearDown(access.dispose);
+
+          var refreshed = 0;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              home: WorkspaceRecipeDetails.menuPreparation(
+                registeredMenu: const {
+                  'configuration': 'registered',
+                  'state': 'active',
+                  'menuId': 'rice-menu',
+                  'cafeId': 'cafe',
+                  'menuName': 'Rice',
+                  'version': 1,
+                  'servingYield': 5,
+                  'ingredientRequirements': [
+                    {'itemId': 'rice', 'quantity': '250', 'unit': 'g'},
+                  ],
+                },
+                inventory: inventory,
+                access: access,
+                isCurrent: () => access.value,
+                cookNow: transport,
+                onCooked: () => refreshed++,
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          final cook = find.text('Cook Now');
+          await tester.scrollUntilVisible(cook, 200);
+          await tester.tap(cook);
+          await tester.pumpAndSettle();
+
+          final confirm = find.widgetWithText(FilledButton, 'Confirm & Cook');
+
+          expect(confirm, findsOneWidget);
+
+          final captured = tester.widget<FilledButton>(confirm).onPressed;
+
+          expect(captured, isNotNull);
+          expect(f.client.requests, isEmpty);
+          expect(tester.takeException(), isNull);
+
+          if (disposePage) {
+            final sheet = find.byType(BottomSheet);
+
+            expect(sheet, findsOneWidget);
+
+            final close = find.descendant(
+              of: sheet,
+              matching: find.byType(CloseButton),
+            );
+
+            expect(close, findsOneWidget);
+
+            await tester.tap(close);
+            await tester.pumpAndSettle();
+
+            expect(sheet, findsNothing);
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Normal modal dismissal must be safe.',
+            );
+
+            await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+
+            await tester.pumpAndSettle();
+
+            expect(find.byType(WorkspaceRecipeDetails), findsNothing);
+
+            expect(
+              tester.takeException(),
+              isNull,
+              reason: 'Preparation disposal must be safe.',
+            );
+          } else {
+            access.value = false;
+            await tester.pumpAndSettle();
+          }
+
+          expect(confirm, findsNothing);
+
+          await tester.runAsync(() async {
+            captured!();
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+          });
+
+          await tester.pumpAndSettle();
+
+          expect(f.client.requests, isEmpty);
+          expect(refreshed, 0);
+          expect(inventory.value!['rice']!.quantity, 2);
+
+          expect(
+            tester.takeException(),
+            isNull,
+            reason: 'Stale confirmation must be safe.',
+          );
+        },
+      );
+    }
+  });
+
   test('production Cook Now uses Android and the approved Web origin', () {
     final member = workspace(uid: 'staff');
     CookNowQualification? select(
@@ -1324,6 +1464,101 @@ void main() {
       );
       expect(await observer.pendingInventory(), isEmpty);
       expect(f.client.requests.map((request) => request.url.path), [
+        '/inventory/recipe-stock-out',
+        '/inventory/reconcile',
+      ]);
+    },
+  );
+
+  test(
+    'menu Cook Now retains its original payload for receipt-only recovery',
+    () async {
+      final f = Fixture();
+      addTearDown(f.close);
+      const project = HttpsWorkspaceInventory.realProject;
+      const key = 'menu-preparation-test-01';
+      final store = journal_test.store(
+        journal_test.FakeTransactionalJournalEngine(),
+      );
+      f.current = snapshot(workspace(), project: project);
+      WorkspaceInventoryTransport adapter(CookNowQualification mode) =>
+          f.adapter(
+            endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+            project: project,
+            endpointProject: project,
+            guardedStore: store,
+            recipeQualification: mode,
+            recipePreflight: (_) async {},
+          );
+      Map? original;
+      f.client = FakeClient((sent) async {
+        final body = jsonDecode((sent as http.Request).body) as Map;
+        if (sent.url.path == '/inventory/recipe-stock-out') {
+          original = body;
+          expect(body['menuId'], 'rice');
+          expect(body['expectedMenuVersion'], 4);
+          expect(body['portions'], 3);
+          expect(body.containsKey('requirements'), isFalse);
+          return response({
+            'error': 'unavailable',
+            'outcomeUnknown': true,
+          }, status: 503);
+        }
+        expect(sent.url.path, '/inventory/reconcile');
+        expect(body['request'], original);
+        return response({
+          'state': 'committed',
+          'result': {
+            'cafeId': body['request']['expectedCafeId'],
+            'operationId': key,
+            'adjusted': true,
+            'results': [
+              {
+                'itemId': 'item',
+                'version': 2,
+                'quantity': 300,
+                'unit': 'g',
+                'resultingQuantity': 700,
+              },
+            ],
+          },
+        });
+      });
+      final writer = adapter(CookNowQualification.production);
+      await expectLater(
+        writer.deductRecipe(
+          operationId: key,
+          portions: 3,
+          menuId: 'rice',
+          expectedMenuVersion: 4,
+          ingredients: const [
+            {
+              'itemId': 'item',
+              'expectedVersion': 1,
+              'quantity': 300,
+              'unit': 'g',
+            },
+          ],
+        ),
+        throwsA(
+          isA<InventoryHttpsFailure>().having(
+            (e) => e.outcomeUnknown,
+            'unknown',
+            true,
+          ),
+        ),
+      );
+      final reader = adapter(CookNowQualification.productionObserve);
+      expect(
+        await reader.confirmOperation(
+          'recipe-stock-out',
+          key,
+          allowGuardedObservation: true,
+        ),
+        isNotNull,
+      );
+      expect(await reader.pendingInventory(), isEmpty);
+      expect(f.client.requests.map((r) => r.url.path), [
         '/inventory/recipe-stock-out',
         '/inventory/reconcile',
       ]);

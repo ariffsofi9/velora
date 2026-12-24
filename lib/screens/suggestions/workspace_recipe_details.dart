@@ -28,7 +28,84 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     this.metadata,
     this.cookNow,
     this.onCooked,
-  });
+  }) : _menu = null;
+
+  const WorkspaceRecipeDetails._menuPreparation({
+    super.key,
+    required this.recipe,
+    required this.inventory,
+    required this.access,
+    required this.isCurrent,
+    required this.cookNow,
+    required this.onCooked,
+    required ({
+      String id,
+      String cafeId,
+      int version,
+      int servingYield,
+      String? photoId,
+    })
+    menu,
+  }) : _menu = menu,
+       bookmark = null,
+       metadata = null;
+
+  factory WorkspaceRecipeDetails.menuPreparation({
+    Key? key,
+    required Map<String, Object?> registeredMenu,
+    required ValueListenable<Map<String, InventoryItem>?> inventory,
+    required ValueListenable<bool> access,
+    required bool Function() isCurrent,
+    WorkspaceInventoryTransport? cookNow,
+    VoidCallback? onCooked,
+  }) {
+    final menuId = registeredMenu['menuId'];
+    final cafeId = registeredMenu['cafeId'];
+    final version = registeredMenu['version'];
+    final servingYield = registeredMenu['servingYield'];
+    final name = registeredMenu['menuName'];
+    final photoId = registeredMenu['photoId'];
+    final requirements = registeredMenu['ingredientRequirements'];
+    if (registeredMenu['configuration'] != 'registered' ||
+        registeredMenu['state'] != 'active' ||
+        !SavedRecipeValidation.id(menuId) ||
+        !SavedRecipeValidation.id(cafeId) ||
+        version is! int ||
+        version < 1 ||
+        version > 9007199254740991 ||
+        servingYield is! int ||
+        servingYield < 1 ||
+        servingYield > 20 ||
+        name is! String ||
+        requirements is! List<Object?>) {
+      throw const FormatException('Invalid registered menu.');
+    }
+    return WorkspaceRecipeDetails._menuPreparation(
+      key: key,
+      recipe: SavedRecipeContent.menuPreparation(name, requirements),
+      inventory: inventory,
+      access: access,
+      isCurrent: isCurrent,
+      cookNow: cookNow,
+      onCooked: onCooked,
+      menu: (
+        id: menuId as String,
+        cafeId: cafeId as String,
+        version: version,
+        servingYield: servingYield,
+        photoId: photoId is String ? photoId : null,
+      ),
+    );
+  }
+
+  final ({
+    String id,
+    String cafeId,
+    int version,
+    int servingYield,
+    String? photoId,
+  })?
+  _menu;
 
   final SavedRecipeContent recipe;
   final ValueListenable<Map<String, InventoryItem>?> inventory;
@@ -61,9 +138,18 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     _ingredientCatalog = InventoryCatalog.load(DefaultAssetBundle.of(context));
   }
 
-  late Future<String?> _recipePhoto = DiscoverRecipePhotoCatalog.resolve(
-    widget.recipe.title,
-  );
+  Future<String?> _resolveRecipePhoto() {
+    final menu = widget._menu;
+    if (menu != null) {
+      final id = menu.photoId;
+      return id == null
+          ? Future<String?>.value()
+          : DiscoverRecipePhotoCatalog.resolveMenuPhotoId(id);
+    }
+    return DiscoverRecipePhotoCatalog.resolve(widget.recipe.title);
+  }
+
+  late Future<String?> _recipePhoto = _resolveRecipePhoto();
 
   @override
   void didUpdateWidget(covariant WorkspaceRecipeDetails oldWidget) {
@@ -78,8 +164,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
       _showAllIngredients = false;
     }
 
-    if (oldWidget.recipe.title != widget.recipe.title) {
-      _recipePhoto = DiscoverRecipePhotoCatalog.resolve(widget.recipe.title);
+    if (oldWidget.recipe.title != widget.recipe.title ||
+        oldWidget._menu != widget._menu) {
+      _recipePhoto = _resolveRecipePhoto();
     }
   }
 
@@ -115,6 +202,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
       child: AspectRatio(
         aspectRatio: 16 / 9,
         child: FutureBuilder<String?>(
+          key: ValueKey(_recipePhoto),
           future: _recipePhoto,
           builder: (context, snapshot) {
             final verifiedTitle =
@@ -130,7 +218,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       ingredient.name,
                   ],
                 );
-            final asset = verifiedTitle.isEmpty ? null : snapshot.data;
+            final asset = widget._menu != null
+                ? snapshot.data
+                : (verifiedTitle.isEmpty ? null : snapshot.data);
 
             if (snapshot.connectionState != ConnectionState.done) {
               return const SizedBox.shrink();
@@ -388,7 +478,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 ingredient,
                 widget.inventory.value,
                 now,
-                portions: 1,
+                portions: widget._menu?.servingYield ?? 1,
                 allowUnitNormalization: true,
               );
 
@@ -644,12 +734,24 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     );
   }
 
+  int? _maximumMenuServings(Map<String, InventoryItem>? stock, DateTime now) {
+    if (stock == null) return null;
+
+    for (var portions = 20; portions >= 1; portions--) {
+      if (recipeStockOutPlan(widget.recipe, stock, now, portions) != null) {
+        return portions;
+      }
+    }
+    return 0;
+  }
+
   Future<void> _review(bool ms) async {
     if (!mounted || _cooking || !widget.access.value || !widget.isCurrent()) {
       return;
     }
 
-    _portions = 1;
+    final menu = widget._menu;
+    _portions = menu?.servingYield ?? 1;
     final recipe = widget.recipe;
     final transport = widget.cookNow;
     final enabled = transport?.supportsRecipeStockOut == true;
@@ -666,6 +768,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     bool current() =>
         mounted &&
         identical(recipe, widget.recipe) &&
+        menu == widget._menu &&
         identical(transport, widget.cookNow) &&
         widget.access.value &&
         widget.isCurrent();
@@ -724,6 +827,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
             Future<void> confirm() async {
               if (!current() ||
                   transport?.canAccessRecipeStockOut != true ||
+                  (menu != null &&
+                      transport?.currentSession()?.workspace.cafeId !=
+                          menu.cafeId) ||
                   _cooking ||
                   finished) {
                 return;
@@ -766,7 +872,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                     operationId: key,
                     ingredients: plan!.ingredients,
                     portions: portions,
-                    requirements: plan.requirements,
+                    requirements: menu == null ? plan.requirements : null,
+                    menuId: menu?.id,
+                    expectedMenuVersion: menu?.version,
                   );
                 } else if (await transport!.confirmOperation(
                       'recipe-stock-out',
@@ -1101,7 +1209,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 widget.recipe,
                 widget.inventory.value,
                 now,
-                portions: 1,
+                portions: widget._menu?.servingYield ?? 1,
               )
             : null;
         final rows = current
@@ -1111,7 +1219,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       i,
                       widget.inventory.value,
                       now,
-                      portions: 1,
+                      portions: widget._menu?.servingYield ?? 1,
                       allowUnitNormalization: true,
                     ),
                   )
@@ -1143,6 +1251,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 .toSet()
                 .length ??
             0;
+        final maximumMenuServings = current && widget._menu != null
+            ? _maximumMenuServings(widget.inventory.value, now)
+            : null;
         final classification = widget.recipe.classification;
         final ingredientCount =
             widget.recipe.ingredients.length +
@@ -1186,6 +1297,21 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       ),
                       children: [
                         _recipeHero(context, ms),
+                        if (widget._menu != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              maximumMenuServings == null
+                                  ? (ms
+                                        ? 'Hidangan maksimum: Belum disahkan'
+                                        : 'Maximum servings: Unverified')
+                                  : (ms
+                                        ? 'Hidangan maksimum: $maximumMenuServings'
+                                        : 'Maximum servings: $maximumMenuServings'),
+                              key: const ValueKey('menu-maximum-servings'),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
                         const SizedBox(height: 12),
                         Text(
                           recipeTitleForDisplay(

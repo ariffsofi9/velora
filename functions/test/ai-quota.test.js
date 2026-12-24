@@ -634,3 +634,481 @@ test('shared quota admits without a control document and fences concurrent admis
     {ticketId: lease.ticketId, admitted: false, state: 'completed'});
   assert.deepEqual(f.store.docs, beforeReplay);
 });
+
+
+/* VELORA promotion quota foundation qualification */
+{
+  const promotionTest = require('node:test');
+  const promotionAssert = require('node:assert/strict');
+  const {createAiQuota: promotionQuota} = require('../src/ai-quota');
+
+  promotionTest('promotion purpose requires REAL quota mode', async () => {
+    const quota = promotionQuota({
+      store: {
+        runTransaction: async () => {
+          throw Error('Unexpected transaction');
+        },
+      },
+    });
+
+    await promotionAssert.rejects(
+      quota.issue({
+        purpose: 'promotion',
+        payloadDigest: 'a'.repeat(64),
+      }),
+      error => error.code === 'failed-precondition'
+    );
+  });
+
+  promotionTest('unknown AI ticket purpose is rejected before storage', async () => {
+    const quota = promotionQuota({
+      store: {
+        runTransaction: async () => {
+          throw Error('Unexpected transaction');
+        },
+      },
+      workspaceAttemptQuota: true,
+    });
+
+    await promotionAssert.rejects(
+      quota.issue({
+        purpose: 'unknown',
+        payloadDigest: 'a'.repeat(64),
+      }),
+      error => error.code === 'invalid-argument'
+    );
+  });
+
+  promotionTest('promotion settlement rejects malformed results before storage', async () => {
+    const quota = promotionQuota({
+      store: {
+        runTransaction: async () => {
+          throw Error('Unexpected transaction');
+        },
+      },
+      workspaceAttemptQuota: true,
+    });
+
+    for (const result of [
+      null,
+      {},
+      {schemaVersion: 1, provider: 'other', recommendations: [{}]},
+      {schemaVersion: 1, provider: 'groq', recommendations: []},
+      {schemaVersion: 1, provider: 'groq', recommendations: [{},{},{},{}]},
+      {schemaVersion: 1, provider: 'groq', recommendations: [{text: 'x'.repeat(9000)}]},
+    ]) {
+      await promotionAssert.rejects(
+        quota.completePromotion({
+          ticketId: 'a'.repeat(64),
+          payloadDigest: 'b'.repeat(64),
+          fence: 'c'.repeat(64),
+          result,
+        }),
+        error => error.code === 'invalid-argument'
+      );
+    }
+  });
+}
+
+
+/* VELORA promotion transactional qualification */
+{
+  const digest = 'a'.repeat(64);
+  const workspacePath = 'ai_usage_workspaces/a';
+
+  function promotionFixture() {
+    return fixture({
+      workspaceAttemptQuota: true,
+      requirePayloadDigest: true,
+      recoverOnIssue: true,
+    });
+  }
+
+  function request(uid = 'a-staff-0') {
+    return {
+      auth: auth(uid),
+      expected,
+      payloadDigest: digest,
+      purpose: 'promotion',
+    };
+  }
+
+  function result() {
+    return {
+      schemaVersion: 1,
+      cafeId: 'a',
+      provider: 'groq',
+      recommendations: [{
+        menuId: 'synthetic-menu',
+        title: 'Synthetic recommendation',
+      }],
+    };
+  }
+
+  async function start(f, uid = 'a-staff-0') {
+    const input = request(uid);
+    const ticket = await f.q.issue(input);
+    const lease = await f.q.admit({
+      ...input,
+      ticketId: ticket.ticketId,
+    });
+    assert.equal(lease.admitted, true);
+
+    await f.q.dispatch({...input, ...lease});
+
+    return {...input, ...lease};
+  }
+
+  async function remaining(f, uid = 'owner-a') {
+    return (await f.q.inspectDailyQuota({
+      auth: auth(uid), expected,
+    })).remaining;
+  }
+
+  test('promotion transaction: successful atomic settlement', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    assert.equal(await remaining(f), 20);
+
+    assert.deepEqual(
+      await f.q.completePromotion({...input, result: result()}),
+      result()
+    );
+
+    assert.equal(await remaining(f), 19);
+
+    const usage = f.store.docs.get(workspacePath);
+    assert.equal(usage.successWindowCount, 1);
+    assert.equal(usage.malaysiaAttempts, 1);
+    assert.equal(usage.lock, null);
+
+    const receipt = f.store.docs.get(
+      `ai_generation_requests/${input.ticketId}`
+    );
+
+    assert.equal(receipt.state, 'completed');
+    assert.equal(receipt.outcome, 'success');
+    assert.deepEqual(receipt.promotionResult, result());
+
+    assert.equal(
+      f.store.docs.has('cafes/a/recipe_history/current'),
+      false
+    );
+  });
+
+  test('promotion transaction: concurrent settlement charges once', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    const outcomes = await Promise.all([
+      f.q.completePromotion({...input, result: result()}),
+      f.service().completePromotion({...input, result: result()}),
+    ]);
+
+    assert.deepEqual(outcomes, [result(), result()]);
+    assert.equal(await remaining(f), 19);
+    assert.equal(
+      f.store.docs.get(workspacePath).successWindowCount,
+      1
+    );
+  });
+
+  test('promotion transaction: receipt recovery is read-only', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    await f.q.completePromotion({...input, result: result()});
+
+    const before = structuredClone(f.store.docs);
+
+    assert.deepEqual(
+      await f.q.inspectPromotion(input),
+      {status: 'completed', result: result()}
+    );
+
+    assert.deepEqual(f.store.docs, before);
+  });
+
+  test('promotion transaction: replay cannot dispatch twice', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    await assert.rejects(
+      f.q.dispatch(input),
+      code('failed-precondition')
+    );
+
+    const replay = await f.q.admit(input);
+    assert.equal(replay.admitted, false);
+    assert.equal(replay.fence, undefined);
+    assert.equal(
+      f.store.docs.get(workspacePath).malaysiaAttempts,
+      1
+    );
+  });
+
+  test('promotion transaction: recipe cannot admit promotion ticket', async () => {
+    const f = promotionFixture();
+    const input = request();
+    const ticket = await f.q.issue(input);
+    const before = structuredClone(f.store.docs);
+
+    await assert.rejects(
+      f.q.admit({
+        ...input,
+        ...ticket,
+        purpose: undefined,
+      }),
+      code('failed-precondition')
+    );
+
+    assert.deepEqual(f.store.docs, before);
+  });
+
+  test('promotion transaction: promotion cannot admit recipe ticket', async () => {
+    const f = promotionFixture();
+    const input = request();
+
+    const ticket = await f.q.issue({
+      ...input,
+      purpose: undefined,
+    });
+
+    const before = structuredClone(f.store.docs);
+
+    await assert.rejects(
+      f.q.admit({...input, ...ticket}),
+      code('failed-precondition')
+    );
+
+    assert.deepEqual(f.store.docs, before);
+  });
+
+  test('promotion transaction: recipe inspection cannot access promotion', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    await assert.rejects(
+      f.q.inspectDispatched({
+        ...input,
+        read: () => {
+          throw Error('Unexpected recipe inspection');
+        },
+      }),
+      code('failed-precondition')
+    );
+
+    await assert.rejects(
+      f.q.inspectTicket({
+        ...input,
+        read: () => {
+          throw Error('Unexpected recipe ticket inspection');
+        },
+      }),
+      code('failed-precondition')
+    );
+  });
+
+  test('promotion transaction: recipe success path cannot settle promotion', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+    const before = structuredClone(f.store.docs);
+
+    await assert.rejects(
+      f.q.complete({...input, outcome: 'success'}),
+      code('failed-precondition')
+    );
+
+    assert.deepEqual(f.store.docs, before);
+    assert.equal(await remaining(f), 20);
+  });
+
+  test('promotion transaction: invalid output preserves success quota', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    await f.q.complete({
+      ...input,
+      outcome: 'invalid-output',
+    });
+
+    assert.equal(await remaining(f), 20);
+    assert.equal(
+      f.store.docs.get(workspacePath).malaysiaAttempts,
+      1
+    );
+
+    assert.deepEqual(
+      await f.q.inspectPromotion(input),
+      {status: 'unavailable'}
+    );
+  });
+
+  test('promotion transaction: cross-user recovery denied', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    await f.q.completePromotion({...input, result: result()});
+
+    await assert.rejects(
+      f.q.inspectPromotion({
+        ...input,
+        auth: auth('a-staff-1'),
+      }),
+      code('permission-denied')
+    );
+  });
+
+  test('promotion transaction: cross-workspace recovery denied', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    await f.q.completePromotion({...input, result: result()});
+
+    await assert.rejects(
+      f.q.inspectPromotion({
+        ...input,
+        auth: auth('owner-b'),
+        expected: {
+          expectedCafeId: 'b',
+          expectedMembershipGeneration: 0,
+        },
+      }),
+      code('permission-denied')
+    );
+  });
+
+  test('promotion transaction: revoked membership cannot settle', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    const memberPath = 'user_cafe_memberships/a-staff-0';
+
+    f.store.put(memberPath, {
+      ...f.store.docs.get(memberPath),
+      status: 'inactive',
+    });
+
+    const before = structuredClone(f.store.docs);
+
+    await assert.rejects(
+      f.q.completePromotion({...input, result: result()}),
+      code('permission-denied')
+    );
+
+    assert.deepEqual(f.store.docs, before);
+    assert.equal(await remaining(f), 20);
+  });
+
+  test('promotion transaction: commit failure is atomic', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+    const before = structuredClone(f.store.docs);
+
+    f.store.failCommit = true;
+
+    await assert.rejects(
+      f.q.completePromotion({...input, result: result()}),
+      code('unavailable')
+    );
+
+    assert.deepEqual(f.store.docs, before);
+
+    f.store.failCommit = false;
+
+    await f.q.completePromotion({...input, result: result()});
+    assert.equal(await remaining(f), 19);
+  });
+
+  test('promotion transaction: expired lease cannot publish success', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+
+    f.advance(120000);
+
+    const before = structuredClone(f.store.docs);
+
+    await assert.rejects(
+      f.q.completePromotion({...input, result: result()}),
+      code('failed-precondition')
+    );
+
+    assert.deepEqual(f.store.docs, before);
+    assert.equal(await remaining(f), 20);
+  });
+
+  test('promotion transaction: shared recipe and promotion quota', async () => {
+    const f = promotionFixture();
+
+    const recipe = {
+      ...request('owner-a'),
+      purpose: undefined,
+    };
+
+    const recipeTicket = await f.q.issue(recipe);
+    const promotionTicket = await f.q.issue(request());
+
+    const recipeLease = await f.q.admit({
+      ...recipe,
+      ...recipeTicket,
+    });
+
+    await assert.rejects(
+      f.q.admit({
+        ...request(),
+        ...promotionTicket,
+      }),
+      code('resource-exhausted')
+    );
+
+    await f.q.dispatch({...recipe, ...recipeLease});
+
+    await f.q.complete({
+      ...recipeLease,
+      outcome: 'success',
+    });
+
+    await f.q.inspectTicket({
+      ...recipe,
+      ...recipeLease,
+      resultFence: recipeLease.fence,
+      read: async (tx, current, cafe, history, settle) => {
+        settle(1);
+        tx.update(
+          `ai_generation_requests/${recipeLease.ticketId}`,
+          {resultSummary: {synthetic: true}}
+        );
+      },
+    });
+
+    assert.equal(await remaining(f), 19);
+
+    const promotionLease = await f.q.admit({
+      ...request(),
+      ...promotionTicket,
+    });
+
+    const promotionInput = {
+      ...request(),
+      ...promotionLease,
+    };
+
+    await f.q.dispatch(promotionInput);
+
+    await f.q.completePromotion({
+      ...promotionInput,
+      result: result(),
+    });
+
+    assert.equal(await remaining(f), 18);
+    assert.equal(
+      f.store.docs.get(workspacePath).malaysiaAttempts,
+      2
+    );
+    assert.equal(
+      f.store.docs.get(workspacePath).successWindowCount,
+      2
+    );
+  });
+}

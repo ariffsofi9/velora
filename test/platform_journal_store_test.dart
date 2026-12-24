@@ -1,6 +1,19 @@
+import 'package:velora/models/cafe_workspace.dart' as menu_staff_role;
+import 'dart:async' as reliability_async;
+import 'dart:convert' as reliability_json;
+import 'package:http/http.dart' as reliability_http;
+import 'package:http/testing.dart' as reliability_mock;
+import 'package:velora/services/business_insights_service.dart' as reliability;
+import 'home_saved_recipes_injection_test.dart' as reliability_home;
+
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/services/business_insights_service.dart';
+import 'package:velora/services/workspace_session.dart';
 import 'package:velora/services/platform_journal_store.dart';
 import 'package:velora/services/mutation_recovery_service.dart';
 import 'package:velora/services/invitation_recovery_service.dart';
@@ -500,6 +513,985 @@ void guardedAdmissionTests() {
 }
 
 void main() {
+  group('Workspace Menu Staff mutation qualification', () {
+    for (final operation in ['create', 'update', 'archive', 'restore']) {
+      test('Staff $operation cannot dispatch or claim journal', () async {
+        final workspace = reliability_home.e8Session(
+          role: menu_staff_role.CafeRole.staff,
+        );
+        addTearDown(workspace.dispose);
+
+        final routes = <String>[];
+        final client = reliability_mock.MockClient((request) async {
+          routes.add(request.url.path);
+          throw StateError('Unexpected mutation request');
+        });
+        addTearDown(client.close);
+
+        final service = reliability.BusinessInsightsService(
+          workspace: workspace,
+          currentWorkspace: () => workspace,
+          transport: reliability.BusinessInsightsTransport(
+            client: client,
+            origin: Uri.https('fixture.invalid', ''),
+            freshToken: () async => 'synthetic-token',
+            requireCurrent: () {},
+          ),
+        );
+
+        final engine = FakeTransactionalJournalEngine();
+
+        final journal = WorkspaceMenuJournal(
+          store: store(engine),
+          projectId: 'synthetic-project',
+          workspace: workspace,
+        );
+
+        final coordinator = WorkspaceMenuCoordinator(
+          service: service,
+          journal: journal,
+        );
+
+        expect(workspace.isActive, isTrue);
+        expect(workspace.isOwner, isFalse);
+
+        final configuration = <String, Object?>{
+          'menuName': 'Synthetic Soup',
+          'servingYield': 2,
+          'sellingPriceSen': 500,
+          'ingredientRequirements': [
+            {'itemId': 'ingredient-1', 'unit': 'g', 'quantity': '100'},
+          ],
+        };
+
+        await expectLater(
+          coordinator.mutate(
+            operation: operation,
+            configuration: operation == 'create' || operation == 'update'
+                ? configuration
+                : null,
+            menuId: operation == 'create' ? null : 'menu-1',
+            expectedVersion: operation == 'create' ? null : 2,
+          ),
+          throwsA(isA<reliability.BusinessInsightsFailure>()),
+        );
+
+        expect(routes, isEmpty);
+        expect(engine.commits, 0);
+        expect(coordinator.isBusy, isFalse);
+      });
+    }
+  });
+
+  group('Workspace Menu Staff read qualification', () {
+    test('Staff inactive Menu read is rejected before dispatch', () async {
+      final workspace = reliability_home.e8Session(
+        role: menu_staff_role.CafeRole.staff,
+      );
+      addTearDown(workspace.dispose);
+
+      final routes = <String>[];
+      final client = reliability_mock.MockClient((request) async {
+        routes.add(request.url.path);
+        throw StateError('Unexpected network request');
+      });
+      addTearDown(client.close);
+
+      final service = reliability.BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: () => workspace,
+        transport: reliability.BusinessInsightsTransport(
+          client: client,
+          origin: Uri.https('fixture.invalid', ''),
+          freshToken: () async => 'synthetic-token',
+          requireCurrent: () {},
+        ),
+      );
+
+      expect(workspace.isActive, isTrue);
+      expect(workspace.isOwner, isFalse);
+
+      await expectLater(
+        service.readWorkspaceMenus(inactive: true),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(routes, isEmpty);
+    });
+
+    test('Staff active Menu read reaches existing transport', () async {
+      final workspace = reliability_home.e8Session(
+        role: menu_staff_role.CafeRole.staff,
+      );
+      addTearDown(workspace.dispose);
+
+      final routes = <String>[];
+      final client = reliability_mock.MockClient((request) async {
+        routes.add(request.url.path);
+        return reliability_http.Response(
+          '{"error":"permission-denied"}',
+          403,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      addTearDown(client.close);
+
+      final service = reliability.BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: () => workspace,
+        transport: reliability.BusinessInsightsTransport(
+          client: client,
+          origin: Uri.https('fixture.invalid', ''),
+          freshToken: () async => 'synthetic-token',
+          requireCurrent: () {},
+        ),
+      );
+
+      expect(workspace.isActive, isTrue);
+      expect(workspace.isOwner, isFalse);
+
+      await expectLater(
+        service.readWorkspaceMenus(),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(routes, hasLength(1));
+    });
+
+    test('stale Staff active Menu read cannot dispatch', () async {
+      final workspace = reliability_home.e8Session(
+        role: menu_staff_role.CafeRole.staff,
+      );
+      addTearDown(workspace.dispose);
+
+      final routes = <String>[];
+      final client = reliability_mock.MockClient((request) async {
+        routes.add(request.url.path);
+        throw StateError('Unexpected network request');
+      });
+      addTearDown(client.close);
+
+      final service = reliability.BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: () => null,
+        transport: reliability.BusinessInsightsTransport(
+          client: client,
+          origin: Uri.https('fixture.invalid', ''),
+          freshToken: () async => 'synthetic-token',
+          requireCurrent: () {},
+        ),
+      );
+
+      expect(workspace.isOwner, isFalse);
+
+      await expectLater(
+        service.readWorkspaceMenus(),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(routes, isEmpty);
+    });
+  });
+
+  group('Workspace Menu Owner boundary qualification', () {
+    test('stale Owner cannot request active Menu records', () async {
+      final f = _BusinessReliabilityFixture(
+        (request, call) async => throw StateError('Unexpected network request'),
+      );
+      addTearDown(f.close);
+
+      expect(f.workspace.isOwner, isTrue);
+      f.current = false;
+
+      await expectLater(
+        f.service.readWorkspaceMenus(),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(f.routes, isEmpty);
+    });
+
+    test('stale Owner cannot request inactive Menu records', () async {
+      final f = _BusinessReliabilityFixture(
+        (request, call) async => throw StateError('Unexpected network request'),
+      );
+      addTearDown(f.close);
+
+      expect(f.workspace.isOwner, isTrue);
+      f.current = false;
+
+      await expectLater(
+        f.service.readWorkspaceMenus(inactive: true),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(f.routes, isEmpty);
+    });
+
+    test('cross-workspace Menu cursor cannot dispatch request', () async {
+      final f = _BusinessReliabilityFixture(
+        (request, call) async => throw StateError('Unexpected network request'),
+      );
+      addTearDown(f.close);
+
+      await expectLater(
+        f.service.readWorkspaceMenus(
+          cursor: {
+            'cafeId': 'another-workspace',
+            'mode': 'active',
+            'menuId': 'menu-a',
+          },
+        ),
+        throwsA(isA<FormatException>()),
+      );
+
+      expect(f.routes, isEmpty);
+    });
+  });
+
+  group('Workspace Menu lifecycle qualification', () {
+    Map<String, Object?> configuration() => {
+      'menuName': 'Synthetic Soup',
+      'servingYield': 2,
+      'sellingPriceSen': 500,
+      'ingredientRequirements': [
+        {'itemId': 'ingredient-1', 'unit': 'g', 'quantity': '100'},
+      ],
+    };
+
+    for (final operation in ['create', 'update', 'archive', 'restore']) {
+      test('$operation claims once and observes committed receipt', () async {
+        final engine = FakeTransactionalJournalEngine();
+        late WorkspaceMenuJournal menuJournal;
+        Map<String, Object?>? original;
+
+        final f = _BusinessReliabilityFixture((request, call) async {
+          final body = businessObject(jsonDecode(request.body));
+
+          expect(await menuJournal.pending(), isNotNull);
+
+          if (call == 1) {
+            expect(request.url.path, '/workspace-menu/$operation');
+            original = body;
+
+            expect(body['idempotencyKey'], isA<String>());
+            expect(body['expectedCafeId'], menuJournal.workspace.cafeId);
+            expect(
+              body['expectedMembershipGeneration'],
+              menuJournal.workspace.membershipGeneration,
+            );
+          } else {
+            expect(call, 2);
+            expect(request.url.path, '/workspace-menu/status');
+            expect(body['operation'], operation);
+            expect(body['original'], original);
+          }
+
+          final receipt = {
+            'schemaVersion': 1,
+            'menuId': 'menu-1',
+            'cafeId': menuJournal.workspace.cafeId,
+            'version': operation == 'create' ? 1 : 3,
+            'state': operation == 'archive' ? 'archived' : 'active',
+            'replayed': call == 2,
+          };
+
+          return _reliabilityResponse(
+            200,
+            call == 1
+                ? receipt
+                : {
+                    'schemaVersion': 1,
+                    'status': 'committed',
+                    'result': receipt,
+                  },
+          );
+        });
+
+        addTearDown(f.close);
+        expect(f.workspace.isOwner, isTrue);
+
+        menuJournal = WorkspaceMenuJournal(
+          store: store(engine),
+          projectId: 'synthetic-project',
+          workspace: f.workspace,
+        );
+
+        final coordinator = WorkspaceMenuCoordinator(
+          service: f.service,
+          journal: menuJournal,
+        );
+
+        final result = await coordinator.mutate(
+          operation: operation,
+          configuration: operation == 'create' || operation == 'update'
+              ? configuration()
+              : null,
+          menuId: operation == 'create' ? null : 'menu-1',
+          expectedVersion: operation == 'create' ? null : 2,
+        );
+
+        expect(result['replayed'], isTrue);
+        expect(await menuJournal.pending(), isNull);
+        expect(engine.commits, 2);
+        expect(coordinator.isBusy, isFalse);
+        expect(f.routes, [
+          '/workspace-menu/$operation',
+          '/workspace-menu/status',
+        ]);
+      });
+    }
+
+    for (final scenario in [
+      'unknown receipt',
+      'malformed receipt',
+      'foreign receipt',
+      'ambiguous write',
+    ]) {
+      test('$scenario retains evidence and recovers without replay', () async {
+        final engine = FakeTransactionalJournalEngine();
+        late WorkspaceMenuJournal menuJournal;
+        Map<String, Object?>? original;
+        var recover = false;
+
+        final f = _BusinessReliabilityFixture((request, call) async {
+          final body = businessObject(jsonDecode(request.body));
+
+          if (request.url.path == '/workspace-menu/create') {
+            original = body;
+
+            if (scenario == 'ambiguous write') {
+              return _reliabilityResponse(503, {
+                'error': 'unavailable',
+                'outcomeUnknown': true,
+              });
+            }
+
+            return _reliabilityResponse(200, {
+              'schemaVersion': 1,
+              'menuId': 'menu-1',
+              'cafeId': menuJournal.workspace.cafeId,
+              'version': 1,
+              'state': 'active',
+              'replayed': false,
+            });
+          }
+
+          expect(request.url.path, '/workspace-menu/status');
+          expect(body['original'], original);
+          expect(body['operation'], 'create');
+
+          if (!recover) {
+            if (scenario == 'malformed receipt') {
+              return _reliabilityResponse(200, {
+                'schemaVersion': 1,
+                'status': 'committed',
+              });
+            }
+
+            if (scenario != 'foreign receipt') {
+              return _reliabilityResponse(200, {
+                'schemaVersion': 1,
+                'status': 'unknown',
+              });
+            }
+          }
+
+          return _reliabilityResponse(200, {
+            'schemaVersion': 1,
+            'status': 'committed',
+            'result': {
+              'schemaVersion': 1,
+              'menuId': 'menu-1',
+              'cafeId': recover
+                  ? menuJournal.workspace.cafeId
+                  : 'foreign-workspace',
+              'version': 1,
+              'state': 'active',
+              'replayed': true,
+            },
+          });
+        });
+
+        addTearDown(f.close);
+
+        menuJournal = WorkspaceMenuJournal(
+          store: store(engine),
+          projectId: 'synthetic-project',
+          workspace: f.workspace,
+        );
+
+        final coordinator = WorkspaceMenuCoordinator(
+          service: f.service,
+          journal: menuJournal,
+        );
+
+        await expectLater(
+          coordinator.mutate(
+            operation: 'create',
+            configuration: configuration(),
+          ),
+          throwsA(
+            isA<BusinessInsightsFailure>().having(
+              (failure) => failure.outcomeUnknown,
+              'outcomeUnknown',
+              true,
+            ),
+          ),
+        );
+
+        final pending = await menuJournal.pending();
+        expect(pending, isNotNull);
+
+        final before = List<String>.of(f.routes);
+
+        await expectLater(
+          coordinator.mutate(
+            operation: 'create',
+            configuration: configuration(),
+          ),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+
+        expect(f.routes, before);
+        expect((await menuJournal.pending())!.hash, pending!.hash);
+
+        recover = true;
+
+        final restartedJournal = WorkspaceMenuJournal(
+          store: store(engine),
+          projectId: 'synthetic-project',
+          workspace: f.workspace,
+        );
+
+        final restarted = WorkspaceMenuCoordinator(
+          service: f.service,
+          journal: restartedJournal,
+        );
+
+        final recovered = await restarted.recoverPending();
+
+        expect(recovered?['menuId'], 'menu-1');
+        expect(await restartedJournal.pending(), isNull);
+
+        expect(
+          f.routes.where((route) => route == '/workspace-menu/create'),
+          hasLength(1),
+        );
+
+        expect(f.routes.last, '/workspace-menu/status');
+      });
+    }
+
+    for (final scenario in ['failed commit', 'lost acknowledgement']) {
+      test('$scenario never authorizes Menu dispatch', () async {
+        final engine = FakeTransactionalJournalEngine();
+
+        engine.failCommit = scenario == 'failed commit';
+        engine.lostAck = scenario == 'lost acknowledgement';
+
+        final f = _BusinessReliabilityFixture((request, call) async {
+          fail('No network dispatch is permitted.');
+        });
+
+        addTearDown(f.close);
+
+        final menuJournal = WorkspaceMenuJournal(
+          store: store(engine),
+          projectId: 'synthetic-project',
+          workspace: f.workspace,
+        );
+
+        final coordinator = WorkspaceMenuCoordinator(
+          service: f.service,
+          journal: menuJournal,
+        );
+
+        await expectLater(
+          coordinator.mutate(
+            operation: 'create',
+            configuration: configuration(),
+          ),
+          throwsA(anything),
+        );
+
+        expect(f.routes, isEmpty);
+        expect(coordinator.isBusy, isFalse);
+
+        engine.failCommit = false;
+        engine.lostAck = false;
+
+        if (scenario == 'lost acknowledgement') {
+          expect(await menuJournal.pending(), isNotNull);
+        } else {
+          expect(await menuJournal.pending(), isNull);
+        }
+      });
+    }
+
+    test('concurrent journal claims grant only one claim', () async {
+      final engine = FakeTransactionalJournalEngine();
+
+      final f = _BusinessReliabilityFixture((request, call) async {
+        fail('Journal claim must not access network.');
+      });
+
+      addTearDown(f.close);
+
+      final first = WorkspaceMenuJournal(
+        store: store(engine),
+        projectId: 'synthetic-project',
+        workspace: f.workspace,
+      );
+
+      final second = WorkspaceMenuJournal(
+        store: store(engine),
+        projectId: 'synthetic-project',
+        workspace: f.workspace,
+      );
+
+      final original = <String, Object?>{
+        'expectedCafeId': f.workspace.cafeId,
+        'expectedMembershipGeneration': f.workspace.membershipGeneration,
+        'idempotencyKey': 'synthetic-key',
+      };
+
+      Future<bool> claim(WorkspaceMenuJournal journal) async {
+        try {
+          await journal.claim('create', original);
+          return true;
+        } on BusinessInsightsFailure {
+          return false;
+        }
+      }
+
+      final results = await Future.wait([claim(first), claim(second)]);
+
+      expect(results.where((result) => result), hasLength(1));
+      expect(engine.commits, 1);
+      expect(await first.pending(), isNotNull);
+    });
+
+    test('Menu journal remains isolated from Sales journal', () async {
+      final engine = FakeTransactionalJournalEngine();
+      final storage = store(engine);
+
+      final f = _BusinessReliabilityFixture((request, call) async {
+        fail('Journal isolation must not access network.');
+      });
+
+      addTearDown(f.close);
+
+      final menuJournal = WorkspaceMenuJournal(
+        store: storage,
+        projectId: 'synthetic-project',
+        workspace: f.workspace,
+      );
+
+      final salesJournal = BusinessSalesJournal(
+        store: storage,
+        projectId: 'synthetic-project',
+        workspace: f.workspace,
+      );
+
+      await menuJournal.claim('create', {
+        'expectedCafeId': f.workspace.cafeId,
+        'expectedMembershipGeneration': f.workspace.membershipGeneration,
+        'idempotencyKey': 'synthetic-key',
+      });
+
+      expect(await menuJournal.pending(), isNotNull);
+      expect(await salesJournal.pending(), isNull);
+    });
+
+    test('foreign workspace claim is rejected before persistence', () async {
+      final engine = FakeTransactionalJournalEngine();
+
+      final f = _BusinessReliabilityFixture((request, call) async {
+        fail('Foreign workspace must not access network.');
+      });
+
+      addTearDown(f.close);
+
+      final menuJournal = WorkspaceMenuJournal(
+        store: store(engine),
+        projectId: 'synthetic-project',
+        workspace: f.workspace,
+      );
+
+      await expectLater(
+        menuJournal.claim('create', {
+          'expectedCafeId': 'foreign-workspace',
+          'expectedMembershipGeneration': f.workspace.membershipGeneration,
+        }),
+        throwsA(isA<BusinessInsightsFailure>()),
+      );
+
+      expect(engine.commits, 0);
+      expect(await menuJournal.pending(), isNull);
+    });
+
+    test('wrong receipt hash cannot clear pending evidence', () async {
+      final engine = FakeTransactionalJournalEngine();
+
+      final f = _BusinessReliabilityFixture((request, call) async {
+        fail('Hash validation must not access network.');
+      });
+
+      addTearDown(f.close);
+
+      final menuJournal = WorkspaceMenuJournal(
+        store: store(engine),
+        projectId: 'synthetic-project',
+        workspace: f.workspace,
+      );
+
+      final hash = await menuJournal.claim('create', {
+        'expectedCafeId': f.workspace.cafeId,
+        'expectedMembershipGeneration': f.workspace.membershipGeneration,
+      });
+
+      await menuJournal.clearResolved('incorrect-hash');
+
+      expect((await menuJournal.pending())!.hash, hash);
+
+      await menuJournal.clearResolved(hash);
+
+      expect(await menuJournal.pending(), isNull);
+    });
+
+    test('invalid ingredient precision fails before persistence', () async {
+      final engine = FakeTransactionalJournalEngine();
+
+      final f = _BusinessReliabilityFixture((request, call) async {
+        fail('Invalid configuration must not access network.');
+      });
+
+      addTearDown(f.close);
+
+      final menuJournal = WorkspaceMenuJournal(
+        store: store(engine),
+        projectId: 'synthetic-project',
+        workspace: f.workspace,
+      );
+
+      final coordinator = WorkspaceMenuCoordinator(
+        service: f.service,
+        journal: menuJournal,
+      );
+
+      await expectLater(
+        coordinator.mutate(
+          operation: 'create',
+          configuration: {
+            ...configuration(),
+            'ingredientRequirements': [
+              {'itemId': 'ingredient-1', 'unit': 'g', 'quantity': '0.5'},
+            ],
+          },
+        ),
+        throwsFormatException,
+      );
+
+      expect(engine.commits, 0);
+      expect(f.routes, isEmpty);
+      expect(await menuJournal.pending(), isNull);
+    });
+
+    test('empty recovery performs no network request', () async {
+      final f = _BusinessReliabilityFixture((request, call) async {
+        fail('Empty recovery must not access network.');
+      });
+
+      addTearDown(f.close);
+
+      final coordinator = WorkspaceMenuCoordinator(
+        service: f.service,
+        journal: WorkspaceMenuJournal(
+          store: store(FakeTransactionalJournalEngine()),
+          projectId: 'synthetic-project',
+          workspace: f.workspace,
+        ),
+      );
+
+      expect(await coordinator.recoverPending(), isNull);
+      expect(f.routes, isEmpty);
+      expect(coordinator.isBusy, isFalse);
+    });
+  });
+
+  group('Workspace Menu receipt qualification', () {
+    const original = <String, Object?>{
+      'expectedCafeId': 'cafe-1',
+      'menuId': 'menu-1',
+      'expectedVersion': 2,
+    };
+
+    Map<String, Object?> receipt({
+      String cafeId = 'cafe-1',
+      String menuId = 'menu-1',
+      int version = 3,
+      String state = 'active',
+      bool replayed = true,
+    }) => {
+      'schemaVersion': 1,
+      'cafeId': cafeId,
+      'menuId': menuId,
+      'version': version,
+      'state': state,
+      'replayed': replayed,
+    };
+
+    test('accepts matching creation receipt', () {
+      final result = validateWorkspaceMenuReceipt(
+        receipt(version: 1),
+        'create',
+        const {'expectedCafeId': 'cafe-1'},
+      );
+
+      expect(result['version'], 1);
+    });
+
+    test('accepts matching update receipt', () {
+      expect(
+        validateWorkspaceMenuReceipt(receipt(), 'update', original)['version'],
+        3,
+      );
+    });
+
+    test('accepts matching archive receipt', () {
+      expect(
+        validateWorkspaceMenuReceipt(
+          receipt(state: 'archived'),
+          'archive',
+          original,
+        )['state'],
+        'archived',
+      );
+    });
+
+    test('accepts matching restore receipt', () {
+      expect(
+        validateWorkspaceMenuReceipt(receipt(), 'restore', original)['state'],
+        'active',
+      );
+    });
+
+    test('rejects foreign workspace', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          receipt(cafeId: 'foreign'),
+          'update',
+          original,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects foreign Menu identity', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          receipt(menuId: 'foreign'),
+          'update',
+          original,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects stale receipt version', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          receipt(version: 2),
+          'update',
+          original,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects skipped receipt version', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          receipt(version: 4),
+          'update',
+          original,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects incorrect archive state', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(receipt(), 'archive', original),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects incorrect restore state', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          receipt(state: 'archived'),
+          'restore',
+          original,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects unexpected receipt fields', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          {...receipt(), 'unexpected': true},
+          'update',
+          original,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects invalid replay marker', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          {...receipt(), 'replayed': 'true'},
+          'update',
+          original,
+        ),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects invalid operation', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(receipt(), 'delete', original),
+        throwsFormatException,
+      );
+    });
+
+    test('rejects incorrect creation version', () {
+      expect(
+        () => validateWorkspaceMenuReceipt(
+          receipt(version: 2),
+          'create',
+          const {'expectedCafeId': 'cafe-1'},
+        ),
+        throwsFormatException,
+      );
+    });
+  });
+
+  _registerBusinessReliabilityTests();
+
+  for (final scenario in [
+    'before dispatch',
+    'authority changes during refresh',
+    'rejected',
+    'ambiguous',
+    'malformed analytics',
+  ]) {
+    test('Sales journal handles $scenario without mutation replay', () async {
+      final workspace = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          cafeId: 'workspace',
+          uid: 'owner',
+          ownerUid: 'owner',
+          role: CafeRole.owner,
+          membershipGeneration: 1,
+        ),
+      );
+      addTearDown(workspace.dispose);
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        final (status, body) = switch (request.url.path) {
+          '/business-insights/read' => (
+            200,
+            '''{
+            "schemaVersion":1,"cafeId":"workspace","month":"2026-12",
+            "coverage":{"salesComplete":false,"movementsComplete":true,
+              "receiptsComplete":true,"unmatchedRecipeMovements":0},
+            "sales":null,"salesHistory":null,"inventory":{"items":[false]}
+          }''',
+          ),
+          '/sales/status' => (200, '{"schemaVersion":1,"status":"unknown"}'),
+          _ when scenario == 'rejected' => (
+            400,
+            '{"error":"invalid-argument"}',
+          ),
+          _ => (503, '{"error":"unavailable","outcomeUnknown":true}'),
+        };
+        return http.Response(
+          body,
+          status,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      addTearDown(client.close);
+      final journal = BusinessSalesJournal(
+        store: PlatformJournalStore(
+          engine: FakeTransactionalJournalEngine(),
+          sha256: syntheticSha256,
+        ),
+        projectId: 'velora-73222',
+        workspace: workspace,
+      );
+      final service = BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: () => workspace,
+        transport: BusinessInsightsTransport(
+          client: client,
+          origin: Uri.https('example.invalid'),
+          freshToken: () async {
+            if (scenario == 'authority changes during refresh') {
+              workspace.suspendAuthority();
+              workspace.resumeAuthority();
+            }
+            return scenario == 'before dispatch' ? null : 'token';
+          },
+          requireCurrent: () {},
+        ),
+      );
+      if (scenario == 'malformed analytics') {
+        await expectLater(service.readMonth('2026-12'), throwsFormatException);
+        expect(paths, ['/business-insights/read']);
+        return;
+      }
+      final coordinator = BusinessSalesCoordinator(
+        service: service,
+        journal: journal,
+      );
+      final ambiguous = scenario == 'ambiguous';
+      await expectLater(
+        coordinator.record(
+          menuName: 'Soup',
+          quantity: 1,
+          unitPrice: '5',
+          businessDate: '2026-12-23',
+        ),
+        throwsA(
+          isA<BusinessInsightsFailure>().having(
+            (failure) => failure.outcomeUnknown,
+            'outcomeUnknown',
+            ambiguous,
+          ),
+        ),
+      );
+      expect(await journal.pending(), ambiguous ? isNotNull : isNull);
+      expect(paths, switch (scenario) {
+        'before dispatch' || 'authority changes during refresh' => <String>[],
+        'rejected' => ['/sales/record'],
+        _ => ['/sales/record', '/sales/status'],
+      });
+      if (ambiguous) {
+        await expectLater(
+          coordinator.recoverPending(),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        expect(paths, ['/sales/record', '/sales/status', '/sales/status']);
+        expect(await journal.pending(), isNotNull);
+      }
+    });
+  }
   guardedAdmissionTests();
   test(
     'construction is inert; both existing persistence interfaces have no platform default',
@@ -1073,4 +2065,270 @@ void main() {
       expect(e.index, original.keys.toSet());
     },
   );
+}
+
+reliability_http.Response _reliabilityResponse(
+  int status,
+  Map<String, Object?> body,
+) {
+  return reliability_http.Response(
+    reliability_json.jsonEncode(body),
+    status,
+    headers: {'content-type': 'application/json'},
+  );
+}
+
+class _BusinessReliabilityFixture {
+  final workspace = reliability_home.e8Session();
+  final routes = <String>[];
+  bool current = true;
+
+  late final reliability_http.Client client;
+  late final reliability.BusinessInsightsTransport transport;
+  late final reliability.BusinessInsightsService service;
+
+  _BusinessReliabilityFixture(
+    Future<reliability_http.Response> Function(
+      reliability_http.Request request,
+      int call,
+    )
+    handler,
+  ) {
+    client = reliability_mock.MockClient((request) async {
+      routes.add(request.url.path);
+      return handler(request, routes.length);
+    });
+
+    transport = reliability.BusinessInsightsTransport(
+      client: client,
+      origin: Uri.https('fixture.invalid', ''),
+      freshToken: () async => 'synthetic-token',
+      requireCurrent: () {
+        if (!current || !workspace.isActive) {
+          throw const reliability.BusinessInsightsFailure('stale-session');
+        }
+      },
+    );
+
+    service = reliability.BusinessInsightsService(
+      workspace: workspace,
+      currentWorkspace: () => current ? workspace : null,
+      transport: transport,
+    );
+  }
+
+  Map<String, Object?> emptyPartialMonth() => {
+    'schemaVersion': 1,
+    'cafeId': workspace.cafeId,
+    'month': '2026-12',
+    'coverage': {
+      'salesComplete': false,
+      'movementsComplete': false,
+      'receiptsComplete': false,
+      'unmatchedRecipeMovements': 0,
+    },
+    'sales': null,
+    'salesHistory': null,
+    'inventory': {
+      'schemaVersion': 1,
+      'cafeId': workspace.cafeId,
+      'month': '2026-12',
+      'coverage': 'partial',
+      'items': <Object?>[],
+      'recordedItemCount': 0,
+      'hasRecordedMovements': false,
+      'openingStock': null,
+      'closingStock': null,
+      'wastage': null,
+      'actualConsumption': null,
+    },
+  };
+
+  void close() {
+    client.close();
+    workspace.dispose();
+  }
+}
+
+void _registerBusinessReliabilityTests() {
+  group('Business reliability qualification', () {
+    const month = '2026-12';
+
+    test('temporary service failure recovers', () async {
+      late _BusinessReliabilityFixture f;
+
+      f = _BusinessReliabilityFixture((request, call) async {
+        if (call == 1) {
+          return _reliabilityResponse(503, {'error': 'unavailable'});
+        }
+
+        return _reliabilityResponse(200, f.emptyPartialMonth());
+      });
+
+      addTearDown(f.close);
+
+      final result = await f.service.readMonth(month);
+
+      expect(result['month'], month);
+      expect(result['cafeId'], f.workspace.cafeId);
+
+      expect(f.routes, ['/business-insights/read', '/business-insights/read']);
+    });
+
+    test('network failure recovers', () async {
+      late _BusinessReliabilityFixture f;
+
+      f = _BusinessReliabilityFixture((request, call) async {
+        if (call == 1) {
+          throw reliability_http.ClientException('synthetic network failure');
+        }
+
+        return _reliabilityResponse(200, f.emptyPartialMonth());
+      });
+
+      addTearDown(f.close);
+
+      expect((await f.service.readMonth(month))['month'], month);
+      expect(f.routes.length, 2);
+    });
+
+    test('timeout recovers', () async {
+      late _BusinessReliabilityFixture f;
+
+      f = _BusinessReliabilityFixture((request, call) async {
+        if (call == 1) {
+          throw reliability_async.TimeoutException('synthetic timeout');
+        }
+
+        return _reliabilityResponse(200, f.emptyPartialMonth());
+      });
+
+      addTearDown(f.close);
+
+      expect((await f.service.readMonth(month))['month'], month);
+      expect(f.routes.length, 2);
+    });
+
+    test('persistent failure stops after two attempts', () async {
+      final f = _BusinessReliabilityFixture((request, call) async {
+        return _reliabilityResponse(503, {'error': 'unavailable'});
+      });
+
+      addTearDown(f.close);
+
+      await expectLater(
+        f.service.readMonth(month),
+        throwsA(
+          isA<reliability.BusinessInsightsFailure>().having(
+            (error) => error.code,
+            'failure code',
+            'temporary-read-failure',
+          ),
+        ),
+      );
+
+      expect(f.routes.length, 2);
+    });
+
+    for (final rejection in [
+      (503, 'data-loss'),
+      (403, 'permission-denied'),
+      (401, 'unauthenticated'),
+    ]) {
+      test('${rejection.$2} is never retried', () async {
+        final f = _BusinessReliabilityFixture((request, call) async {
+          return _reliabilityResponse(rejection.$1, {'error': rejection.$2});
+        });
+
+        addTearDown(f.close);
+
+        await expectLater(
+          f.service.readMonth(month),
+          throwsA(isA<reliability.BusinessInsightsFailure>()),
+        );
+
+        expect(f.routes.length, 1);
+      });
+    }
+
+    test('malformed schema is never retried', () async {
+      final f = _BusinessReliabilityFixture((request, call) async {
+        return _reliabilityResponse(200, {'schemaVersion': 999});
+      });
+
+      addTearDown(f.close);
+
+      await expectLater(
+        f.service.readMonth(month),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(f.routes.length, 1);
+    });
+
+    test('authority loss blocks second attempt', () async {
+      late _BusinessReliabilityFixture f;
+      reliability_async.Timer? timer;
+
+      f = _BusinessReliabilityFixture((request, call) async {
+        timer = reliability_async.Timer(
+          const Duration(milliseconds: 100),
+          () => f.current = false,
+        );
+
+        return _reliabilityResponse(503, {'error': 'unavailable'});
+      });
+
+      addTearDown(() {
+        timer?.cancel();
+        f.close();
+      });
+
+      await expectLater(
+        f.service.readMonth(month),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(f.routes.length, 1);
+    });
+
+    test('ambiguous sales mutation is never retried', () async {
+      final f = _BusinessReliabilityFixture((request, call) async {
+        return _reliabilityResponse(503, {
+          'error': 'unavailable',
+          'outcomeUnknown': true,
+        });
+      });
+
+      addTearDown(f.close);
+
+      await expectLater(
+        f.transport.post('/sales/record', {'synthetic': true}),
+        throwsA(
+          isA<reliability.BusinessInsightsFailure>().having(
+            (error) => error.outcomeUnknown,
+            'outcome unknown',
+            true,
+          ),
+        ),
+      );
+
+      expect(f.routes, ['/sales/record']);
+    });
+
+    test('receipt observation never replays mutation', () async {
+      final f = _BusinessReliabilityFixture((request, call) async {
+        return _reliabilityResponse(503, {'error': 'unavailable'});
+      });
+
+      addTearDown(f.close);
+
+      await expectLater(
+        f.transport.post('/sales/status', {'synthetic': true}),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(f.routes, ['/sales/status']);
+    });
+  });
 }

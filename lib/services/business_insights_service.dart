@@ -1,0 +1,1948 @@
+import 'dart:math' as forecast_math;
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:http/http.dart' as http;
+
+import 'platform_journal_store.dart';
+import 'workspace_session.dart';
+
+typedef BusinessJson = Map<String, Object?>;
+
+class BusinessInsightsFailure implements Exception {
+  final String code;
+  final bool outcomeUnknown;
+
+  const BusinessInsightsFailure(this.code, {this.outcomeUnknown = false});
+
+  @override
+  String toString() => code;
+}
+
+class _DefinitiveSalesRejection extends BusinessInsightsFailure {
+  const _DefinitiveSalesRejection(super.code);
+}
+
+/// Converts a decimal MYR amount without floating-point arithmetic.
+int businessMoneySen(String input) {
+  final value = input.trim();
+  if (!RegExp(r'^\d{1,7}(?:\.\d{1,2})?$').hasMatch(value)) {
+    throw const FormatException('Invalid MYR amount.');
+  }
+  final parts = value.split('.');
+  final sen =
+      int.parse(parts.first) * 100 +
+      (parts.length == 2 ? int.parse(parts.last.padRight(2, '0')) : 0);
+  if (sen > 100000000) {
+    throw const FormatException('MYR amount exceeds limit.');
+  }
+  return sen;
+}
+
+String businessMoneyLabel(int sen) {
+  final absolute = sen.abs();
+  return '${sen < 0 ? '-' : ''}RM ${absolute ~/ 100}.'
+      '${(absolute % 100).toString().padLeft(2, '0')}';
+}
+
+String newBusinessOperationKey() {
+  final random = Random.secure();
+  return base64Url
+      .encode(List.generate(24, (_) => random.nextInt(256)))
+      .replaceAll('=', '');
+}
+
+String malaysiaBusinessDate(DateTime now) {
+  final local = now.toUtc().add(const Duration(hours: 8));
+  return '${local.year.toString().padLeft(4, '0')}-'
+      '${local.month.toString().padLeft(2, '0')}-'
+      '${local.day.toString().padLeft(2, '0')}';
+}
+
+BusinessJson businessObject(Object? value) {
+  if (value is! Map<String, dynamic>) {
+    throw const FormatException('Invalid response object.');
+  }
+  return Map<String, Object?>.unmodifiable(value);
+}
+
+/// An injected transport. No production origin is enabled by default.
+class BusinessInsightsTransport {
+  final http.Client client;
+  final Uri origin;
+  final Future<String?> Function() freshToken;
+  final void Function() requireCurrent;
+
+  BusinessInsightsTransport({
+    required this.client,
+    required this.origin,
+    required this.freshToken,
+    required this.requireCurrent,
+  }) {
+    if (origin.scheme != 'https' ||
+        origin.host.isEmpty ||
+        origin.userInfo.isNotEmpty ||
+        origin.hasQuery ||
+        origin.hasFragment ||
+        (origin.path.isNotEmpty && origin.path != '/')) {
+      throw const FormatException('Invalid Worker origin.');
+    }
+  }
+
+  static const routes = {
+    '/sales/record',
+    '/sales/correct',
+    '/sales/status',
+    '/business-insights/read',
+    '/workspace-menu/list',
+    '/workspace-menu/get',
+    '/workspace-menu/create',
+    '/workspace-menu/update',
+    '/workspace-menu/archive',
+    '/workspace-menu/restore',
+    '/workspace-menu/status',
+  };
+
+  static const _definitiveRejections = {
+    'invalid-argument': 400,
+    'unauthenticated': 401,
+    'permission-denied': 403,
+    'not-found': 404,
+    'failed-precondition': 409,
+    'resource-exhausted': 429,
+  };
+
+  Future<BusinessJson> post(
+    String route,
+    BusinessJson body, {
+    void Function()? requireEpisode,
+  }) async {
+    if (!routes.contains(route)) {
+      throw const BusinessInsightsFailure('invalid-route');
+    }
+
+    final mutation =
+        route == '/sales/record' ||
+        route == '/sales/correct' ||
+        route == '/workspace-menu/create' ||
+        route == '/workspace-menu/update' ||
+        route == '/workspace-menu/archive' ||
+        route == '/workspace-menu/restore';
+    final encoded = jsonEncode(body);
+
+    if (utf8.encode(encoded).length > 8192) {
+      throw const BusinessInsightsFailure('too-large');
+    }
+
+    final abort = Completer<void>();
+    var dispatched = false;
+    var closed = false;
+
+    void check() {
+      if (closed) {
+        throw const BusinessInsightsFailure('session');
+      }
+      requireCurrent();
+      requireEpisode?.call();
+    }
+
+    Future<BusinessJson> send() async {
+      check();
+      final token = await freshToken();
+      check();
+
+      if (token == null || token.isEmpty) {
+        throw const BusinessInsightsFailure('unauthenticated');
+      }
+
+      final request =
+          http.AbortableRequest(
+              'POST',
+              origin.replace(path: route),
+              abortTrigger: abort.future,
+            )
+            ..followRedirects = false
+            ..maxRedirects = 0
+            ..headers.addAll({
+              'authorization': 'Bearer $token',
+              'content-type': 'application/json',
+            })
+            ..body = encoded;
+
+      dispatched = true;
+      final response = await client.send(request);
+      final bytes = <int>[];
+
+      final limit = route == '/business-insights/read' ? 2097152 : 65536;
+
+      await for (final chunk in response.stream) {
+        check();
+        if (bytes.length + chunk.length > limit) {
+          throw const FormatException('Response too large.');
+        }
+        bytes.addAll(chunk);
+      }
+
+      check();
+
+      final type = response.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase();
+
+      if (type != 'application/json') {
+        throw const FormatException('Invalid content type.');
+      }
+
+      final result = businessObject(jsonDecode(utf8.decode(bytes)));
+
+      if (response.statusCode != 200) {
+        final error = result['error'];
+        final definitive =
+            result.length == 1 &&
+            _definitiveRejections[error] == response.statusCode;
+        if (definitive) throw _DefinitiveSalesRejection(error as String);
+
+        if (!mutation &&
+            (response.statusCode == 408 ||
+                response.statusCode == 502 ||
+                response.statusCode == 503 ||
+                response.statusCode == 504) &&
+            error != 'data-loss') {
+          throw const BusinessInsightsFailure('temporary-read-failure');
+        }
+
+        throw const FormatException('Unexpected HTTP response.');
+      }
+
+      if (result['schemaVersion'] != 1) {
+        throw const FormatException('Invalid schema version.');
+      }
+
+      return result;
+    }
+
+    try {
+      return await send().timeout(const Duration(seconds: 25));
+    } on _DefinitiveSalesRejection {
+      rethrow;
+    } on BusinessInsightsFailure catch (failure) {
+      throw BusinessInsightsFailure(
+        failure.code,
+        outcomeUnknown: failure.outcomeUnknown || (mutation && dispatched),
+      );
+    } on TimeoutException {
+      throw BusinessInsightsFailure(
+        'request-timeout',
+        outcomeUnknown: mutation && dispatched,
+      );
+    } on http.ClientException {
+      throw BusinessInsightsFailure(
+        'network-failure',
+        outcomeUnknown: mutation && dispatched,
+      );
+    } catch (_) {
+      throw BusinessInsightsFailure(
+        'request-failed',
+        outcomeUnknown: mutation && dispatched,
+      );
+    } finally {
+      closed = true;
+      if (!abort.isCompleted) abort.complete();
+    }
+  }
+}
+
+/// A dedicated Sales slot, separate from inventory and recipe journals.
+/// Only the successful initial atomic claim permits mutation dispatch.
+class BusinessSalesJournal {
+  final PlatformJournalStore store;
+  final String projectId;
+  final WorkspaceSession workspace;
+
+  BusinessSalesJournal({
+    required this.store,
+    required this.projectId,
+    required this.workspace,
+  });
+
+  static const _cleared = '{"cleared":true}';
+
+  String _segment(String value) =>
+      base64Url.encode(utf8.encode(value)).replaceAll('=', '');
+
+  String get _slot =>
+      'journal/1/${_segment(projectId)}/${_segment(workspace.uid)}'
+      '/sales/${_segment(workspace.cafeId)}'
+      '/${workspace.membershipGeneration}';
+
+  Future<String> claim(String operation, BusinessJson original) async {
+    if (!workspace.isActive) {
+      throw const BusinessInsightsFailure('session');
+    }
+
+    if (operation != 'record' && operation != 'correct') {
+      throw const FormatException('Invalid Sales operation.');
+    }
+
+    final payload = jsonEncode({'operation': operation, 'original': original});
+
+    final digest = await store.sha256(payload);
+    final record = jsonEncode({'hash': digest, 'payload': payload});
+
+    if (utf8.encode(record).length > 16000) {
+      throw const FormatException('Journal record too large.');
+    }
+
+    if (!workspace.isActive) {
+      throw const BusinessInsightsFailure('session');
+    }
+
+    final claimed = await store.engine.transaction((tx) async {
+      final previous = await tx.read(_slot);
+
+      if (previous != null && previous != _cleared) {
+        return false;
+      }
+
+      await tx.put(_slot, record);
+      return true;
+    });
+
+    if (!claimed) {
+      throw const BusinessInsightsFailure(
+        'pending-operation',
+        outcomeUnknown: true,
+      );
+    }
+
+    return digest;
+  }
+
+  Future<({String hash, BusinessJson envelope})?> pending() async {
+    final raw = await store.engine.transaction((tx) => tx.read(_slot));
+
+    if (raw == null || raw == _cleared) return null;
+
+    if (raw is! String) {
+      throw const FormatException('Invalid journal record.');
+    }
+
+    final record = businessObject(jsonDecode(raw));
+    final payload = record['payload'];
+    final hash = record['hash'];
+
+    if (payload is! String ||
+        hash is! String ||
+        await store.sha256(payload) != hash) {
+      throw const FormatException('Journal integrity failure.');
+    }
+
+    final envelope = businessObject(jsonDecode(payload));
+    final original = businessObject(envelope['original']);
+
+    if (envelope.length != 2 ||
+        !['record', 'correct'].contains(envelope['operation']) ||
+        original['expectedCafeId'] != workspace.cafeId ||
+        original['expectedMembershipGeneration'] !=
+            workspace.membershipGeneration) {
+      throw const FormatException('Journal scope mismatch.');
+    }
+
+    return (hash: hash, envelope: envelope);
+  }
+
+  Future<void> _clearResolved(String hash) async {
+    await store.engine.transaction((tx) async {
+      final raw = await tx.read(_slot);
+
+      if (raw == null || raw == _cleared) return;
+
+      final record = businessObject(jsonDecode(raw as String));
+
+      if (record['hash'] == hash) {
+        await tx.put(_slot, _cleared);
+      }
+    });
+  }
+}
+
+/// Dedicated Workspace Menu recovery slot.
+/// Separate from Sales, inventory and recipe operations.
+/// Only a successful atomic claim may permit dispatch.
+/// Unknown outcomes must remain pending until reconciled.
+class WorkspaceMenuJournal {
+  final PlatformJournalStore store;
+  final String projectId;
+  final WorkspaceSession workspace;
+
+  WorkspaceMenuJournal({
+    required this.store,
+    required this.projectId,
+    required this.workspace,
+  });
+
+  static const _cleared = '{"cleared":true}';
+
+  String _segment(String value) =>
+      base64Url.encode(utf8.encode(value)).replaceAll('=', '');
+
+  String get _slot =>
+      'journal/1/${_segment(projectId)}/${_segment(workspace.uid)}'
+      '/workspace-menu/${_segment(workspace.cafeId)}'
+      '/${workspace.membershipGeneration}';
+
+  Future<String> claim(String operation, BusinessJson original) async {
+    if (!workspace.isActive) {
+      throw const BusinessInsightsFailure('session');
+    }
+
+    if (!const {'create', 'update', 'archive', 'restore'}.contains(operation)) {
+      throw const FormatException('Invalid Menu operation.');
+    }
+
+    if (!workspace.isOwner ||
+        original['expectedCafeId'] != workspace.cafeId ||
+        original['expectedMembershipGeneration'] !=
+            workspace.membershipGeneration) {
+      throw const BusinessInsightsFailure('session');
+    }
+
+    final payload = jsonEncode({'operation': operation, 'original': original});
+
+    final digest = await store.sha256(payload);
+    final record = jsonEncode({'hash': digest, 'payload': payload});
+
+    if (utf8.encode(record).length > 16000) {
+      throw const FormatException('Journal record too large.');
+    }
+
+    if (!workspace.isActive) {
+      throw const BusinessInsightsFailure('session');
+    }
+
+    final claimed = await store.engine.transaction((tx) async {
+      final previous = await tx.read(_slot);
+
+      if (previous != null && previous != _cleared) {
+        return false;
+      }
+
+      await tx.put(_slot, record);
+      return true;
+    });
+
+    if (!claimed) {
+      throw const BusinessInsightsFailure(
+        'pending-operation',
+        outcomeUnknown: true,
+      );
+    }
+
+    return digest;
+  }
+
+  Future<({String hash, BusinessJson envelope})?> pending() async {
+    if (!workspace.isActive || !workspace.isOwner) {
+      throw const BusinessInsightsFailure('session');
+    }
+    final raw = await store.engine.transaction((tx) => tx.read(_slot));
+
+    if (raw == null || raw == _cleared) return null;
+
+    if (raw is! String) {
+      throw const FormatException('Invalid journal record.');
+    }
+
+    final record = businessObject(jsonDecode(raw));
+    final payload = record['payload'];
+    final hash = record['hash'];
+
+    if (payload is! String ||
+        hash is! String ||
+        await store.sha256(payload) != hash) {
+      throw const FormatException('Journal integrity failure.');
+    }
+
+    final envelope = businessObject(jsonDecode(payload));
+    final original = businessObject(envelope['original']);
+
+    if (envelope.length != 2 ||
+        !const {
+          'create',
+          'update',
+          'archive',
+          'restore',
+        }.contains(envelope['operation']) ||
+        original['expectedCafeId'] != workspace.cafeId ||
+        original['expectedMembershipGeneration'] !=
+            workspace.membershipGeneration) {
+      throw const FormatException('Journal scope mismatch.');
+    }
+
+    return (hash: hash, envelope: envelope);
+  }
+
+  Future<void> clearResolved(String hash) async {
+    if (!workspace.isActive || !workspace.isOwner) {
+      throw const BusinessInsightsFailure('session');
+    }
+    await store.engine.transaction((tx) async {
+      final raw = await tx.read(_slot);
+
+      if (raw == null || raw == _cleared) return;
+
+      final record = businessObject(jsonDecode(raw as String));
+
+      if (record['hash'] == hash) {
+        await tx.put(_slot, _cleared);
+      }
+    });
+  }
+}
+
+/// Read-only monthly analytics service.
+/// Sales mutations use the separate receipt coordinator.
+class BusinessInsightsService {
+  final WorkspaceSession workspace;
+  final WorkspaceSession? Function() currentWorkspace;
+  final BusinessInsightsTransport transport;
+
+  BusinessInsightsService({
+    required this.workspace,
+    required this.currentWorkspace,
+    required this.transport,
+  });
+
+  void requireCurrent() {
+    if (!workspace.isActive || !identical(workspace, currentWorkspace())) {
+      throw const BusinessInsightsFailure('session');
+    }
+  }
+
+  Future<BusinessJson> readWorkspaceMenus({
+    BusinessJson? cursor,
+    bool inactive = false,
+  }) async {
+    final mode = inactive ? 'archived' : 'active';
+
+    if (inactive && !workspace.isOwner) {
+      throw const BusinessInsightsFailure('permission-denied');
+    }
+    requireCurrent();
+    final revision = workspace.authorityRevision;
+
+    void check() {
+      requireCurrent();
+
+      if (inactive && !workspace.isOwner) {
+        throw const BusinessInsightsFailure('permission-denied');
+      }
+      if (workspace.authorityRevision != revision) {
+        throw const FormatException('Workspace changed.');
+      }
+    }
+
+    if (cursor != null &&
+        (cursor['cafeId'] != workspace.cafeId ||
+            cursor['mode'] != mode ||
+            cursor['menuId'] is! String)) {
+      throw const FormatException('Invalid Menu cursor.');
+    }
+
+    final result = await transport.post('/workspace-menu/list', {
+      'expectedCafeId': workspace.cafeId,
+      'expectedMembershipGeneration': workspace.membershipGeneration,
+      'mode': mode,
+      'limit': 10,
+      'cursor': ?cursor,
+    }, requireEpisode: check);
+
+    check();
+
+    final rows = result['menus'];
+
+    if (result['cafeId'] != workspace.cafeId ||
+        rows is! List ||
+        rows.length > 10) {
+      throw const FormatException('Invalid Menu response.');
+    }
+
+    final seen = <String>{};
+
+    for (final raw in rows) {
+      final menu = businessObject(raw);
+      final id = menu['menuId'];
+      final name = menu['menuName'];
+      final price = menu['sellingPriceSen'];
+      final servings = menu['servingYield'];
+      final ingredients = menu['ingredientRequirements'];
+      final version = menu['version'];
+
+      if (menu['cafeId'] != workspace.cafeId ||
+          menu['configuration'] != 'registered' ||
+          menu['state'] != mode ||
+          id is! String ||
+          id.isEmpty ||
+          id.length > 123 ||
+          !seen.add(id) ||
+          name is! String ||
+          name.trim().isEmpty ||
+          name.length > 120 ||
+          price is! int ||
+          price < 0 ||
+          price > 100000000 ||
+          servings is! int ||
+          servings < 1 ||
+          servings > 20 ||
+          ingredients is! List ||
+          ingredients.isEmpty ||
+          ingredients.length > 10 ||
+          version is! int ||
+          version < 1 ||
+          version > 9007199254740991) {
+        throw const FormatException('Invalid Menu configuration.');
+      }
+
+      final itemIds = <String>{};
+
+      for (final rawItem in ingredients) {
+        final item = businessObject(rawItem);
+        final itemId = item['itemId'];
+        final quantity = item['quantity'];
+        final unit = item['unit'];
+
+        if (itemId is! String ||
+            itemId.isEmpty ||
+            itemId.contains('/') ||
+            !itemIds.add(itemId) ||
+            !const {'g', 'kg', 'ml', 'L', 'pcs'}.contains(unit) ||
+            quantity is! String ||
+            quantity.length > 32 ||
+            !RegExp(r'^\d+(?:\.\d+)?$').hasMatch(quantity)) {
+          throw const FormatException('Invalid Menu ingredient.');
+        }
+
+        final parts = quantity.split('.');
+        final fraction = parts.length == 2
+            ? parts.last.replaceFirst(RegExp(r'0+$'), '')
+            : '';
+
+        final precision = unit == 'kg' || unit == 'L' ? 3 : 0;
+
+        if (fraction.length > precision) {
+          throw const FormatException('Invalid Menu precision.');
+        }
+
+        final whole = BigInt.parse(parts.first);
+        final factor = BigInt.from(precision == 3 ? 1000 : 1);
+        final fractional = fraction.isEmpty
+            ? BigInt.zero
+            : BigInt.parse(fraction.padRight(precision, '0'));
+
+        final base = whole * factor + fractional;
+
+        if (base <= BigInt.zero || base > BigInt.from(9007199254740991)) {
+          throw const FormatException('Invalid Menu quantity.');
+        }
+      }
+    }
+
+    final next = result['nextCursor'];
+
+    if (next != null) {
+      final value = businessObject(next);
+
+      if (value['cafeId'] != workspace.cafeId ||
+          value['mode'] != mode ||
+          value['menuId'] is! String ||
+          !seen.contains(value['menuId']) ||
+          value['menuId'] == cursor?['menuId']) {
+        throw const FormatException('Invalid Menu cursor.');
+      }
+    }
+
+    return result;
+  }
+
+  Future<BusinessJson> readMonth(String month) async {
+    requireCurrent();
+    final revision = workspace.authorityRevision;
+
+    void checkEpisode() {
+      requireCurrent();
+      if (revision != workspace.authorityRevision) {
+        throw const BusinessInsightsFailure('stale-session');
+      }
+    }
+
+    try {
+      final result = await _readMonthOnce(month);
+      checkEpisode();
+      return result;
+    } on BusinessInsightsFailure catch (failure) {
+      const retryable = {
+        'temporary-read-failure',
+        'request-timeout',
+        'network-failure',
+      };
+
+      if (!retryable.contains(failure.code) || failure.outcomeUnknown) {
+        rethrow;
+      }
+
+      checkEpisode();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      checkEpisode();
+
+      final result = await _readMonthOnce(month);
+      checkEpisode();
+      return result;
+    }
+  }
+
+  Future<BusinessJson> _readMonthOnce(String month) async {
+    requireCurrent();
+
+    if (!RegExp(r'^[2-9]\d{3}-(0[1-9]|1[0-2])$').hasMatch(month) ||
+        month == '9999-12') {
+      throw const FormatException('Invalid business month.');
+    }
+
+    final revision = workspace.authorityRevision;
+
+    final result = await transport.post(
+      '/business-insights/read',
+      {...workspace.mutationData, 'month': month},
+      requireEpisode: () {
+        requireCurrent();
+        if (revision != workspace.authorityRevision) {
+          throw const BusinessInsightsFailure('stale-session');
+        }
+      },
+    );
+
+    requireCurrent();
+
+    if (revision != workspace.authorityRevision ||
+        result['cafeId'] != workspace.cafeId ||
+        result['month'] != month) {
+      throw const BusinessInsightsFailure('stale-session');
+    }
+
+    final coverage = businessObject(result['coverage']);
+
+    for (final field in [
+      'salesComplete',
+      'movementsComplete',
+      'receiptsComplete',
+    ]) {
+      if (coverage[field] is! bool) {
+        throw const FormatException('Invalid coverage.');
+      }
+    }
+
+    final unmatched = coverage['unmatchedRecipeMovements'];
+
+    if (unmatched is! int || unmatched < 0) {
+      throw const FormatException('Invalid receipt coverage.');
+    }
+
+    if (coverage['salesComplete'] == false &&
+        (result['sales'] != null || result['salesHistory'] != null)) {
+      throw const FormatException('Incomplete sales exposure.');
+    }
+
+    if (coverage['salesComplete'] == true) {
+      final sales = businessObject(result['sales']);
+      businessObject(sales['totals']);
+      for (final field in ['daily', 'bestSelling', 'slowMoving']) {
+        _analyticsRows(sales[field]);
+      }
+      _analyticsRows(result['salesHistory']);
+    }
+
+    final inventory = businessObject(result['inventory']);
+    for (final item in _analyticsRows(inventory['items'])) {
+      businessObject(item['totals']);
+      _analyticsRows(item['daily']);
+    }
+
+    return result;
+  }
+
+  List<BusinessJson> _analyticsRows(Object? value) {
+    if (value is! List) {
+      throw const FormatException('Invalid analytics rows.');
+    }
+    return value.map(businessObject).toList(growable: false);
+  }
+}
+
+/// Validates the public event returned by the canonical Sales API.
+BusinessJson validateBusinessSaleReceipt(
+  Object? value,
+  String operation,
+  BusinessJson original,
+) {
+  final event = businessObject(value);
+
+  void invalid() {
+    throw const FormatException('Invalid Sales receipt.');
+  }
+
+  bool validId(Object? value) =>
+      value is String && value.isNotEmpty && value.length <= 128;
+
+  bool validEventId(Object? value) =>
+      value is String && RegExp(r'^[a-f0-9]{64}$').hasMatch(value);
+
+  if (event['schemaVersion'] != 1 ||
+      !validEventId(event['eventId']) ||
+      !validId(event['menuId']) ||
+      event['menuName'] is! String ||
+      (event['menuName'] as String).trim().isEmpty ||
+      (event['menuName'] as String).length > 120 ||
+      event['replayed'] is! bool) {
+    invalid();
+  }
+
+  for (final field in ['savedRecipeId', 'photoId']) {
+    if (!event.containsKey(field) ||
+        (event[field] != null && !validId(event[field]))) {
+      invalid();
+    }
+  }
+
+  final quantity = event['quantity'];
+  final price = event['unitPriceSen'];
+  final cost = event['unitCostSen'];
+
+  if (quantity is! int ||
+      quantity == 0 ||
+      quantity.abs() > 100000 ||
+      price is! int ||
+      price < 0 ||
+      price > 100000000 ||
+      !event.containsKey('unitCostSen') ||
+      (cost != null && (cost is! int || cost < 0 || cost > 100000000))) {
+    throw const FormatException('Invalid receipt amounts.');
+  }
+
+  if (event['revenueSen'] is! int ||
+      event['revenueSen'] != quantity * price ||
+      !event.containsKey('grossProfitSen')) {
+    invalid();
+  }
+
+  final expectedProfit = cost == null
+      ? null
+      : quantity * (price - (cost as int));
+
+  if (event['grossProfitSen'] != expectedProfit ||
+      (expectedProfit != null && event['grossProfitSen'] is! int)) {
+    invalid();
+  }
+
+  final date = event['businessDate'];
+
+  if (date is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) {
+    throw const FormatException('Invalid receipt date.');
+  }
+
+  final parsed = DateTime.tryParse('${date}T00:00:00Z');
+
+  if (parsed == null || parsed.toIso8601String().substring(0, 10) != date) {
+    invalid();
+  }
+
+  if (operation == 'record') {
+    if (event['type'] != 'sale' ||
+        quantity <= 0 ||
+        !event.containsKey('originalEventId') ||
+        event['originalEventId'] != null) {
+      invalid();
+    }
+
+    for (final field in [
+      'menuName',
+      'quantity',
+      'unitPriceSen',
+      'unitCostSen',
+      'businessDate',
+    ]) {
+      if (event[field] != original[field]) invalid();
+    }
+
+    if (original['menuId'] != null && event['menuId'] != original['menuId']) {
+      invalid();
+    }
+
+    for (final field in ['savedRecipeId', 'photoId']) {
+      if (original[field] != null && event[field] != original[field]) {
+        invalid();
+      }
+    }
+  } else if (operation == 'correct') {
+    if (event['type'] != 'reversal' ||
+        quantity >= 0 ||
+        !validEventId(event['originalEventId']) ||
+        event['originalEventId'] != original['originalEventId'] ||
+        event['eventId'] == event['originalEventId']) {
+      invalid();
+    }
+  } else {
+    invalid();
+  }
+
+  return event;
+}
+
+/// Builds a validated flat record request using the captured workspace.
+BusinessJson buildBusinessSaleRequest({
+  required WorkspaceSession workspace,
+  required String menuName,
+  required int quantity,
+  required String unitPrice,
+  required String businessDate,
+  String? unitCost,
+  String? menuId,
+  String? savedRecipeId,
+  String? photoId,
+  DateTime? now,
+}) {
+  if (!workspace.isActive) {
+    throw const BusinessInsightsFailure('session');
+  }
+
+  final name = menuName.trim();
+
+  if (name.isEmpty || name.length > 120 || quantity < 1 || quantity > 100000) {
+    throw const FormatException('Invalid sale input.');
+  }
+
+  final parsed = DateTime.tryParse('${businessDate}T00:00:00Z');
+
+  if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(businessDate) ||
+      parsed == null ||
+      parsed.toIso8601String().substring(0, 10) != businessDate ||
+      businessDate.compareTo(malaysiaBusinessDate(now ?? DateTime.now())) > 0) {
+    throw const FormatException('Invalid business date.');
+  }
+
+  for (final id in [menuId, savedRecipeId, photoId]) {
+    if (id != null && (id.isEmpty || id.length > 128 || id.trim() != id)) {
+      throw const FormatException('Invalid menu association.');
+    }
+  }
+
+  return Map<String, Object?>.unmodifiable({
+    ...workspace.mutationData,
+    'idempotencyKey': newBusinessOperationKey(),
+    'menuName': name,
+    'quantity': quantity,
+    'unitPriceSen': businessMoneySen(unitPrice),
+    'businessDate': businessDate,
+    if (unitCost != null && unitCost.trim().isNotEmpty)
+      'unitCostSen': businessMoneySen(unitCost),
+    'menuId': ?menuId,
+    'savedRecipeId': ?savedRecipeId,
+    'photoId': ?photoId,
+  });
+}
+
+/// Builds a full reversal request. Replacement is a separate sale.
+BusinessJson buildBusinessCorrectionRequest({
+  required WorkspaceSession workspace,
+  required String originalEventId,
+  required String reason,
+}) {
+  if (!workspace.isActive || !workspace.isOwner) {
+    throw const BusinessInsightsFailure('permission-denied');
+  }
+
+  final explanation = reason.trim();
+
+  if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(originalEventId) ||
+      explanation.isEmpty ||
+      explanation.length > 240) {
+    throw const FormatException('Invalid reversal input.');
+  }
+
+  return Map<String, Object?>.unmodifiable({
+    ...workspace.mutationData,
+    'idempotencyKey': newBusinessOperationKey(),
+    'originalEventId': originalEventId,
+    'reason': explanation,
+  });
+}
+
+/// A claimed operation is dispatched at most once by this coordinator.
+/// Every recovery attempt observes the original receipt only.
+class BusinessSalesCoordinator {
+  final BusinessInsightsService service;
+  final BusinessSalesJournal journal;
+
+  bool _busy = false;
+
+  BusinessSalesCoordinator({required this.service, required this.journal}) {
+    if (!identical(service.workspace, journal.workspace)) {
+      throw const BusinessInsightsFailure('session');
+    }
+  }
+
+  Future<T> _exclusive<T>(Future<T> Function() action) async {
+    if (_busy) {
+      throw const BusinessInsightsFailure('operation-in-progress');
+    }
+
+    _busy = true;
+
+    try {
+      return await action();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  void _check(int revision) {
+    service.requireCurrent();
+
+    if (service.workspace.authorityRevision != revision) {
+      throw const BusinessInsightsFailure('stale-session');
+    }
+  }
+
+  Future<BusinessJson> record({
+    required String menuName,
+    required int quantity,
+    required String unitPrice,
+    required String businessDate,
+    String? unitCost,
+    String? menuId,
+    String? savedRecipeId,
+    String? photoId,
+  }) => _exclusive(() async {
+    service.requireCurrent();
+
+    final original = buildBusinessSaleRequest(
+      workspace: service.workspace,
+      menuName: menuName,
+      quantity: quantity,
+      unitPrice: unitPrice,
+      businessDate: businessDate,
+      unitCost: unitCost,
+      menuId: menuId,
+      savedRecipeId: savedRecipeId,
+      photoId: photoId,
+    );
+
+    return _dispatch('record', original);
+  });
+
+  Future<BusinessJson> correct({
+    required String originalEventId,
+    required String reason,
+  }) => _exclusive(() async {
+    service.requireCurrent();
+
+    final original = buildBusinessCorrectionRequest(
+      workspace: service.workspace,
+      originalEventId: originalEventId,
+      reason: reason,
+    );
+
+    return _dispatch('correct', original);
+  });
+
+  Future<BusinessJson> _dispatch(
+    String operation,
+    BusinessJson original,
+  ) async {
+    service.requireCurrent();
+
+    final revision = service.workspace.authorityRevision;
+
+    final hash = await journal.claim(operation, original);
+
+    try {
+      _check(revision);
+
+      // Exactly one dispatch after the atomic journal claim.
+      // The response alone is insufficient to clear the journal.
+      await service.transport.post(
+        '/sales/$operation',
+        original,
+        requireEpisode: () => _check(revision),
+      );
+    } on BusinessInsightsFailure catch (failure) {
+      if (!failure.outcomeUnknown) {
+        await journal._clearResolved(hash);
+        rethrow;
+      }
+      // A failed or malformed acknowledgement may still represent
+      // a committed transaction. Never resend the mutation.
+    }
+
+    try {
+      final receipt = await _observe(operation, original, hash, revision);
+
+      if (receipt == null) {
+        throw const BusinessInsightsFailure(
+          'receipt-unknown',
+          outcomeUnknown: true,
+        );
+      }
+
+      return receipt;
+    } catch (_) {
+      throw const BusinessInsightsFailure(
+        'receipt-unresolved',
+        outcomeUnknown: true,
+      );
+    }
+  }
+
+  Future<BusinessJson?> recoverPending() => _exclusive(() async {
+    service.requireCurrent();
+
+    final revision = service.workspace.authorityRevision;
+    final pending = await journal.pending();
+
+    _check(revision);
+
+    if (pending == null) return null;
+
+    final operation = pending.envelope['operation'] as String;
+    final original = businessObject(pending.envelope['original']);
+
+    final receipt = await _observe(operation, original, pending.hash, revision);
+
+    if (receipt == null) {
+      throw const BusinessInsightsFailure(
+        'receipt-unknown',
+        outcomeUnknown: true,
+      );
+    }
+
+    return receipt;
+  });
+
+  Future<BusinessJson?> _observe(
+    String operation,
+    BusinessJson original,
+    String hash,
+    int revision,
+  ) async {
+    _check(revision);
+
+    final status = await service.transport.post('/sales/status', {
+      'operation': operation,
+      'original': original,
+    }, requireEpisode: () => _check(revision));
+
+    _check(revision);
+
+    if (status['schemaVersion'] != 1) {
+      throw const FormatException('Invalid receipt schema.');
+    }
+
+    if (status['status'] == 'unknown') {
+      if (status.length != 2) {
+        throw const FormatException('Invalid unknown receipt.');
+      }
+
+      // Unknown is not proof that the transaction did not commit.
+      return null;
+    }
+
+    if (status['status'] != 'committed' || status.length != 3) {
+      throw const FormatException('Invalid receipt status.');
+    }
+
+    final receipt = validateBusinessSaleReceipt(
+      status['result'],
+      operation,
+      original,
+    );
+
+    if (receipt['replayed'] != true) {
+      throw const FormatException('Invalid observed receipt.');
+    }
+
+    _check(revision);
+
+    await journal._clearResolved(hash);
+
+    _check(revision);
+
+    return receipt;
+  }
+}
+
+/// Validate the canonical server receipt against its original operation.
+BusinessJson validateWorkspaceMenuReceipt(
+  Object? raw,
+  String operation,
+  BusinessJson original,
+) {
+  const operations = {'create', 'update', 'archive', 'restore'};
+  const fields = {
+    'schemaVersion',
+    'menuId',
+    'cafeId',
+    'version',
+    'state',
+    'replayed',
+  };
+
+  if (!operations.contains(operation)) {
+    throw const FormatException('Invalid Menu operation.');
+  }
+
+  final receipt = businessObject(raw);
+  final menuId = receipt['menuId'];
+  final cafeId = receipt['cafeId'];
+  final version = receipt['version'];
+  final state = receipt['state'];
+
+  if (receipt.length != fields.length ||
+      !receipt.keys.every(fields.contains) ||
+      receipt['schemaVersion'] != 1 ||
+      menuId is! String ||
+      menuId.isEmpty ||
+      menuId.length > 123 ||
+      menuId.contains('/') ||
+      menuId.contains('%') ||
+      menuId == '.' ||
+      menuId == '..' ||
+      RegExp(r'^__.*__$').hasMatch(menuId) ||
+      cafeId is! String ||
+      cafeId.isEmpty ||
+      cafeId != original['expectedCafeId'] ||
+      version is! int ||
+      version < 1 ||
+      version > 9007199254740991 ||
+      receipt['replayed'] is! bool ||
+      !const {'active', 'archived'}.contains(state)) {
+    throw const FormatException('Invalid Menu receipt.');
+  }
+
+  if (operation == 'create') {
+    if (version != 1 || state != 'active') {
+      throw const FormatException('Invalid Menu creation receipt.');
+    }
+  } else {
+    final expectedVersion = original['expectedVersion'];
+
+    if (expectedVersion is! int ||
+        expectedVersion < 1 ||
+        expectedVersion >= 9007199254740991 ||
+        version != expectedVersion + 1 ||
+        menuId != original['menuId']) {
+      throw const FormatException('Invalid Menu receipt version.');
+    }
+
+    if ((operation == 'archive' && state != 'archived') ||
+        (operation == 'restore' && state != 'active')) {
+      throw const FormatException('Invalid Menu lifecycle receipt.');
+    }
+  }
+
+  return receipt;
+}
+
+/// Read-only recovery for previously claimed Workspace Menu mutations.
+/// An unknown receipt never grants permission to replay a mutation.
+class WorkspaceMenuCoordinator {
+  final BusinessInsightsService service;
+  final WorkspaceMenuJournal journal;
+
+  bool _busy = false;
+
+  WorkspaceMenuCoordinator({required this.service, required this.journal}) {
+    if (!identical(service.workspace, journal.workspace)) {
+      throw ArgumentError('Menu journal workspace mismatch.');
+    }
+  }
+
+  bool get isBusy => _busy;
+
+  void _check(int revision) {
+    service.requireCurrent();
+
+    if (!service.workspace.isOwner ||
+        service.workspace.authorityRevision != revision) {
+      throw const BusinessInsightsFailure('session');
+    }
+  }
+
+  /// Execute one explicitly requested Owner mutation.
+  /// Recovery never replays the original write.
+  Future<BusinessJson> mutate({
+    required String operation,
+    BusinessJson? configuration,
+    String? menuId,
+    int? expectedVersion,
+  }) async {
+    if (_busy) {
+      throw const BusinessInsightsFailure('busy');
+    }
+
+    _busy = true;
+
+    try {
+      final revision = service.workspace.authorityRevision;
+      _check(revision);
+
+      if (!const {
+        'create',
+        'update',
+        'archive',
+        'restore',
+      }.contains(operation)) {
+        throw const FormatException('Invalid Menu operation.');
+      }
+
+      final creating = operation == 'create';
+      final configuring = creating || operation == 'update';
+
+      if (creating) {
+        if (menuId != null || expectedVersion != null) {
+          throw const FormatException('Unexpected Menu identity.');
+        }
+      } else {
+        if (menuId == null ||
+            menuId.isEmpty ||
+            menuId.length > 123 ||
+            menuId.contains('/') ||
+            menuId.contains('%') ||
+            menuId == '.' ||
+            menuId == '..' ||
+            RegExp(r'^__.*__$').hasMatch(menuId) ||
+            expectedVersion == null ||
+            expectedVersion < 1 ||
+            expectedVersion >= 9007199254740991) {
+          throw const FormatException('Invalid Menu identity.');
+        }
+      }
+
+      final original = <String, Object?>{
+        'expectedCafeId': service.workspace.cafeId,
+        'expectedMembershipGeneration': service.workspace.membershipGeneration,
+        'idempotencyKey': newBusinessOperationKey(),
+      };
+
+      if (!creating) {
+        original['menuId'] = menuId;
+        original['expectedVersion'] = expectedVersion;
+      }
+
+      if (configuring) {
+        if (configuration == null) {
+          throw const FormatException('Missing Menu configuration.');
+        }
+
+        original.addAll(_validateConfiguration(configuration));
+      } else if (configuration != null) {
+        throw const FormatException('Unexpected Menu configuration.');
+      }
+
+      // Detach all nested data before durable preparation.
+      final request = businessObject(jsonDecode(jsonEncode(original)));
+
+      if (utf8.encode(jsonEncode(request)).length > 8192) {
+        throw const FormatException('Menu request too large.');
+      }
+
+      _check(revision);
+
+      final hash = await journal.claim(operation, request);
+
+      try {
+        _check(revision);
+
+        // Exactly one write attempt after the atomic journal claim.
+        final response = await service.transport.post(
+          '/workspace-menu/$operation',
+          request,
+          requireEpisode: () => _check(revision),
+        );
+
+        validateWorkspaceMenuReceipt(response, operation, request);
+      } on _DefinitiveSalesRejection {
+        _check(revision);
+        await journal.clearResolved(hash);
+        _check(revision);
+        rethrow;
+      } catch (_) {
+        // A transport or acknowledgement failure is not proof
+        // that the transaction failed. Observe only.
+      }
+
+      try {
+        return await _observeMutation(operation, request, hash, revision);
+      } catch (_) {
+        throw const BusinessInsightsFailure(
+          'receipt-unresolved',
+          outcomeUnknown: true,
+        );
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
+  BusinessJson _validateConfiguration(BusinessJson value) {
+    const allowed = {
+      'menuName',
+      'savedRecipeId',
+      'photoId',
+      'ingredientRequirements',
+      'servingYield',
+      'sellingPriceSen',
+    };
+
+    if (!value.keys.every(allowed.contains)) {
+      throw const FormatException('Invalid Menu configuration fields.');
+    }
+
+    final name = value['menuName'];
+    final servings = value['servingYield'];
+    final price = value['sellingPriceSen'];
+    final requirements = value['ingredientRequirements'];
+
+    if (name is! String ||
+        name.trim().isEmpty ||
+        name.trim().length > 120 ||
+        servings is! int ||
+        servings < 1 ||
+        servings > 20 ||
+        price is! int ||
+        price < 0 ||
+        price > 100000000 ||
+        requirements is! List ||
+        requirements.isEmpty ||
+        requirements.length > 10) {
+      throw const FormatException('Invalid Menu configuration.');
+    }
+
+    for (final field in ['savedRecipeId', 'photoId']) {
+      final reference = value[field];
+
+      if (reference != null &&
+          (reference is! String ||
+              reference.isEmpty ||
+              reference.length > 128 ||
+              reference.contains('/') ||
+              reference.contains('%') ||
+              reference == '.' ||
+              reference == '..' ||
+              RegExp(r'^__.*__$').hasMatch(reference))) {
+        throw const FormatException('Invalid Menu reference.');
+      }
+    }
+
+    final seen = <String>{};
+    final validated = <BusinessJson>[];
+
+    for (final raw in requirements) {
+      final row = businessObject(raw);
+      final itemId = row['itemId'];
+      final unit = row['unit'];
+      final quantity = row['quantity'];
+
+      if (row.length != 3 ||
+          itemId is! String ||
+          itemId.isEmpty ||
+          itemId.length > 128 ||
+          itemId.contains('/') ||
+          itemId.contains('%') ||
+          itemId == '.' ||
+          itemId == '..' ||
+          RegExp(r'^__.*__$').hasMatch(itemId) ||
+          !seen.add(itemId) ||
+          !const {'g', 'kg', 'ml', 'L', 'pcs'}.contains(unit) ||
+          quantity is! String ||
+          quantity.length > 32 ||
+          !RegExp(r'^\d+(?:\.\d+)?$').hasMatch(quantity)) {
+        throw const FormatException('Invalid Menu ingredient.');
+      }
+
+      final parts = quantity.split('.');
+      final precision = unit == 'kg' || unit == 'L' ? 3 : 0;
+      final fraction = parts.length == 2
+          ? parts[1].replaceFirst(RegExp(r'0+$'), '')
+          : '';
+
+      if (fraction.length > precision) {
+        throw const FormatException('Invalid ingredient precision.');
+      }
+
+      final factor = BigInt.from(precision == 3 ? 1000 : 1);
+
+      final base =
+          BigInt.parse(parts.first) * factor +
+          (fraction.isEmpty
+              ? BigInt.zero
+              : BigInt.parse(fraction.padRight(precision, '0')));
+
+      if (base <= BigInt.zero || base > BigInt.from(9007199254740991)) {
+        throw const FormatException('Invalid ingredient quantity.');
+      }
+
+      validated.add({'itemId': itemId, 'unit': unit, 'quantity': quantity});
+    }
+
+    return {
+      'menuName': name.trim(),
+      'savedRecipeId': value['savedRecipeId'],
+      'photoId': value['photoId'],
+      'ingredientRequirements': validated,
+      'servingYield': servings,
+      'sellingPriceSen': price,
+    };
+  }
+
+  Future<BusinessJson> _observeMutation(
+    String operation,
+    BusinessJson original,
+    String hash,
+    int revision,
+  ) async {
+    _check(revision);
+
+    final status = await service.transport.post('/workspace-menu/status', {
+      'operation': operation,
+      'original': original,
+    }, requireEpisode: () => _check(revision));
+
+    _check(revision);
+
+    if (status['schemaVersion'] != 1) {
+      throw const FormatException('Invalid Menu recovery schema.');
+    }
+
+    if (status['status'] == 'unknown' && status.length == 2) {
+      throw const BusinessInsightsFailure(
+        'receipt-unknown',
+        outcomeUnknown: true,
+      );
+    }
+
+    if (status['status'] != 'committed' || status.length != 3) {
+      throw const FormatException('Invalid Menu recovery status.');
+    }
+
+    final receipt = validateWorkspaceMenuReceipt(
+      status['result'],
+      operation,
+      original,
+    );
+
+    if (receipt['replayed'] != true) {
+      throw const FormatException('Invalid observed Menu receipt.');
+    }
+
+    _check(revision);
+    await journal.clearResolved(hash);
+    _check(revision);
+
+    return receipt;
+  }
+
+  Future<BusinessJson?> recoverPending() async {
+    if (_busy) {
+      throw const BusinessInsightsFailure('busy');
+    }
+
+    _busy = true;
+
+    try {
+      final revision = service.workspace.authorityRevision;
+      _check(revision);
+
+      final pending = await journal.pending();
+      _check(revision);
+
+      if (pending == null) {
+        return null;
+      }
+
+      final envelope = pending.envelope;
+      final operation = envelope['operation'];
+
+      if (operation is! String ||
+          !const {
+            'create',
+            'update',
+            'archive',
+            'restore',
+          }.contains(operation) ||
+          envelope.length != 2) {
+        throw const FormatException('Invalid Menu recovery envelope.');
+      }
+
+      final original = businessObject(envelope['original']);
+
+      if (original['expectedCafeId'] != service.workspace.cafeId ||
+          original['expectedMembershipGeneration'] !=
+              service.workspace.membershipGeneration) {
+        throw const BusinessInsightsFailure('session');
+      }
+
+      return await _observeMutation(
+        operation,
+        original,
+        pending.hash,
+        revision,
+      );
+    } finally {
+      _busy = false;
+    }
+  }
+}
+
+/// Local statistical forecasting over authorized monthly sales history.
+/// No provider calls, storage writes or mutation dispatch.
+class BusinessDemandForecast {
+  final String menuId;
+  final String menuName;
+  final String model;
+  final int observations;
+  final int validationObservations;
+  final double mae;
+  final double rmse;
+  final double? mape;
+  final Map<String, double> daily;
+
+  BusinessDemandForecast({
+    required this.menuId,
+    required this.menuName,
+    required this.model,
+    required this.observations,
+    required this.validationObservations,
+    required this.mae,
+    required this.rmse,
+    required this.mape,
+    required Map<String, double> daily,
+  }) : daily = Map.unmodifiable(daily);
+
+  double get total => daily.values.fold<double>(0, (sum, value) => sum + value);
+}
+
+typedef _DemandPoint = ({int day, double quantity});
+
+typedef _DemandPredictor =
+    double? Function(List<_DemandPoint> history, int target);
+
+typedef _DemandEvaluation = ({
+  double mae,
+  double rmse,
+  double? mape,
+  int count,
+});
+
+int? _demandDay(Object? value) {
+  if (value is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) {
+    return null;
+  }
+
+  final parsed = DateTime.tryParse('${value}T00:00:00Z');
+
+  if (parsed == null || parsed.toIso8601String().substring(0, 10) != value) {
+    return null;
+  }
+
+  return parsed.millisecondsSinceEpoch ~/ 86400000;
+}
+
+String _demandDate(int day) => DateTime.fromMillisecondsSinceEpoch(
+  day * 86400000,
+  isUtc: true,
+).toIso8601String().substring(0, 10);
+
+double? _demandAverage(List<_DemandPoint> history, int target) {
+  final recent = history
+      .where((row) => row.day >= target - 7 && row.day < target)
+      .toList(growable: false);
+
+  if (recent.isEmpty) return null;
+
+  return recent.fold<double>(0, (sum, row) => sum + row.quantity) /
+      recent.length;
+}
+
+double? _demandRegression(List<_DemandPoint> history, int target) {
+  if (history.length < 2) return null;
+
+  final origin = history.first.day;
+  final n = history.length;
+
+  final meanX =
+      history.fold<double>(0, (sum, row) => sum + row.day - origin) / n;
+
+  final meanY = history.fold<double>(0, (sum, row) => sum + row.quantity) / n;
+
+  var numerator = 0.0;
+  var denominator = 0.0;
+
+  for (final row in history) {
+    final dx = row.day - origin - meanX;
+    numerator += dx * (row.quantity - meanY);
+    denominator += dx * dx;
+  }
+
+  if (denominator <= 0) return null;
+
+  final prediction =
+      meanY + numerator / denominator * (target - origin - meanX);
+
+  if (!prediction.isFinite) return null;
+
+  return forecast_math.max(0.0, prediction);
+}
+
+_DemandEvaluation? _evaluateDemand(
+  List<_DemandPoint> points,
+  _DemandPredictor predict,
+) {
+  final split = (points.length * 0.8).floor();
+
+  var absolute = 0.0;
+  var squared = 0.0;
+  var percentage = 0.0;
+  var hasZero = false;
+  var count = 0;
+
+  for (var i = split; i < points.length; i++) {
+    final actual = points[i];
+    final prediction = predict(points.sublist(0, i), actual.day);
+
+    if (prediction == null || !prediction.isFinite) {
+      return null;
+    }
+
+    final error = actual.quantity - prediction;
+
+    absolute += error.abs();
+    squared += error * error;
+
+    if (actual.quantity == 0) {
+      hasZero = true;
+    } else {
+      percentage += (error / actual.quantity).abs();
+    }
+
+    count++;
+  }
+
+  if (count == 0) return null;
+
+  return (
+    mae: absolute / count,
+    rmse: forecast_math.sqrt(squared / count),
+    mape: hasZero ? null : percentage / count * 100,
+    count: count,
+  );
+}
+
+/// Forecasts the next seven days from the selected current-month
+/// snapshot. Today's potentially unfinished sales are excluded.
+/// Missing days are not zero demand. Fully reversed events are removed.
+/// Invalid or incomplete event histories produce no forecasts.
+List<BusinessDemandForecast> businessDemandForecasts(
+  BusinessJson data, {
+  DateTime? now,
+}) {
+  try {
+    final todayText = malaysiaBusinessDate(now ?? DateTime.now());
+    final today = _demandDay(todayText);
+
+    if (today == null || data['month'] != todayText.substring(0, 7)) {
+      return const [];
+    }
+
+    final coverage = businessObject(data['coverage']);
+
+    if (coverage['salesComplete'] != true) {
+      return const [];
+    }
+
+    final raw = data['salesHistory'];
+
+    if (raw is! List || raw.length > 120) {
+      return const [];
+    }
+
+    final sales = <String, BusinessJson>{};
+    final reversals = <BusinessJson>[];
+    final seen = <String>{};
+
+    for (final value in raw) {
+      final event = businessObject(value);
+      final id = event['eventId'];
+      final menu = event['menuId'];
+      final name = event['menuName'];
+      final date = event['businessDate'];
+      final day = _demandDay(date);
+      final quantity = event['quantity'];
+      final revenue = event['revenueSen'];
+
+      if (id is! String ||
+          !RegExp(r'^[a-f0-9]{64}$').hasMatch(id) ||
+          !seen.add(id) ||
+          menu is! String ||
+          menu.isEmpty ||
+          menu.length > 128 ||
+          name is! String ||
+          name.trim().isEmpty ||
+          name.length > 120 ||
+          date is! String ||
+          day == null ||
+          !date.startsWith('${data['month']}-') ||
+          day > today ||
+          quantity is! int ||
+          quantity == 0 ||
+          quantity.abs() > 100000 ||
+          revenue is! int) {
+        return const [];
+      }
+
+      if (event['type'] == 'sale' &&
+          quantity > 0 &&
+          revenue >= 0 &&
+          event['originalEventId'] == null) {
+        sales[id] = event;
+      } else if (event['type'] == 'reversal' && quantity < 0 && revenue <= 0) {
+        reversals.add(event);
+      } else {
+        return const [];
+      }
+    }
+
+    final reversed = <String>{};
+
+    for (final reversal in reversals) {
+      final originalId = reversal['originalEventId'];
+
+      if (originalId is! String || !reversed.add(originalId)) {
+        return const [];
+      }
+
+      final original = sales[originalId];
+
+      if (original == null ||
+          reversal['menuId'] != original['menuId'] ||
+          reversal['businessDate'] != original['businessDate'] ||
+          reversal['quantity'] != -(original['quantity'] as int) ||
+          reversal['revenueSen'] != -(original['revenueSen'] as int)) {
+        return const [];
+      }
+    }
+
+    final grouped = <String, Map<int, double>>{};
+    final names = <String, String>{};
+    final latestDates = <String, int>{};
+
+    for (final entry in sales.entries) {
+      if (reversed.contains(entry.key)) continue;
+
+      final event = entry.value;
+      final day = _demandDay(event['businessDate'])!;
+
+      // Do not train on today's unfinished sales.
+      if (day >= today) continue;
+
+      final menuId = event['menuId'] as String;
+      final name = event['menuName'] as String;
+      final quantity = event['quantity'] as int;
+
+      final days = grouped.putIfAbsent(menuId, () => {});
+      days[day] = (days[day] ?? 0) + quantity;
+
+      if (!latestDates.containsKey(menuId) || day >= latestDates[menuId]!) {
+        latestDates[menuId] = day;
+        names[menuId] = name;
+      }
+    }
+
+    final results = <BusinessDemandForecast>[];
+
+    for (final entry in grouped.entries) {
+      final points =
+          entry.value.entries
+              .map<_DemandPoint>((row) => (day: row.key, quantity: row.value))
+              .toList()
+            ..sort((a, b) => a.day.compareTo(b.day));
+
+      if (points.length < 14 || today - points.last.day > 7) {
+        continue;
+      }
+
+      final average = _evaluateDemand(points, _demandAverage);
+      final regression = _evaluateDemand(points, _demandRegression);
+
+      // Both models must use the same validation observations.
+      if (average == null || regression == null) continue;
+
+      final useAverage =
+          average.mae < regression.mae ||
+          (average.mae == regression.mae && average.rmse <= regression.rmse);
+
+      final evaluation = useAverage ? average : regression;
+
+      final predictor = useAverage ? _demandAverage : _demandRegression;
+
+      final history = List<_DemandPoint>.of(points);
+      final daily = <String, double>{};
+      var valid = true;
+
+      // Start tomorrow, not at an old last-observed date.
+      // Today's estimate bridges the recursive average only.
+      for (var target = today; target <= today + 7; target++) {
+        final predicted = predictor(history, target);
+
+        if (predicted == null || !predicted.isFinite || predicted < 0) {
+          valid = false;
+          break;
+        }
+
+        if (target > today) {
+          daily[_demandDate(target)] = predicted;
+        }
+
+        if (useAverage) {
+          history.add((day: target, quantity: predicted));
+        }
+      }
+
+      if (!valid || daily.length != 7) continue;
+
+      results.add(
+        BusinessDemandForecast(
+          menuId: entry.key,
+          menuName: names[entry.key]!,
+          model: useAverage ? 'moving-average' : 'linear-regression',
+          observations: points.length,
+          validationObservations: evaluation.count,
+          mae: evaluation.mae,
+          rmse: evaluation.rmse,
+          mape: evaluation.mape,
+          daily: daily,
+        ),
+      );
+    }
+
+    results.sort((a, b) {
+      final quantity = b.total.compareTo(a.total);
+      return quantity != 0 ? quantity : a.menuId.compareTo(b.menuId);
+    });
+
+    return List.unmodifiable(results);
+  } on FormatException {
+    return const [];
+  }
+}

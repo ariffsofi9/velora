@@ -396,6 +396,23 @@ const scale = unit => unit === 'kg' || unit === 'L' ? 1000 : 1;
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
+function sameRecipeStockUnit(first, second) {
+  return baseUnits.has(first) && baseUnits.get(first) === baseUnits.get(second);
+}
+
+function recipeRequirementBase({unit, quantity}) {
+  if (!baseUnits.has(unit) || typeof quantity !== 'string' ||
+      quantity.length > 32 || !/^\d+(?:\.\d+)?$/.test(quantity)) {
+    invalid('Invalid per-portion requirement.');
+  }
+  const [whole, decimals = ''] = quantity.split('.');
+  const fraction = decimals.replace(/0+$/, '');
+  const factor = scale(unit);
+  const precision = factor === 1000 ? 3 : 0;
+  if (fraction.length > precision) invalid('Unsupported ingredient precision.');
+  return Number(whole) * factor + Number(fraction.padEnd(precision, '0'));
+}
+
 function parseRecipeList(encoded) {
   if (typeof encoded !== 'string' || encoded.length > 3600) invalid('Invalid recipe ingredients.');
   let rows;
@@ -407,12 +424,16 @@ function parseRecipeList(encoded) {
 
 function recipeInput(data) {
   const {episode, payload} = mutationEpisode(data, InventoryStockError);
-  const {idempotencyKey, ingredients, portions, requirements} = payload;
-  if (Object.keys(payload).length !== 4 || typeof idempotencyKey !== 'string' ||
+  const {idempotencyKey, ingredients, portions, requirements, menuId, expectedMenuVersion} = payload;
+  const menuBased = Object.hasOwn(payload, 'menuId') || Object.hasOwn(payload, 'expectedMenuVersion');
+  if (menuBased && (!validId(menuId) || menuId.length > 123 || !menuId.isWellFormed() ||
+      /[%\\]/.test(menuId) || /^__.*__$/.test(menuId) || !positive(expectedMenuVersion) ||
+      Object.hasOwn(payload, 'requirements'))) invalid('Invalid menu operation.');
+  if (Object.keys(payload).length !== (menuBased ? 5 : 4) || typeof idempotencyKey !== 'string' ||
       !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey) || !positive(portions) || portions > 20) {
     invalid('Invalid recipe operation.');
   }
-  const amounts = parseRecipeList(requirements);
+  const amounts = menuBased ? null : parseRecipeList(requirements);
   const ids = new Set();
   const items = parseRecipeList(ingredients).map((row, index) => {
     if (!record(row) || Object.keys(row).length !== 4 || !validId(row.itemId) ||
@@ -421,28 +442,22 @@ function recipeInput(data) {
       invalid('Invalid recipe stock plan.');
     }
     ids.add(row.itemId);
+    if (menuBased) return {itemId: row.itemId, expectedVersion: row.expectedVersion, quantity: row.quantity, unit: row.unit};
     const requirement = amounts[index];
     if (!record(requirement) || Object.keys(requirement).length !== 2 ||
-        !baseUnits.has(requirement.unit) || typeof requirement.quantity !== 'string' ||
-        requirement.quantity.length > 32 || !/^\d+(?:\.\d+)?$/.test(requirement.quantity) ||
-        baseUnits.get(row.unit) !== baseUnits.get(requirement.unit)) {
+        !sameRecipeStockUnit(row.unit, requirement.unit)) {
       invalid('Invalid per-portion requirement.');
     }
-    const [whole, decimals = ''] = requirement.quantity.split('.');
-    const fraction = decimals.replace(/0+$/, '');
-    const factor = scale(requirement.unit);
-    const precision = factor === 1000 ? 3 : 0;
-    if (fraction.length > precision) invalid('Unsupported ingredient precision.');
-    const amount = Number(whole) * factor + Number(fraction.padEnd(precision, '0'));
-    const requiredBase = amount * portions;
+    const requiredBase = recipeRequirementBase(requirement) * portions;
     if (!positive(requiredBase) || row.quantity * scale(row.unit) !== requiredBase) {
       invalid('The stock plan does not match the recipe requirement.');
     }
     return {itemId: row.itemId, expectedVersion: row.expectedVersion, quantity: row.quantity,
       unit: row.unit, requiredBase, requirement: {unit: requirement.unit, quantity: requirement.quantity}};
   });
-  if (amounts.length !== items.length) invalid('Invalid ingredient count.');
-  return {episode, idempotencyKey, portions, items};
+  if (amounts && amounts.length !== items.length) invalid('Invalid ingredient count.');
+  return {episode, idempotencyKey, portions, items,
+    ...(menuBased ? {menu: {menuId, expectedMenuVersion}} : {})};
 }
 
 function planRecipeStock(item, row, cafeId, businessDate) {
@@ -480,7 +495,7 @@ async function recipeStockOut({auth, data, store, timestamp, now = Date.now, obs
   if (!validId(uid) || auth.token?.email_verified !== true) {
     throw new InventoryStockError('unauthenticated', 'Verified authentication is required.');
   }
-  const {episode, idempotencyKey, portions, items} = recipeInput(data);
+  const {episode, idempotencyKey, portions, items, menu} = recipeInput(data);
   const ownerUid = qualify?.({uid, cafeId: episode.expectedCafeId,
     generation: episode.expectedMembershipGeneration, itemIds: items.map(row => row.itemId)});
   if (qualify && !ownerUid) throw new InventoryStockError('permission-denied', 'Recipe qualification is restricted.');
@@ -491,7 +506,7 @@ async function recipeStockOut({auth, data, store, timestamp, now = Date.now, obs
     const prefix = `cafes/${cafeId}`;
     const operationHash = hash(`recipe-stock-out.v1\0${uid}\0${cafeId}\0${idempotencyKey}`);
     const receiptPath = `${prefix}/recipe_stock_receipts/${operationHash}`;
-    const payloadHash = hash(JSON.stringify({episode, portions, items}));
+    const payloadHash = hash(JSON.stringify({episode, portions, items, ...(menu ? {menu} : {})}));
     const binding = {schemaVersion: 1, operationId: idempotencyKey, cafeId, actorUid: uid, generation, payloadHash};
     const receipt = await transaction.get(receiptPath);
     const result = (results, adjusted) => ({cafeId, operationId: idempotencyKey, adjusted, results});
@@ -512,14 +527,41 @@ async function recipeStockOut({auth, data, store, timestamp, now = Date.now, obs
     }
     if (observe) return {state: 'unknown'};
 
-    const paths = items.map(row => `${prefix}/inventory/${row.itemId}`);
+    let rows = items;
+    if (menu) {
+      const persisted = await transaction.get(`${prefix}/sales_events/menu_${menu.menuId}`);
+      if (!persisted) throw new InventoryStockError('not-found', 'Menu not found.');
+      let registered;
+      try {
+        // Sales depends on the stock quantity validators exported by this module.
+        registered = require('./sales').publicMenu(persisted, cafeId, menu.menuId);
+      } catch {
+        throw new InventoryStockError('failed-precondition', 'Invalid registered menu.');
+      }
+      if (registered.configuration !== 'registered' || registered.state !== 'active' ||
+          registered.version !== menu.expectedMenuVersion ||
+          registered.ingredientRequirements.length !== items.length) {
+        throw new InventoryStockError('aborted', 'Menu changed or is unavailable.');
+      }
+      rows = items.map((row, index) => {
+        const requirement = registered.ingredientRequirements[index];
+        const requiredBase = recipeRequirementBase(requirement) * portions;
+        if (row.itemId !== requirement.itemId || !sameRecipeStockUnit(row.unit, requirement.unit) ||
+            !positive(requiredBase) || row.quantity * scale(row.unit) !== requiredBase) {
+          invalid('The stock plan does not match the registered menu.');
+        }
+        return {...row, requiredBase};
+      });
+    }
+
+    const paths = rows.map(row => `${prefix}/inventory/${row.itemId}`);
     const stock = await transaction.getMany(paths);
     // Expiry is a UTC calendar date for the Malaysia business day.
     const day = Math.floor((now() + 28800000) / 86400000) * 86400000;
     if (!Number.isFinite(day)) throw new InventoryStockError('failed-precondition', 'Business date is unavailable.');
-    const plans = items.map((row, index) => planRecipeStock(stock[index], row, cafeId, day));
+    const plans = rows.map((row, index) => planRecipeStock(stock[index], row, cafeId, day));
     const createdAt = timestamp();
-    const results = items.map((row, index) => {
+    const results = rows.map((row, index) => {
       const childKey = hash(`${operationHash}\0${row.itemId}`);
       const requestHash = hash(`${uid}\0${cafeId}\0${childKey}`);
       const plan = plans[index];
@@ -541,5 +583,7 @@ module.exports = {
   InventoryStockError,
   adjustInventoryStock,
   recipeStockOut,
+  recipeRequirementBase,
+  sameRecipeStockUnit,
   validateInput,
 };

@@ -1,3 +1,4 @@
+import '../../services/business_insights_service.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -137,6 +138,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   http.Client? _realInventoryClient;
   SecureAiService? _recipeService;
   WorkspaceSavedRecipeRepository? _realSavedRecipes;
+
+  static const _businessInsightsEnabled = bool.fromEnvironment(
+    'VELORA_BUSINESS_INSIGHTS_ENABLED',
+    defaultValue: false,
+  );
+
+  BusinessInsightsService? _businessInsightsService;
+  BusinessSalesCoordinator? _businessSalesCoordinator;
+  WorkspaceMenuCoordinator? _workspaceMenuCoordinator;
   int _realInventoryRevision = 0;
   AndroidPilotPolicy? _policy;
   WorkspaceSession? _recoverySession;
@@ -302,6 +312,74 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       currentSession: currentSession,
     );
     final store = realInventoryJournal(workspace, directFirestore: direct);
+
+    if (_businessInsightsEnabled &&
+        restOrigin &&
+        project == HttpsWorkspaceInventory.realProject &&
+        workspace.isActive &&
+        currentSession() != null) {
+      WorkspaceSession? currentBusinessWorkspace() {
+        if (_realInventoryRevision != session.revision ||
+            !identical(widget.workspaceSession, workspace) ||
+            !workspace.isActive ||
+            currentSession() == null ||
+            auth.currentUser?.uid != workspace.uid ||
+            auth.currentUser?.emailVerified != true) {
+          return null;
+        }
+
+        return workspace;
+      }
+
+      void requireBusinessAuthority() {
+        if (!identical(currentBusinessWorkspace(), workspace)) {
+          throw const BusinessInsightsFailure('stale-session');
+        }
+      }
+
+      final businessTransport = BusinessInsightsTransport(
+        client: client,
+        origin: Uri.https(HttpsWorkspaceInventory.realHost, ''),
+        freshToken: () async {
+          requireBusinessAuthority();
+
+          final token = await tokenProvider.call(session, forceRefresh: false);
+
+          requireBusinessAuthority();
+
+          return token;
+        },
+        requireCurrent: requireBusinessAuthority,
+      );
+
+      final businessService = BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: currentBusinessWorkspace,
+        transport: businessTransport,
+      );
+
+      _businessInsightsService = businessService;
+
+      if (store != null) {
+        _workspaceMenuCoordinator = WorkspaceMenuCoordinator(
+          service: businessService,
+          journal: WorkspaceMenuJournal(
+            store: store,
+            projectId: project,
+            workspace: workspace,
+          ),
+        );
+
+        _businessSalesCoordinator = BusinessSalesCoordinator(
+          service: businessService,
+          journal: BusinessSalesJournal(
+            store: store,
+            projectId: project,
+            workspace: workspace,
+          ),
+        );
+      }
+    }
     if (recipeFrontend.savedRecipes && currentSession() != null) {
       final savedSession = SavedRecipeSession(
         projectId: project,
@@ -454,6 +532,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _recipeService = null;
     unawaited(_realSavedRecipes?.dispose());
     _realSavedRecipes = null;
+    _businessSalesCoordinator = null;
+    _workspaceMenuCoordinator = null;
+    _businessInsightsService = null;
     _inventorySessionChanges.add(null);
     _realInventoryClient?.close();
     _realInventoryClient = null;
@@ -608,6 +689,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         onActivityTap: _openActivity,
       ),
       InventoryPage(
+        menuService: _businessInsightsService,
+        menuCoordinator: _workspaceMenuCoordinator,
+        menuCookNow: _cookNow,
         showStandaloneAdd: false,
         reserveBottomNavigationInset: true,
         workspaceSession: widget.workspaceSession,
@@ -620,6 +704,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       const SizedBox(),
       SuggestionsPage.discover(
+        businessInsightsService: _businessInsightsService,
+        businessSalesCoordinator: _businessSalesCoordinator,
         aiService: _recipeService,
         cookNow: _cookNow,
         workspaceSession: widget.workspaceSession,

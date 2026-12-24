@@ -35,7 +35,7 @@ export function createHttpPolicy({projectId, publicOrigin, allowedOrigins, route
       allowedOrigins.length > 20 || allowedOrigins.some(origin => !exactHttpsOrigin(origin)) ||
       new Set(allowedOrigins).size !== allowedOrigins.length || typeof handler !== 'function' ||
       !Array.isArray(routes) || !routes.length || routes.some(path => typeof path !== 'string' ||
-        !/^\/[a-z]+(?:\/[a-z-]+)+$/.test(path)) || new Set(routes).size !== routes.length ||
+        !/^\/[a-z]+(?:-[a-z]+)*(?:\/[a-z-]+)+$/.test(path)) || new Set(routes).size !== routes.length ||
       !Number.isInteger(maxConcurrent) || maxConcurrent < 1 || maxConcurrent > 100 ||
       typeof enableLocalFrontend !== 'boolean' || (enableLocalFrontend && !realWorker) ||
       (realWorker !== undefined && admission !== realWorker.admission) ||

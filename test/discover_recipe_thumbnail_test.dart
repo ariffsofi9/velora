@@ -160,9 +160,14 @@ void main() {
         await DiscoverRecipePhotoCatalog.resolve('‘Chicken Teriyaki’'),
         isNull,
       );
-      for (final title in ['Cucumber Tomato Salad', 'Onion Tomato Soup']) {
-        expect(await DiscoverRecipePhotoCatalog.resolve(title), isNull);
-      }
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Cucumber Tomato Salad'),
+        'assets/recipe_catalog/photos/cucumber_tomato_salad.webp',
+      );
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve('Onion Tomato Soup'),
+        isNull,
+      );
     },
   );
 
