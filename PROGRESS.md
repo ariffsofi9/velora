@@ -1,48 +1,34 @@
-## Current checkpoint - V40 Smart Menu refinement
+## V41 Smart Menu evidence
 
-- V38 remains the physically accepted FULL LOCK baseline.
-- V39 APK was built and its package, version, signature and SHA256 verified.
-- Historical V39 activation reached 100%; its module baseline was reconciled before V40 upload.
-- V39 physical acceptance is partial: 10/15 checks passed. The remaining five checks are not all confirmed defects.
-- V40 is the production release candidate pending physical acceptance; V38 remains the accepted FULL LOCK baseline.
-- MODIFY: Smart Menu accepts zero or more matched ingredients, with 1-10 required ingredients overall.
-- REMOVE: Mandatory minimum of one matched inventory ingredient.
-- REPLACE: Forced matching with explicit missing-ingredient results. No unrelated ingredient should be selected merely to satisfy validation.
-- KEEP: Owner authorization, workspace isolation, strict units and quantities, receipt recovery, shared success quota, manual menu confirmation and unrelated FULL LOCK functionality.
-- Verification: previous V40 batch passed 128 Flutter and 333 backend tests, with 989 protected files unchanged.
-- Additional qualification: all-missing receipt settlement and repeated recovery passed without a second success-quota charge.
-- MODIFY: Fresh authenticated terminal unavailable responses clear the local pending Smart Menu ticket without automatic redispatch.
-- KEEP: Genuine pending responses retain their ticket and use authenticated receipt-only recovery.
-- Verification: targeted Smart Menu tests cover terminal unavailable, all-missing receipt recovery and no duplicate dispatch. The existing editor lifecycle test additionally verifies that an empty ingredient configuration cannot mutate storage.
-- KEEP: Existing unresolved ingredient save guard; no editor implementation redesign.
-- Verification: the existing Owner Menu Editor widget lifecycle now covers all-missing AI results, displayed ingredient names and quantities, blocked incomplete saves, no automatic repeat request, and explicit rematch followed by the existing confirmed mutation lifecycle.
-- Local V40 editor and terminal recovery qualification is complete for the tested scenarios. No additional production implementation changes were required.
-- Cumulative qualification: 465 distinct passing tests; the existing editor lifecycle test was expanded and rerun, not counted twice.
-- STATUS: V40 production release candidate verified; physical acceptance pending.
-- Worker version: e82ef89d-76bf-4b41-8c29-074433587f9e.
-- Previous Worker: 2fda16c1-219d-4a3d-b37f-af5cddd46644.
-- Worker module SHA256: 04ACCAC7D7B78A4A118210888F15610B6195F4BB755A05E4A9A8238567EC7139.
-- Production traffic: 100 percent verified.
-- V39 baseline module reconciled before V40 upload.
-- Uploaded and post-activation remote module hashes match the qualified V40 candidate.
-- APK: VELORA-V40.apk; package com.example.velora; version 1.0.0+40; size 70.24 MB.
-- APK SHA256: E496CCDCF0DB908B9A7A3E8975A6E4F750666AF00A13C036EEB49D2BAF3F39DB.
-- APK signer SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D.
-- Existing Android Debug signing identity retained for FYP testing.
-- APK identity, signature and armeabi-v7a, arm64-v8a and x86_64 ABIs verified during original build.
-- Local qualification: 465 distinct passing tests retained.
-- Protected source: 985 files verified unchanged.
-- KEEP: Previous V38 and V39 APKs, existing UI/UX, security, Firebase data, quota and receipt history.
-- Release recovery reused the qualified APK and uploaded Worker without rebuilding or uploading again.
-- No direct Firebase mutation or cleanup performed.
-- NEXT: V40 physical acceptance, application source synchronization and FULL LOCK.
-- Pending production evidence: actual Groq ingredient accuracy, live pending recovery, missing-ingredient mapping on Android and final acceptance.
-- Empty workspace behavior remains unchanged; expansion is not yet implemented.
-- Historical pre-release checkpoint superseded by verified V40 release evidence. Firebase cleanup remains unperformed.
-- Application source remains local until physical acceptance and FULL LOCK.
-- Ingredient Cost and Profit Intelligence, Dataset Import, AI Model Training and final release remain subsequent milestones.
+### V40 physical acceptance reported by the Owner
 
-# VELORA — Development progress
+**8 PASS**
+
+Manual Add Menu. AI Generated Recipe Add to Menu. Ingredient prefill and manual selling price. Add to Menu without extra quota or stock deduction. Cook Now stock deduction. Owner login, Moka Cafe and Inventory Global Setup. Staff restrictions and removal of standalone Saved Recipes navigation. Unrelated workflows, Light/Dark Mode and English/Malay.
+
+**1 FAIL**
+
+Find Match without preselected ingredients showed a pending message for Ayam Penyet and returned no visible ingredients.
+
+**6 PENDING**
+
+Ingredient relevance, quantities and units, missing-ingredient presentation, incomplete-save prevention, registration with insufficient stock, and recovery without duplicate generation.
+
+### V41 local changes and controlled evidence
+
+- `functions/src/secure-groq-handler.js` replaces provider-selected refs with dish-name-only requirements followed by deterministic matching. Exact names, existing catalog display-name translations and a small set of standard equivalents use the same ambiguity rule. Broad search aliases such as chicken breast for Chicken are excluded. Compatible g/kg and ml/L quantities convert through exact base integers. Empty inventory yields explicit unmatched requirements. Discover eligibility is unchanged.
+- `functions/src/ai-quota.js` keeps the version-1 settlement and receipt shape. A controlled issued ticket reproduced the pending-only recovery gap. The opt-in status response exposes only an unexpired, receipt-free issued ticket for atomic same-ticket admission. Admitted or dispatched tickets use status. One provider attempt and one success settlement were verified per completed ticket.
+- `lib/services/secure_ai_https_transport.dart` uses the opt-in during explicit recovery. `lib/screens/inventory/inventory_page.dart` exposes localized auto-fill, draft replacement confirmation, compatible mapping and the existing verified Add Item route. Missing links block Save Menu. Registration permits zero stock.
+- Existing tests extended in `functions/test/secure-groq-handler.test.js`, `test/secure_ai_https_transport_test.dart` and `test/inventory_secure_edit_test.dart`. Backend checks passed 404 cases. Flutter recorded 96 distinct passes across the Smart Menu transport, inventory editor, Cook Now and Add Item checks. Editor coverage includes loading, duplicate taps, English light and Malay dark, draft preservation after returning from Add Item, compatible conversion, incomplete saves and zero-stock registration. Two unchanged Add Item catalog tests failed in both the candidate and isolated pre-change source: workspace relevance and the photo-backed catalog count. There were zero recorded skips. Scoped Dart analysis and Git diff checks passed. 979 protected tracked files matched their pre-change SHA256 hashes.
+- Shared route wiring, session and membership fencing, the success quota, provider limit, retained receipts and Saved Recipes compatibility consumers stay in place. No files were removed.
+- The original production ticket state is unknown. The screenshot alone does not distinguish transport, admission, provider response, request exhaustion or receipt settlement. The request path uses the existing single-attempt Firestore transactions and provider deadline. Workers Free allows 50 external subrequests per invocation. No production trace measured that request. [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/)
+- V41 deployment, APK build, live Groq accuracy, Android acceptance and FULL LOCK are pending. V38 remains the accepted FULL LOCK baseline.
+
+### Historical V40 verified release
+
+Worker `e82ef89d-76bf-4b41-8c29-074433587f9e` at 100 percent. Module SHA256 `04ACCAC7D7B78A4A118210888F15610B6195F4BB755A05E4A9A8238567EC7139`. Prior Worker `2fda16c1-219d-4a3d-b37f-af5cddd46644`. The original qualification recorded 465 distinct passing tests.
+
+`VELORA-V40.apk` was built as `com.example.velora` version `1.0.0+40` with the retained Android Debug signing identity and armeabi-v7a, arm64-v8a and x86_64 ABIs. APK SHA256 `E496CCDCF0DB908B9A7A3E8975A6E4F750666AF00A13C036EEB49D2BAF3F39DB`. Signer SHA256 `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`.
 
 ## Historical checkpoint - V39 Unified Workspace Menu evidence
 

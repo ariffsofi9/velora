@@ -1,46 +1,12 @@
-## Current checkpoint - V40 Smart Menu refinement
+## Current milestone order
 
-- V38 remains the physically accepted FULL LOCK baseline.
-- V39 APK was built and its package, version, signature and SHA256 verified.
-- Historical V39 activation reached 100%; its module baseline was reconciled before V40 upload.
-- V39 physical acceptance is partial: 10/15 checks passed. The remaining five checks are not all confirmed defects.
-- V40 is the production release candidate pending physical acceptance; V38 remains the accepted FULL LOCK baseline.
-- MODIFY: Smart Menu accepts zero or more matched ingredients, with 1-10 required ingredients overall.
-- REMOVE: Mandatory minimum of one matched inventory ingredient.
-- REPLACE: Forced matching with explicit missing-ingredient results. No unrelated ingredient should be selected merely to satisfy validation.
-- KEEP: Owner authorization, workspace isolation, strict units and quantities, receipt recovery, shared success quota, manual menu confirmation and unrelated FULL LOCK functionality.
-- Verification: previous V40 batch passed 128 Flutter and 333 backend tests, with 989 protected files unchanged.
-- Additional qualification: all-missing receipt settlement and repeated recovery passed without a second success-quota charge.
-- MODIFY: Fresh authenticated terminal unavailable responses clear the local pending Smart Menu ticket without automatic redispatch.
-- KEEP: Genuine pending responses retain their ticket and use authenticated receipt-only recovery.
-- Verification: targeted Smart Menu tests cover terminal unavailable, all-missing receipt recovery and no duplicate dispatch. The existing editor lifecycle test additionally verifies that an empty ingredient configuration cannot mutate storage.
-- KEEP: Existing unresolved ingredient save guard; no editor implementation redesign.
-- Verification: the existing Owner Menu Editor widget lifecycle now covers all-missing AI results, displayed ingredient names and quantities, blocked incomplete saves, no automatic repeat request, and explicit rematch followed by the existing confirmed mutation lifecycle.
-- Local V40 editor and terminal recovery qualification is complete for the tested scenarios. No additional production implementation changes were required.
-- Cumulative qualification: 465 distinct passing tests; the existing editor lifecycle test was expanded and rerun, not counted twice.
-- STATUS: V40 production release candidate verified; physical acceptance pending.
-- Worker version: e82ef89d-76bf-4b41-8c29-074433587f9e.
-- Previous Worker: 2fda16c1-219d-4a3d-b37f-af5cddd46644.
-- Worker module SHA256: 04ACCAC7D7B78A4A118210888F15610B6195F4BB755A05E4A9A8238567EC7139.
-- Production traffic: 100 percent verified.
-- V39 baseline module reconciled before V40 upload.
-- Uploaded and post-activation remote module hashes match the qualified V40 candidate.
-- APK: VELORA-V40.apk; package com.example.velora; version 1.0.0+40; size 70.24 MB.
-- APK SHA256: E496CCDCF0DB908B9A7A3E8975A6E4F750666AF00A13C036EEB49D2BAF3F39DB.
-- APK signer SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D.
-- Existing Android Debug signing identity retained for FYP testing.
-- APK identity, signature and armeabi-v7a, arm64-v8a and x86_64 ABIs verified during original build.
-- Local qualification: 465 distinct passing tests retained.
-- Protected source: 985 files verified unchanged.
-- KEEP: Previous V38 and V39 APKs, existing UI/UX, security, Firebase data, quota and receipt history.
-- Release recovery reused the qualified APK and uploaded Worker without rebuilding or uploading again.
-- No direct Firebase mutation or cleanup performed.
-- NEXT: V40 physical acceptance, application source synchronization and FULL LOCK.
-- Pending production evidence: actual Groq ingredient accuracy, live pending recovery, missing-ingredient mapping on Android and final acceptance.
-- Empty workspace behavior remains unchanged; expansion is not yet implemented.
-- Historical pre-release checkpoint superseded by verified V40 release evidence. Firebase cleanup remains unperformed.
-- Application source remains local until physical acceptance and FULL LOCK.
-- Ingredient Cost and Profit Intelligence, Dataset Import, AI Model Training and final release remain subsequent milestones.
+1. Unified Smart Menu in V41. Dish-name-only auto-fill, deterministic matching and Owner-confirmed missing-ingredient resolution are implemented locally. V40 recorded 8 PASS, 1 FAIL and 6 PENDING. Qualify V41 production and Android after release approval.
+2. Ingredient Cost & Profit Intelligence, including Dashboard UI/UX Redesign.
+3. Dataset Preparation & Import.
+4. AI Model Training & Business Intelligence.
+5. Final AI Verification, Cleanup & Acceptance.
+
+V38 remains the accepted FULL LOCK baseline. V41 deployment, APK build, physical acceptance and FULL LOCK are pending.
 
 ## Approved Business-Centric AI Master Plan
 
@@ -61,8 +27,7 @@
   field, persistence contract and AI instruction generation.
 - REMOVE: Registered Menu preparation tabs; implemented locally.
 - KEEP: Instructions for AI-generated recipes and historic recipe content.
-- MODIFY: Smart Menu Setup focuses on ingredient matching,
-  suggested quantities and exact inventory units per serving.
+- V41 Smart Menu determines per-serving requirements from the dish name and matches active inventory after generation.
 - KEEP: Owner review, manual price input, serving yield,
   catalog photo selection and stock deduction.
 - REASON: Registered menus prioritize operational costing
@@ -131,7 +96,7 @@ FYP report writing remains open.
 # VELORA roadmap
 ## Current checkpoint — 25 December 2026
 
-Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local development began. See the current V40 checkpoint above.
+Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local development began. See the current V41 checkpoint above.
 ## Release dependencies
 
 - V38 remains the physically accepted release. V39 requires local verification, an approved Android candidate, backend compatibility and phone/tablet acceptance.
