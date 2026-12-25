@@ -11,7 +11,11 @@
 - KEEP: Owner authorization, workspace isolation, strict units and quantities, receipt recovery, shared success quota, manual menu confirmation and unrelated FULL LOCK functionality.
 - Verification: previous V40 batch passed 128 Flutter and 333 backend tests, with 989 protected files unchanged.
 - Additional qualification: all-missing receipt settlement and repeated recovery passed without a second success-quota charge.
-- Pending: Menu Editor all-missing integration, production pending recovery, actual ingredient accuracy and final Android acceptance.
+- MODIFY: Fresh authenticated terminal unavailable responses clear the local pending Smart Menu ticket without automatic redispatch.
+- KEEP: Genuine pending responses retain their ticket and use authenticated receipt-only recovery.
+- Verification: targeted Smart Menu tests cover terminal unavailable, all-missing receipt recovery and no duplicate dispatch. The existing editor lifecycle test additionally verifies that an empty ingredient configuration cannot mutate storage.
+- KEEP: Existing unresolved ingredient save guard; no editor implementation redesign.
+- Pending: dedicated all-missing editor widget qualification, production recovery, actual Groq ingredient accuracy and final Android acceptance.
 - Empty workspace behavior remains unchanged; expansion is not yet implemented.
 - No V40 production deployment, Firebase cleanup or APK rebuild has occurred.
 - Application source remains local until physical acceptance and FULL LOCK.
