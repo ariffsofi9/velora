@@ -1,4 +1,23 @@
-## V39 Unified Workspace Menu architecture
+## Current checkpoint - V40 Smart Menu refinement
+
+- V38 remains the physically accepted FULL LOCK baseline.
+- V39 APK was built and its package, version, signature and SHA256 verified.
+- V39 Worker activation reached 100%; post-activation module hash reconciliation remains pending.
+- V39 physical acceptance is partial: 10/15 checks passed. The remaining five checks are not all confirmed defects.
+- V40 is the active local development batch, not an accepted release.
+- MODIFY: Smart Menu accepts zero or more matched ingredients, with 1-10 required ingredients overall.
+- REMOVE: Mandatory minimum of one matched inventory ingredient.
+- REPLACE: Forced matching with explicit missing-ingredient results. No unrelated ingredient should be selected merely to satisfy validation.
+- KEEP: Owner authorization, workspace isolation, strict units and quantities, receipt recovery, shared success quota, manual menu confirmation and unrelated FULL LOCK functionality.
+- Verification: previous V40 batch passed 128 Flutter and 333 backend tests, with 989 protected files unchanged.
+- Additional qualification: all-missing receipt settlement and repeated recovery passed without a second success-quota charge.
+- Pending: Menu Editor all-missing integration, production pending recovery, actual ingredient accuracy and final Android acceptance.
+- Empty workspace behavior remains unchanged; expansion is not yet implemented.
+- No V40 production deployment, Firebase cleanup or APK rebuild has occurred.
+- Application source remains local until physical acceptance and FULL LOCK.
+- Ingredient Cost and Profit Intelligence, Dataset Import, AI Model Training and final release remain subsequent milestones.
+
+## Historical checkpoint - V39 Unified Workspace Menu architecture
 
 SecureAiService uses the verified Owner scope and existing authenticated SecureAiHttpsTransport for POST /ai/smart-menu. The action is issue, generate or status. Requests bind the exact menu name, cafe ID and membership generation. Generate and status use the purpose-bound ticket. The shared HTTP layer applies existing timeout, bounded response and session fences. A pending ticket is held in the workspace transport scope and recovered by status. The Worker shares the Groq attempt controls and fixed 24-hour workspace allowance of 20 successful generations.
 
@@ -21,7 +40,7 @@ Firestore remains primary. SQLite transaction recovery and read-only Limited Off
 # VELORA architecture
 ## Current checkpoint — 25 December 2026
 
-V38 is physically accepted and FULL LOCKED. V39 is the current local development batch.
+Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local development began. See the current V40 checkpoint above.
 ## Approved scope and decisions
 
 - Android smartphones and tablets; iOS cancelled, Web excluded from FYP, Chrome internal preview only.

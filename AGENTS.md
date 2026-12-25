@@ -1,4 +1,23 @@
-## V39 Unified Workspace Menu
+## Current checkpoint - V40 Smart Menu refinement
+
+- V38 remains the physically accepted FULL LOCK baseline.
+- V39 APK was built and its package, version, signature and SHA256 verified.
+- V39 Worker activation reached 100%; post-activation module hash reconciliation remains pending.
+- V39 physical acceptance is partial: 10/15 checks passed. The remaining five checks are not all confirmed defects.
+- V40 is the active local development batch, not an accepted release.
+- MODIFY: Smart Menu accepts zero or more matched ingredients, with 1-10 required ingredients overall.
+- REMOVE: Mandatory minimum of one matched inventory ingredient.
+- REPLACE: Forced matching with explicit missing-ingredient results. No unrelated ingredient should be selected merely to satisfy validation.
+- KEEP: Owner authorization, workspace isolation, strict units and quantities, receipt recovery, shared success quota, manual menu confirmation and unrelated FULL LOCK functionality.
+- Verification: previous V40 batch passed 128 Flutter and 333 backend tests, with 989 protected files unchanged.
+- Additional qualification: all-missing receipt settlement and repeated recovery passed without a second success-quota charge.
+- Pending: Menu Editor all-missing integration, production pending recovery, actual ingredient accuracy and final Android acceptance.
+- Empty workspace behavior remains unchanged; expansion is not yet implemented.
+- No V40 production deployment, Firebase cleanup or APK rebuild has occurred.
+- Application source remains local until physical acceptance and FULL LOCK.
+- Ingredient Cost and Profit Intelligence, Dataset Import, AI Model Training and final release remain subsequent milestones.
+
+## Historical checkpoint - V39 Unified Workspace Menu
 
 - ADD Owner-only Find Match and Add to Menu through the existing Menu Editor.
 - REMOVE standalone Saved Recipes navigation and active Save/Unsave actions. CANCEL Saved Recipe matching as a prerequisite.
@@ -16,7 +35,7 @@ V38 is physically accepted and FULL LOCKED. Preserve all approved UI/UX, functio
 # VELORA — Working Instructions
 ## Current checkpoint — 25 December 2026
 
-V38 is physically accepted and FULL LOCKED. V39 is the current local development batch.
+Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local development began. See the current V40 checkpoint above.
 ## Development control
 
 - Use Codex when sufficient usage quota is available. Use native PowerShell in VS Code when Codex is unavailable or its quota is exhausted. Both methods follow the same development, security, verification, backup, rollback and documentation requirements. Consolidate related work and reuse verified evidence unless a defect or missing check requires repeating it.
