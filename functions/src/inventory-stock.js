@@ -413,6 +413,28 @@ function recipeRequirementBase({unit, quantity}) {
   return Number(whole) * factor + Number(fraction.padEnd(precision, '0'));
 }
 
+function normalizePurchaseCost(value, stockUnit, reject, allowClear = false) {
+  if (!record(value)) reject('Invalid ingredient purchase cost.');
+  const keys = Object.keys(value);
+  if (allowClear && keys.length === 0) return null;
+  const {amountSen, quantity, unit} = value;
+  if (keys.length !== 3 || !Number.isSafeInteger(amountSen) ||
+      amountSen < 0 || amountSen > 100000000 || !baseUnits.has(unit) ||
+      (stockUnit != null && !sameRecipeStockUnit(stockUnit, unit))) {
+    reject('Invalid ingredient purchase cost.');
+  }
+  let base;
+  try { base = recipeRequirementBase({unit, quantity}); }
+  catch { reject('Invalid ingredient purchase quantity.'); }
+  if (!positive(base)) reject('Invalid ingredient purchase quantity.');
+  const factor = scale(unit);
+  const whole = Math.floor(base / factor);
+  const remainder = base % factor;
+  const canonical = remainder === 0 ? String(whole) :
+    whole + '.' + String(remainder).padStart(3, '0').replace(/0+$/, '');
+  return {amountSen, quantity: canonical, unit};
+}
+
 function parseRecipeList(encoded) {
   if (typeof encoded !== 'string' || encoded.length > 3600) invalid('Invalid recipe ingredients.');
   let rows;
@@ -584,6 +606,7 @@ module.exports = {
   adjustInventoryStock,
   recipeStockOut,
   recipeRequirementBase,
+  normalizePurchaseCost,
   sameRecipeStockUnit,
   validateInput,
 };

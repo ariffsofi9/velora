@@ -91,6 +91,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
   InventoryCatalog? _catalog;
   InventoryCatalogItem? _recommendation;
   String? _categoryBeforeRecommendation;
+  final _purchaseCost = GlobalKey<IngredientPurchaseCostFieldsState>();
   String? _unitBeforeRecommendation;
   bool _automaticCategory = false;
   bool _automaticUnit = false;
@@ -237,6 +238,17 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       return;
     }
 
+    Map<String, Object>? cost;
+    try {
+      cost = _purchaseCost.currentState?.draft();
+    } on FormatException {
+      _showMessage(
+        Localizations.localeOf(context).languageCode == 'ms'
+            ? 'Masukkan kos dan kuantiti belian yang sah.'
+            : 'Enter a valid purchase cost and quantity.',
+      );
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() => isSaving = true);
     try {
@@ -248,6 +260,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         unit: _normalizedQuantity!.unit,
         expiryDate: selectedDate!,
         imageUrl: _photoReference,
+        purchaseCost: cost,
       );
       final fingerprint = requestWithoutKey.fingerprint;
       if (_submissionFingerprint != fingerprint || _idempotencyKey == null) {
@@ -263,6 +276,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         unit: requestWithoutKey.unit,
         expiryDate: requestWithoutKey.expiryDate,
         imageUrl: requestWithoutKey.imageUrl,
+        purchaseCost: requestWithoutKey.purchaseCost,
       );
 
       await creator.createItem(request);
@@ -585,6 +599,14 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
             ),
           ],
         ),
+        if (widget.workspaceSession?.isOwner == true &&
+            widget.workspaceSession?.isActive == true &&
+            widget.creator is HttpsWorkspaceInventory)
+          IngredientPurchaseCostFields(
+            key: _purchaseCost,
+            stockUnit: selectedUnit,
+            enabled: _editable,
+          ),
         InventoryFormSection(
           title: (Localizations.localeOf(context).languageCode == 'ms'
               ? 'Maklumat Stok'

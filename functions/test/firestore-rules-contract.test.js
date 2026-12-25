@@ -100,3 +100,12 @@ test('retired Menu collections have no explicit client grants', () => {
   assert.doesNotMatch(rules, /match\s+\/menu_requests\//);
   assert.match(rules, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
 });
+
+test('private ingredient rates are direct-get only for verified workspace Owners', () => {
+  const block = between('      match /ingredient_cost_rates/{itemId}', '      match /inventory_movements/{movementId}');
+  assert.equal(compact(block), 'match /ingredient_cost_rates/{itemId} { allow get: if isOwner(cafeId); allow list, create, update, delete: if false; }');
+  assert.ok(compact(between('    function isOwner(', '    function validProfileCreate('))
+    .includes('return isMember(cafeId) &&'));
+  assert.ok(compact(between('    function isMember(', '    function isOwner('))
+    .includes('request.auth.token.email_verified == true'));
+});

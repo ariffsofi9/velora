@@ -36,14 +36,14 @@ V38 is physically accepted and FULL LOCKED. Preserve all approved UI/UX, functio
 Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local development began. See the current V41 checkpoint above.
 ## Development control
 
-- Use Codex when sufficient usage quota is available. Use native PowerShell in VS Code when Codex is unavailable or its quota is exhausted. Both methods follow the same development, security, verification, backup, rollback and documentation requirements. Consolidate related work and reuse verified evidence unless a defect or missing check requires repeating it.
+- Use pure PowerShell through VS Code Terminal by default. Antigravity has stopped for ongoing development. The explicitly authorized through-V44A GitHub synchronization is a one-time workflow exception. Reuse verified evidence unless source drift or a confirmed defect warrants repeating a check.
 - Inspect existing source and dependencies; reuse existing files, services and assets. No unrelated changes or unnecessary dependencies.
 - Preserve approved UI/UX, branding, typography, responsive layouts, themes, languages, functionality and security. Obtain approval for scope changes and physical acceptance.
 - Back up scoped files, verify hashes, run relevant tests and preserve unrelated working-tree changes. Roll back only the affected batch.
 - Balanced security: retain authentication, verified email, workspace isolation, role permissions, atomic mutations, quota and SQLite recovery. Simplify redundant checks only with evidence; never weaken security to pass tests.
 - Update existing sections of all eight MD according to their purpose. Keep one current decision per feature. Record cancelled, removed and superseded decisions concisely; distinguish cancellation from verified source removal.
 - Record exact files, reasons, verification, blockers and rollback. Report STATUS, MODIFY, REMOVE, ADD, CANCEL, REPLACE, MERGE, KEEP, DOCUMENTATION, VERIFICATION, GITHUB, FIREBASE & BACKEND, APK, RISKS & BLOCKERS and ROLLBACK.
-- Stage approved files only; verify branch, remote, diffs and secrets. Automatically commit and push verified documentation-only changes. Application source requires physical acceptance, FULL LOCK and synchronization approval. Never force push. Preserve accepted APK and verify package, version, signature, build configuration and SHA256. Phone and tablet acceptance required before final release.
+- Stage approved files only; verify branch, remote, diffs and secrets. Automatically commit and push verified documentation-only changes. Application source requires physical acceptance, FULL LOCK and synchronization approval unless the owner explicitly authorizes an exception. The through-V44A authorization permits synchronization of locally verified changes while their production and physical checks remain pending. Never force push. Preserve accepted APK and verify package, version, signature, build configuration and SHA256. Phone and tablet acceptance required before final release.
 - No production deployment, Firebase mutation or live dataset population without authorization. Never expose credentials.
 ## Approved scope and decisions
 
@@ -186,7 +186,7 @@ V43E-A passed all 18 physical checks per the owner and is locked outside the app
 - V43E-A covers the Inventory header, Menu Catalog, full-screen Menu Details and Owner lifecycle presentation in the existing Inventory source. Use Ingredients and Menu tabs under the Inventory heading. Menu defaults to Active and Owners switch filters through Menu options. Show red Out of stock only when usable ingredients cannot make one serving, and Stock unavailable for unreliable data.
 - The fixed footer shows the stored selling price and exposes preparation only for active menus. Owner management is in the top bar. Preserve existing batch validation, authority checks, coordinator mutations and receipt recovery.
 - Lock Inventory ingredient workflows and all source outside approved V43E-B presentation. V43E-A is the accepted Menu and header baseline. Git synchronization, deployment, Firebase mutation and APK builds require separate approval.
-- V43E-B Dashboard and navigation is locally qualified. V43F costing and persistent category contracts still require approval. See [PROGRESS.md](PROGRESS.md) for local evidence, V43D history and rollback.
+- V43E-B Dashboard and navigation is locally qualified. V43F is locally verified under the approved costing and category contracts. See [PROGRESS.md](PROGRESS.md) for local evidence, V43D history and rollback.
 
 ## V43E-B Dashboard and floating navigation
 
@@ -224,7 +224,7 @@ V43E-B authorizes Dashboard cards, compact localized greeting and the floating f
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -235,7 +235,7 @@ V43E-B authorizes Dashboard cards, compact localized greeting and the floating f
 - V43E-C is the latest physically accepted UI/UX checkpoint.
 - Full lock applies to all accepted and unrelated components.
 - Unlock only explicitly approved scope or authorized defect repair.
-- Antigravity is reserved for approved AI development.
+- Historical workflow: Antigravity was reserved for approved AI development. Pure PowerShell supersedes this decision.
 - VS Code and PowerShell remain the workflow for UI maintenance,
   documentation, verification, APK builds and GitHub synchronization.
 - Groq remains the sole runtime generative AI provider.
@@ -243,3 +243,97 @@ V43E-B authorizes Dashboard cards, compact localized greeting and the floating f
   dependencies, APIs, abstractions and architecture changes.
 - Acceptance testing covers changed scope and relevant regressions.
 - Synchronize all eight existing project documents after approved batches.
+
+## AI Batch 01 - Smart Menu ingredient matching
+
+- APPROVED scope: functions/src/secure-groq-handler.js and functions/test/secure-groq-handler.test.js only. Baseline V43E-C commit 4b2e6a9.
+- RULE: Smart Menu auto-accepts only exact, existing bilingual or reviewed catalog-synonym matches. A single candidate is never sufficient evidence. Uncertain matches stay in missingIngredients for the existing Owner link/register review.
+- LOCK: UI/UX, data contracts, quota, receipts, authorization, catalog and all other AI behavior. No deployment, commit or push without separate approval.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- KEEP: Existing forecast algorithms and production data contracts.
+- LOCK: No unrelated source or UI/UX modification.
+- Development workflow: lightweight pure PowerShell batches.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- KEEP: Existing production forecasting and model-selection contract.
+- LOCK: All approved UI/UX and unrelated functionality.
+- Do not claim real-world forecasting accuracy from synthetic fixtures.
+## AI Batch 04B - Smart Prepare
+
+KEEP approved Dashboard layout and full-batch eligibility. Smart Prepare is a read-only planning recommendation. Reuse validated recipe stock checks and exact quantity conversion. Never treat planning servings as a reservation or authorize deductions above existing transaction limits.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+Preserve Smart Prepare, Cook Now and accepted UI. Forecast Restock is read-only and must use exact ingredient units. Existing Suggestions restock reminders remain unchanged.
+
+## AI Batch 06B - Recipe Accuracy
+
+Fresh provider culinary validation now requires recognized spaghetti pasta when the title explicitly names spaghetti. Preserve strict quantities, stored recipe recovery, existing prompt and unrelated functionality.
+
+## AI Batch 06C - Complete Recipe Generation
+
+Preserve existing prompt contracts when refining Groq guidance. Complete recipes require coherent ingredient combinations, quantities, preparation and yield. Do not force a minimum ingredient count or expand dish-specific hardcoding by default.
+
+## AI Batch 07C - Bilingual Photo Matching
+
+Preserve exact catalog photo matching. Add only reviewed aliases with unambiguous dish identity. Do not use fuzzy matching or unrelated images.
+
+## AI Batch 08E - Memory Preview Validity
+
+KEEP the 12-hour Discover cache policy. Preserve original timestamps during restoration. Do not extend merged or rotated previews merely by reading or reusing cached recipes.
+
+## AI Batch 08F - Candidate Qualification
+
+KEEP selective candidate cache revalidation. Do not invalidate otherwise feasible recipes solely because stock quantity changed.
+
+## AI Batch 08G - Rotation Lifecycle
+
+KEEP original candidate timestamps. MODIFY rotated memory preview retention without extending the validity of merged recipes. Preserve existing candidate qualification and authority controls.
+
+## AI Batch 08H - Fresh Preview Integrity
+
+MODIFY fresh memory preview retention. Preserve current browsing while storing only the fresh result when merged-preview validity is expired or unavailable. Never grant expired recipes a new cache lifetime.
+
+## AI Batch 09 - Quota and recovery qualification
+
+Keep the approved shared workspace allowance of 20 committed successful operations across Discover, Smart Menu and Smart Promote. The first persisted success starts the fixed server 24-hour window. Keep independent provider and issuance safeguards, bound receipts and workspace authority.
+
+## V43F - Menu category and costing
+
+V43F is locally qualified under the approved contract. Owners manage Food/Beverage categories, explicitly confirm per-serving prices and manage private purchase rates. Staff retain the existing menu and stock access. Observe cost-bearing receipts through the existing recovery route. Keep physical and production acceptance open.
+
+## V44A - Read-only dataset preview
+
+V44A is locally verified. V44B is the next development batch and requires separate authorization. The Owner-only Android CSV preview is read-only. Preserve all V43F and AI Foundation changes. V44B mutation, registration, linking and recovery and V43G selective Firebase cleanup remain deferred.

@@ -120,6 +120,303 @@ AndroidPilotPolicy _pilotPolicy(bool invalid) => AndroidPilotPolicy.parse(
 
 void main() {
   testWidgets(
+    'AI Batch 08H fresh generation survives expired previous preview',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final session = fixtures.session();
+      final transport = _RecipeSeriesTransport();
+      final service = SecureAiService(
+        pilotPolicy: _normalPolicy,
+        currentSession: () => session,
+        transport: transport,
+      );
+      final now = InventoryBusinessDate.calendarDate(DateTime.now());
+
+      final egg = InventoryItem(
+        id: 'egg',
+        name: 'Egg',
+        category: 'Food',
+        unit: 'pcs',
+        quantity: 5,
+        expiryDate: now.add(const Duration(days: 7)),
+        imageUrl: '',
+        createdAt: now,
+      );
+
+      Widget page() => MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: SecureAiSuggestions(
+              canonical: true,
+              workspaceSession: session,
+              service: service,
+              ingredients: {'egg': egg},
+              hasEligibleIngredients: true,
+            ),
+          ),
+        ),
+      );
+
+      Future<void> generate() async {
+        final button = find.byKey(const ValueKey('discover-generate-recipes'));
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      const key = ('discover-recipe-preview-v2', 'en');
+
+      await tester.pumpWidget(page());
+      await generate();
+
+      final previous = session
+          .cached<
+            ({
+              SecureAiResult result,
+              Map<String, InventoryItem>? inventory,
+              int requested,
+              int storedAt,
+            })
+          >(key);
+
+      expect(previous, isNotNull);
+      expect(transport.generations, 1);
+
+      session.remember(key, (
+        result: previous!.result,
+        inventory: previous.inventory,
+        requested: previous.requested,
+        storedAt: DateTime.now()
+            .subtract(const Duration(hours: 13))
+            .millisecondsSinceEpoch,
+      ));
+
+      await generate();
+
+      expect(transport.generations, 2);
+      expect(find.text('Dish 2'), findsOneWidget);
+
+      final fresh = session
+          .cached<
+            ({
+              SecureAiResult result,
+              Map<String, InventoryItem>? inventory,
+              int requested,
+              int storedAt,
+            })
+          >(key);
+
+      expect(
+        fresh != null && SecureAiService.isFreshPreview(fresh.storedAt),
+        isTrue,
+        reason: 'Fresh generation must survive expired previous preview.',
+      );
+
+      expect(fresh!.result.recipes.first.title, 'Dish 2');
+      expect(
+        fresh.result.recipes.map((recipe) => recipe.title),
+        isNot(contains('Dish 1')),
+        reason: 'Expired recipes must not acquire fresh cache validity.',
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dish 2'), findsOneWidget);
+      expect(transport.generations, 2);
+
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  group('AI Batch 08F candidate qualification', () {
+    for (final scenario in [
+      'unchanged',
+      'increased stock',
+      'sufficient reduced stock',
+      'insufficient stock',
+      'renamed ingredient',
+      'expired ingredient',
+      'removed ingredient',
+      'incompatible unit',
+      'unknown inventory',
+    ]) {
+      testWidgets(scenario, (tester) async {
+        final session = fixtures.session();
+        final transport = _RecipeSeriesTransport();
+        final service = SecureAiService(
+          pilotPolicy: _normalPolicy,
+          currentSession: () => session,
+          transport: transport,
+        );
+        final now = InventoryBusinessDate.calendarDate(DateTime.now());
+
+        InventoryItem item({
+          String id = 'egg',
+          String name = 'Egg',
+          String unit = 'pcs',
+          int quantity = 5,
+          bool expired = false,
+        }) => InventoryItem(
+          id: id,
+          name: name,
+          category: 'Food',
+          unit: unit,
+          quantity: quantity,
+          expiryDate: now.add(Duration(days: expired ? -1 : 7)),
+          imageUrl: '',
+          createdAt: now,
+        );
+
+        Widget page(Map<String, InventoryItem>? stock) => MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: SecureAiSuggestions(
+                canonical: true,
+                workspaceSession: session,
+                service: service,
+                ingredients: stock,
+                hasEligibleIngredients: true,
+              ),
+            ),
+          ),
+        );
+
+        Future<void> generate() async {
+          final button = find.byKey(
+            const ValueKey('discover-generate-recipes'),
+          );
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        final tomato = item(id: 'tomato', name: 'Tomato');
+
+        await tester.pumpWidget(page({'egg': item(), 'tomato': tomato}));
+
+        for (var i = 1; i <= 3; i++) {
+          await generate();
+          expect(find.text('Dish $i'), findsOneWidget);
+        }
+
+        expect(transport.generations, 3);
+
+        final reuse = [
+          'unchanged',
+          'increased stock',
+          'sufficient reduced stock',
+        ].contains(scenario);
+
+        final Map<String, InventoryItem>? stock =
+            scenario == 'unknown inventory'
+            ? null
+            : {
+                if (scenario != 'removed ingredient')
+                  'egg': item(
+                    name: scenario == 'renamed ingredient' ? 'Chicken' : 'Egg',
+                    quantity: switch (scenario) {
+                      'increased stock' => 10,
+                      'sufficient reduced stock' => 1,
+                      'insufficient stock' => 0,
+                      _ => 5,
+                    },
+                    expired: scenario == 'expired ingredient',
+                    unit: scenario == 'incompatible unit' ? 'g' : 'pcs',
+                  ),
+                'tomato': tomato,
+              };
+
+        transport.ingredientId = 'tomato';
+
+        await tester.pumpWidget(page(stock));
+        await generate();
+
+        expect(transport.generations, reuse ? 3 : 4, reason: scenario);
+
+        if (reuse) {
+          expect(find.text('Cached recipes'), findsOneWidget);
+        } else {
+          expect(find.text('Dish 4'), findsOneWidget);
+          expect(find.text('Cached recipes'), findsNothing);
+        }
+
+        debugPrint(
+          'CACHE_EVAL scenario=$scenario '
+          'reuse=$reuse '
+          'additionalGenerations=${transport.generations - 3}',
+        );
+
+        await tester.pumpWidget(const SizedBox());
+      });
+    }
+  });
+
+  testWidgets('AI Batch 08E expired memory preview is not restored', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final session = fixtures.session('expired-preview', 7);
+    final transport = _RecipeTransport();
+    final service = SecureAiService(
+      pilotPolicy: _normalPolicy,
+      currentSession: () => session,
+      transport: transport,
+    );
+    final generated = SecureAiResult.parse(
+      fixtures.result(),
+      fixtures.ticket,
+      1,
+      isDemo: false,
+    );
+
+    void seed(int timestamp) {
+      session.remember(
+        ('discover-recipe-preview-v2', 'en'),
+        (
+          result: generated,
+          inventory: null as Map<String, InventoryItem>?,
+          requested: 1,
+          storedAt: timestamp,
+        ),
+      );
+    }
+
+    Widget page() => MaterialApp(
+      theme: AppTheme.light,
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: SecureAiSuggestions(
+            canonical: true,
+            workspaceSession: session,
+            service: service,
+          ),
+        ),
+      ),
+    );
+
+    seed(DateTime.now().millisecondsSinceEpoch);
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+    expect(find.text('Mock dish'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+
+    seed(
+      DateTime.now().subtract(const Duration(hours: 13)).millisecondsSinceEpoch,
+    );
+    await tester.pumpWidget(page());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mock dish'), findsNothing);
+    expect(transport.requests, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
     'Discover rotates feasible cached results and bypasses stale stock',
     (tester) async {
       final session = fixtures.session();
@@ -179,10 +476,52 @@ void main() {
         await generate();
         expect(find.text('Dish $index'), findsOneWidget);
       }
+      // AI Batch 08G: rotation preserves the latest preview and its age.
+      final beforeRotation = session
+          .cached<
+            ({
+              SecureAiResult result,
+              Map<String, InventoryItem>? inventory,
+              int requested,
+              int storedAt,
+            })
+          >(('discover-recipe-preview-v2', 'en'));
+
+      expect(beforeRotation, isNotNull);
+
       await generate();
       expect(transport.generations, 3);
       expect(find.text('Dish 1'), findsOneWidget);
       expect(find.text('Cached recipes'), findsOneWidget);
+
+      final afterRotation = session
+          .cached<
+            ({
+              SecureAiResult result,
+              Map<String, InventoryItem>? inventory,
+              int requested,
+              int storedAt,
+            })
+          >(('discover-recipe-preview-v2', 'en'));
+
+      expect(
+        afterRotation?.result.recipes.first.title,
+        'Dish 1',
+        reason: 'Latest rotated preview must be retained.',
+      );
+      expect(
+        afterRotation!.storedAt,
+        lessThanOrEqualTo(beforeRotation!.storedAt),
+        reason: 'Cache rotation must not renew preview validity.',
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(page(5));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dish 1'), findsOneWidget);
+      expect(find.text('Cached recipes'), findsOneWidget);
+      expect(transport.generations, 3);
 
       await tester.pumpWidget(page(4));
       await generate();

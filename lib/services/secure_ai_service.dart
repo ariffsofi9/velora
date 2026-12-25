@@ -499,10 +499,22 @@ class SecureAiService {
   String _cacheKey(WorkspaceSession session, String? locale) =>
       'discover-results.v4.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration, session.businessType, locale])}';
 
+  static bool isFreshPreview(int storedAt, {DateTime? now}) {
+    final age = (now ?? DateTime.now()).millisecondsSinceEpoch - storedAt;
+    return age >= 0 && age < const Duration(hours: 12).inMilliseconds;
+  }
+
   Future<({SecureAiResult result, int requested})?> restoreCached(
     WorkspaceSession session, {
     String? locale,
   }) async {
+    final cached = await restoreCachedPreview(session, locale: locale);
+    if (cached == null || !canReadCached(session)) return null;
+    return (result: cached.result, requested: cached.requested);
+  }
+
+  Future<({SecureAiResult result, int requested, int storedAt})?>
+  restoreCachedPreview(WorkspaceSession session, {String? locale}) async {
     if (cacheProjectId == null || !canReadCached(session)) return null;
     final key = _cacheKey(session, locale);
     try {
@@ -521,11 +533,8 @@ class SecureAiService {
       final requested = data['requested'];
       final raw = data['result'];
       final storedAt = data['storedAt'];
-      final age = storedAt is int
-          ? DateTime.now().millisecondsSinceEpoch - storedAt
-          : -1;
-      if (age < 0 ||
-          age >= const Duration(hours: 12).inMilliseconds ||
+      if (storedAt is! int ||
+          !isFreshPreview(storedAt) ||
           data['scope'] != key ||
           requested is! int ||
           requested < 1 ||
@@ -543,6 +552,7 @@ class SecureAiService {
           isDemo: false,
         ),
         requested: requested,
+        storedAt: storedAt,
       );
     } on Exception {
       return null;
@@ -556,7 +566,10 @@ class SecureAiService {
     SecureAiResult result,
     int requested, {
     String? locale,
+    int? storedAt,
   }) async {
+    final timestamp = storedAt ?? DateTime.now().millisecondsSinceEpoch;
+    if (!isFreshPreview(timestamp)) return;
     if (cacheProjectId == null || result.isDemo || !canReadCached(session)) {
       return;
     }
@@ -566,7 +579,7 @@ class SecureAiService {
       final key = _cacheKey(session, locale);
       final value = jsonEncode({
         'scope': key,
-        'storedAt': DateTime.now().millisecondsSinceEpoch,
+        'storedAt': timestamp,
         'requested': requested,
         'result': {
           'schemaVersion': 2,

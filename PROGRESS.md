@@ -60,7 +60,7 @@ Worker `e82ef89d-76bf-4b41-8c29-074433587f9e` at 100 percent. Module SHA256 `04A
 ## Earlier V36?V37 verification snapshot
 
 - Accepted V36: `C:\Users\23000\Downloads\VELORA-V36.apk`; SHA256 `5B5939E2AA8C3994A85D3BD260A4BDEDFEEC4CBB4BBCC2AC19ADA76E83E72EF6`.
-- Local HEAD recorded: `d39b8debdcb96e6c6ef5b87e308722e5cd3e5d57`; working tree contains approved local changes; remote synchronization pending.
+- Verified HEAD: `4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7` (V43E-C), identical to remote main.
 - Full-batch readiness: 4 dedicated passed, 32 Cook Now tests passed (includes 4), earlier broader regression 381 passed; no failures/skips.
 - Menu presentation: 3 dedicated passed, 117 regression passed, 1 intentional screenshot skip; static analysis passed.
 - Normal modal lifecycle and authority-loss stale confirmation: 2 dedicated passed, 370 regression passed (includes 2), no failures/skips; static analysis passed. Direct tree removal with open modal and in-flight disposal remain unqualified.
@@ -18155,7 +18155,7 @@ The extended raster fixture passed independently after the 154-test consolidated
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -18179,3 +18179,164 @@ Smartphone and tablet each passed all eleven changed-scope checks:
 
 Owner physical acceptance: 22 PASS, 0 FAIL, 0 PENDING.
 No additional APK rebuild is required for this documentation batch.
+
+## AI Batch 01 - Smart Menu ingredient matching
+
+- STATUS: implemented and locally verified; not deployed; not physically accepted.
+- MODIFY: functions/src/secure-groq-handler.js (+reviewed synonym table verified against assets/inventory_catalog/items.json aliases, category guard when inventory category is present, category now carried in smartMenuInventory/smartMenuContext); functions/test/secure-groq-handler.test.js (+1 table-driven regression test, 22 labelled synthetic fixtures).
+- EVALUATION (same 24 synthetic fixtures, before vs after; not real business data): before TP=5 FP=1 FN=6 precision 0.833 recall 0.455; after TP=11 FP=0 FN=0 precision 1.000 recall 1.000. The single baseline false positive is a labelled ambiguity (stock has both Fresh Milk and Milk). Small sample; harness kept outside the repository.
+- VERIFICATION: node --test on secure-groq-handler, ai-quota, recipe-history, recipe-missing-ingredients, ai1-recipes, ai2-groq-provider and ai-http: 421 pass, 0 fail, 0 skipped. git diff --check clean. Catalog hash unchanged. Added-line credential scan clean.
+- ROLLBACK: scoped backup with SHA-256 manifest at C:/Users/23000/AppData/Local/Temp/VELORA-AI-BATCH01-Backup-20261225-224031.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- MODIFY: test/ai_insights_scoped_test.dart
+- ADD: 18 regression cases within the existing test file.
+- REMOVE / DELETE / CANCEL: None.
+- REPLACE / MERGE: None.
+- KEEP: Production forecasting logic and AI Batch 01.
+- Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH02B-20261225-225335-990
+- Rollback: Restore the scoped test and documentation copies.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- MODIFY: test/ai_insights_scoped_test.dart
+- ADD: Five evaluation tests inside the existing test file.
+- REMOVE / DELETE / CANCEL: None.
+- REPLACE / MERGE: None.
+- KEEP: All previous verified batches and production algorithms.
+- Evidence directory: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH03-20261225-225734-408
+
+### Measured synthetic results
+
+| Synthetic pattern | Model | N | MAE | RMSE | MAPE (%) |
+|---|---|---:|---:|---:|---:|
+| constant | naive | 4 | 0.000000 | 0.000000 | 0.000000 |
+| constant | moving-average | 4 | 0.000000 | 0.000000 | 0.000000 |
+| constant | linear-regression | 4 | 0.000000 | 0.000000 | 0.000000 |
+| increasing | naive | 4 | 2.000000 | 2.000000 | 4.455463 |
+| increasing | moving-average | 4 | 8.000000 | 8.000000 | 17.821852 |
+| increasing | linear-regression | 4 | 0.000000 | 0.000000 | 0.000000 |
+| decreasing | naive | 4 | 2.000000 | 2.000000 | 21.090021 |
+| decreasing | moving-average | 4 | 8.000000 | 8.000000 | 84.360084 |
+| decreasing | linear-regression | 4 | 0.000000 | 0.000000 | 0.000000 |
+| fluctuating | naive | 4 | 7.000000 | 7.348469 | 49.880952 |
+| fluctuating | moving-average | 4 | 3.285714 | 4.075812 | 21.547619 |
+| fluctuating | linear-regression | 4 | 3.483548 | 4.268288 | 23.510000 |
+| sudden-change | naive | 4 | 3.750000 | 7.500000 | 15.000000 |
+| sudden-change | moving-average | 4 | 11.785714 | 12.026756 | 47.142857 |
+| sudden-change | linear-regression | 4 | 10.353457 | 10.850075 | 41.413829 |
+
+### Pooled results across five synthetic patterns
+
+| Model | N | Pooled MAE | Pooled RMSE | Pooled MAPE (%) |
+|---|---:|---:|---:|---:|
+| naive | 20 | 2.950000 | 4.863127 | 18.085287 |
+| moving-average | 20 | 6.214286 | 7.605986 | 34.174483 |
+| linear-regression | 20 | 2.767401 | 5.214257 | 12.984766 |
+
+### Production model-selection verification
+
+| Synthetic pattern | Production selected model | MAE | RMSE |
+|---|---|---:|---:|
+| constant | moving-average | 0.00000000 | 0.00000000 |
+| increasing | linear-regression | 0.00000000 | 0.00000000 |
+| decreasing | linear-regression | 0.00000000 | 0.00000000 |
+| fluctuating | moving-average | 3.28571429 | 4.07581218 |
+| sudden-change | linear-regression | 10.35345717 | 10.85007490 |
+
+### Limitations
+
+- All observations are synthetic and positive.
+- Reference predictors use contiguous calendar days.
+- Four rolling validation targets per pattern.
+- Pooled metrics describe these fixtures only.
+- No independent real-world dataset or seven-day forecast accuracy study.
+- Production model selection is checked on the same validation window.
+- Rollback: Restore scoped test and documentation files from the verified backup.
+## AI Batch 04B - Smart Prepare
+
+AI Batch 04B modifies dashboard_page.dart, recipe_stock_preview.dart and cook_now_quantity_consistency_test.dart. ADD 11 synthetic regression cases. KEEP Batch 01-03, approved UI/UX, Cook Now and backend. REMOVE/CANCEL/MERGE none. No deployment, APK rebuild or GitHub synchronization.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+MODIFY Dashboard Restock and existing recipe stock helper. ADD 12 targeted regression tests. KEEP previous AI batches, threshold fallback, existing Suggestions service and all unrelated UI. No files removed. Analysis and test commands passed. Evidence and rollback backup: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH05B-20261225-231953-969
+
+## AI Batch 06B - Recipe Accuracy
+
+AI Batch 06B: MODIFY functions/src/recipe-validation.js; ADD 15 synthetic fixtures in functions/test/secure-groq-handler.test.js. KEEP existing prompt, strict quantity validation, history, Smart Menu, quota and UI. Baseline reproduced and regression passed. Backup and evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH06B-20261225-233310-407
+
+## AI Batch 06C - Complete Recipe Generation
+
+Batch 06C-R2: ADD complete-recipe prompt guidance and one mocked prompt contract test. MODIFY functions/src/secure-groq-handler.js and functions/test/secure-groq-handler.test.js. KEEP original wording and all existing tests. Previous regression root cause: removed choose-only-required-ingredients wording. Local verification passed. Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH06C-R3-20261225-235802-010
+
+## AI Batch 07C - Bilingual Photo Matching
+
+AI Batch 07C: MODIFY assets/recipe_catalog/recipes.json and test/discover_recipe_thumbnail_test.dart. ADD five aliases and one regression test. KEEP all 94 existing photos and attribution. Verification evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH07C-20261226-002519-846
+
+## AI Batch 08E - Memory Preview Validity
+
+AI Batch 08E: MODIFY lib/services/secure_ai_service.dart, lib/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart, test/secure_ai_service_test.dart and test/secure_ai_suggestions_test.dart. ADD three regression tests. KEEP Dashboard source, cache schema, quota and backend. Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH08E-20261226-005439-352
+
+## AI Batch 08F - Candidate Qualification
+
+AI Batch 08F: MODIFY test/secure_ai_suggestions_test.dart. ADD nine synthetic widget regression cases. Three avoided mock generations out of nine controlled requests. Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH08F-20261226-010547-561
+
+## AI Batch 08G - Rotation Lifecycle
+
+AI Batch 08G: MODIFY lib/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart and test/secure_ai_suggestions_test.dart. ADD rotation timestamp and reopening regression assertions. Targeted rotation and memory expiry tests passed. Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH08G-20261226-012153-528
+
+## AI Batch 08H - Fresh Preview Integrity
+
+AI Batch 08H: MODIFY fresh memory preview retention. Preserve current browsing while storing only the fresh result when merged-preview validity is expired or unavailable. ADD targeted regression in test/secure_ai_suggestions_test.dart. Three targeted test executions passed. Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH08H-20261226-013635-579
+
+## AI Batch 09 - Quota and recovery qualification
+
+Batch 09 added final-slot contention, replay and workspace isolation coverage in functions/test/secure-groq-handler.test.js and reconciled three stale provider payload expectations in functions/test/ai-http.test.mjs. Existing runtime and quota semantics were retained. Node 515/515 and Flutter 225/225 passed. Backup and logs are in C:/Users/23000/AppData/Local/Temp/VELORA-AI-BATCH09-20261226-014125-067.
+
+## V43F - Menu category and costing
+
+V43F ADD optional Food/Beverage identifiers, price-basis confirmation and Owner purchase rates. MODIFY existing Menu and Ingredient forms and Menu Details. REPLACE stock-derived Menu categories with persistent IDs; linked ingredient categories remain searchable. KEEP existing availability, readiness, stock deduction, sales snapshots and recovery. No migration or automatic data population. Node 266/266, Flutter 358/358, targeted analysis zero issues. V43F backup and logs: C:/Users/23000/AppData/Local/Temp/VELORA-V43F-20261226-014631-139. Restore only this backup's scoped files to retain Batch 09.
+
+Integrity verification: V43F matched 964 protected tracked files, 30 scoped backup copies and 23 retained APK paths. During Batch 09 scope expansion the protected hash CSV was truncated by a same-file rewrite. The exact saved Git deltas at the beginning and end of Batch 09 matched on all 13 pre-existing protected diff blocks. The original Batch 09 protected SHA256 comparison could not be repeated. Approved prior AI changes and V43F paths are listed in the external proposed staging manifest. Local and remote main matched 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7. The bounded scan found no credential signatures in added candidate lines. No index or remote writes occurred.
+
+## V44A - Read-only dataset preview
+
+V44A ADD a deterministic CSV reader/validator in lib/logic/dataset_preview.dart and tests in test/dataset_preview_test.dart. MODIFY Android MainActivity.kt for bounded document reads, inventory_page.dart for the read-only Owner dialog, workspace_inventory_repository.dart for the scoped fresh inventory snapshot, and inventory_secure_edit_test.dart for the permission and zero-write fixture. KEEP AI Foundation, V43F, database integrity and all unrelated UI. DEFER XLSX pending an approved reader dependency and semantic mapping pending an approved secure contract. Flutter format and targeted Analyze passed, 76 Flutter tests passed, and standalone Kotlin compilation succeeded without building an APK. Batch 09?s protected hash CSV was truncated and its exact Git-delta comparison remains the recorded substitute. V44A has a fresh hash baseline and scoped backup at C:/Users/23000/AppData/Local/Temp/VELORA-V44A-20261226-020309-652.
+
+Integrity: 12 scoped backup copies, 982 protected tracked files and 23 retained APK paths matched SHA256. Two scoped files are new (parser and tests). The Git index stayed empty of staged changes and diff check passed. Kotlin class output was written only to the external evidence directory.
+
+## Through-V44A source synchronization
+
+The authorized source checkpoint covers the locally verified AI Batches 01–09, V43F and V44A implementation, tests and eight reconciled project documents. V01–V43E-C remains the accepted Core Development and UI/UX baseline. This batch reconciles documentation and publishes existing qualified source. Prior regression results are retained without a repeat run because the verified source did not drift.
+
+Fresh backup and staging manifest: C:/Users/23000/AppData/Local/Temp/VELORA-SYNC-V44A-20261226-021912-517. The historical Batch 09 protected hash manifest truncation remains recorded. The Wrangler cache edit, APKs and unrelated artifacts are excluded. Production, live Rules and Worker/client compatibility, and physical Android picker acceptance remain pending. V44B is next under separate authorization. Antigravity has stopped for ongoing development; pure PowerShell through VS Code Terminal is the default, with this authorized sync as the exception.

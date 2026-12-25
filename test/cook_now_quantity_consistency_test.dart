@@ -9,6 +9,238 @@ import 'package:velora/models/saved_recipe.dart';
 import 'package:velora/screens/suggestions/workspace_recipe_details.dart';
 
 void main() {
+  group('AI Batch 05B Smart Restock', () {
+    final target = DateTime.utc(2026, 12, 26);
+
+    InventoryItem milk(int quantity, {DateTime? expiry}) => InventoryItem(
+      id: 'milk',
+      name: 'Fresh Milk',
+      category: 'Dairy',
+      quantity: quantity,
+      unit: 'L',
+      imageUrl: '',
+      expiryDate: expiry ?? DateTime.utc(2099),
+      createdAt: DateTime.utc(2026),
+    );
+
+    SavedRecipeContent recipe(String quantity, String unit) =>
+        SavedRecipeContent.menuPreparation('Test Menu', [
+          {'itemId': 'milk', 'quantity': quantity, 'unit': unit},
+        ]);
+
+    List<({InventoryItem item, int requiredBase, int shortageBase})>? calculate(
+      List<({SavedRecipeContent recipe, double demand})> plans,
+      InventoryItem item,
+    ) => forecastRestockShortages(plans, {'milk': item}, target);
+
+    test('shared ingredient is aggregated before stock subtraction', () {
+      final result = calculate([
+        (recipe: recipe('200', 'ml'), demand: 20.0),
+        (recipe: recipe('0.15', 'L'), demand: 15.0),
+      ], milk(5))!;
+
+      expect(result, hasLength(1));
+      expect(result.single.requiredBase, 6250);
+      expect(result.single.shortageBase, 1250);
+    });
+
+    test('sufficient stock produces no shortage', () {
+      expect(
+        calculate([(recipe: recipe('200', 'ml'), demand: 20.0)], milk(5)),
+        isEmpty,
+      );
+    });
+
+    test('zero stock requires the full forecast quantity', () {
+      final result = calculate([
+        (recipe: recipe('200', 'ml'), demand: 10.0),
+      ], milk(0))!;
+
+      expect(result.single.shortageBase, 2000);
+    });
+
+    test('expired stock is not usable on the forecast date', () {
+      final result = calculate([
+        (recipe: recipe('200', 'ml'), demand: 10.0),
+      ], milk(10, expiry: DateTime.utc(2026, 12, 24)))!;
+
+      expect(result.single.shortageBase, 2000);
+    });
+
+    test('planning supports demand beyond transaction limit', () {
+      final result = calculate([
+        (recipe: recipe('200', 'ml'), demand: 50.0),
+      ], milk(6))!;
+
+      expect(result.single.shortageBase, 4000);
+    });
+
+    test('fractional forecast rounds upward to whole servings', () {
+      final result = calculate([
+        (recipe: recipe('200', 'ml'), demand: 2.1),
+      ], milk(0))!;
+
+      expect(result.single.shortageBase, 600);
+    });
+
+    test('incompatible dimensions fail closed', () {
+      expect(
+        calculate([(recipe: recipe('200', 'g'), demand: 10.0)], milk(5)),
+        isNull,
+      );
+    });
+
+    test('missing inventory fails closed', () {
+      expect(
+        forecastRestockShortages(
+          [(recipe: recipe('200', 'ml'), demand: 10.0)],
+          {},
+          target,
+        ),
+        isNull,
+      );
+    });
+
+    test('invalid forecast fails closed', () {
+      for (final demand in [-1.0, double.nan, double.infinity]) {
+        expect(
+          calculate([(recipe: recipe('200', 'ml'), demand: demand)], milk(5)),
+          isNull,
+        );
+      }
+    });
+
+    test('empty and zero demand produce no shortage', () {
+      expect(calculate([], milk(0)), isEmpty);
+
+      expect(
+        calculate([(recipe: recipe('200', 'ml'), demand: 0.0)], milk(0)),
+        isEmpty,
+      );
+    });
+
+    test('forecast quantity overflow fails closed', () {
+      expect(
+        calculate([
+          (recipe: recipe('200', 'ml'), demand: 9007199254740991.0),
+        ], milk(0)),
+        isNull,
+      );
+    });
+
+    test('planning never changes inventory quantity', () {
+      final item = milk(2);
+
+      final result = calculate([
+        (recipe: recipe('200', 'ml'), demand: 20.0),
+      ], item)!;
+
+      expect(result.single.shortageBase, 2000);
+      expect(item.quantity, 2);
+    });
+  });
+  group('AI Batch 04B Smart Prepare', () {
+    final now = DateTime.utc(2026, 12, 25);
+
+    InventoryItem item(
+      String id,
+      int quantity,
+      String unit, {
+      DateTime? expiry,
+    }) => InventoryItem(
+      id: id,
+      name: id,
+      category: 'Dry',
+      quantity: quantity,
+      unit: unit,
+      imageUrl: '',
+      expiryDate: expiry ?? DateTime.utc(2099),
+      createdAt: DateTime.utc(2026),
+    );
+
+    SavedRecipeContent recipe() =>
+        SavedRecipeContent.menuPreparation('Test Menu', [
+          {'itemId': 'milk', 'quantity': '200', 'unit': 'ml'},
+          {'itemId': 'flour', 'quantity': '0.1', 'unit': 'kg'},
+        ]);
+
+    Map<String, InventoryItem> stock({int milk = 2, int flour = 1500}) => {
+      'milk': item('milk', milk, 'L'),
+      'flour': item('flour', flour, 'g'),
+    };
+
+    test('all ingredients constrain preparation capacity', () {
+      expect(recipeServingCapacity(recipe(), stock(), now), 10);
+      expect(recipeServingCapacity(recipe(), stock(flour: 500), now), 5);
+    });
+
+    test('forecast above stock is capped', () {
+      expect(recommendedPreparationServings(18, 10), 10);
+    });
+
+    test('forecast below capacity rounds to whole servings', () {
+      expect(recommendedPreparationServings(7.2, 10), 8);
+    });
+
+    test('zero stock yields zero capacity', () {
+      expect(recipeServingCapacity(recipe(), stock(milk: 0), now), 0);
+      expect(recommendedPreparationServings(18, 0), 0);
+    });
+
+    test('missing or unknown stock fails closed', () {
+      expect(recipeServingCapacity(recipe(), null, now), isNull);
+      final incomplete = stock()..remove('milk');
+      expect(recipeServingCapacity(recipe(), incomplete, now), isNull);
+    });
+
+    test('expired stock is excluded', () {
+      final expired = stock();
+      expired['milk'] = item(
+        'milk',
+        2,
+        'L',
+        expiry: DateTime.utc(2026, 12, 24),
+      );
+      expect(recipeServingCapacity(recipe(), expired, now), isNull);
+    });
+
+    test('incompatible ingredient units fail closed', () {
+      final incompatible = stock();
+      incompatible['milk'] = item('milk', 2, 'kg');
+      expect(recipeServingCapacity(recipe(), incompatible, now), isNull);
+    });
+
+    test('invalid forecast is not a recommendation', () {
+      expect(recommendedPreparationServings(null, 10), isNull);
+      expect(recommendedPreparationServings(-1, 10), isNull);
+      expect(recommendedPreparationServings(double.nan, 10), isNull);
+      expect(recommendedPreparationServings(double.infinity, 10), isNull);
+      expect(recommendedPreparationServings(10, null), isNull);
+    });
+
+    test('zero forecast produces zero preparation', () {
+      expect(recommendedPreparationServings(0, 10), 0);
+    });
+
+    test('planning does not modify stock or batch readiness', () {
+      final inventory = stock();
+      final content = recipe();
+
+      expect(recipeServingCapacity(content, inventory, now), 10);
+      expect(recipeStockOutPlan(content, inventory, now, 5), isNotNull);
+      expect(recipeStockOutPlan(content, inventory, now, 11), isNull);
+      expect(inventory['milk']!.quantity, 2);
+      expect(inventory['milk']!.unit, 'L');
+      expect(inventory['flour']!.quantity, 1500);
+    });
+
+    test('planning capacity may exceed transaction portion limit', () {
+      final inventory = stock(milk: 10, flour: 10000);
+      expect(recipeServingCapacity(recipe(), inventory, now), 50);
+      expect(recommendedPreparationServings(35, 50), 35);
+    });
+  });
+
   group('Workspace Menu presentation qualification', () {
     Map<String, InventoryItem> stock(int grams) => {
       'flour': InventoryItem(

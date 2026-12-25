@@ -47,7 +47,7 @@ Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local developme
 ## Verified status
 
 - Accepted V36: `C:\Users\23000\Downloads\VELORA-V36.apk`; SHA256 `5B5939E2AA8C3994A85D3BD260A4BDEDFEEC4CBB4BBCC2AC19ADA76E83E72EF6`.
-- Local HEAD recorded: `d39b8debdcb96e6c6ef5b87e308722e5cd3e5d57`; working tree contains approved local changes; remote synchronization pending.
+- Previously verified V43E-C Git baseline: `4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7` (V43E-C), identical to remote main.
 - Full-batch readiness: 4 dedicated passed, 32 Cook Now tests passed (includes 4), earlier broader regression 381 passed; no failures/skips.
 - Menu presentation: 3 dedicated passed, 117 regression passed, 1 intentional screenshot skip; static analysis passed.
 - Normal modal lifecycle and authority-loss stale confirmation: 2 dedicated passed, 370 regression passed (includes 2), no failures/skips; static analysis passed. Direct tree removal with open modal and in-flight disposal remain unqualified.
@@ -162,7 +162,7 @@ The owner reported physical acceptance of V43E-A at 18/18. The retained V43EA te
 
 The local checkout includes the simplified Inventory heading and Ingredients/Menu tabs, one-serving catalog stock exceptions and full-screen Menu Details with a fixed preparation footer. Owner Edit, Deactivate and Activate are accessible from the top management menu. Locally verified with zero targeted analyzer diagnostics, 27 Inventory/Menu tests passed and 151 adjacent tests passed. Inspected phone and tablet Flutter fixture captures are recorded in [Progress](../PROGRESS.md). V43E-A.1 visual review and physical Android acceptance remain open.
 
-V43D remains locally stabilized and awaits physical acceptance. V43E-B Dashboard and navigation is locally qualified. V43F costing and category contracts await approval. V38 remains the earlier accepted checkpoint. The recorded V41 production and APK status above remains the release reference.
+V43D remains locally stabilized and awaits physical acceptance. V43E-B Dashboard and navigation is locally qualified. V43F costing and categories are locally verified. V38 remains the earlier accepted checkpoint. The recorded V41 production and APK status above remains the release reference.
 
 ## V43E-B Dashboard and floating navigation
 
@@ -202,7 +202,7 @@ V43E-B passed targeted local qualification and awaits V43E-C. V43E-A.1 remains l
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -214,7 +214,105 @@ V43E-B passed targeted local qualification and awaits V43E-C. V43E-A.1 remains l
 - Final accepted UI/UX lock: ACTIVE.
 - Accepted APK preservation: REQUIRED.
 - Documentation reconciliation: COMPLETED by this batch if verified.
-- GitHub synchronization: PENDING approval.
+- GitHub synchronization: COMPLETE for V43E-C (4b2e6a9).
 - AI improvement: NEXT after synchronization.
 - Production compatibility and final AI acceptance: PENDING.
 - Final production release: NOT COMPLETE.
+
+## AI Batch 01 status
+
+Implemented and locally verified (421 backend tests pass). Not deployed to the Worker, not physically accepted. Matching fixtures: precision 1.000 and recall 1.000 on 24 synthetic fixtures (baseline 0.833 / 0.455). Accepted APK unchanged. Repository: main at 4b2e6a9 matches remote; Smart Menu change is uncommitted.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- Forecast regression qualification completed locally.
+- AI Batch 01 and 02B GitHub synchronization remains pending.
+- Production Worker compatibility and physical AI acceptance remain pending.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- AI Batch 03 completed locally.
+- AI Batch 01 through 03 synchronization remains pending.
+- Real-business forecast accuracy and production AI acceptance remain unverified.
+## AI Batch 04B - Smart Prepare
+
+AI Batch 04A source inspection completed. AI Batch 04B locally verified: 11 targeted synthetic tests passed, adjacent regression passed and static analysis passed. Production deployment and physical acceptance remain pending.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+Batch 05B implemented locally. Targeted analysis, Smart Restock tests and adjacent regression commands passed. GitHub synchronization, APK integration and physical acceptance remain pending.
+
+## AI Batch 06B - Recipe Accuracy
+
+AI Batch 06B targeted spaghetti validation implemented locally. Baseline defect reproduced; 15 synthetic culinary fixtures and adjacent backend regression passed. Actual Groq quality and production compatibility remain pending.
+
+## AI Batch 06C - Complete Recipe Generation
+
+Batch 06C-R2 locally verified through syntax checks, targeted prompt contracts and adjacent backend regression. Previous attempt rolled back successfully. Live recipe accuracy and catalog compatibility remain unverified.
+
+## AI Batch 07C - Bilingual Photo Matching
+
+AI Batch 07C bilingual photo alias coverage verified locally through catalog integrity and existing thumbnail regression tests. Physical and live recipe acceptance remain pending.
+
+## AI Batch 08E - Memory Preview Validity
+
+AI Batch 08E memory preview freshness refinement verified locally through timestamp boundary, restoration and adjacent cache regression tests. Live and physical acceptance remain pending.
+
+## AI Batch 08F - Candidate Qualification
+
+AI Batch 08F: nine targeted candidate qualification tests passed. Three reuse scenarios and six bypass scenarios. Live API savings and physical acceptance remain pending.
+
+## AI Batch 08G - Rotation Lifecycle
+
+AI Batch 08G rotation retention and memory expiry regression passed locally. No live provider, deployment or Android acceptance performed.
+
+## AI Batch 08H - Fresh Preview Integrity
+
+AI Batch 08H: expired merged-preview regression, rotation regression and memory expiry regression passed locally. Persistent ingredient identity remains open.
+
+## Current checkpoint through V44A
+
+V01–V43E-C Core Development and UI/UX is the accepted baseline. AI Batches 01–09, V43F and V44A are locally verified, subject to their recorded limitations. This checkpoint authorizes a source synchronization only. Production deployment and physical acceptance for these changes remain pending.
+
+## AI Batch 09 - Quota and recovery qualification
+
+Batch 09 is locally qualified. 515 Node and 225 Flutter tests passed. No runtime change or live production qualification was required. Persistent cache ingredient identity remains open.
+
+## V43F - Menu category and costing
+
+V43F Menu categories and Owner-only costing are implemented and locally verified, with 266 Node tests and 358 Flutter tests passing and zero analysis issues. The Firestore Rules were checked through static source contracts. Production publication and physical acceptance remain pending.
+
+## V44A - Read-only dataset preview
+
+V44A desktop-hosted fixture qualification passed with 76 Flutter tests, zero targeted diagnostics and a standalone Kotlin compile against cached Android and Flutter dependencies. The Android file picker remains unverified on hardware. See Progress for scoped files and rollback. XLSX, semantic mapping and live import remain open.
+
+Persistent cache ingredient identity, live Rules behavior, and coordinated Worker/client compatibility remain unverified. V44B is next under separate authorization. V43G remains deferred until before authorized live import. The historical Batch 09 protected hash manifest was truncated; the fresh synchronization manifest is a new baseline.

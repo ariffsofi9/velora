@@ -1,4 +1,5 @@
 import 'package:velora/logic/inventory_quantity_display.dart';
+import '../../logic/inventory_quantity_codec.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import '../../services/android_pilot_policy.dart';
@@ -76,6 +77,8 @@ class _EditItemPageState extends State<EditItemPage> {
 
   static const _customCategory = 'Custom category…';
 
+  final _purchaseCost = GlobalKey<IngredientPurchaseCostFieldsState>();
+  Future<IngredientPurchaseCost?>? _initialCost;
   late final TextEditingController _nameController;
   late String _category;
   late String _photoReference;
@@ -101,6 +104,18 @@ class _EditItemPageState extends State<EditItemPage> {
   @override
   void initState() {
     super.initState();
+    final repository = widget.repository;
+    final workspace = widget.workspaceSession;
+    if (workspace?.isOwner == true &&
+        workspace?.isActive == true &&
+        repository != null &&
+        identical(repository.session, workspace) &&
+        widget.updater is HttpsWorkspaceInventory) {
+      _initialCost = repository
+          .readPurchaseCosts([widget.item.id])
+          .then((rates) => rates[widget.item.id]);
+      _initialCost?.ignore();
+    }
     _boundPolicy = _policy;
     _item = widget.item;
     _nameController = TextEditingController();
@@ -186,6 +201,17 @@ class _EditItemPageState extends State<EditItemPage> {
       }
     }
 
+    Map<String, Object>? cost;
+    try {
+      cost = _purchaseCost.currentState?.draft();
+    } on FormatException {
+      _showMessage(
+        Localizations.localeOf(context).languageCode == 'ms'
+            ? 'Masukkan kos dan kuantiti belian yang sah.'
+            : 'Enter a valid purchase cost and quantity.',
+      );
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() => _isSaving = true);
     try {
@@ -198,6 +224,7 @@ class _EditItemPageState extends State<EditItemPage> {
         unit: _item.unit,
         expiryDate: _expiryDate,
         imageUrl: imageUrl,
+        purchaseCost: cost,
       );
       if (_submissionFingerprint != draft.fingerprint ||
           _idempotencyKey == null) {
@@ -214,6 +241,7 @@ class _EditItemPageState extends State<EditItemPage> {
         unit: draft.unit,
         expiryDate: draft.expiryDate,
         imageUrl: draft.imageUrl,
+        purchaseCost: draft.purchaseCost,
       );
 
       final result = await updater.updateItem(request);
@@ -450,6 +478,15 @@ class _EditItemPageState extends State<EditItemPage> {
             ),
           ],
         ),
+        if (_initialCost != null &&
+            widget.workspaceSession?.isActive == true &&
+            widget.workspaceSession?.isOwner == true)
+          IngredientPurchaseCostFields(
+            key: _purchaseCost,
+            stockUnit: _item.unit,
+            enabled: _editable,
+            initial: _initialCost,
+          ),
         InventoryFormSection(
           title: (Localizations.localeOf(context).languageCode == 'ms'
               ? 'Maklumat Stok'

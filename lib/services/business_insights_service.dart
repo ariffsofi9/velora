@@ -583,6 +583,8 @@ class BusinessInsightsService {
 
       if (menu['cafeId'] != workspace.cafeId ||
           menu['configuration'] != 'registered' ||
+          !const [null, 'food', 'beverage'].contains(menu['categoryId']) ||
+          !const [null, 'per_serving'].contains(menu['sellingPriceBasis']) ||
           menu['state'] != mode ||
           id is! String ||
           id.isEmpty ||
@@ -1403,6 +1405,8 @@ class WorkspaceMenuCoordinator {
       'ingredientRequirements',
       'servingYield',
       'sellingPriceSen',
+      'categoryId',
+      'sellingPriceBasis',
     };
 
     if (!value.keys.every(allowed.contains)) {
@@ -1412,6 +1416,14 @@ class WorkspaceMenuCoordinator {
     final name = value['menuName'];
     final servings = value['servingYield'];
     final price = value['sellingPriceSen'];
+    final categoryId = value['categoryId'];
+    final priceBasis = value['sellingPriceBasis'];
+    if (!const [null, 'food', 'beverage'].contains(categoryId) ||
+        !const [null, 'per_serving'].contains(priceBasis)) {
+      throw const FormatException(
+        'Invalid Menu category or selling price basis.',
+      );
+    }
     final requirements = value['ingredientRequirements'];
 
     if (name is! String ||
@@ -1503,6 +1515,9 @@ class WorkspaceMenuCoordinator {
       'ingredientRequirements': validated,
       'servingYield': servings,
       'sellingPriceSen': price,
+      if (value.containsKey('categoryId')) 'categoryId': categoryId,
+      if (value.containsKey('sellingPriceBasis'))
+        'sellingPriceBasis': priceBasis,
     };
   }
 

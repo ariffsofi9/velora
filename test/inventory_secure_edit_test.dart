@@ -295,6 +295,39 @@ Future<void> _evidence(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets(
+    'Purchase cost distinguishes an explicit zero from missing input',
+    (tester) async {
+      final key = GlobalKey<IngredientPurchaseCostFieldsState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: IngredientPurchaseCostFields(
+              key: key,
+              stockUnit: 'L',
+              enabled: true,
+            ),
+          ),
+        ),
+      );
+      final fields = find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(TextField),
+      );
+      expect(key.currentState!.draft(), isNull);
+      await tester.enterText(fields.at(0), '0.00');
+      expect(() => key.currentState!.draft(), throwsFormatException);
+      await tester.enterText(fields.at(1), '1');
+      expect(key.currentState!.draft(), {
+        'amountSen': 0,
+        'quantity': '1',
+        'unit': 'L',
+      });
+      await tester.enterText(fields.at(0), '-1');
+      expect(() => key.currentState!.draft(), throwsFormatException);
+    },
+  );
+
   testWidgets('Workspace Menu R4 Owner confirmed mutation lifecycle', (
     tester,
   ) async {
@@ -390,7 +423,7 @@ void main() {
           expect(body['expectedVersion'], previous!['version']);
         }
 
-        // Accept only the existing request configuration shape.
+        // Validate the submitted configuration and lifecycle separately.
         // Validate the exact submitted values independently.
         if (operation == 'create' || operation == 'update') {
           final configuration = body['configuration'] is Map
@@ -408,6 +441,8 @@ void main() {
           );
 
           expect(configuration['servingYield'], 2);
+          expect(configuration['categoryId'], 'food');
+          expect(configuration['sellingPriceBasis'], 'per_serving');
 
           expect(configuration['ingredientRequirements'], [
             {'itemId': 'item-a', 'unit': 'L', 'quantity': '0.125'},
@@ -420,6 +455,8 @@ void main() {
             'state': 'active',
             'menuName': configuration['menuName'],
             'sellingPriceSen': configuration['sellingPriceSen'],
+            'categoryId': configuration['categoryId'],
+            'sellingPriceBasis': configuration['sellingPriceBasis'],
             'servingYield': configuration['servingYield'],
             'photoId': configuration['photoId'],
             'ingredientRequirements': configuration['ingredientRequirements'],
@@ -797,6 +834,11 @@ void main() {
       );
       await enter('Menu Name', 'Synthetic Soup');
       await enter('Selling Price (RM)', '5.5');
+      await tap(
+        find.byKey(const ValueKey('workspace-menu-category-field')),
+        'Category opened',
+      );
+      await tap(find.text('Food').hitTestable(), 'Food category selected');
       await enter('Serving Yield (1-20)', '2');
       await tap(find.text('Add Ingredient'), 'Manual ingredient picker opened');
       await tap(find.text('Milk (L)'), 'Manual ingredient selected');
@@ -986,6 +1028,8 @@ void main() {
                     'servingYield': 2,
                     'version': 1,
                     'photoId': row.$2,
+                    if (row.$3 != 'ghost')
+                      'categoryId': row.$3 == 'chocolate' ? 'food' : 'beverage',
                     'ingredientRequirements': [
                       {'itemId': row.$3, 'unit': 'g', 'quantity': '1'},
                       if (row.$2 == 'iced_latte')
@@ -1055,6 +1099,8 @@ void main() {
           'inventory-main-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
         );
         final inventory = tablet ? 'Bahan' : 'Ingredients';
+        final beverages = tablet ? 'Minuman' : 'Beverage';
+        final foods = tablet ? 'Makanan' : 'Food';
         final menuGrid = find.byKey(const ValueKey('workspace-menu-grid'));
         Finder category(String name) =>
             find.byKey(ValueKey(('menu-category', name)));
@@ -1139,9 +1185,9 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(tablet ? '8 menu' : '8 menus'), findsOneWidget);
-        expect(category('Dairy'), findsOneWidget);
-        expect(category('Pantry'), findsOneWidget);
-        expect(selected('Dairy'), isTrue);
+        expect(category(beverages), findsOneWidget);
+        expect(category(foods), findsOneWidget);
+        expect(selected(beverages), isTrue);
         final latte = find.byKey(const ValueKey(('menu-item', 'iced_latte')));
         final matcha = find.byKey(
           const ValueKey(('menu-item', 'matcha_latte')),
@@ -1166,9 +1212,9 @@ void main() {
           'menu-catalog-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
         );
 
-        await tester.tap(category('Pantry'));
+        await tester.tap(category(foods));
         await tester.pumpAndSettle();
-        expect(selected('Pantry'), isTrue);
+        expect(selected(foods), isTrue);
         await _evidence(
           tester,
           tablet ? 'menu-category-tablet' : 'menu-category-phone',
@@ -1178,9 +1224,9 @@ void main() {
         expect(pantryOffset, greaterThan(0));
         await tester.drag(menuGrid, Offset(0, pantryOffset + 30));
         await tester.pumpAndSettle();
-        expect(selected('Dairy'), isTrue);
+        expect(selected(beverages), isTrue);
 
-        await tester.tap(category('Pantry'));
+        await tester.tap(category(foods));
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(Tab, inventory));
         await tester.pumpAndSettle();
@@ -1192,7 +1238,7 @@ void main() {
 
         await tester.enterText(find.byType(TextField), 'Dairy');
         await tester.pumpAndSettle();
-        expect(category('Pantry'), findsNothing);
+        expect(category(foods), findsNothing);
         expect(find.text(tablet ? '3 menu' : '3 menus'), findsOneWidget);
         expect(find.text('Iced Latte'), findsOneWidget);
         await _evidence(
@@ -1222,9 +1268,9 @@ void main() {
           ...detailStock('Bakery'),
         ]);
         await tester.pumpAndSettle();
-        expect(category('Dairy'), findsNothing);
-        expect(category('Bakery'), findsOneWidget);
-        await tester.tap(category('Bakery'));
+        expect(category('Bakery'), findsNothing);
+        expect(category(beverages), findsOneWidget);
+        await tester.tap(category(beverages));
         await tester.pumpAndSettle();
         expect(
           find.descendant(of: latte, matching: find.byType(Text)),
@@ -1348,8 +1394,8 @@ void main() {
 
           await tester.tap(menuTab.hitTestable());
           await tester.pumpAndSettle();
-          expect(category('Bakery').hitTestable(), findsOneWidget);
-          await tester.tap(category('Bakery'));
+          expect(category(beverages).hitTestable(), findsOneWidget);
+          await tester.tap(category(beverages));
           await tester.pumpAndSettle();
           await tester.tap(latte.hitTestable());
           await tester.pumpAndSettle();
@@ -1619,6 +1665,50 @@ void main() {
           );
           expect(options, owner ? findsOneWidget : findsNothing);
           expect(find.text('Inactive'), findsNothing);
+
+          if (owner) {
+            const channel = MethodChannel('velora/dataset_preview');
+            final messenger = TestDefaultBinaryMessengerBinding
+                .instance
+                .defaultBinaryMessenger;
+            var picks = 0;
+            messenger.setMockMethodCallHandler(channel, (call) async {
+              expect(call.method, 'openCsv');
+              picks++;
+              return Uint8List.fromList(
+                utf8.encode(
+                  'ingredient,category,quantity,unit,expiry date\nMilk,Dairy,4,L,2030-01-02\n',
+                ),
+              );
+            });
+            addTearDown(
+              () => messenger.setMockMethodCallHandler(channel, null),
+            );
+            await tester.tap(options);
+            await advance('Menu options for dataset');
+            await tester.tap(
+              find.widgetWithText(PopupMenuItem<String>, 'Preview CSV dataset'),
+            );
+            await advance('Read-only dataset shown');
+            expect(picks, 1);
+            expect(find.text('Dataset preview'), findsOneWidget);
+            expect(find.text('Valid ingredients: 1'), findsOneWidget);
+            expect(find.text('Existing matches: 1'), findsOneWidget);
+            expect(
+              find.text('Read-only preview. No records will be imported.'),
+              findsOneWidget,
+            );
+            expect(find.text('Import'), findsNothing);
+            expect(engine.commits, 0);
+            await tester.tap(find.text('Close'));
+            await advance('Dataset closed');
+          } else {
+            expect(find.text('Preview CSV dataset'), findsNothing);
+            await expectLater(
+              repository.readItemsForDatasetPreview(),
+              throwsA(isA<WorkspaceInventoryDataException>()),
+            );
+          }
 
           await tester.tap(find.text('Synthetic Soup'));
           await advance('Menu details opened');

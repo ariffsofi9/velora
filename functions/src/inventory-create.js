@@ -1,5 +1,6 @@
 'use strict';
 const {mutationEpisode, assertMutationEpisode} = require('./mutation-episode');
+const {normalizePurchaseCost} = require('./inventory-stock');
 const {activeMembershipGeneration} = require('./membership-generation');
 
 const {createHash} = require('node:crypto');
@@ -13,6 +14,7 @@ const ALLOWED_FIELDS = new Set([
   'unit',
   'expiryDate',
   'imageUrl',
+  'purchaseCost',
 ]);
 const FORBIDDEN_AUTHORITY_FIELDS = new Set([
   'uid',
@@ -102,6 +104,8 @@ function validateInput(raw) {
     unit: raw.unit,
     expiryDate,
     imageUrl,
+    purchaseCost: Object.hasOwn(raw, 'purchaseCost')
+      ? normalizePurchaseCost(raw.purchaseCost, raw.unit, invalid) : undefined,
   };
 }
 
@@ -129,6 +133,7 @@ function payloadHash(input, episode) {
       unit: input.unit,
       expiryDate: input.expiryDate.toISOString(),
       imageUrl: input.imageUrl,
+      purchaseCost: input.purchaseCost,
     }), 'utf8')
     .digest('hex');
 }
@@ -195,7 +200,10 @@ async function createInventoryItem({auth, data, store, timestamp, toTimestamp}) 
   const input = validateInput(payload);
 
   return store.runTransaction(async (transaction) => {
-    const {cafeId, generation} = await resolveActiveMembership(transaction, uid);
+    const {cafeId, generation, role} = await resolveActiveMembership(transaction, uid);
+    if (input.purchaseCost !== undefined && role !== 'owner') {
+      throw new InventoryCreationError('permission-denied', 'Owner access required.');
+    }
     assertMutationEpisode(episode, cafeId, generation, InventoryCreationError);
     const hash = requestHash(uid, cafeId, input.idempotencyKey);
     const inputHash = payloadHash(input, episode);
@@ -220,6 +228,11 @@ async function createInventoryItem({auth, data, store, timestamp, toTimestamp}) 
 
     const now = timestamp();
     const expiryDate = toTimestamp(input.expiryDate);
+    if (input.purchaseCost !== undefined) {
+      transaction.create('cafes/' + cafeId + '/ingredient_cost_rates/' + itemId, {
+        schemaVersion: 1, cafeId, itemId, rate: input.purchaseCost, updatedAt: now, updatedBy: uid,
+      });
+    }
     transaction.create(itemPath, {
       cafeId,
       name: input.name,

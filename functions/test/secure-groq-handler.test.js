@@ -1212,6 +1212,61 @@ test('generation crossing a fixed quota boundary counts at persistence in the ne
   assert.equal(f.calls(), 1);
 });
 
+test('owner and staff contend for the twentieth committed success without double charging', async () => {
+  const f = fixture({historyEnabled: true, workspaceAttemptQuota: true});
+  const usagePath = 'ai_usage_workspaces/a';
+  const serverTime = Date.UTC(2026, 10, 6, 12);
+  const readQuota = (uid, cafeId = 'a') => f.q.inspectDailyQuota({
+    auth: f.auth(uid), expected: {...expected, expectedCafeId: cafeId},
+  });
+  assert.equal((await readQuota('owner-a')).remaining, 20);
+  f.provider(async () => new Response('invalid', {status: 200}));
+  const failed = await f.issue();
+  await assert.rejects(f.generate(failed.ticketId), code('data-loss'));
+  assert.equal((await readQuota('owner-a')).remaining, 20);
+  assert.equal(f.store.docs.get(usagePath).successWindowStartedAt, null);
+
+  f.store.put(usagePath, {...f.store.docs.get(usagePath),
+    successWindowStartedAt: serverTime, successWindowCount: 18,
+  });
+  f.provider(async () => response([{...recipe, title: 'Nineteenth dish'}]));
+  const nineteenth = await f.issue();
+  await f.generate(nineteenth.ticketId);
+  assert.equal((await readQuota('owner-a')).remaining, 1);
+  f.provider(async () => new Response('invalid', {status: 200}));
+  const invalid = await f.issue();
+  await assert.rejects(f.generate(invalid.ticketId), code('data-loss'));
+  assert.equal((await readQuota('a-staff-0')).remaining, 1);
+
+  const contenders = await Promise.all(['owner-a', 'a-staff-0'].map(async uid =>
+    ({uid, ...(await f.issue({}, uid))})));
+  const calls = f.calls();
+  f.provider(async () => response([{...recipe, title: 'Twentieth dish'}]));
+  const outcomes = await Promise.allSettled(contenders.map(({uid, ticketId}) =>
+    f.generate(ticketId, {}, uid)));
+  const index = outcomes.findIndex(outcome => outcome.status === 'fulfilled');
+  assert.notEqual(index, -1);
+  assert.equal(outcomes.filter(outcome => outcome.status === 'fulfilled').length, 1);
+  assert.equal(f.calls(), calls + 1);
+  assert.equal((await readQuota('owner-a')).remaining, 0);
+  assert.equal((await readQuota('b-staff-0', 'b')).remaining, 20);
+
+  const {uid, ticketId} = contenders[index];
+  const recover = () => f.handler({auth: f.auth(uid),
+    data: {...expected, operation: 'status', ticketId}});
+  assert.deepEqual(await recover(), outcomes[index].value);
+  assert.deepEqual(await recover(), outcomes[index].value);
+  await assert.rejects(f.issue(), code('resource-exhausted'));
+  assert.equal(f.calls(), calls + 1);
+  assert.equal(f.store.docs.get(usagePath).successWindowCount, 20);
+  f.advance(86400000 - 1);
+  assert.equal((await readQuota('owner-a')).remaining, 0);
+  f.advance(1);
+  assert.equal((await readQuota('owner-a')).remaining, 20);
+  f.advance(1);
+  assert.equal((await readQuota('owner-a')).remaining, 20);
+});
+
 test('fresh pantry aliases resolve only a unique eligible ID with exact required quantity', () => {
   const {normalizeProviderRecipe} = require('../src/recipe-validation');
   const stock = [
@@ -3360,6 +3415,51 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     }
   });
 
+  test('Smart Menu synthetic matching fixtures have zero false-positive automatic matches', () => {
+    const S = (id, name, unit, category) => ({cafeId: 'a', itemId: id, name, unit, ...(category ? {category} : {})});
+    const fixtures = [
+      // [inventory, proposed ingredient, expected itemId or null (Owner review)]
+      [[S('e', 'Eggs', 'pcs')], {name: 'Egg', quantity: 1, unit: 'pcs'}, 'e'],
+      [[S('w', 'Chicken Wings', 'kg')], {name: 'Kepak Ayam', quantity: 120, unit: 'g'}, 'w'],
+      [[S('m', 'Fresh Milk', 'L', 'Dairy')], {name: 'Susu Segar', quantity: 150, unit: 'ml'}, 'm'],
+      [[S('m', 'Susu', 'L')], {name: 'Milk', quantity: 150, unit: 'ml'}, 'm'],
+      [[S('m', 'Fresh Milk', 'L', 'Dairy')], {name: 'Milk', quantity: 150, unit: 'ml'}, 'm'],
+      [[S('m', 'Fresh Milk', 'L', 'Dairy')], {name: 'Susu', quantity: 150, unit: 'ml'}, 'm'],
+      [[S('m', 'Fresh Milk', 'L', 'Dairy'), S('c', 'Condensed Milk', 'L', 'Dairy')], {name: 'Milk', quantity: 100, unit: 'ml'}, 'm'],
+      [[S('f', 'Flour', 'kg', 'Other')], {name: 'Plain Flour', quantity: 200, unit: 'g'}, 'f'],
+      [[S('o', 'Cooking Oil', 'L', 'Other')], {name: 'Vegetable Oil', quantity: 30, unit: 'ml'}, 'o'],
+      [[S('r', 'Rice', 'kg', 'Other')], {name: 'White Rice', quantity: 150, unit: 'g'}, 'r'],
+      [[S('m', 'Fresh Milk', 'L', 'Dairy'), S('m2', 'Milk', 'L', 'Dairy')], {name: 'Milk', quantity: 100, unit: 'ml'}, null],
+      [[S('m', 'Fresh Milk', 'L', 'Dairy')], {name: 'Milk', quantity: 2, unit: 'pcs'}, null],
+      [[S('c', 'Condensed Milk', 'L', 'Dairy')], {name: 'Milk', quantity: 100, unit: 'ml'}, null],
+      [[S('c', 'Evaporated Milk', 'L', 'Dairy')], {name: 'Milk', quantity: 100, unit: 'ml'}, null],
+      [[S('c', 'Condensed Milk', 'L', 'Dairy')], {name: 'Fresh Milk', quantity: 100, unit: 'ml'}, null],
+      [[S('i', 'Instant Coffee', 'kg', 'Other')], {name: 'Coffee Beans', quantity: 18, unit: 'g'}, null],
+      [[S('b', 'Coffee Beans', 'kg', 'Other')], {name: 'Coffee', quantity: 18, unit: 'g'}, null],
+      [[S('s', 'Chocolate Syrup', 'ml', 'Other')], {name: 'Cocoa Powder', quantity: 20, unit: 'g'}, null],
+      [[S('rf', 'Rice Flour', 'kg', 'Other')], {name: 'Flour', quantity: 100, unit: 'g'}, null],
+      [[S('bs', 'Brown Sugar', 'kg', 'Other')], {name: 'Sugar', quantity: 10, unit: 'g'}, null],
+      [[S('c', 'Chicken', 'kg', 'Meat')], {name: 'Chicken Breast', quantity: 150, unit: 'g'}, null],
+      [[S('m', 'Fresh Milk', 'L', 'Meat')], {name: 'Milk', quantity: 100, unit: 'ml'}, null],
+      [[S('x', 'Salt', 'kg', 'Other')], {name: 'Milk', quantity: 100, unit: 'ml'}, null],
+    ];
+    let truePositive = 0;
+    let falsePositive = 0;
+    let expectedMatches = 0;
+    for (const [inventory, proposed, expected] of fixtures) {
+      const result = smart.validateSmartMenuOutput({ingredients: [proposed]}, context(inventory));
+      const matched = result.ingredients[0]?.itemId ?? null;
+      if (expected !== null) expectedMatches++;
+      if (matched !== null && matched === expected) truePositive++;
+      else if (matched !== null) falsePositive++;
+      // Anything not matched automatically stays visible for Owner review.
+      assert.equal(result.ingredients.length + result.missingIngredients.length, 1);
+    }
+    assert.equal(falsePositive, 0);
+    assert.equal(truePositive / (truePositive + falsePositive), 1);
+    assert.equal(truePositive, expectedMatches);
+  });
+
   test('Smart Menu rejects foreign, inactive and duplicate inventory identities', () => {
     for (const inventory of [
       [{...latteStock[0], cafeId: 'b'}],
@@ -3506,4 +3606,89 @@ test('Smart Menu accepts all-missing but rejects empty configuration', () => {
   assert.throws(() => validateSmartMenuOutput({
     ingredients: [],
   }, context));
+});
+
+test('AI Batch 06B spaghetti essential ingredient qualification', () => {
+  const {validateProviderDish} = require('../src/recipe-validation');
+
+  const fixtures = [
+    ['Spaghetti Carbonara', ['Spaghetti'], [], true],
+    ['Spaghetti Bolognese', ['Whole Wheat Spaghetti'], [], true],
+    ['Spaghetti Ayam', ['Spageti'], [], true],
+    ['SPAGHETTI CARBONARA', ['Spaghetti Pasta'], [], true],
+    ['Spaghetti Carbonara', ['Yellow Noodles'], [], false],
+    ['Spaghetti Bolognese', ['Penne'], [], false],
+    ['Spaghetti Ayam', ['Chicken Breast'], [], false],
+    ['Spaghetti Carbonara', ['Spaghetti Sauce'], [], false],
+    ['Spaghetti Carbonara', ['Spaghetti Squash'], [], false],
+    ['Spaghetti Carbonara', ['Chicken Breast'], ['Spaghetti'], true],
+    ['Spaghetti Carbonara', ['Chicken Breast'], ['Spaghetti Sauce'], false],
+    ['Creamy Chicken Pasta', ['Penne'], [], true],
+    ['Mee Goreng Ayam', ['Yellow Noodles'], [], true],
+    ['Char Kuey Teow', ['Flat Rice Noodles'], [], true],
+    ['Char Kuey Teow', ['Yellow Noodles'], [], false],
+  ];
+
+  for (const [title, names, missing, accepted] of fixtures) {
+    const items = names.map((name, index) => ({
+      id: `fixture-${index}`, name, unit: 'g', quantity: 1000,
+    }));
+
+    const candidate = {
+      title,
+      ingredients: items.map(item => ({
+        itemId: item.id, quantity: 100, unit: 'g',
+      })),
+      missingIngredients: missing.map(name => ({
+        name, quantity: 100, unit: 'g',
+      })),
+      steps: ['Prepare the listed ingredients.'],
+      whyRecommended: 'Synthetic culinary fixture.',
+    };
+
+    const validate = () => validateProviderDish(candidate, items);
+    const label = `${title}: ${names.join(', ')} / ${missing.join(', ')}`;
+
+    if (accepted) {
+      assert.doesNotThrow(validate, label);
+    } else {
+      assert.throws(validate, {
+        reason: 'dish-essential-ingredient',
+      }, label);
+    }
+  }
+});
+
+
+test('AI Batch 06C complete recipe generation contract', async () => {
+  const f = fixture({historyEnabled: true});
+  let capturedPrompt = '';
+
+  f.provider(async (_, request) => {
+    capturedPrompt = JSON.parse(request.body).messages[0].content;
+    return response();
+  });
+
+  const ticket = await f.issue();
+  await f.generate(ticket.ticketId);
+
+  const rules = [
+    'choose only the required ingredients',
+    'Evaluate the complete recipe as a coherent dish',
+    'Include every essential ingredient needed',
+    'Do not omit essential ingredients',
+    'Treat required missing ingredients explicitly',
+    'Do not force a minimum ingredient count',
+    'Do not use every available inventory item',
+    'Do not silently substitute a different ingredient identity',
+    'Every required ingredient must have a culinary purpose',
+    'one complete usable recipe',
+  ];
+
+  for (const rule of rules) {
+    assert.ok(capturedPrompt.includes(rule),
+      `Missing complete recipe rule: ${rule}`);
+  }
+
+  assert.equal(f.calls(), 1);
 });

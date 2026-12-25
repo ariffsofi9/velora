@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/inventory_item.dart';
+import '../logic/inventory_quantity_codec.dart';
 import '../services/workspace_session.dart';
 
 class WorkspaceInventoryDocument {
@@ -50,6 +51,9 @@ class FirestoreWorkspaceInventoryDataSource
             .get(const GetOptions(source: Source.server)),
       );
 
+  Future<DocumentSnapshot<Map<String, dynamic>>> _readCost(String path) =>
+      _firestore.doc(path).get(const GetOptions(source: Source.server));
+
   List<WorkspaceInventoryDocument> _documents(
     QuerySnapshot<Map<String, dynamic>> snapshot,
   ) {
@@ -75,6 +79,47 @@ class WorkspaceInventoryRepository {
   String get collectionPath {
     session.requireActive();
     return 'cafes/${session.cafeId}/inventory';
+  }
+
+  Future<Map<String, IngredientPurchaseCost>> readPurchaseCosts(
+    Iterable<String> itemIds,
+  ) async {
+    final dataSource = _dataSource;
+    if (!session.isActive ||
+        !session.isOwner ||
+        dataSource is! FirestoreWorkspaceInventoryDataSource) {
+      return const {};
+    }
+    final revision = session.authorityRevision;
+    final cafeId = session.cafeId;
+    final rows = await Future.wait(
+      itemIds.toSet().map((id) async {
+        final snapshot = await dataSource._readCost(
+          'cafes/$cafeId/ingredient_cost_rates/$id',
+        );
+        final data = snapshot.data();
+        if (snapshot.metadata.isFromCache ||
+            snapshot.metadata.hasPendingWrites ||
+            data == null ||
+            data['schemaVersion'] != 1 ||
+            data['itemId'] != id ||
+            data['cafeId'] != cafeId ||
+            data['rate'] == null) {
+          return null;
+        }
+        try {
+          return MapEntry(id, IngredientPurchaseCost.parse(data['rate']));
+        } on FormatException {
+          return null;
+        }
+      }),
+    );
+    if (!session.isActive ||
+        !session.isOwner ||
+        session.authorityRevision != revision) {
+      return const {};
+    }
+    return Map.fromEntries(rows.nonNulls);
   }
 
   Stream<List<InventoryItem>> watchItems() => _watch(false);
@@ -133,6 +178,20 @@ class WorkspaceInventoryRepository {
       };
       listen();
     });
+  }
+
+  Future<List<InventoryItem>> readItemsForDatasetPreview() async {
+    if (!session.isActive || !session.isOwner) {
+      throw const WorkspaceInventoryDataException();
+    }
+    final revision = session.authorityRevision;
+    final docs = await _dataSource.readCollection(collectionPath);
+    if (!session.isActive ||
+        !session.isOwner ||
+        session.authorityRevision != revision) {
+      throw const WorkspaceInventoryDataException();
+    }
+    return List.unmodifiable(_allItems(docs));
   }
 
   Future<List<InventoryItem>> getItems() async {

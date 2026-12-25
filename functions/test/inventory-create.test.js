@@ -228,3 +228,22 @@ test('transaction failure leaves no item or audit records', async () => {
     false,
   );
 });
+
+test('Owner purchase rate is created atomically and only in its private record', async () => {
+  const store = new MemoryStore(membershipSeed());
+  const data = {...validData, purchaseCost: {amountSen: 700, quantity: '1.000', unit: 'L'}};
+  await assert.rejects(invoke({data, store}), errorCode('permission-denied'));
+  for (const purchaseCost of [
+    {amountSen: -1, quantity: '1', unit: 'L'},
+    {amountSen: 1, quantity: '0', unit: 'L'},
+    {amountSen: 1, quantity: '1', unit: 'kg'},
+    {amountSen: 1, quantity: '0.01', unit: 'ml'},
+  ]) await assert.rejects(invoke({uid: 'owner-a', data: {...data, purchaseCost}, store}),
+    errorCode('invalid-argument'));
+  const created = await invoke({uid: 'owner-a', data, store});
+  assert.equal(created.created, true);
+  const rate = store.docs.get('cafes/cafe-a/ingredient_cost_rates/' + created.itemId);
+  assert.deepEqual(rate.rate, {amountSen: 700, quantity: '1', unit: 'L'});
+  assert.equal(Object.hasOwn(store.docs.get('cafes/cafe-a/inventory/' + created.itemId), 'purchaseCost'), false);
+  assert.equal((await invoke({uid: 'owner-a', data, store})).created, false);
+});

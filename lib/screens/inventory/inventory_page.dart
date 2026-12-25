@@ -5,14 +5,18 @@ import '../suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
 import '../../services/business_insights_service.dart';
 import '../../repositories/workspace_activity_repository.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
 import '../../core/animation/app_motion.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/inventory_item.dart';
 import '../../models/saved_recipe.dart';
 import '../../logic/recipe_stock_preview.dart';
+import '../../logic/dataset_preview.dart';
 import '../../logic/inventory_quantity_codec.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_inventory_movement_repository.dart';
@@ -882,6 +886,9 @@ class _InventoryPageState extends State<InventoryPage> {
                     ),
                     service: service,
                     watchIngredients: _watchVerifiedItems,
+                    readDatasetInventory:
+                        _repository.readItemsForDatasetPreview,
+                    readPurchaseCosts: _repository.readPurchaseCosts,
                     stock:
                         !_hasVerifiedContext || stock.hasError || !stock.hasData
                         ? null
@@ -1310,6 +1317,9 @@ class _WorkspaceMenuContent extends StatefulWidget {
   layout;
   final Map<String, InventoryItem>? stock;
   final Stream<List<InventoryItem>> Function() watchIngredients;
+  final Future<List<InventoryItem>> Function() readDatasetInventory;
+  final Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)
+  readPurchaseCosts;
   final SecureAiService? ai;
   final Future<void> Function()? registerIngredient;
   final Listenable? menuCreated;
@@ -1324,6 +1334,8 @@ class _WorkspaceMenuContent extends StatefulWidget {
     required this.layout,
     required this.stock,
     required this.watchIngredients,
+    required this.readDatasetInventory,
+    required this.readPurchaseCosts,
     this.ai,
     this.registerIngredient,
     this.menuCreated,
@@ -1338,6 +1350,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   final _search = TextEditingController();
   BusinessJson? _cursor;
   ValueNotifier<Map<String, InventoryItem>?>? _detailsStock;
+  bool _datasetOpening = false;
 
   bool _inactive = false;
   bool _started = false;
@@ -1839,7 +1852,15 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
     final revision = widget.service.workspace.authorityRevision;
     final catalog = InventoryCatalog.load(DefaultAssetBundle.of(context));
+    final costs = _owner
+        ? widget.readPurchaseCosts(
+            (menu['ingredientRequirements'] as List).map(
+              (row) => businessObject(row)['itemId'] as String,
+            ),
+          )
+        : null;
 
+    costs?.ignore();
     final stock = ValueNotifier(widget.stock);
     _detailsStock = stock;
     final workspace = widget.service.workspace;
@@ -1856,6 +1877,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                 : const [],
             hasStock: current && stock.value != null,
             owner: current && _owner,
+            costs: costs,
             manage: current && _manage,
           );
         },
@@ -1882,16 +1904,133 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
-  (int, String) _groupFor(Set<String> categories, int linked, int required) {
-    if (widget.stock == null) return (0, _text('All Menu', 'Semua Menu'));
-    if (linked != required || categories.isEmpty) {
-      return (3, _text('Unclassified', 'Tiada kategori'));
+  bool get _canPreviewDataset =>
+      _owner && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> _previewDataset() async {
+    if (!_canPreviewDataset || _datasetOpening) return;
+    final service = widget.service;
+    final workspace = service.workspace;
+    final revision = workspace.authorityRevision;
+    final bundle = DefaultAssetBundle.of(context);
+    bool current() =>
+        _current(revision) && _owner && identical(widget.service, service);
+    setState(() => _datasetOpening = true);
+    try {
+      final bytes = await const MethodChannel(
+        'velora/dataset_preview',
+      ).invokeMethod<Uint8List>('openCsv');
+      if (bytes == null || !current()) return;
+      if (bytes.isEmpty || bytes.length > DatasetPreview.maxBytes) {
+        throw const FormatException('size');
+      }
+      final inventory = await widget.readDatasetInventory();
+      if (!current()) return;
+      final menus = <({String name, int priceSen, String? priceBasis})>[];
+      for (final inactive in [false, true]) {
+        BusinessJson? cursor;
+        final seen = <String>{};
+        final cursors = <String>{};
+        do {
+          final page = await service.readWorkspaceMenus(
+            cursor: cursor,
+            inactive: inactive,
+          );
+          if (!current()) return;
+          for (final raw in page['menus'] as List) {
+            final menu = businessObject(raw);
+            if (!seen.add(menu['menuId'] as String) || seen.length > 1000) {
+              throw const FormatException('workspace');
+            }
+            menus.add((
+              name: menu['menuName'] as String,
+              priceSen: menu['sellingPriceSen'] as int,
+              priceBasis: menu['sellingPriceBasis'] as String?,
+            ));
+          }
+          final next = page['nextCursor'];
+          cursor = next == null ? null : businessObject(next);
+          if (cursor != null &&
+              (!cursors.add(cursor['menuId'] as String) ||
+                  cursors.length > 100)) {
+            throw const FormatException('workspace');
+          }
+        } while (cursor != null);
+      }
+      final catalog = await InventoryCatalog.load(bundle);
+      if (!current()) return;
+      final preview = DatasetPreview.read(
+        bytes,
+        inventory: inventory,
+        menus: menus,
+        catalog: catalog,
+      );
+      if (!mounted || !current()) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => ListenableBuilder(
+          listenable: workspace,
+          builder: (context, _) =>
+              _DatasetPreviewDialog(preview: current() ? preview : null),
+        ),
+      );
+    } on PlatformException catch (error) {
+      if (current()) {
+        if (error.code == 'type') {
+          _notice('Choose a CSV document.', 'Pilih dokumen CSV.');
+        } else if (error.code == 'size') {
+          _notice('The CSV exceeds 256 KiB.', 'CSV melebihi 256 KiB.');
+        } else {
+          _notice(
+            'The document could not be opened.',
+            'Dokumen tidak dapat dibuka.',
+          );
+        }
+      }
+    } on FormatException catch (error) {
+      if (current()) {
+        final message = switch (error.message) {
+          'size' => (
+            'Choose a nonempty CSV up to 256 KiB.',
+            'Pilih CSV sehingga 256 KiB yang tidak kosong.',
+          ),
+          'headers' => (
+            'Use distinct recognized CSV column headings.',
+            'Gunakan tajuk lajur CSV dikenali yang unik.',
+          ),
+          'rows' => (
+            'The CSV can contain at most 500 data rows.',
+            'CSV boleh mengandungi maksimum 500 baris data.',
+          ),
+          'columns' => (
+            'Use the same column count on every row, up to 24.',
+            'Gunakan bilangan lajur yang sama pada setiap baris, sehingga 24.',
+          ),
+          'workspace' => (
+            'The workspace menu list could not be checked completely.',
+            'Senarai menu ruang kerja tidak dapat disemak sepenuhnya.',
+          ),
+          _ => (
+            'Check the CSV encoding and quoted values.',
+            'Semak pengekodan CSV dan nilai berpetikan.',
+          ),
+        };
+        _notice(message.$1, message.$2);
+      }
+    } catch (_) {
+      if (current()) {
+        _notice('The preview is unavailable.', 'Pratonton tidak tersedia.');
+      }
+    } finally {
+      if (mounted) setState(() => _datasetOpening = false);
     }
-    if (categories.length > 1) {
-      return (2, _text('Mixed ingredients', 'Bahan campuran'));
-    }
-    return (1, categories.single);
   }
+
+  (int, String) _groupFor(Object? categoryId) => switch (categoryId) {
+    'beverage' => (1, _text('Beverage', 'Minuman')),
+    'food' => (2, _text('Food', 'Makanan')),
+    _ => (3, _text('Unclassified', 'Tiada kategori')),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -1905,7 +2044,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           ?widget.stock?[businessObject(row)['itemId']],
       ];
       final categories = linked.map((item) => item.category).toSet();
-      final group = _groupFor(categories, linked.length, requirements.length);
+      final group = _groupFor(menu['categoryId']);
       final name = (menu['menuName'] as String).toLowerCase();
       if (!name.contains(query) &&
           !group.$2.toLowerCase().contains(query) &&
@@ -1926,7 +2065,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             iconColor: colors.onSurfaceVariant,
             enabled: !_busy && !_loading,
             onSelected: (value) {
-              if (value == 'recover') {
+              if (value == 'dataset') {
+                unawaited(_previewDataset());
+              } else if (value == 'recover') {
                 unawaited(_recover());
               } else {
                 unawaited(_switchMode(value == 'inactive'));
@@ -1943,6 +2084,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                 checked: _inactive,
                 child: Text(_text('Inactive', 'Tidak aktif')),
               ),
+              if (_canPreviewDataset)
+                PopupMenuItem(
+                  value: 'dataset',
+                  enabled: !_datasetOpening,
+                  child: Text(
+                    _text('Preview CSV dataset', 'Pratonton dataset CSV'),
+                  ),
+                ),
               if (_manage)
                 PopupMenuItem(
                   value: 'recover',
@@ -2015,6 +2164,243 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       !_loaded || _failed
           ? null
           : _text('$count ${count == 1 ? 'menu' : 'menus'}', '$count menu'),
+    );
+  }
+}
+
+class _DatasetPreviewDialog extends StatelessWidget {
+  const _DatasetPreviewDialog({required this.preview});
+
+  final DatasetPreview? preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    String t(String en, String my) => ms ? my : en;
+    String field(ImportField value) => switch (value) {
+      ImportField.type => t('Record type', 'Jenis rekod'),
+      ImportField.ingredient => t('Ingredient name', 'Nama bahan'),
+      ImportField.menu => t('Menu name', 'Nama menu'),
+      ImportField.name => t('Name', 'Nama'),
+      ImportField.ingredientCategory => t(
+        'Ingredient category',
+        'Kategori bahan',
+      ),
+      ImportField.menuCategory => t('Menu category', 'Kategori menu'),
+      ImportField.category => t('Category', 'Kategori'),
+      ImportField.quantity => t('Stock quantity', 'Kuantiti stok'),
+      ImportField.unit => t('Stock unit', 'Unit stok'),
+      ImportField.expiry => t('Expiry date', 'Tarikh luput'),
+      ImportField.cost => t('Purchase cost', 'Kos belian'),
+      ImportField.purchaseQuantity => t('Purchase quantity', 'Kuantiti belian'),
+      ImportField.purchaseUnit => t('Purchase unit', 'Unit belian'),
+      ImportField.requirements => t(
+        'Ingredient requirements',
+        'Keperluan bahan',
+      ),
+      ImportField.yield => t('Serving yield', 'Jumlah hidangan'),
+      ImportField.price => t('Selling price', 'Harga jualan'),
+      ImportField.priceBasis => t('Price basis', 'Asas harga'),
+    };
+    String issue(ImportIssue value) => switch (value) {
+      ImportIssue.missing => t('Missing information', 'Maklumat tidak lengkap'),
+      ImportIssue.invalid => t(
+        'Invalid value or relationship',
+        'Nilai atau hubungan tidak sah',
+      ),
+      ImportIssue.duplicate => t(
+        'Duplicate dataset record',
+        'Rekod dataset pendua',
+      ),
+      ImportIssue.conflict => t('Conflicting values', 'Nilai bercanggah'),
+      ImportIssue.ambiguous => t(
+        'Ambiguous record or ingredient',
+        'Rekod atau bahan tidak jelas',
+      ),
+      ImportIssue.incompatible => t('Incompatible units', 'Unit tidak sepadan'),
+      ImportIssue.unresolved => t(
+        'Unresolved ingredient',
+        'Bahan belum dipadankan',
+      ),
+      ImportIssue.unconfirmed => t(
+        'Needs Owner confirmation',
+        'Perlu pengesahan Pemilik',
+      ),
+      ImportIssue.unsafe => t(
+        'Spreadsheet expression blocked',
+        'Ungkapan hamparan disekat',
+      ),
+    };
+    final data = preview;
+    return AlertDialog(
+      title: Text(t('Dataset preview', 'Pratonton dataset')),
+      content: data == null
+          ? Text(t('Workspace access changed.', 'Akses ruang kerja berubah.'))
+          : SizedBox(
+              width: 560,
+              height: MediaQuery.sizeOf(context).height * .55,
+              child: ListView.builder(
+                itemCount: data.rows.length + 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    int count(bool Function(ImportPreviewRow) match) =>
+                        data.rows.where(match).length;
+                    final metrics = [
+                      (t('Rows', 'Baris'), data.rows.length),
+                      (
+                        t('Valid ingredients', 'Bahan sah'),
+                        count(
+                          (row) =>
+                              row.kind == ImportKind.ingredient && row.valid,
+                        ),
+                      ),
+                      (
+                        t('Valid menus', 'Menu sah'),
+                        count(
+                          (row) => row.kind == ImportKind.menu && row.valid,
+                        ),
+                      ),
+                      (
+                        t('Existing matches', 'Padanan sedia ada'),
+                        count((row) => row.existing),
+                      ),
+                      (
+                        t('Duplicate rows', 'Baris pendua'),
+                        count(
+                          (row) => row.issues.contains(ImportIssue.duplicate),
+                        ),
+                      ),
+                      (
+                        t('Missing information', 'Maklumat tidak lengkap'),
+                        count(
+                          (row) => row.issues.contains(ImportIssue.missing),
+                        ),
+                      ),
+                      (
+                        t('Invalid records', 'Rekod tidak sah'),
+                        count((row) => !row.valid),
+                      ),
+                      (
+                        t('Owner review', 'Semakan Pemilik'),
+                        count((row) => row.review),
+                      ),
+                    ];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          t(
+                            'Read-only preview. No records will be imported.',
+                            'Pratonton baca sahaja. Tiada rekod akan diimport.',
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Wrap(
+                          spacing: AppSpacing.md,
+                          runSpacing: AppSpacing.xs,
+                          children: [
+                            for (final (label, value) in metrics)
+                              Text('$label: $value'),
+                          ],
+                        ),
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          title: Text(t('Detected columns', 'Lajur dikesan')),
+                          children: [
+                            for (var i = 0; i < data.headers.length; i++)
+                              ListTile(
+                                dense: true,
+                                title: Text(
+                                  data.headers[i],
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(switch (data.mapping[i]) {
+                                  final mapped? => field(mapped),
+                                  null => t('Unmapped', 'Tidak dipetakan'),
+                                }),
+                              ),
+                          ],
+                        ),
+                      ],
+                    );
+                  }
+                  final row = data.rows[index - 1];
+                  final names =
+                      [
+                            ImportField.ingredient,
+                            ImportField.menu,
+                            ImportField.name,
+                          ]
+                          .map((key) => row.values[key])
+                          .nonNulls
+                          .where((name) => name.isNotEmpty);
+                  final name = names.firstOrNull ?? t('Unnamed', 'Tanpa nama');
+                  final line = t('Row', 'Baris');
+                  final status = [
+                    if (row.existing) t('Existing match', 'Padanan sedia ada'),
+                    ...row.issues.map(issue),
+                    if (!row.review) t('Valid', 'Sah'),
+                  ].join(' ? ');
+                  return ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: Text(
+                      '$line ${row.number} ? $name',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(status),
+                    children: [
+                      if (row.kind == ImportKind.menu)
+                        ListTile(
+                          dense: true,
+                          title: Text(
+                            t('Preview category', 'Kategori pratonton'),
+                          ),
+                          subtitle: Text(switch (row.menuCategoryId) {
+                            'food' => t('Food', 'Makanan'),
+                            'beverage' => t('Beverage', 'Minuman'),
+                            _ => t('Unclassified', 'Tiada kategori'),
+                          }),
+                        ),
+                      if (row.kind == ImportKind.menu && row.priceSen != null)
+                        ListTile(
+                          dense: true,
+                          title: Text(businessMoneyLabel(row.priceSen!)),
+                          subtitle: Text(
+                            row.confirmedPerServing
+                                ? t('Per serving', 'Setiap hidangan')
+                                : t(
+                                    'Price basis unspecified',
+                                    'Asas harga belum ditetapkan',
+                                  ),
+                          ),
+                        ),
+                      if (row.kind == ImportKind.ingredient &&
+                          row.purchaseRate == null)
+                        ListTile(
+                          dense: true,
+                          title: Text(t('Purchase cost', 'Kos belian')),
+                          subtitle: Text(t('Unavailable', 'Tidak tersedia')),
+                        ),
+                      for (final entry in row.values.entries)
+                        if (entry.value.isNotEmpty)
+                          ListTile(
+                            dense: true,
+                            title: Text(field(entry.key)),
+                            subtitle: Text(entry.value),
+                          ),
+                    ],
+                  );
+                },
+              ),
+            ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(t('Close', 'Tutup')),
+        ),
+      ],
     );
   }
 }
@@ -2531,6 +2917,7 @@ class _WorkspaceMenuDetails extends StatefulWidget {
     required this.hasStock,
     required this.owner,
     required this.manage,
+    required this.costs,
   });
 
   final BusinessJson? menu;
@@ -2539,6 +2926,7 @@ class _WorkspaceMenuDetails extends StatefulWidget {
   final bool hasStock;
   final bool owner;
   final bool manage;
+  final Future<Map<String, IngredientPurchaseCost>>? costs;
 
   @override
   State<_WorkspaceMenuDetails> createState() => _WorkspaceMenuDetailsState();
@@ -2857,20 +3245,98 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
           readiness,
           key: const ValueKey('menu-details-readiness'),
         ),
+        _line(
+          _text('Selling price basis', 'Asas harga jualan'),
+          menu['sellingPriceBasis'] == 'per_serving'
+              ? _text('Per serving', 'Setiap hidangan')
+              : _text('Unspecified', 'Belum ditetapkan'),
+        ),
         if (widget.owner) ...[
           const SizedBox(height: AppSpacing.sm),
           const Divider(height: 1),
           const SizedBox(height: AppSpacing.md),
           Text(_text('Menu costing', 'Kos Menu'), style: text.titleMedium),
           const SizedBox(height: AppSpacing.xs),
-          _line(_text('Production cost', 'Kos pengeluaran'), unavailable),
-          _line(
-            _text('Est. gross profit', 'Anggaran untung kasar'),
-            unavailable,
-          ),
-          _line(_text('Profit margin', 'Margin untung'), unavailable),
+          _costEstimates(menu, servings, unavailable),
         ],
       ],
+    );
+  }
+
+  Widget _costEstimates(BusinessJson menu, int servings, String unavailable) {
+    return FutureBuilder<Map<String, IngredientPurchaseCost>>(
+      future: widget.costs,
+      builder: (context, snapshot) {
+        final rates = snapshot.data ?? const {};
+        final requirements = menu['ingredientRequirements'] as List;
+        final units = {
+          for (final ingredient in widget.ingredients)
+            if (ingredient.item case final item?) item.id: item.unit,
+        };
+        final cost = estimateMenuIngredientCost(
+          requirements: requirements.map((raw) {
+            final row = businessObject(raw);
+            final id = row['itemId'] as String;
+            return (
+              itemId: id,
+              unit: row['unit'] as String,
+              quantity: row['quantity'] as String,
+              stockUnit: units[id],
+            );
+          }),
+          rates: rates,
+          yield: servings,
+        );
+        final price = menu['sellingPriceBasis'] == 'per_serving'
+            ? menu['sellingPriceSen'] as int
+            : null;
+        final revenue = price == null ? null : price * servings;
+        final profit = price == null || cost == null
+            ? null
+            : price - cost.perServingSen;
+        final batchProfit = revenue == null || cost == null
+            ? null
+            : revenue - cost.batchSen;
+        final margin = price == null || price == 0 || profit == null
+            ? null
+            : menuGrossMarginLabel(profit, price);
+        String money(int? value) =>
+            value == null ? unavailable : businessMoneyLabel(value);
+        return Column(
+          children: [
+            _line(
+              _text('Ingredient cost per serving', 'Kos bahan setiap hidangan'),
+              money(cost?.perServingSen),
+            ),
+            _line(
+              _text('Batch ingredient cost', 'Kos bahan kelompok'),
+              money(cost?.batchSen),
+            ),
+            _line(
+              _text('Estimated batch revenue', 'Anggaran hasil kelompok'),
+              money(revenue),
+            ),
+            _line(
+              _text(
+                'Est. gross profit per serving',
+                'Anggaran untung kasar setiap hidangan',
+              ),
+              money(profit),
+            ),
+            _line(
+              _text(
+                'Est. batch gross profit',
+                'Anggaran untung kasar kelompok',
+              ),
+              money(batchProfit),
+            ),
+            _line(
+              _text('Profit margin', 'Margin untung'),
+              margin ?? unavailable,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -2980,8 +3446,8 @@ class _MenuCostAvailability extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Text(
               ms
-                  ? 'Kos bahan belum tersedia. Kos, anggaran untung kasar dan margin belum boleh dikira.'
-                  : 'Ingredient costs are unavailable. Cost, estimated gross profit and margin cannot be calculated.',
+                  ? 'Semak anggaran kos dan margin dalam Butiran Menu selepas disimpan.'
+                  : 'Review current cost and margin estimates in Menu Details after saving.',
             ),
           ],
         ),
@@ -3050,6 +3516,9 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
   late final TextEditingController _name;
   late final TextEditingController _price;
   late final TextEditingController _yield;
+  String? _categoryId;
+  bool _categoryEdited = false;
+  bool _pricePerServing = false;
 
   final Map<String, TextEditingController> _quantities = {};
   final Map<String, String> _units = {};
@@ -3094,6 +3563,9 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
 
     final menu = widget.menu;
     _photoId = menu?['photoId'] as String?;
+    _categoryId = menu?['categoryId'] as String?;
+    _pricePerServing =
+        menu == null || menu['sellingPriceBasis'] == 'per_serving';
     final price = menu?['sellingPriceSen'] as int? ?? 0;
 
     _name = TextEditingController(
@@ -3641,6 +4113,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     final configuration = <String, Object?>{
       'menuName': _name.text.trim(),
       'sellingPriceSen': businessMoneySen(_price.text),
+      if (_categoryEdited || _categoryId != null) 'categoryId': _categoryId,
+      if (_pricePerServing) 'sellingPriceBasis': 'per_serving',
       'servingYield': int.parse(_yield.text.trim()),
       'photoId': _photoId,
       'savedRecipeId': widget.menu?['savedRecipeId'],
@@ -3748,6 +4222,36 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         ),
                         _matchSection(),
                         const SizedBox(height: AppSpacing.md),
+                        DropdownButtonFormField<String>(
+                          key: const ValueKey('workspace-menu-category-field'),
+                          initialValue: _categoryId ?? '',
+                          decoration: InputDecoration(
+                            labelText: _text('Menu category', 'Kategori menu'),
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: '',
+                              child: Text(
+                                _text('Unclassified', 'Tiada kategori'),
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: 'food',
+                              child: Text(_text('Food', 'Makanan')),
+                            ),
+                            DropdownMenuItem(
+                              value: 'beverage',
+                              child: Text(_text('Beverage', 'Minuman')),
+                            ),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) => setState(() {
+                                  _categoryEdited = true;
+                                  _categoryId = value == '' ? null : value;
+                                }),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
                         TextFormField(
                           controller: _price,
                           validator: (value) {
@@ -3769,9 +4273,29 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                               'Selling Price (RM)',
                               'Harga Jualan (RM)',
                             ),
+                            helperText: _pricePerServing
+                                ? _text('Per serving', 'Setiap hidangan')
+                                : null,
                           ),
                         ),
                         const SizedBox(height: AppSpacing.md),
+                        if (widget.menu != null &&
+                            widget.menu?['sellingPriceBasis'] != 'per_serving')
+                          CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              _text(
+                                'Confirm this price is per serving',
+                                'Sahkan harga ini untuk setiap hidangan',
+                              ),
+                            ),
+                            value: _pricePerServing,
+                            onChanged: _saving
+                                ? null
+                                : (value) => setState(
+                                    () => _pricePerServing = value == true,
+                                  ),
+                          ),
                         TextFormField(
                           controller: _yield,
                           validator: (value) {

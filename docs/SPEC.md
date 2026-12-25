@@ -254,7 +254,7 @@ The Dashboard uses a compact 16sp semibold greeting, 12sp workspace label and un
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -271,3 +271,99 @@ The Dashboard uses a compact 16sp semibold greeting, 12sp workspace label and un
 - Planned functionality must not be described as implemented.
 - iOS remains cancelled; Web remains excluded from FYP release scope.
 - Chrome remains an internal preview environment only.
+
+## Smart Menu matching requirement
+
+Automatic ingredient linking must never substitute a different product (fresh versus condensed milk, coffee beans versus instant coffee, cocoa powder versus chocolate syrup). Acceptance criterion: zero false-positive automatic matches on the labelled fixtures; uncertain matches go to Owner review.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- Qualified existing forecast behavior without changing requirements.
+- Missing days are not automatically zero-demand observations.
+- Invalid or incomplete sales history must fail closed.
+- Forecast predictions must remain non-negative.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- Forecast evaluation must use identical chronological validation targets.
+- Compare MAE and RMSE with a naive baseline.
+- MAPE is reported only for mathematically valid positive actual values.
+- Evaluation results do not change production requirements.
+## AI Batch 04B - Smart Prepare
+
+Smart Prepare must distinguish forecast demand from stock-supported preparation. Round positive forecast demand upward to whole servings and cap by validated stock capacity. Exclude zero-demand forecast candidates. Retain configured-batch eligibility and no-forecast fallback. Missing, expired or unsupported stock must not qualify. Recommendations do not mutate stock.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+Smart Restock shall aggregate qualified next-day menu requirements, subtract usable stock once per ingredient, and present additional quantities in existing units. Invalid planning data falls back to the existing threshold recommendation. No automatic purchase or inventory mutation.
+
+## AI Batch 06B - Recipe Accuracy
+
+A fresh generated recipe explicitly named spaghetti shall include a recognized spaghetti pasta identity among its required ingredients. Sauce or squash alone does not qualify. Required missing spaghetti remains eligible under existing missing-ingredient rules.
+
+## AI Batch 06C - Complete Recipe Generation
+
+Generated recipes should include every essential ingredient, realistic quantities, coherent preparation and natural naming. Simple recipes remain valid. Missing ingredients must follow existing limits. Culinary completeness is prompt guidance, not a deterministic guarantee.
+
+## AI Batch 07C - Bilingual Photo Matching
+
+Recipe photo matching uses exact normalized catalog identities and reviewed aliases. Unknown or ambiguous dishes retain the existing fallback.
+
+## AI Batch 08E - Memory Preview Validity
+
+Discover cache restoration must reject future timestamps and previews aged 12 hours or more. Restoration must not renew the original timestamp. Existing read-only offline behavior is preserved.
+
+## AI Batch 08F - Candidate Qualification
+
+Cached candidate reuse requires compatible ingredient identity and current availability. Unknown inventory must not qualify a fresh candidate reuse.
+
+## AI Batch 08G - Rotation Lifecycle
+
+Qualified rotated previews must retain their original validity and must not receive a renewed 12-hour lifetime merely through reuse.
+
+## AI Batch 08H - Fresh Preview Integrity
+
+Expired previous previews must not prevent fresh generation retention or acquire renewed cache validity. Current recipe browsing remains available under existing authorization.
+
+## AI Batch 09 - Quota and recovery qualification
+
+The workspace allowance is 20 committed successes shared by Discover, Smart Menu and Smart Promote. The first persisted success starts the server-timed 24-hour window. Independent provider and ticket safeguards remain in force. Count one valid committed operation, even if the client loses the response. Cache reuse, empty or rejected results and receipt reads do not consume success quota.
+
+## V43F - Menu category and costing
+
+Use stable Food/Beverage IDs and display Unclassified for absent legacy categories, without inferred backfill. Owner purchase rates are integer MYR sen per a positive, exact compatible purchase quantity, with explicit zero distinct from unknown. Menu ingredients are per serving. Round exact serving and batch cost independently to the nearest sen, half up. Missing or incompatible rates leave total costs unavailable. Confirmed per-serving selling price supports batch revenue, per-serving and batch gross profit, and margin to two decimal places. Zero price leaves margin unavailable; negative estimated gross profit remains valid. Preserve legacy price basis, recorded sales snapshots, Stock/Cook Now behavior and read-only offline mode.
+
+## V44A - Read-only dataset preview
+
+Accept UTF-8 CSV with exact compatible quantities, ISO expiry dates and bounded input. Resolve ingredients and menus conservatively and flag duplicates, conflicts and missing relationships. Only verified Owners can view the import preview. Menu category IDs are food or beverage, with unconfirmed values Unclassified. Missing purchase costs remain unavailable and imported price basis requires explicit per-serving confirmation. No file data is sent to Groq and no database write is permitted in V44A.
+
+V44B owns actual data import and requires separate approval. XLSX requires an approved reader dependency. Groq-assisted dataset mapping requires an approved secure contract.

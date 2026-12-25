@@ -357,6 +357,10 @@ service cloud.firestore {
         allow create, update: if invItemWrite(itemId);
         allow delete: if false;
       }
+      match /ingredient_cost_rates/{itemId} {
+        allow get: if isOwner(cafeId);
+        allow list, create, update, delete: if false;
+      }
       match /inventory_movements/{movementId} {
         allow get, list: if invRead();
         allow create: if invMovementWrite(movementId);

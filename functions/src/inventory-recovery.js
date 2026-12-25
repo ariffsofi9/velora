@@ -48,11 +48,11 @@ function payloadDigest(operation, input, episode) {
   // recomputed on the server, never accepted as client claims or receipt paths.
   if (operation === 'create') return hash(JSON.stringify({episode, name: input.name,
     category: input.category, quantity: input.quantity, unit: input.unit,
-    expiryDate: input.expiryDate.toISOString(), imageUrl: input.imageUrl}));
+    expiryDate: input.expiryDate.toISOString(), imageUrl: input.imageUrl, purchaseCost: input.purchaseCost}));
   if (operation === 'update') {
     const changes = Object.fromEntries(Object.keys(input.changes).sort().map(key =>
       [key, key === 'expiryDate' ? input.changes[key].toISOString() : input.changes[key]]));
-    return hash(JSON.stringify({episode, itemId: input.itemId, expectedVersion: input.expectedVersion, changes}));
+    return hash(JSON.stringify({episode, itemId: input.itemId, expectedVersion: input.expectedVersion, changes, purchaseCost: input.purchaseCost}));
   }
   if (operation === 'adjust-stock') return hash(JSON.stringify({
       episode,
@@ -99,7 +99,7 @@ async function observe(tx, {operation, input, episode, uid, cafeId}) {
         !Array.isArray(activity.changedFields) || activity.changedFields.length > Object.keys(input.changes).length ||
         activity.changedFields.some((field, index, fields) => typeof field !== 'string' || !Object.hasOwn(input.changes, field) ||
           (index > 0 && fields[index - 1] >= field)) ||
-        (activity.updated ? activity.changedFields.length === 0 : activity.changedFields.length !== 0)) return null;
+        (activity.updated ? activity.changedFields.length === 0 && input.purchaseCost === undefined : activity.changedFields.length !== 0)) return null;
     return {cafeId, itemId, updated: activity.updated, version: activity.resultVersion};
   }
   if (operation === 'adjust-stock') {

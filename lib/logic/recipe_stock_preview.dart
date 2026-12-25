@@ -82,6 +82,203 @@ recipeStockOutPlan(
   return (ingredients: ingredients, requirements: requirements);
 }
 
+/// Read-only serving capacity using the same validated stock plan as Cook Now.
+/// Null means unavailable or unsupported data; zero means insufficient stock.
+/// This is a planning estimate, not a stock reservation or deduction.
+int? recipeServingCapacity(
+  SavedRecipeContent recipe,
+  Map<String, InventoryItem>? stock,
+  DateTime now,
+) {
+  if (stock == null ||
+      recipe.missingIngredients.isNotEmpty ||
+      recipe.ingredients.isEmpty ||
+      recipe.ingredients.length > 10) {
+    return null;
+  }
+
+  final ids = <String>{};
+  int? capacity;
+
+  try {
+    for (final ingredient in recipe.ingredients) {
+      if (!ids.add(ingredient.itemId)) return null;
+
+      final row = checkRecipeStock(
+        ingredient,
+        stock,
+        now,
+        allowUnitNormalization: true,
+      );
+
+      if (row.status != RecipeAvailability.available &&
+          row.status != RecipeAvailability.insufficient) {
+        return null;
+      }
+
+      final item = row.item;
+      if (item == null) return null;
+
+      if (item.expiryDate !=
+          InventoryBusinessDate.calendarDate(item.expiryDate)) {
+        return null;
+      }
+
+      final required = InventoryQuantityCodec.recipeRequirementBase(
+        ingredient.quantity.toString(),
+        ingredient.unit,
+        1,
+      );
+
+      final available = InventoryQuantityCodec.fromLegacyQuantity(
+        item.quantity,
+        item.unit,
+      );
+
+      final servings = available ~/ required;
+
+      if (capacity == null || servings < capacity) {
+        capacity = servings;
+      }
+    }
+    return capacity;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Limits a planning recommendation to whole servings supported by stock.
+/// Forecast values are rounded upward; this never changes Cook Now limits.
+int? recommendedPreparationServings(double? forecast, int? capacity) {
+  if (forecast == null ||
+      !forecast.isFinite ||
+      forecast < 0 ||
+      capacity == null ||
+      capacity < 0) {
+    return null;
+  }
+
+  if (forecast >= capacity) return capacity;
+  return forecast.ceil();
+}
+
+/// Read-only shortages for forecast demand across registered menus.
+/// Requirements are aggregated by inventory ID before subtracting stock.
+/// Null means the supplied planning data cannot be qualified.
+List<({InventoryItem item, int requiredBase, int shortageBase})>?
+forecastRestockShortages(
+  Iterable<({SavedRecipeContent recipe, double demand})> plans,
+  Map<String, InventoryItem> stock,
+  DateTime targetDate,
+) {
+  final totals = <String, BigInt>{};
+  final usable = <String, int>{};
+  final limit = BigInt.from(9007199254740991);
+
+  try {
+    for (final plan in plans) {
+      final demand = plan.demand;
+      final recipe = plan.recipe;
+
+      if (!demand.isFinite ||
+          demand < 0 ||
+          demand > 9007199254740991 ||
+          recipe.missingIngredients.isNotEmpty ||
+          recipe.ingredients.isEmpty ||
+          recipe.ingredients.length > 10) {
+        return null;
+      }
+
+      if (demand == 0) continue;
+
+      final servings = BigInt.from(demand.ceil());
+      final ids = <String>{};
+
+      for (final ingredient in recipe.ingredients) {
+        if (!ids.add(ingredient.itemId)) return null;
+
+        final row = checkRecipeStock(
+          ingredient,
+          stock,
+          targetDate,
+          allowUnitNormalization: true,
+        );
+
+        if (row.status != RecipeAvailability.available &&
+            row.status != RecipeAvailability.insufficient &&
+            row.status != RecipeAvailability.expired) {
+          return null;
+        }
+
+        final item = row.item;
+
+        if (item == null ||
+            item.isArchived ||
+            item.expiryDate !=
+                InventoryBusinessDate.calendarDate(item.expiryDate)) {
+          return null;
+        }
+
+        final required = InventoryQuantityCodec.recipeRequirementBase(
+          ingredient.quantity.toString(),
+          ingredient.unit,
+          1,
+        );
+
+        final available = InventoryQuantityCodec.fromLegacyQuantity(
+          item.quantity,
+          item.unit,
+        );
+
+        usable[item.id] = row.status == RecipeAvailability.expired
+            ? 0
+            : available;
+
+        final total =
+            (totals[item.id] ?? BigInt.zero) + BigInt.from(required) * servings;
+
+        if (total > limit) return null;
+
+        totals[item.id] = total;
+      }
+    }
+
+    final shortages =
+        <({InventoryItem item, int requiredBase, int shortageBase})>[];
+
+    for (final entry in totals.entries) {
+      final required = entry.value.toInt();
+      final shortage = required - usable[entry.key]!;
+
+      if (shortage <= 0) continue;
+
+      final item = stock[entry.key]!;
+
+      // Qualify the display quantity using the existing codec.
+      InventoryQuantityCodec.format(shortage, item.unit);
+
+      shortages.add((
+        item: item,
+        requiredBase: required,
+        shortageBase: shortage,
+      ));
+    }
+
+    // Compare relative shortages rather than incompatible physical units.
+    shortages.sort((a, b) {
+      final left = BigInt.from(a.shortageBase) * BigInt.from(b.requiredBase);
+      final right = BigInt.from(b.shortageBase) * BigInt.from(a.requiredBase);
+      final ratio = right.compareTo(left);
+
+      return ratio != 0 ? ratio : a.item.id.compareTo(b.item.id);
+    });
+
+    return shortages;
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Inventory rows whose values can change availability for this recipe.
 Map<String, ({String name, int quantity, String unit, DateTime expiry})>
 recipeInventoryState(

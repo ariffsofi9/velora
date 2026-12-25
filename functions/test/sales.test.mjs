@@ -1339,3 +1339,32 @@ test('registered menu persists without stock or sales and survives replay and ar
   assert.equal((await f.service.mutateMenu('owner-a', 'restore', {...restore, expectedVersion: 2})).version, 3);
   assert.equal(f.records.get('cafes/cafe-a/sales_events/' + event.eventId).unitPriceSen, 850);
 });
+
+test('persistent menu category and price basis survive recovery without changing legacy or sale snapshots', async () => {
+  const f = ledgerFixture();
+  await assert.rejects(f.service.mutateMenu('owner-a', 'create',
+    {...menuInput, categoryId: 'drink'}), {code: 'invalid-argument'});
+  await assert.rejects(f.service.mutateMenu('owner-a', 'create',
+    {...menuInput, sellingPriceBasis: 'per_batch'}), {code: 'invalid-argument'});
+  const configuration = {...menuInput, categoryId: 'beverage', sellingPriceBasis: 'per_serving'};
+  await assert.rejects(f.service.mutateMenu('staff-a', 'create', configuration),
+    {code: 'permission-denied'});
+  const created = await f.service.mutateMenu('owner-a', 'create', configuration);
+  assert.equal((await f.service.mutateMenu('owner-a', 'create', configuration)).replayed, true);
+  const get = () => f.service.readMenu('staff-a', 'get', {
+    menuId: created.menuId, expectedCafeId: 'cafe-a', expectedMembershipGeneration: 7,
+  });
+  assert.equal((await get()).menu.categoryId, 'beverage');
+  assert.equal((await get()).menu.sellingPriceBasis, 'per_serving');
+  const sale = await f.service.recordSale('staff-a', saleInput({menuId: created.menuId}));
+  const salePath = 'cafes/cafe-a/sales_events/' + sale.eventId;
+  const historical = structuredClone(f.records.get(salePath));
+
+  await f.service.mutateMenu('owner-a', 'update', {...menuInput,
+    menuId: created.menuId, expectedVersion: 1,
+    idempotencyKey: 'legacy-menu-update-001', sellingPriceSen: 1000,
+  });
+  assert.equal((await get()).menu.categoryId, 'beverage');
+  assert.equal((await get()).menu.sellingPriceBasis, null);
+  assert.deepEqual(f.records.get(salePath), historical);
+});

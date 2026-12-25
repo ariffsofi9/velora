@@ -10,7 +10,7 @@
     },
     {
       "asset": "assets/recipe_catalog/photos/beef_burger.webp",
-      "titles": ["Beef Burger"],
+      "titles": ["Beef Burger", "Burger Daging"],
       "source": "https://www.flickr.com/photos/panpacificvancouver/5962021070",
       "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
       "credit": "Pan Pacific"
@@ -59,7 +59,7 @@
     },
     {
       "asset": "assets/recipe_catalog/photos/chicken_burger.webp",
-      "titles": ["Chicken Burger"],
+      "titles": ["Chicken Burger", "Burger Ayam"],
       "source": "https://www.flickr.com/photos/mdid/5848169999",
       "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
       "credit": "David Pursehouse"
@@ -150,7 +150,7 @@
     },
     {
       "asset": "assets/recipe_catalog/photos/iced_latte.webp",
-      "titles": ["Iced Latte"],
+      "titles": ["Iced Latte", "Latte Ais"],
       "source": "https://www.flickr.com/photos/sisterwisdom/7646682542",
       "license": "CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)",
       "credit": "Annie Mueller"
@@ -164,7 +164,7 @@
     },
     {
       "asset": "assets/recipe_catalog/photos/mango_smoothie.webp",
-      "titles": ["Mango Smoothie"],
+      "titles": ["Mango Smoothie", "Smoothie Mangga"],
       "source": "https://www.flickr.com/photos/varintsai/3939990857",
       "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
       "credit": "Varin"
@@ -241,7 +241,7 @@
     },
     {
       "asset": "assets/recipe_catalog/photos/spaghetti_carbonara.webp",
-      "titles": ["Spaghetti Carbonara"],
+      "titles": ["Spaghetti Carbonara", "Spageti Carbonara"],
       "source": "https://www.flickr.com/photos/jeffreyww/13726596053",
       "license": "CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)",
       "credit": "jeffreyw"

@@ -87,6 +87,83 @@ class _ProbeTransport implements SecureAiTransport {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('AI Batch 08E preview validity boundaries', () {
+    final now = DateTime.utc(2026, 12, 26, 12);
+    final timestamp = now.millisecondsSinceEpoch;
+    final ttl = const Duration(hours: 12).inMilliseconds;
+
+    expect(SecureAiService.isFreshPreview(timestamp, now: now), isTrue);
+    expect(
+      SecureAiService.isFreshPreview(timestamp - ttl + 1, now: now),
+      isTrue,
+    );
+    expect(SecureAiService.isFreshPreview(timestamp - ttl, now: now), isFalse);
+    expect(
+      SecureAiService.isFreshPreview(timestamp - ttl - 1, now: now),
+      isFalse,
+    );
+    expect(SecureAiService.isFreshPreview(timestamp + 1, now: now), isFalse);
+  });
+
+  test('AI Batch 08E preserves persistent preview timestamp', () async {
+    SharedPreferences.setMockInitialValues({});
+    final current = session('preview-cache', 7);
+    final service = SecureAiService(
+      pilotPolicy: _normalPolicy,
+      currentSession: () => current,
+      cacheProjectId: 'velora-73222',
+    );
+    final generated = SecureAiResult.parse(result(), ticket, 1, isDemo: false);
+    final timestamp = DateTime.now()
+        .subtract(const Duration(hours: 11))
+        .millisecondsSinceEpoch;
+
+    await service.cacheSuccessfulResult(
+      current,
+      generated,
+      1,
+      locale: 'en',
+      storedAt: timestamp,
+    );
+
+    final first = await service.restoreCachedPreview(current, locale: 'en');
+    final second = await service.restoreCachedPreview(current, locale: 'en');
+
+    expect(first?.storedAt, timestamp);
+    expect(second?.storedAt, timestamp);
+    expect(second?.requested, 1);
+    expect(
+      (await service.restoreCached(
+        current,
+        locale: 'en',
+      ))?.result.recipes.single.title,
+      'Mock dish',
+    );
+    expect(await service.restoreCachedPreview(current, locale: 'ms'), isNull);
+
+    final prefs = await SharedPreferences.getInstance();
+    final key = prefs.getKeys().single;
+    final original = prefs.getString(key);
+
+    await service.cacheSuccessfulResult(
+      current,
+      generated,
+      1,
+      locale: 'en',
+      storedAt: timestamp - const Duration(hours: 12).inMilliseconds,
+    );
+    expect(prefs.getString(key), original);
+
+    final data = jsonDecode(original!) as Map<String, dynamic>;
+    data['storedAt'] = DateTime.now()
+        .subtract(const Duration(hours: 13))
+        .millisecondsSinceEpoch;
+    await prefs.setString(key, jsonEncode(data));
+
+    expect(await service.restoreCachedPreview(current, locale: 'en'), isNull);
+    expect(await service.restoreCached(current, locale: 'en'), isNull);
+  });
+
   test('persistent results are scoped and reject corrupted storage', () async {
     SharedPreferences.setMockInitialValues({});
     final original = session('cache-cafe', 7);

@@ -264,11 +264,11 @@ Existing Dashboard and Business Insights source are retained. Reuse business_ins
 
 V43E-A.1 uses one shared visible search field with the existing tab-specific controllers. The Menu heading count is derived from the same authorized and filtered groups rendered in the catalog. The count covers loaded pages and is withheld when the list is unavailable.
 
-The existing Inventory page owns the Ingredients/Menu tab controller and the verified inventory snapshot used by both panels. Menu continues to page through the existing workspace list route. The sidebar groups the loaded rows by verified linked Inventory category when all references resolve to one category, **Mixed ingredients** when they span categories, and **Unclassified** when a reference cannot be verified. **All Menu** is used when no verified stock snapshot is available. Grouping and search are client-only. Persistent menu categories would require an optional workspace-scoped category reference on each registered menu, an Owner-managed category identity and display name, and compatible Menu list, mutation and receipt handling for existing uncategorized records. This contract is pending approval. Scroll offsets are derived from the responsive grid and the sidebar selection follows the visible section.
+Before V43F, the existing Inventory page owned the Ingredients/Menu tab controller and verified inventory snapshot used by both panels. Menu paged through the existing workspace list route. The sidebar grouped the loaded rows by verified linked Inventory category when all references resolve to one category, **Mixed ingredients** when they span categories, and **Unclassified** when a reference cannot be verified. **All Menu** is used when no verified stock snapshot is available. Grouping and search are client-only. Persistent menu categories would require an optional workspace-scoped category reference on each registered menu, an Owner-managed category identity and display name, and compatible Menu list, mutation and receipt handling for existing uncategorized records. This contract is pending approval. Scroll offsets are derived from the responsive grid and the sidebar selection follows the visible section.
 
 The V43E-A catalog uses the shared stock preview for one serving. Missing, expired or insufficient usable stock maps to red Out of stock. Unreliable stock maps to Stock unavailable. Configured batch readiness is evaluated in Details and preparation. Variable row extents include the exception only where a row needs it, and category navigation uses the same extents. Details uses a full-screen Material route within the same Inventory source and updates from the shared stock snapshot. Its compact title follows the measured scroll viewport boundary. A separate Scaffold footer reserves its own space, while Owner actions return an existing route result through the top management menu. The route and caller both check current workspace authority. The existing Cook Now path remains the sole deduction path. Menu writes and receipt observation use WorkspaceMenuCoordinator. Smart Menu uses V42 same-ticket recovery and atomic admission.
 
-Inventory items and stock movements carry no ingredient price or purchase cost basis. The existing sales event unitCostSen is a nullable sale-time snapshot and cannot supply ingredient costs. Registered menus persist a stored sellingPriceSen and a serving yield but the current contract does not designate the price as per serving or per batch. Consequently no batch cost, per-serving cost, gross profit or margin can be derived. An approved costing contract needs an exact sen amount and positive quantity/unit basis, a policy for rate changes and rounding, a price basis and an Owner-authorized read/write boundary outside Staff-readable inventory documents. Keep historical sales receipts unchanged.
+Before V43F, there was no ingredient purchase rate. Inventory items and stock movements continue to carry no purchase cost fields. The existing sales event unitCostSen is a nullable sale-time snapshot and cannot supply ingredient costs. Registered menus persist a stored sellingPriceSen and a serving yield but the current contract does not designate the price as per serving or per batch. Consequently no batch cost, per-serving cost, gross profit or margin can be derived. An approved costing contract needs an exact sen amount and positive quantity/unit basis, a policy for rate changes and rounding, a price basis and an Owner-authorized read/write boundary outside Staff-readable inventory documents. Keep historical sales receipts unchanged.
 
 ## V43D Dashboard integration boundary
 
@@ -310,7 +310,7 @@ Dashboard retains its existing state, calculations and callbacks. Home retains t
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -328,3 +328,101 @@ Dashboard retains its existing state, calculations and callbacks. Home retains t
 - Antigravity is a development tool, not a runtime AI provider.
 - Production Worker compatibility remains subject to verification.
 - Future costing, category and dataset contracts require approval.
+
+## Smart Menu matching (AI Batch 01)
+
+Groq receives only the dish name. The Worker matches proposed ingredients deterministically: exact normalized names, catalog bilingual names, then a reviewed synonym table whose terms must be a listed alias of exactly one catalog item. Matches also require a single candidate, a compatible unit dimension and, for reviewed synonyms, a compatible catalog category when the inventory item carries one. Everything else is returned in missingIngredients, which the existing Owner review links or registers. Response contract unchanged.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- Forecasting remains local deterministic/statistical computation.
+- Verified current-month input, minimum observations, reversals, chronological validation and seven-day horizon.
+- Zero-quantity events remain invalid under the current sales contract.
+- Genuine zero-demand observations and public MAPE-zero coverage remain unresolved.
+- No architecture or production algorithm changes.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- Test-only reference predictors mirror the existing contiguous-day evaluation behavior.
+- Naive last-value is a comparison baseline only.
+- Pooled RMSE is derived from combined squared errors, not an average of individual RMSE values.
+- Production model selection remains Moving Average versus Linear Regression.
+- Genuine zero-demand and multi-month history remain unresolved.
+## AI Batch 04B - Smart Prepare
+
+MODIFY Dashboard Prepare recommendation in lib/screens/dashboard/dashboard_page.dart. ADD read-only recipeServingCapacity and recommendedPreparationServings to lib/logic/recipe_stock_preview.dart. Capacity is the minimum whole-serving capacity across validated ingredients. Existing per-serving quantity contract, unit codec, expiry exclusion and stock plan are reused. No database, backend or API change.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+Dashboard combines existing demand forecasts with forecastRestockShortages in recipe_stock_preview.dart. Exact base-unit requirements are aggregated by inventory ID, expired stock is excluded, and shortages are ranked by relative unmet demand. No new storage or provider calls.
+
+## AI Batch 06B - Recipe Accuracy
+
+MODIFY validateProviderDish in recipe-validation.js. Recognized spaghetti ingredient identities are checked against required inventory and missing ingredients. Existing fresh-provider call path and stored recipe validation remain unchanged.
+
+## AI Batch 06C - Complete Recipe Generation
+
+ADD complete-dish guidance to the existing Groq prompt in functions/src/secure-groq-handler.js. KEEP every original prompt instruction, deterministic validator, model, schema, endpoint, quota and storage contract. The first Batch 06C attempt was rolled back because replacing prompt wording broke an existing assertion.
+
+## AI Batch 07C - Bilingual Photo Matching
+
+MODIFY assets/recipe_catalog/recipes.json by adding five bilingual aliases. KEEP existing matching engine, assets, attribution, fallback and storage architecture.
+
+## AI Batch 08E - Memory Preview Validity
+
+MODIFY secure_ai_service.dart and secure_ai_suggestions.dart. ADD timestamp-aware preview restoration while retaining the existing Dashboard restoreCached return contract. Persistent schema and key remain unchanged. Rotated or unqualified merged previews do not refresh the memory cache timestamp.
+
+## AI Batch 08F - Candidate Qualification
+
+Existing candidate selection reuses unchanged or sufficient stock and bypasses cached candidates for insufficient, renamed, expired, removed, incompatible-unit or unknown inventory. No production source changes in Batch 08F.
+
+## AI Batch 08G - Rotation Lifecycle
+
+MODIFY lib/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart. Rotated memory previews reuse the original candidate timestamp and preserve the oldest qualified merged-preview timestamp. Existing persistent schema, Dashboard API and candidate selection remain unchanged.
+
+## AI Batch 08H - Fresh Preview Integrity
+
+MODIFY fresh memory preview retention. Preserve current browsing while storing only the fresh result when merged-preview validity is expired or unavailable. Existing persistent schema, candidate selection and Dashboard API remain unchanged.
+
+## AI Batch 09 - Quota and recovery qualification
+
+The canonical Worker checks capacity in atomic admission. One committed success is counted with persisted history or a bound purpose receipt. Discover, Smart Menu and Smart Promote share 20 successes per workspace. The first persisted success starts a server-timed 24-hour window. Legacy accounting remains compatibility code. Malaysia calendar time governs the separate provider-attempt safeguard; the former Malaysia calendar success reset is superseded.
+
+## V43F - Menu category and costing
+
+V43F uses optional categoryId (food or beverage, with null/absence Unclassified) and sellingPriceBasis (per_serving or unspecified) on existing registered Menu records. Legacy mutation hashes retain their original shape; an older writer that changes a confirmed amount without its basis clears confirmation. Owner rates live at cafes/{cafeId}/ingredient_cost_rates/{itemId}, with schemaVersion, cafeId, itemId, rate, updatedAt and updatedBy. The rate holds amountSen, quantity and unit. Existing Inventory create/update writes the rate within the item transaction and includes its normalized intent in the receipt digest. An explicit removal stores rate null. Firestore permits verified Owner document gets and denies client list/write. Existing receipts expose only mutation status. Exact rational cost totals use the shared unit codec and round once per displayed serving or batch. Sales events and historical cost snapshots are untouched.
+
+## V44A - Read-only dataset preview
+
+V44A opens an Android system document URI through an internal Flutter channel and reads bounded bytes without retaining URI access. Dart parses strict UTF-8 CSV in memory, detects English/Malay headers, and compares them against fresh Owner-authorized inventory reads and existing active/archived Menu list pages. Canonical bilingual catalog names participate in compatible-unit matching; broader aliases trigger review. The preview has no mutation or AI dependency. Fail closed on incomplete workspace lookup or changed authority. V43F private rates and historical sales remain untouched.
+
+Physical Android picker acceptance, live Firestore Rules behavior, and coordinated Worker/client compatibility remain unverified. Persistent cache ingredient identity is open.

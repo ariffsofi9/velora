@@ -1,5 +1,6 @@
 'use strict';
 const {mutationEpisode, assertMutationEpisode} = require('./mutation-episode');
+const {normalizePurchaseCost, sameRecipeStockUnit} = require('./inventory-stock');
 const {activeMembershipGeneration} = require('./membership-generation');
 
 const {createHash} = require('node:crypto');
@@ -11,6 +12,7 @@ const EDITABLE_FIELDS = new Set([
   'unit',
   'expiryDate',
   'imageUrl',
+  'purchaseCost',
 ]);
 const REQUIRED_FIELDS = new Set([
   'idempotencyKey',
@@ -132,7 +134,9 @@ function validateInput(raw) {
   if (Object.hasOwn(raw, 'imageUrl')) {
     changes.imageUrl = cleanImageUrl(raw.imageUrl);
   }
-  if (Object.keys(changes).length === 0) {
+  const purchaseCost = Object.hasOwn(raw, 'purchaseCost')
+    ? normalizePurchaseCost(raw.purchaseCost, raw.unit, invalid, true) : undefined;
+  if (Object.keys(changes).length === 0 && purchaseCost === undefined) {
     invalid('At least one editable field is required.');
   }
 
@@ -141,6 +145,7 @@ function validateInput(raw) {
     itemId: raw.itemId,
     expectedVersion: raw.expectedVersion,
     changes,
+    purchaseCost,
   };
 }
 
@@ -196,7 +201,7 @@ async function resolveActiveMembership(transaction, uid) {
       'Workspace ownership is inconsistent.',
     );
   }
-  return {cafeId, generation: activeMembershipGeneration(mapping, member, uid, cafeId, ownerUid)};
+  return {cafeId, role: member.role, generation: activeMembershipGeneration(mapping, member, uid, cafeId, ownerUid)};
 }
 
 function hash(value) {
@@ -233,7 +238,10 @@ async function updateInventoryItem({auth, data, store, timestamp, toTimestamp}) 
   const input = validateInput(payload);
 
   return store.runTransaction(async (transaction) => {
-    const {cafeId, generation} = await resolveActiveMembership(transaction, uid);
+    const {cafeId, generation, role} = await resolveActiveMembership(transaction, uid);
+    if (input.purchaseCost !== undefined && role !== 'owner') {
+      throw new InventoryUpdateError('permission-denied', 'Owner access required.');
+    }
     assertMutationEpisode(episode, cafeId, generation, InventoryUpdateError);
     const requestHash = hash(`${uid}\u0000${cafeId}\u0000${input.idempotencyKey}`);
     const inputHash = hash(JSON.stringify({
@@ -241,6 +249,7 @@ async function updateInventoryItem({auth, data, store, timestamp, toTimestamp}) 
       itemId: input.itemId,
       expectedVersion: input.expectedVersion,
       changes: normalizedChanges(input.changes),
+      purchaseCost: input.purchaseCost,
     }));
     const activityId = `inventory_update_${requestHash}`;
     const activityPath = `cafes/${cafeId}/activities/${activityId}`;
@@ -297,12 +306,32 @@ async function updateInventoryItem({auth, data, store, timestamp, toTimestamp}) 
     for (const [key, value] of Object.entries(input.changes)) {
       if (comparable(item[key]) !== comparable(value)) changes[key] = value;
     }
-    const updated = Object.keys(changes).length > 0;
+    let existingCost;
+    let costChanged = false;
+    const costPath = 'cafes/' + cafeId + '/ingredient_cost_rates/' + input.itemId;
+    if (input.purchaseCost !== undefined) {
+      if (input.purchaseCost !== null &&
+          !sameRecipeStockUnit(input.purchaseCost.unit, changes.unit ?? item.unit)) {
+        invalid('Incompatible ingredient purchase unit.');
+      }
+      existingCost = await transaction.get(costPath);
+      const previous = existingCost?.rate ?? null;
+      const next = input.purchaseCost;
+      costChanged = previous?.amountSen !== next?.amountSen ||
+        previous?.quantity !== next?.quantity || previous?.unit !== next?.unit;
+    }
+    const updated = Object.keys(changes).length > 0 || costChanged;
     const resultVersion = updated ? currentVersion + 1 : currentVersion;
     if (!Number.isSafeInteger(resultVersion)) {
       throw new InventoryUpdateError('failed-precondition', 'Inventory item version cannot advance safely.');
     }
     const now = timestamp();
+    if (costChanged) {
+      const cost = {schemaVersion: 1, cafeId, itemId: input.itemId,
+        rate: input.purchaseCost, updatedAt: now, updatedBy: uid};
+      if (existingCost) transaction.update(costPath, cost);
+      else transaction.create(costPath, cost);
+    }
     if (updated) {
       const persistedChanges = {...changes};
       if (changes.expiryDate) {

@@ -165,7 +165,7 @@ Review the updated header screenshots and confirm V43E-A.1 on phone and tablet a
 
 - Review the phone and tablet Flutter screenshots recorded in [Progress](PROGRESS.md). Keep V43E-A.1 visual approval and physical Android qualification open for the revised header and its Owner/Staff controls.
 - Keep V43D Dashboard and bottom navigation locked. V43E-B is locally qualified for Dashboard and floating navigation.
-- Obtain V43F approval for the costing and persistent category contracts before implementation. Preserve the current unavailable costing state and derived categories.
+- V43F implementation is locally verified. Confirm production compatibility and physical acceptance.
 - Keep Git synchronization, deployment and APK release subject to separate approval.
 
 ## V43E-B Dashboard and floating navigation
@@ -204,7 +204,7 @@ Review the consolidated V43E-A.1 and V43E-B presentation for V43E-C before start
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -218,11 +218,115 @@ Review the consolidated V43E-A.1 and V43E-B presentation for V43E-C before start
 - [x] Final accepted UI/UX lock.
 - [x] Acceptance documentation update, subject to batch verification.
 - [ ] Approved GitHub commit and push.
-- [ ] Antigravity AI development preparation.
+- [x] Close the historical Antigravity workflow. Pure PowerShell through VS Code Terminal is the default.
 - [ ] Approved AI accuracy and recommendation improvements.
-- [ ] Menu category and costing contract approval.
+- [x] Menu category and costing contract approval.
 - [ ] Selective Firebase cleanup approval and verification.
 - [ ] Intelligent Dataset Import.
 - [ ] Predictive Demand and Business Decision Intelligence.
 - [ ] Final AI integration and production qualification.
 - [ ] Final release and FYP handover.
+
+## AI Batch 01 tasks
+
+- DONE (local): Smart Menu generic-to-specific matching with zero false-positive automatic matches in labelled fixtures.
+- PENDING: Worker deployment qualification (separate approval); physical Smart Menu verification; forecast baseline and tests; deterministic Smart Prepare/Restock allocation (next batches, not approved).
+- V43F is locally verified. Dataset import contracts remain pending.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- [x] AI Batch 02A forecast source inspection.
+- [x] AI Batch 02B forecast regression qualification.
+- [ ] AI Batch 03 naive baseline evaluation.
+- [ ] Resolve zero-demand representation and monthly history limitations in an approved future batch.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- [x] AI Batch 02B forecast regression qualification.
+- [x] AI Batch 03 synthetic baseline evaluation.
+- [ ] AI Batch 04 Smart Prepare logic.
+- [ ] Future real-business forecast evaluation.
+- [ ] Approved multi-month and genuine zero-demand contracts.
+## AI Batch 04B - Smart Prepare
+
+Completed locally: Smart Prepare inspection, stock-capacity calculation, forecast cap, bilingual recommendation and targeted regression. Next: Smart Restock. Pending: actual workspace evaluation, physical acceptance and authorized GitHub synchronization.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+Batch 05B local Dashboard Restock qualification completed. Pending: dedicated Dashboard integration tests, live workspace verification, device acceptance and consolidated GitHub synchronization. Next development batch: AI Batch 06.
+
+## AI Batch 06B - Recipe Accuracy
+
+Completed: targeted spaghetti identity qualification. Pending: catalog alias coverage, representative live semantic evaluation, deployment and physical acceptance. No model training or live quality improvement is claimed.
+
+## AI Batch 06C - Complete Recipe Generation
+
+Completed locally: Batch 06C-R2 prompt refinement and regression recovery. Pending: catalog compatibility, representative live recipe evaluation, deployment and physical acceptance.
+
+## AI Batch 07C - Bilingual Photo Matching
+
+Completed locally: targeted bilingual photo alias refinement. Pending: representative live photo accuracy and Android acceptance.
+
+## AI Batch 08E - Memory Preview Validity
+
+Completed locally: memory preview TTL refinement. Pending: persistent ingredient identity, candidate timestamp lifecycle and final cache efficiency evaluation.
+
+## AI Batch 08F - Candidate Qualification
+
+Completed: candidate inventory revalidation qualification. Pending: persistent identity, rotation timestamp lifecycle and final cache closure.
+
+## AI Batch 08G - Rotation Lifecycle
+
+Completed locally: qualified rotation preview retention and timestamp preservation. Pending: persistent ingredient identity, expired merged-preview qualification and quota/recovery verification.
+
+## AI Batch 08H - Fresh Preview Integrity
+
+Completed locally: fresh preview retention after expired previous preview. Pending: persistent ingredient identity, production acceptance and quota/recovery.
+
+## AI Batch 09 - Quota and recovery qualification
+
+Batch 09 local quota qualification is complete. Keep persistent cache ingredient identity, live verification and deployment open. Continue category and costing under the independently approved V43F contract.
+
+## V43F - Menu category and costing
+
+V43F implementation and local regression are complete. Keep Rules runtime checks, coordinated Worker/Rules/client release, physical acceptance, Git synchronization and V43G cleanup open. Persistent cache ingredient identity remains pending.
+
+## V44A - Read-only dataset preview
+
+V44A local preview is complete. Keep Android device verification, approved XLSX dependency selection, secure semantic mapping, V44B Owner-confirmed import and V43G cleanup pending. Preserve the distinct V43F and AI Foundation release gates.
+
+## Next after the through-V44A checkpoint
+
+- Obtain separate authorization for V44B execution. V43G cleanup is deferred until before authorized live import.
+- Resolve persistent cache ingredient identity. Approve an XLSX reader and a secure Groq mapping contract separately.
+- Qualify live Firestore Rules, coordinated Worker/client compatibility and the Android document picker on hardware before release.
+- Preserve the V43E-C accepted baseline. Keep production deployment, new physical acceptance and APK release as separate gates.

@@ -55,6 +55,7 @@ typedef _DiscoverPreview = ({
   SecureAiResult result,
   Map<String, InventoryItem>? inventory,
   int requested,
+  int storedAt,
 });
 
 class SecureAiSuggestions extends StatefulWidget {
@@ -115,10 +116,14 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     final epoch = ++_restoreEpoch;
     _restoredFromCache = false;
     if (widget.canonical && session != null && service.canReadCached(session)) {
-      final cached = session.cached<_DiscoverPreview>((
+      final preview = session.cached<_DiscoverPreview>((
         _previewCacheKey,
         _recipeLocale,
       ));
+      final cached =
+          preview != null && SecureAiService.isFreshPreview(preview.storedAt)
+          ? preview
+          : null;
       _result = cached?.result;
       _restoredFromCache = _result != null;
       _resultInventory = cached?.inventory;
@@ -134,7 +139,10 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
     WorkspaceSession session,
     int epoch,
   ) async {
-    final cached = await service.restoreCached(session, locale: _recipeLocale);
+    final cached = await service.restoreCachedPreview(
+      session,
+      locale: _recipeLocale,
+    );
     if (!mounted ||
         epoch != _restoreEpoch ||
         _result != null ||
@@ -146,11 +154,11 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
       _result = cached.result;
       _resultRequested = cached.requested;
       _restoredFromCache = true;
-      _rememberResult();
+      _rememberResult(cached.storedAt);
     });
   }
 
-  void _rememberResult() {
+  void _rememberResult(int storedAt) {
     final session = widget.workspaceSession;
     final result = _result;
     if (!widget.canonical ||
@@ -159,10 +167,12 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
         result == null) {
       return;
     }
+    if (!SecureAiService.isFreshPreview(storedAt)) return;
     final _DiscoverPreview cached = (
       result: result,
       inventory: _resultInventory,
       requested: _resultRequested ?? result.recipes.length,
+      storedAt: storedAt,
     );
     session!.remember((_previewCacheKey, _recipeLocale), cached);
   }
@@ -597,7 +607,45 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
             _resultRequested = result.requested;
             _restoredFromCache = cached != null;
             _rememberCandidate(session, result);
-            _rememberResult();
+            final timestamp = DateTime.now().millisecondsSinceEpoch;
+            final previousPreview = session.cached<_DiscoverPreview>((
+              _previewCacheKey,
+              _recipeLocale,
+            ));
+            final candidate = session
+                .cached<List<_DiscoverCandidate>>(_candidateScope(session))
+                ?.where((entry) => entry.result.ticketId == result.ticketId)
+                .firstOrNull;
+
+            final incomingTimestamp = cached == null
+                ? timestamp
+                : candidate?.generatedAt.millisecondsSinceEpoch;
+
+            if (incomingTimestamp != null) {
+              if (previous == null) {
+                _rememberResult(incomingTimestamp);
+              } else if (previousPreview != null &&
+                  identical(previousPreview.result, previous)) {
+                final oldest = previousPreview.storedAt < incomingTimestamp
+                    ? previousPreview.storedAt
+                    : incomingTimestamp;
+                if (SecureAiService.isFreshPreview(oldest)) {
+                  _rememberResult(oldest);
+                } else if (cached == null &&
+                    SecureAiService.isFreshPreview(incomingTimestamp)) {
+                  final displayed = _result;
+                  _result = result;
+                  _rememberResult(incomingTimestamp);
+                  _result = displayed;
+                }
+              } else if (cached == null &&
+                  SecureAiService.isFreshPreview(incomingTimestamp)) {
+                final displayed = _result;
+                _result = result;
+                _rememberResult(incomingTimestamp);
+                _result = displayed;
+              }
+            }
             if (cached == null) {
               unawaited(
                 widget.service.cacheSuccessfulResult(
@@ -605,6 +653,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                   result,
                   result.requested,
                   locale: _recipeLocale,
+                  storedAt: timestamp,
                 ),
               );
               final titles = _recipeTitles(result);

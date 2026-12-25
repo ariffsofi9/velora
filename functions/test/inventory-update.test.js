@@ -354,3 +354,21 @@ test('last safe metadata increment is idempotent and further edits reject withou
     expectedVersion: Number.MAX_SAFE_INTEGER, name: 'Another name'}}), {code: 'failed-precondition'});
   assert.deepEqual(store.docs, committed);
 });
+
+test('Owner cost-only edits and clearing preserve public stock and block Staff', async () => {
+  const store = new MemoryStore(seed());
+  const data = {idempotencyKey: validData.idempotencyKey, itemId: validData.itemId,
+    expectedVersion: 1, purchaseCost: {amountSen: 0, quantity: '500', unit: 'ml'}};
+  await assert.rejects(invoke({data, store}), {code: 'permission-denied'});
+  const edited = await invoke({uid: 'owner-a', data, store});
+  assert.equal(edited.version, 2);
+  const path = 'cafes/cafe-a/ingredient_cost_rates/item-a';
+  assert.deepEqual(store.docs.get(path).rate, data.purchaseCost);
+  const stock = store.docs.get('cafes/cafe-a/inventory/item-a');
+  assert.equal(stock.quantity, 4);
+  assert.equal(Object.hasOwn(stock, 'purchaseCost'), false);
+  assert.equal((await invoke({uid: 'owner-a', data, store})).version, 2);
+  await invoke({uid: 'owner-a', data: {...data, expectedVersion: 2,
+    idempotencyKey: 'clear-purchase-cost-01', purchaseCost: {}}, store});
+  assert.equal(store.docs.get(path).rate, null);
+});

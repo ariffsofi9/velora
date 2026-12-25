@@ -4,6 +4,91 @@ import 'package:velora/logic/inventory_quantity_codec.dart';
 import 'package:velora/models/inventory_item.dart';
 
 void main() {
+  test(
+    'menu costing converts litres, kilograms and pieces with exact rounding',
+    () {
+      IngredientPurchaseCost rate(int amount, String quantity, String unit) =>
+          IngredientPurchaseCost.parse({
+            'amountSen': amount,
+            'quantity': quantity,
+            'unit': unit,
+          });
+      const milk = (
+        itemId: 'milk',
+        quantity: '200',
+        unit: 'ml',
+        stockUnit: 'L',
+      );
+      const flour = (
+        itemId: 'flour',
+        quantity: '100',
+        unit: 'g',
+        stockUnit: 'kg',
+      );
+      const egg = (itemId: 'egg', quantity: '1', unit: 'pcs', stockUnit: 'pcs');
+      final rates = {
+        'milk': rate(700, '1', 'L'),
+        'flour': rate(500, '1', 'kg'),
+        'egg': rate(1500, '30', 'pcs'),
+      };
+      expect(
+        estimateMenuIngredientCost(
+          requirements: [milk],
+          rates: rates,
+          yield: 1,
+        ),
+        (perServingSen: 140, batchSen: 140),
+      );
+      expect(
+        estimateMenuIngredientCost(
+          requirements: [milk, flour, egg],
+          rates: rates,
+          yield: 4,
+        ),
+        (perServingSen: 240, batchSen: 960),
+      );
+      expect(
+        estimateMenuIngredientCost(
+          requirements: [egg],
+          rates: {'egg': rate(1, '2', 'pcs')},
+          yield: 3,
+        ),
+        (perServingSen: 1, batchSen: 2),
+      );
+      expect(
+        estimateMenuIngredientCost(
+          requirements: [milk],
+          rates: {'milk': rate(0, '1', 'L')},
+          yield: 1,
+        ),
+        (perServingSen: 0, batchSen: 0),
+      );
+      expect(
+        estimateMenuIngredientCost(
+          requirements: [milk],
+          rates: {'milk': rate(100, '1', 'kg')},
+          yield: 1,
+        ),
+        isNull,
+      );
+      expect(
+        estimateMenuIngredientCost(
+          requirements: [milk, egg],
+          rates: {'milk': rates['milk']!},
+          yield: 1,
+        ),
+        isNull,
+      );
+      expect(() => rate(-1, '1', 'kg'), throwsFormatException);
+      expect(() => rate(100, '0', 'kg'), throwsFormatException);
+      expect(() => rate(100, '1', 'oz'), throwsFormatException);
+      expect(() => rate(100000001, '1', 'kg'), throwsFormatException);
+      expect(menuGrossMarginLabel(150, 450), '33.33%');
+      expect(menuGrossMarginLabel(-150, 450), '-33.33%');
+      expect(menuGrossMarginLabel(-150, 0), isNull);
+    },
+  );
+
   test('Recipe multiplication rejects unsafe totals before multiplying', () {
     final safeHalf = InventoryBatch.maxQuantity ~/ 2;
     expect(

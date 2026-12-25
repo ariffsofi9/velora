@@ -11,6 +11,7 @@ class WorkspaceInventoryUpdateRequest {
   final String unit;
   final DateTime expiryDate;
   final String imageUrl;
+  final Map<String, Object>? purchaseCost;
 
   const WorkspaceInventoryUpdateRequest({
     required this.idempotencyKey,
@@ -21,6 +22,7 @@ class WorkspaceInventoryUpdateRequest {
     required this.unit,
     required this.expiryDate,
     required this.imageUrl,
+    this.purchaseCost,
   });
 
   Map<String, Object> toCallableData() => {
@@ -32,6 +34,7 @@ class WorkspaceInventoryUpdateRequest {
     'unit': unit,
     'expiryDate': canonicalUtcDate(expiryDate),
     'imageUrl': imageUrl,
+    'purchaseCost': ?purchaseCost,
   };
 
   static String canonicalUtcDate(DateTime value) =>
@@ -45,6 +48,7 @@ class WorkspaceInventoryUpdateRequest {
     unit,
     canonicalUtcDate(expiryDate),
     imageUrl,
+    if (purchaseCost != null) purchaseCost.toString(),
   ].join('\u0000');
 }
 

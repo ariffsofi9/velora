@@ -1,3 +1,5 @@
+import 'dart:math' as evaluation03_math;
+import 'package:velora/services/business_insights_service.dart' as forecast02b;
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
 
@@ -73,6 +75,8 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  _registerForecast02BTests();
+  _registerForecast03Tests();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('Discover shows only eligible scoped ingredients and no demos', (
@@ -774,3 +778,378 @@ Map<String, Object?> _savedGet() => {
   'cafeId': 'ai-cafe',
   'item': _savedRecipe(),
 };
+
+// VELORA AI Batch 02B: deterministic forecast qualification.
+void _registerForecast02BTests() {
+  final now = DateTime.utc(2026, 12, 25, 4);
+
+  String date(int day) => '2026-12-${day.toString().padLeft(2, '0')}';
+
+  String eventId(int id) => id.toRadixString(16).padLeft(64, '0');
+
+  Map<String, dynamic> sale(int day, int quantity, {int? id}) => {
+    'eventId': eventId(id ?? day),
+    'menuId': 'menu-latte',
+    'menuName': 'Cafe Latte',
+    'businessDate': date(day),
+    'quantity': quantity,
+    'revenueSen': quantity * 1000,
+    'type': 'sale',
+    'originalEventId': null,
+  };
+
+  Map<String, dynamic> reversal(
+    Map<String, dynamic> original, {
+    int id = 900,
+  }) => {
+    ...original,
+    'eventId': eventId(id),
+    'type': 'reversal',
+    'originalEventId': original['eventId'],
+    'quantity': -(original['quantity'] as int),
+    'revenueSen': -(original['revenueSen'] as int),
+  };
+
+  List<Map<String, dynamic>> series(
+    int Function(int day) quantity, {
+    int start = 5,
+    int end = 24,
+  }) => [for (var day = start; day <= end; day++) sale(day, quantity(day))];
+
+  List<forecast02b.BusinessDemandForecast> run(
+    List<Map<String, dynamic>> events, {
+    bool complete = true,
+    String month = '2026-12',
+  }) => forecast02b.businessDemandForecasts({
+    'month': month,
+    'coverage': {'salesComplete': complete},
+    'salesHistory': events,
+  }, now: now);
+
+  group('AI Batch 02B forecast regression', () {
+    test('constant demand selects moving average', () {
+      final result = run(series((_) => 10)).single;
+
+      expect(result.model, 'moving-average');
+      expect(result.observations, 20);
+      expect(result.validationObservations, 4);
+      expect(result.mae, closeTo(0, 0.000001));
+      expect(result.rmse, closeTo(0, 0.000001));
+      expect(result.mape, closeTo(0, 0.000001));
+
+      expect(result.daily.values, everyElement(10.0));
+      expect(result.total, closeTo(70, 0.000001));
+    });
+
+    test('linear demand selects linear regression', () {
+      final result = run(series((day) => day * 2)).single;
+
+      expect(result.model, 'linear-regression');
+      expect(result.mae, closeTo(0, 0.000001));
+      expect(result.rmse, closeTo(0, 0.000001));
+      expect(result.daily['2026-12-26'], closeTo(52, 0.000001));
+    });
+
+    test('decreasing demand never predicts negative quantities', () {
+      final result = run(series((day) => 25 - day)).single;
+
+      expect(result.model, 'linear-regression');
+      expect(result.daily.length, 7);
+      expect(result.daily.values, everyElement(0.0));
+    });
+
+    test('thirteen observed days are insufficient', () {
+      final result = run(series((_) => 10, start: 12));
+
+      expect(result, isEmpty);
+    });
+
+    test('fourteen recent observed days qualify', () {
+      final result = run(series((_) => 10, start: 11)).single;
+
+      expect(result.observations, 14);
+      expect(result.validationObservations, 3);
+      expect(result.daily.length, 7);
+    });
+
+    test('stale sales history is rejected', () {
+      final result = run(series((_) => 10, start: 1, end: 16));
+
+      expect(result, isEmpty);
+    });
+
+    test('fully reversed sale is excluded', () {
+      final events = series((_) => 10);
+      final original = sale(24, 999, id: 800);
+
+      final result = run([...events, original, reversal(original)]).single;
+
+      expect(result.observations, 20);
+      expect(result.daily.values, everyElement(10.0));
+      expect(result.total, closeTo(70, 0.000001));
+    });
+
+    test('fully reversed observation is not a zero demand day', () {
+      final events = series((_) => 10, start: 11);
+
+      final result = run([...events, reversal(events.first)]);
+
+      expect(result, isEmpty);
+    });
+
+    test('missing days are not zero demand', () {
+      final events = series(
+        (_) => 10,
+      ).where((event) => event['businessDate'] != '2026-12-10').toList();
+
+      final result = run(events).single;
+
+      expect(result.observations, 19);
+      expect(result.daily.values, everyElement(10.0));
+    });
+
+    test('zero quantity is rejected by the current contract', () {
+      final result = run([...series((_) => 10), sale(24, 0, id: 801)]);
+
+      expect(result, isEmpty);
+    });
+
+    test('today sales are excluded from forecast training', () {
+      final result = run([...series((_) => 10), sale(25, 999)]).single;
+
+      expect(result.observations, 20);
+      expect(result.daily.values, everyElement(10.0));
+    });
+
+    test('incomplete sales coverage returns no forecast', () {
+      expect(run(series((_) => 10), complete: false), isEmpty);
+    });
+
+    test('forecast begins tomorrow and crosses month boundary', () {
+      final result = run(series((_) => 10)).single;
+
+      expect(result.daily.keys.toList(), [
+        '2026-12-26',
+        '2026-12-27',
+        '2026-12-28',
+        '2026-12-29',
+        '2026-12-30',
+        '2026-12-31',
+        '2027-01-01',
+      ]);
+    });
+
+    test('invalid reversal fails closed', () {
+      final events = series((_) => 10);
+      final invalid = reversal(events.first)..['quantity'] = -1;
+
+      expect(run([...events, invalid]), isEmpty);
+    });
+
+    test('duplicate event identity fails closed', () {
+      final events = series((_) => 10);
+
+      expect(run([...events, events.first]), isEmpty);
+    });
+
+    test('unsorted events produce identical forecast results', () {
+      final events = series((day) => day * 2);
+
+      final sorted = run(events).single;
+      final reversed = run(events.reversed.toList()).single;
+
+      expect(reversed.model, sorted.model);
+      expect(reversed.daily, sorted.daily);
+      expect(reversed.mae, sorted.mae);
+      expect(reversed.rmse, sorted.rmse);
+      expect(reversed.mape, sorted.mape);
+    });
+
+    test('wrong monthly snapshot is rejected', () {
+      expect(run(series((_) => 10), month: '2026-11'), isEmpty);
+    });
+
+    test('chronological holdout does not use future observations', () {
+      final result = run(series((day) => day <= 20 ? 10 : 20)).single;
+
+      expect(result.validationObservations, 4);
+      expect(result.mae, greaterThan(0));
+      expect(result.rmse, greaterThan(0));
+      expect(result.mape, isNotNull);
+      expect(result.mape!, greaterThan(0));
+    });
+  });
+}
+
+// VELORA AI Batch 03: synthetic rolling-origin model evaluation.
+// Test-only reference predictors. Production algorithms remain unchanged.
+
+void _registerForecast03Tests() {
+  final now = DateTime.utc(2026, 12, 25, 4);
+
+  double naive(List<double> history) => history.last;
+
+  double average(List<double> history) {
+    final recent = history.length > 7
+        ? history.sublist(history.length - 7)
+        : history;
+
+    return recent.reduce((a, b) => a + b) / recent.length;
+  }
+
+  double regression(List<double> history) {
+    final n = history.length;
+    final meanX = (n - 1) / 2;
+    final meanY = history.reduce((a, b) => a + b) / n;
+
+    var numerator = 0.0;
+    var denominator = 0.0;
+
+    for (var i = 0; i < n; i++) {
+      final dx = i - meanX;
+      numerator += dx * (history[i] - meanY);
+      denominator += dx * dx;
+    }
+
+    final slope = numerator / denominator;
+    final prediction = meanY + slope * (n - meanX);
+
+    return evaluation03_math.max(0.0, prediction);
+  }
+
+  ({double mae, double rmse, double mape, int count}) evaluate(
+    List<double> values,
+    double Function(List<double>) predictor,
+  ) {
+    final split = (values.length * 0.8).floor();
+
+    var absolute = 0.0;
+    var squared = 0.0;
+    var percentage = 0.0;
+    var count = 0;
+
+    for (var i = split; i < values.length; i++) {
+      // Only observations strictly before the target are available.
+      final history = values.sublist(0, i);
+      final prediction = predictor(history);
+      final actual = values[i];
+
+      expect(prediction.isFinite, isTrue);
+      expect(prediction, greaterThanOrEqualTo(0));
+      expect(actual, greaterThan(0));
+
+      final error = actual - prediction;
+
+      absolute += error.abs();
+      squared += error * error;
+      percentage += (error / actual).abs();
+      count++;
+    }
+
+    return (
+      mae: absolute / count,
+      rmse: evaluation03_math.sqrt(squared / count),
+      mape: percentage / count * 100,
+      count: count,
+    );
+  }
+
+  final patterns = <String, List<double>>{
+    'constant': List<double>.filled(20, 10),
+    'increasing': List<double>.generate(20, (i) => (10 + i * 2).toDouble()),
+    'decreasing': List<double>.generate(20, (i) => (45 - i * 2).toDouble()),
+    'fluctuating': [
+      for (var i = 0; i < 20; i++) [8.0, 14.0, 10.0, 20.0, 12.0][i % 5],
+    ],
+    'sudden-change': [for (var i = 0; i < 20; i++) i < 16 ? 10.0 : 25.0],
+  };
+
+  final predictors = <String, double Function(List<double>)>{
+    'naive': naive,
+    'moving-average': average,
+    'linear-regression': regression,
+  };
+
+  group('AI Batch 03 baseline evaluation', () {
+    for (final entry in patterns.entries) {
+      test('evaluate ${entry.key} demand', () {
+        final values = entry.value;
+
+        final scores = {
+          for (final model in predictors.entries)
+            model.key: evaluate(values, model.value),
+        };
+
+        final sales = [
+          for (var i = 0; i < values.length; i++)
+            <String, dynamic>{
+              'eventId': (i + 1).toRadixString(16).padLeft(64, '0'),
+              'menuId': 'evaluation-menu',
+              'menuName': 'Synthetic Menu',
+              'businessDate': '2026-12-${(i + 5).toString().padLeft(2, '0')}',
+              'quantity': values[i].toInt(),
+              'revenueSen': values[i].toInt() * 1000,
+              'type': 'sale',
+              'originalEventId': null,
+            },
+        ];
+
+        final actual = forecast02b.businessDemandForecasts({
+          'month': '2026-12',
+          'coverage': {'salesComplete': true},
+          'salesHistory': sales,
+        }, now: now).single;
+
+        final ma = scores['moving-average']!;
+        final lr = scores['linear-regression']!;
+
+        final useAverage =
+            ma.mae < lr.mae || (ma.mae == lr.mae && ma.rmse <= lr.rmse);
+
+        final expectedModel = useAverage
+            ? 'moving-average'
+            : 'linear-regression';
+
+        final selected = scores[actual.model]!;
+
+        expect(actual.model, expectedModel);
+        expect(actual.observations, 20);
+        expect(actual.validationObservations, 4);
+        expect(actual.mae, closeTo(selected.mae, 0.000001));
+        expect(actual.rmse, closeTo(selected.rmse, 0.000001));
+        expect(actual.mape, closeTo(selected.mape, 0.000001));
+
+        if (entry.key == 'constant') {
+          for (final score in scores.values) {
+            expect(score.mae, closeTo(0, 0.000001));
+            expect(score.rmse, closeTo(0, 0.000001));
+          }
+        }
+
+        if (entry.key == 'increasing' || entry.key == 'decreasing') {
+          expect(lr.mae, closeTo(0, 0.000001));
+          expect(lr.rmse, closeTo(0, 0.000001));
+        }
+
+        for (final score in scores.entries) {
+          final s = score.value;
+
+          expect(s.count, 4);
+
+          debugPrint(
+            'AI03_METRIC|${entry.key}|${score.key}|'
+            '${s.count}|${s.mae.toStringAsFixed(8)}|'
+            '${s.rmse.toStringAsFixed(8)}|'
+            '${s.mape.toStringAsFixed(8)}',
+          );
+        }
+
+        debugPrint(
+          'AI03_SELECTED|${entry.key}|${actual.model}|'
+          '${actual.mae.toStringAsFixed(8)}|'
+          '${actual.rmse.toStringAsFixed(8)}',
+        );
+      });
+    }
+  });
+}

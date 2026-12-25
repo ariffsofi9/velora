@@ -169,14 +169,14 @@ V43E-A is physically accepted. Complete V43E-A.1 header review before V43E-B Das
 1. V42 AI Foundation and Global Theme is locally qualified.
 2. V43 Inventory and Menu is locally implemented. V43E-A is physically accepted. V43E-A.1 awaits header acceptance.
 3. V43E-B Dashboard and navigation refinement is the next scoped batch.
-4. V43F costing and persistent categories require approval of the data and access contracts.
+4. V43F required contract approval at this historical checkpoint.
 5. V44 dataset import and automatic ingredient/menu population.
 6. V45 existing forecasting model training and evaluation using qualified data.
 7. V46 complete Business AI and Insights.
 8. V47 full Dashboard AI and Business Performance integration.
 9. Final synchronization, deployment, verified APK and physical release acceptance, subject to their release gates.
 
-### Current milestone order
+### Historical milestone order at V43E-B
 
 1. V43E-B Dashboard and Floating Navigation.
 2. V43E-C Consolidated UI/UX Qualification.
@@ -223,7 +223,7 @@ Cancel standalone architecture cleanup and mass removal of legacy source, assets
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -231,7 +231,7 @@ Cancel standalone architecture cleanup and mass removal of legacy source, assets
 
 ### Active Master Plan
 
-The following milestone order supersedes earlier roadmap ordering
+At the V43E-C checkpoint, the following milestone order superseded earlier roadmap ordering
 where a conflict exists. Historical implementation records are retained.
 
 1. V43E-A Inventory and Menu refinement - COMPLETED.
@@ -242,9 +242,9 @@ where a conflict exists. Historical implementation records are retained.
 6. Final UI/UX lock - APPROVED.
 7. Documentation and GitHub synchronization - CURRENT.
 8. Early AI feature improvement using Antigravity - NEXT.
-9. V43F Menu category and ingredient costing - PLANNED.
+9. V43F Menu category and ingredient costing - LOCALLY VERIFIED.
 10. V43G selective Firebase cleanup and workspace preparation - PLANNED.
-11. V44 Intelligent Dataset Import - PLANNED.
+11. V44A Dataset Preview - LOCALLY VERIFIED. V44B Database Import - DEFERRED.
 12. V45 Predictive Demand - PLANNED.
 13. V46 Business Decision Intelligence - PLANNED.
 14. V47 Final AI Integration - PLANNED.
@@ -253,3 +253,116 @@ where a conflict exists. Historical implementation records are retained.
 
 Future implementation remains subject to scope and contract approval.
 Standalone mass cleanup remains cancelled.
+
+## Active AI plan
+
+AI Batch 01 (Smart Menu matching) is locally complete. Next candidates, each requiring approval: forecast baseline and tests, deterministic Smart Prepare/Restock, recipe regression fixtures. V43F, V43G, V44-V47 unchanged.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- COMPLETE: AI Batch 02A targeted forecast inspection.
+- COMPLETE: AI Batch 02B existing forecast regression qualification.
+- NEXT: AI Batch 03 forecast baseline evaluation.
+- KEEP: Remaining approved milestone order and release gates.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- COMPLETE: AI Batch 02B forecast regression qualification.
+- COMPLETE: AI Batch 03 forecast baseline evaluation.
+- NEXT: AI Batch 04 Smart Prepare logic.
+- KEEP: Remaining approved milestones and release gates.
+## AI Batch 04B - Smart Prepare
+
+AI Batch 04A and 04B locally completed. NEXT: AI Batch 05 Smart Restock. DEFER shared-stock allocation until a multi-menu preparation plan is implemented. Preserve existing forecast algorithms pending V45 qualification.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+AI Batch 05 Dashboard Smart Restock local implementation completed. Next: Batch 06 Recipe Naming and Accuracy. Existing Suggestions restock integration remains outside this batch.
+
+## AI Batch 06B - Recipe Accuracy
+
+AI Batch 06B targeted essential-ingredient refinement completed locally. Remaining Batch 06 work: representative semantic recipe quality evaluation and any confirmed naming defects.
+
+## AI Batch 06C - Complete Recipe Generation
+
+Batch 06C complete-recipe prompt refinement completed locally after R2 recovery. Catalog compatibility and live semantic evaluation remain pending before final AI acceptance.
+
+## AI Batch 07C - Bilingual Photo Matching
+
+AI Batch 07C targeted photo alias refinement completed locally. Broader semantic photo accuracy remains subject to final AI evaluation.
+
+## AI Batch 08E - Memory Preview Validity
+
+AI Batch 08E memory preview TTL completed locally. Persistent ingredient identity and candidate timestamp lifecycle qualification remain pending before Smart Cache closure.
+
+## AI Batch 08F - Candidate Qualification
+
+Candidate inventory revalidation qualification completed locally. Persistent ingredient identity and rotation timestamp lifecycle remain open.
+
+## AI Batch 08G - Rotation Lifecycle
+
+AI Batch 08G rotation lifecycle refinement completed locally. Persistent ingredient identity and expired merged-preview handling remain subject to targeted qualification.
+
+## AI Batch 08H - Fresh Preview Integrity
+
+AI Batch 08H fresh preview retention completed locally. Persistent ingredient identity qualification remains pending before Smart Cache closure.
+
+## AI Batch 09 - Quota and recovery qualification
+
+Batch 09 quota and recovery verification is complete locally. The V43F contract was approved separately. Persistent cache ingredient identity remains open.
+
+## V43F - Menu category and costing
+
+V43F category and costing is locally verified. Qualify the coordinated Worker/Rules/client release separately. V43G Firebase Cleanup and Workspace Preparation and actual database import remain deferred. Persistent cache ingredient identity remains open.
+
+## V44A - Read-only dataset preview
+
+V44A deterministic CSV understanding, validation and read-only preview is locally complete. V43G selective cleanup remains deferred until before an authorized live import. V44B Owner confirmation, registration, linking, mutations, idempotency and recovery require a separate batch.
+
+## Current Master Plan through V44A
+
+| State | Milestone |
+|---|---|
+| Completed and accepted | V01–V43E-C Core Development and UI/UX |
+| Locally verified | AI Batches 01–09, with documented limitations |
+| Locally verified | V43F Menu Category and Costing |
+| Locally verified | V44A Dataset Import Foundation |
+| Next, separate authorization | V44B Dataset Import Execution |
+| Pending before authorized live import | V43G Selective Firebase Cleanup |
+| Pending | V45 Predictive Demand Forecasting |
+| Pending | V46 Business Decision Intelligence |
+| Pending | V47 Final AI Integration |
+| Pending | V48 Security and Production Verification |
+| Pending | V49 Final APK and Release |
+| Pending | FYP Report and Handover |
+
+Ongoing development uses pure PowerShell through VS Code Terminal. Antigravity has stopped. V44B and release work require separate authorization.

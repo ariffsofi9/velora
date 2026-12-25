@@ -12,7 +12,7 @@ Use **Recover Ingredients** when a request remains pending. Manual setup and Dis
 
 ## Development controls
 
-Use Codex when quota is available or native PowerShell in VS Code as the fallback. Follow the same project controls with either method. See [AGENTS.md](AGENTS.md) for the development policy and [TASKS.md](TASKS.md) for release gates.
+Use pure PowerShell through VS Code Terminal for ongoing development. Antigravity has stopped. The through-V44A synchronization is a specifically authorized exception. See [AGENTS.md](AGENTS.md) for the development policy and [TASKS.md](TASKS.md) for release gates.
 
 <!-- VELORA-V38-ACCEPTED BEGIN -->
 ## V38 accepted checkpoint
@@ -195,7 +195,7 @@ Dashboard shows the existing greeting and workspace above unified briefing, reco
 - SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
   0 failed, 2 skipped; separate raster test passed.
 - FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: Local acceptance documentation updated; synchronization pending.
+- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
 - LIMITATION: Physical UI/UX acceptance is not final AI, backend,
   security or production release acceptance.
 - ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
@@ -203,11 +203,109 @@ Dashboard shows the existing greeting and workspace above unified briefing, reco
 
 ### Latest Project Checkpoint
 
-VELORA V43E-C is the latest physically accepted Android UI/UX checkpoint.
+VELORA V43E-C is the latest physically accepted Android UI/UX checkpoint. AI Batches 01–09, V43F and V44A are locally verified, with the limitations below.
 
 - Smartphone and tablet acceptance: 22/22 passed.
 - Accepted UI/UX and unrelated functionality are locked.
 - Existing architecture and technology stack remain unchanged.
 - Next development focus: AI feature improvement.
-- GitHub synchronization and production qualification remain pending.
+- GitHub synchronization completed (4b2e6a9); production qualification remains pending.
 - This checkpoint is not the final production release.
+
+## AI Batch 01 - Smart Menu matching (locally verified)
+
+Smart Menu now resolves a small reviewed set of catalog synonyms (for example Milk to Fresh Milk) and keeps different products (condensed milk, instant coffee, chocolate syrup) for Owner review. Backend source only; not deployed, no APK rebuild. See PROGRESS.md for evidence.
+
+## AI Batch 02B - Forecast Regression Qualification
+
+- Status: Locally verified, test-only development.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- AI Batch 01 Smart Menu matching preserved.
+- Production forecasting source unchanged.
+- Added 18 deterministic synthetic regression cases.
+- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
+- Existing test-file result: 00:03 +47: All tests passed!
+- Targeted static analysis: PASS.
+- No new repository files, dependencies or endpoints.
+- No deployment, Firebase mutation, APK rebuild, commit or push.
+- Accepted UI/UX and unrelated functionality remain locked.
+- Existing Moving Average and Linear Regression now have direct regression coverage.
+- This is local qualification, not production AI acceptance.
+
+## AI Batch 03 - Forecast Baseline Evaluation
+
+- Status: Locally verified evaluation-only batch.
+- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
+- Preserved AI Batch 01 and Batch 02B.
+- Five synthetic demand patterns, 20 observations each.
+- Identical rolling chronological validation: four targets per pattern.
+- Naive last-value, trailing seven-day average and linear regression compared.
+- Existing production model selection and selected-model metrics cross-checked.
+- Verification: 52 PASS, 0 FAIL, 0 SKIP.
+- Targeted static analysis: PASS.
+- Production forecasting logic and approved UI/UX unchanged.
+- Synthetic results are not real-business accuracy measurements.
+- Naive predictor remains evaluation-only, not a production model.
+- No new repository files, dependencies or endpoints.
+- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
+- Existing statistical forecasting has controlled baseline evaluation evidence.
+- See PROGRESS.md for measured metrics and evaluation limitations.
+## AI Batch 04B - Smart Prepare
+
+Smart Prepare combines tomorrow's demand forecast with the available serving capacity of all required ingredients. Forecast and recommended preparation are distinct. Existing batch readiness and Cook Now remain unchanged.
+
+Verification: 00:05 +123: All tests passed!
+Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
+Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+
+## AI Batch 05B - Smart Restock
+
+Dashboard Smart Restock now estimates additional ingredient quantities from qualified next-day demand and shared menu requirements.
+
+## AI Batch 06B - Recipe Accuracy
+
+AI recipe generation includes targeted essential-ingredient validation for named dishes, including spaghetti and Char Kuey Teow.
+
+## AI Batch 06C - Complete Recipe Generation
+
+Groq recipe generation includes complete-dish guidance, natural naming, essential ingredient combinations and explicit missing ingredients.
+
+## AI Batch 07C - Bilingual Photo Matching
+
+The offline recipe photo catalog contains 94 existing images with expanded English/Malay exact-title coverage.
+
+## AI Batch 08E - Memory Preview Validity
+
+Discover memory previews and persistent results use a shared 12-hour freshness policy. Existing offline access and cache isolation remain unchanged.
+
+## AI Batch 08F - Candidate Qualification
+
+Smart Cache candidate reuse was locally qualified against nine synthetic inventory scenarios using mocked AI transport.
+
+## AI Batch 08G - Rotation Lifecycle
+
+Discover retains qualified rotated previews within the existing 12-hour cache validity policy.
+
+## AI Batch 08H - Fresh Preview Integrity
+
+Fresh Discover generation retention is locally qualified against an expired previous memory preview.
+
+## AI Batch 09 - Quota and recovery qualification
+
+The local Worker qualifies 20 committed AI successes per workspace over a fixed 24-hour window. Approved receipt recovery reads the original result. Independent provider safeguards may stop dispatch while successes remain.
+
+## V43F - Menu category and costing
+
+Registered menus can be grouped as Food or Beverage. Older menus remain Unclassified until an Owner chooses a category. Owners using the secure Inventory transport can store an optional purchase rate and see estimates in Menu Details. Legacy prices retain their original amounts and unspecified basis until confirmed.
+
+## V44A - Read-only dataset preview
+
+On Android, verified Owners can open Inventory ? Menu ? Menu options ? Preview CSV dataset. Choose UTF-8 CSV up to 256 KiB with at most 500 records, 24 columns and 4,096 characters per cell. The preview shows recognized columns, existing matches and row issues. Use ISO dates (YYYY-MM-DD), bare RM decimals, and explicit units. Menu ingredient requirements use `name:quantity:unit` separated by semicolons. For example:
+
+```csv
+type,name,category,quantity,unit,expiry date,ingredients,servings,selling price,price basis
+ingredient,Milk,Dairy,1,L,2030-01-02,,,,
+menu,Latte,beverage,,,,Milk:200:ml,1,6.50,per serving
+```
+
+Optional purchase cost, purchase quantity and purchase unit go in separate columns. XLSX and actual import are deferred.

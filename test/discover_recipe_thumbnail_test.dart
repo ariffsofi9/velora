@@ -107,6 +107,52 @@ void main() {
     },
   );
 
+  test('AI Batch 07C exact bilingual photo aliases', () async {
+    const expected = {
+      'Burger Daging': 'beef_burger',
+      'Burger Ayam': 'chicken_burger',
+      'Latte Ais': 'iced_latte',
+      'Smoothie Mangga': 'mango_smoothie',
+      'Spageti Carbonara': 'spaghetti_carbonara',
+    };
+
+    for (final entry in expected.entries) {
+      final asset = 'assets/recipe_catalog/photos/${entry.value}.webp';
+
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve(entry.key),
+        asset,
+        reason: entry.key,
+      );
+
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve(
+          '  ${entry.key.toUpperCase()}!  ',
+        ),
+        asset,
+      );
+
+      expect(
+        await DiscoverRecipePhotoCatalog.matchMenuPhoto(entry.key, const []),
+        entry.value,
+      );
+    }
+
+    for (final title in [
+      'Burger',
+      'Burger Ikan',
+      'Latte Ais Pisang',
+      'Smoothie Mangga Strawberi',
+      'Spageti Carbonara Udang',
+    ]) {
+      expect(
+        await DiscoverRecipePhotoCatalog.resolve(title),
+        isNull,
+        reason: title,
+      );
+    }
+  });
+
   test('Unrelated and partial titles never match', () {
     final catalog = parse([entry()]);
 

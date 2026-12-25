@@ -185,6 +185,21 @@ function validateProviderDish(recipe, items) {
       names.some(name => /\b(?:strawberry|strawberries|strawberi)\b/u.test(name))) {
     reject('internal', 'Recipe has an unsuitable beverage ingredient combination.', 'dish-ingredient-combination');
   }
+  // Fresh provider output must support an explicitly named pasta form.
+  // Keep the identity list conservative; sauces and squash are not pasta.
+  if (/\b(?:spaghetti|spageti)\b/u.test(title)) {
+    const spaghetti = new Set([
+      'spaghetti', 'spageti', 'spaghetti pasta', 'pasta spaghetti',
+      'whole wheat spaghetti', 'wholemeal spaghetti',
+      'dried spaghetti', 'dry spaghetti', 'cooked spaghetti',
+      'fresh spaghetti', 'spaghetti noodles', 'spaghetti noodle',
+      'pasta spageti', 'mi spageti', 'mee spageti',
+    ]);
+
+    if (!names.some(name => spaghetti.has(name))) {
+      reject('internal', 'Recipe title does not match its essential ingredients.', 'dish-essential-ingredient');
+    }
+  }
   if (!/\bchar (?:(?:kway|kuey|koay|kuay) teow|kuetiau)\b/u.test(title)) return;
   const flatRice = new Set(['flat rice noodles', 'kuetiau', 'kuey teow', 'kway teow']);
   const yellow = /\b(?:yellow noodles?|m(?:i|ee) kuning)\b/u;

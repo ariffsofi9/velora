@@ -245,7 +245,7 @@ module.exports = {
 const menuMutations = ['create', 'update', 'archive', 'restore'];
 const menuListModes = ['all', 'active', 'archived'];
 const menuConfigFields = ['menuName', 'savedRecipeId', 'photoId',
-  'ingredientRequirements', 'servingYield', 'sellingPriceSen'];
+  'ingredientRequirements', 'servingYield', 'sellingPriceSen', 'categoryId', 'sellingPriceBasis'];
 
 function checkMenuFields(value, allowed) {
   if (!record(value) || Object.keys(value).some(key => !allowed.includes(key))) {
@@ -260,6 +260,14 @@ function menuKey(value, max = 128) {
 }
 
 function menuConfiguration(p) {
+  if (Object.hasOwn(p, 'categoryId') &&
+      ![null, 'food', 'beverage'].includes(p.categoryId)) {
+    fail('Invalid menu category.');
+  }
+  if (Object.hasOwn(p, 'sellingPriceBasis') &&
+      ![null, 'per_serving'].includes(p.sellingPriceBasis)) {
+    fail('Invalid selling price basis.');
+  }
   const ids = new Set();
   if (!Array.isArray(p.ingredientRequirements) ||
       p.ingredientRequirements.length < 1 || p.ingredientRequirements.length > 10) {
@@ -292,6 +300,8 @@ function menuConfiguration(p) {
     ingredientRequirements,
     servingYield: integer(p.servingYield, 1, 20, 'serving yield'),
     sellingPriceSen: integer(p.sellingPriceSen, 0, 100000000, 'selling price'),
+    ...(Object.hasOwn(p, 'categoryId') ? {categoryId: p.categoryId} : {}),
+    ...(Object.hasOwn(p, 'sellingPriceBasis') ? {sellingPriceBasis: p.sellingPriceBasis} : {}),
   };
 }
 
@@ -484,6 +494,12 @@ function createSalesService({
       const version = creating ? 1 : expectedVersion + 1;
       const at = timestamp();
       const update = {...configuration, menuState: state, version, updatedAt: at, updatedBy: uid};
+      // An older client can edit the amount without confirming a price basis.
+      if (operation === 'update' && existing.sellingPriceBasis === 'per_serving' &&
+          existing.sellingPriceSen !== configuration.sellingPriceSen &&
+          !Object.hasOwn(configuration, 'sellingPriceBasis')) {
+        update.sellingPriceBasis = null;
+      }
       if (creating) {
         tx.create(path, {type: 'menu_identity', schemaVersion: 2, cafeId, menuId, ...update,
           createdAt: at, createdBy: uid});

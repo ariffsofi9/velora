@@ -506,3 +506,35 @@ test('Banana Pancake mixed units commit once and recover the exact receipt', asy
   assert.deepEqual(recovered.body.result.results, result.body.results);
   assert.deepEqual(f.store.snapshot(), committed);
 });
+
+test('private purchase-rate writes are Owner-only and reconcile lost responses without replay', async () => {
+  const f = fixture();
+  const purchaseCost = {amountSen: 500, quantity: '1', unit: 'kg'};
+  const create = {...createData, purchaseCost};
+  const original = f.store.snapshot();
+  assert.equal((await f.call('/inventory/create', create, {uid: 'staff'})).status, 403);
+  assert.deepEqual(f.store.snapshot(), original);
+  f.store.failAtWrite = 2;
+  assert.notEqual((await f.call('/inventory/create', create)).status, 200);
+  assert.deepEqual(f.store.snapshot(), original);
+  f.store.failAtWrite = 0;
+  f.store.appliedLost = true;
+  assert.notEqual((await f.call('/inventory/create', create)).status, 200);
+  f.store.appliedLost = false;
+  const created = await f.call('/inventory/reconcile', {operation: 'create', request: create});
+  assert.equal(created.body.state, 'committed');
+  const itemId = created.body.result.itemId;
+  const request = {...context, itemId, expectedVersion: 1,
+    idempotencyKey: 'cost-only-lost-0001', purchaseCost: {amountSen: 0, quantity: '100', unit: 'g'}};
+  f.store.appliedLost = true;
+  assert.notEqual((await f.call('/inventory/update', request)).status, 200);
+  f.store.appliedLost = false;
+  const snapshot = f.store.snapshot();
+  const recovered = await f.call('/inventory/reconcile', {operation: 'update', request});
+  assert.equal(recovered.body.state, 'committed');
+  assert.equal(recovered.body.result.version, 2);
+  assert.equal(Object.hasOwn(recovered.body.result, 'purchaseCost'), false);
+  assert.equal(snapshot['cafes/cafe/inventory/' + itemId].quantity, 4);
+  assert.equal(snapshot['cafes/cafe/ingredient_cost_rates/' + itemId].rate.amountSen, 0);
+  assert.deepEqual(f.store.snapshot(), snapshot);
+});
