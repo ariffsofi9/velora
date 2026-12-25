@@ -30,7 +30,6 @@ import '../../repositories/workspace_saved_recipe_repository.dart';
 
 import '../dashboard/dashboard_page.dart';
 import '../inventory/inventory_page.dart';
-import '../inventory/stock/stock_adjustment_page.dart';
 import '../suggestions/suggestions_page.dart';
 import '../settings/settings_page.dart';
 import '../notifications/notifications_page.dart';
@@ -38,7 +37,6 @@ import '../notifications/notification_service.dart';
 import '../../models/inventory_item.dart';
 import '../activity/activity_page.dart';
 import '../auth/workspace_gate.dart';
-import '../inventory/add_item/add_item_page.dart';
 
 /// Explicit offline composition. The handler receives only synthetic requests.
 /// An HTTP client, live origin and authentication provider cannot be supplied.
@@ -148,6 +146,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   BusinessSalesCoordinator? _businessSalesCoordinator;
   WorkspaceMenuCoordinator? _workspaceMenuCoordinator;
   final _menuCreated = ValueNotifier(0);
+  final _menuJump = ValueNotifier(0);
+  final _dashboardRefresh = ValueNotifier(0);
   int _realInventoryRevision = 0;
   AndroidPilotPolicy? _policy;
   WorkspaceSession? _recoverySession;
@@ -550,6 +550,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _notifications = null;
     _invalidateInventoryMutations();
     _menuCreated.dispose();
+    _menuJump.dispose();
+    _dashboardRefresh.dispose();
     unawaited(_inventorySessionChanges.close());
     super.dispose();
   }
@@ -666,9 +668,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _configurePages() {
-    final stockAdjuster = _realInventory ?? _inventoryMutations;
     _pages = [
       DashboardPage(
+        businessInsightsService: _businessInsightsService,
+        businessSalesCoordinator: _businessSalesCoordinator,
         addToMenu: _workspaceMenuCoordinator == null ? null : _addAiSuggestion,
         cookNow: _cookNow,
         notifications: _notifications,
@@ -678,14 +681,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         activityRepository: _activityRepository,
         savedRecipesRepository:
             widget.savedRecipesRepository ?? _realSavedRecipes,
-        onAddTap: _openAddItem,
+        onInsightsTap: () => _changePage(2),
         onInventoryTap: () => _changePage(1),
-        onStockInTap: stockAdjuster == null
-            ? null
-            : () => _openStock(StockAdjustmentType.stockIn),
-        onStockOutTap: stockAdjuster == null
-            ? null
-            : () => _openStock(StockAdjustmentType.stockOut),
+        onMenuTap: () {
+          _menuJump.value++;
+          _changePage(1);
+        },
+        menuChanges: _dashboardRefresh,
         onAlertTap: _openNotifications,
         onStockAlertTap: (attention) =>
             _openNotifications(stockAttention: attention),
@@ -697,7 +699,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         menuCookNow: _cookNow,
         menuAi: _recipeService,
         menuCreated: _menuCreated,
-        showStandaloneAdd: false,
+        menuJump: _menuJump,
+        showStandaloneAdd: true,
         reserveBottomNavigationInset: true,
         workspaceSession: widget.workspaceSession,
         mutationsUnavailableMessage: _inventoryUnavailableMessage,
@@ -707,7 +710,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         stockAdjuster: _realInventory ?? _inventoryMutations,
         lifecycleManager: _realInventory ?? _inventoryMutations,
       ),
-      const SizedBox(),
       SuggestionsPage.discover(
         addToMenu: _workspaceMenuCoordinator == null ? null : _addAiSuggestion,
         businessInsightsService: _businessInsightsService,
@@ -748,16 +750,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _changePage(int index) {
-    if (index == 2) {
-      _openAddItem();
-      return;
-    }
-
     if (index == _selectedIndex) return;
     setState(() {
       _selectedIndex = index;
       _visitedTabs.add(index);
     });
+    if (index == 0) _dashboardRefresh.value++;
   }
 
   Route<void>? _featureRoute;
@@ -770,66 +768,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final route = MaterialPageRoute<bool>(builder: builder);
     _featureRoute = route;
     unawaited(Navigator.of(context).push<bool>(route));
-  }
-
-  void _openAddItem() {
-    final creator = _realInventory ?? _inventoryMutations;
-    final session = widget.workspaceSession;
-    if (session.limitedOffline) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'You\'re offline. Reconnect to the internet to add an item.',
-          ),
-        ),
-      );
-      return;
-    }
-    if (creator != null && session.isActive) {
-      _openFeature(
-        (_) => AddItemPage(workspaceSession: session, creator: creator),
-      );
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _inventoryUnavailableMessage ??
-              'Inventory changes are unavailable until secure workspace updates are enabled.',
-        ),
-      ),
-    );
-  }
-
-  void _openStock(StockAdjustmentType direction) {
-    final session = widget.workspaceSession;
-    final repository = _inventoryRepository;
-    final adjuster = _realInventory ?? _inventoryMutations;
-    if (!session.canReadCached || !identical(repository.session, session)) {
-      return;
-    }
-    if (!session.isActive || adjuster == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            session.limitedOffline
-                ? 'Reconnect to the internet to adjust stock.'
-                : (_inventoryUnavailableMessage ??
-                      'Stock adjustments are unavailable.'),
-          ),
-        ),
-      );
-      return;
-    }
-    _openFeature(
-      (_) => InventoryPage(
-        workspaceSession: session,
-        repository: repository,
-        stockAdjuster: adjuster,
-        stockAction: direction,
-        showStandaloneAdd: false,
-      ),
-    );
   }
 
   void _openNotifications({StockAttention? stockAttention}) {
@@ -886,7 +824,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           )
         : const Center(child: Text('Workspace access could not be verified.'));
     return Scaffold(
-      extendBody: true,
       body: KeyedSubtree(
         key: const ValueKey('workspace-content'),
         child: content,

@@ -32,7 +32,7 @@ class VeloraBottomBar extends StatelessWidget {
       button: true,
       child: InkWell(
         onTap: () => onTap(index),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
@@ -83,38 +83,11 @@ class VeloraBottomBar extends StatelessWidget {
     );
   }
 
-  Widget _add(ColorScheme colors, Color accent, String label) => Center(
-    child: SizedBox.square(
-      dimension: AppSpacing.minTouchTarget,
-      child: Material(
-        color: accent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: () => onTap(2),
-          child: Semantics(
-            button: true,
-            label: label,
-            child: Tooltip(
-              message: label,
-              excludeFromSemantics: true,
-              child: Icon(
-                Icons.add,
-                color: colors.onPrimary,
-                size: AppIconSize.standard,
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final dark = colors.brightness == Brightness.dark;
-    final accent = dark ? colors.primary : AppBrandColors.cinnamon;
+    final accent = colors.primary;
     final ms = Localizations.localeOf(context).languageCode == 'ms';
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -136,19 +109,18 @@ class VeloraBottomBar extends StatelessWidget {
         accent,
         duration,
       ),
-      _add(colors, accent, ms ? 'Tambah Item' : 'Add Item'),
       _item(
         context,
-        3,
-        ms ? 'Teroka' : 'Discover',
-        Icons.explore_outlined,
+        2,
+        ms ? 'Analisis' : 'Insights',
+        Icons.insights_outlined,
         accent,
         duration,
       ),
       _item(
         context,
-        4,
-        ms ? 'Profil' : 'Profile',
+        3,
+        ms ? 'Akaun' : 'Account',
         Icons.person_outline,
         accent,
         duration,
@@ -164,6 +136,7 @@ class VeloraBottomBar extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: Material(
+              key: const ValueKey('floating-navigation-container'),
               color: dark ? colors.surfaceContainer : colors.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(28),
@@ -177,36 +150,29 @@ class VeloraBottomBar extends StatelessWidget {
                     final tabWidth = constraints.maxWidth / destinations.length;
                     return Stack(
                       children: [
-                        if (currentIndex != 2)
-                          TweenAnimationBuilder<double>(
-                            tween: Tween(end: currentIndex.toDouble()),
-                            duration: duration,
-                            curve: _curve,
-                            builder: (context, index, _) =>
-                                PositionedDirectional(
-                                  start:
-                                      tabWidth * (index + .5) -
-                                      _indicatorWidth / 2,
-                                  top: _tabTopPadding,
-                                  child: DecoratedBox(
-                                    key: const ValueKey(
-                                      'navigation-selected-pill',
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: dark
-                                          ? AppDarkColors.selected
-                                          : accent.withValues(alpha: .12),
-                                      borderRadius: BorderRadius.circular(
-                                        _indicatorHeight / 2,
-                                      ),
-                                    ),
-                                    child: const SizedBox(
-                                      width: _indicatorWidth,
-                                      height: _indicatorHeight,
-                                    ),
-                                  ),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween(end: currentIndex.toDouble()),
+                          duration: duration,
+                          curve: _curve,
+                          builder: (context, index, _) => PositionedDirectional(
+                            start:
+                                tabWidth * (index + .5) - _indicatorWidth / 2,
+                            top: _tabTopPadding,
+                            child: DecoratedBox(
+                              key: const ValueKey('navigation-selected-pill'),
+                              decoration: BoxDecoration(
+                                color: colors.secondaryContainer,
+                                borderRadius: BorderRadius.circular(
+                                  _indicatorHeight / 2,
                                 ),
+                              ),
+                              child: const SizedBox(
+                                width: _indicatorWidth,
+                                height: _indicatorHeight,
+                              ),
+                            ),
                           ),
+                        ),
                         IntrinsicHeight(
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.stretch,

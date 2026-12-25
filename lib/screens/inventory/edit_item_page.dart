@@ -407,9 +407,9 @@ class _EditItemPageState extends State<EditItemPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return InventoryItemForm(
-      title: (Localizations.localeOf(context).languageCode == 'ms'
-          ? 'Edit Item'
-          : 'Edit Item'),
+      title: Localizations.localeOf(context).languageCode == 'ms'
+          ? 'Sunting Item'
+          : 'Edit Item',
       children: [
         InventoryFormSection(
           title: (Localizations.localeOf(context).languageCode == 'ms'

@@ -1,4 +1,4 @@
-## Current authorized V41 release tasks
+## Historical authorized V41 release tasks
 
 - Complete selective source and documentation synchronization.
 - Qualify the REAL Worker bundle and verify production baseline and rollback compatibility.
@@ -8,7 +8,7 @@
 - Keep V42 UI/UX and V43 Dataset Import implementation on hold.
 - Retain costing, forecasting, business AI, unresolved regression and final cleanup tasks.
 
-## V41 release and acceptance gates
+## Historical V41 release and acceptance gates
 
 - Record V40 physical acceptance as 8 PASS, 1 FAIL and 6 PENDING. Preserve the eight passed workflows in [PROGRESS.md](PROGRESS.md).
 - Await separate approval for the V41 Worker deployment and Android APK build. Verify remote module identity, configuration, traffic, package, version, signer and APK hash.
@@ -55,11 +55,11 @@ Current sections supersede historical decisions. Full original section evidence 
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -91,7 +91,7 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
 ### Active task checklist
@@ -144,4 +144,85 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - Existing source modification only.
 - No unnecessary new files or file deletion.
 - Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+- Superseded: User authorized continued development after partial V41 physical acceptance.
+
+## Open V42 qualification and release tasks
+
+- On authorized phone and tablet hardware, retest manual Add Menu, generated ingredient and price prefill, and menu-name-first Auto-Fill Ingredients. Keep the four unchecked V41 scenarios open until measured: missing ingredient confirmation, incomplete save rejection, zero stock and pending recovery without duplicate generation or deduction.
+- Recheck the eight previously passed workflows, English/Malay, light/dark and accessible compact layouts. Qualify switched workspaces and real data coverage through the existing Business Insights route.
+- Await approval before selective GitHub synchronization, deployment or an APK build. Confirm Worker/client compatibility and rollback treatment for version-2 Discover receipts. Keep the V38 accepted APK and V41 test APK.
+- Keep costing, dataset import, real-data forecast qualification and full Dashboard Business AI integration in the approved order in [ROADMAP.md](docs/ROADMAP.md).
+
+## V43 open qualification and contract decisions
+
+- Qualify the implemented Inventory and Menu experience on physical Android phone and tablet hardware. Keep the V41, V42 and V43 acceptance results separate.
+- Approve a durable ingredient cost contract using integer sen and a positive supported quantity/unit basis. Decide how rates are sourced and updated, who may view and write them, when rounding occurs, and whether menu selling price represents one serving or a batch. Preserve historical sales snapshots and all Staff permission boundaries. Complete batch cost, per-serving cost, estimated gross profit and margin tests after approval.
+- Review V42 and V43 together before selective synchronization or a coordinated Worker/client rollout. The V41 Worker cannot recover V42 selection-version-2 Discover receipts, so resolve such receipts before any downgrade. Keep the accepted and candidate APKs and do not populate data.
+
+## V43E-A.1 acceptance
+
+Review the updated header screenshots and confirm V43E-A.1 on phone and tablet after a separately authorized build. V43E-A physical acceptance is already recorded. Defer V43E-C, and retain the V43F contract approval gate.
+
+- Review the phone and tablet Flutter screenshots recorded in [Progress](PROGRESS.md). Keep V43E-A.1 visual approval and physical Android qualification open for the revised header and its Owner/Staff controls.
+- Keep V43D Dashboard and bottom navigation locked. V43E-B is locally qualified for Dashboard and floating navigation.
+- Obtain V43F approval for the costing and persistent category contracts before implementation. Preserve the current unavailable costing state and derived categories.
+- Keep Git synchronization, deployment and APK release subject to separate approval.
+
+## V43E-B Dashboard and floating navigation
+
+**Latest V43E-B.1 decision:** Review V43E-B.1 actual Flutter rasters before V43E-C. Verify Dashboard density, soft colors, charts, recommendation grid, recent activity and protected floating navigation on phone/tablet. After physical acceptance, lock UI/UX and begin scoped AI improvement. Firebase cleanup and costing contracts retain separate approval gates.
+
+Review the consolidated V43E-A.1 and V43E-B presentation for V43E-C before starting AI improvement or authorizing an APK.
+
+## V43E-C Layout Lock and Android Acceptance
+
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
+
+### Current Task Checkpoint
+
+- [x] V43E-C Gradle APK build and qualification.
+- [x] Smartphone physical UI/UX acceptance.
+- [x] Tablet physical UI/UX acceptance.
+- [x] Final accepted UI/UX lock.
+- [x] Acceptance documentation update, subject to batch verification.
+- [ ] Approved GitHub commit and push.
+- [ ] Antigravity AI development preparation.
+- [ ] Approved AI accuracy and recommendation improvements.
+- [ ] Menu category and costing contract approval.
+- [ ] Selective Firebase cleanup approval and verification.
+- [ ] Intelligent Dataset Import.
+- [ ] Predictive Demand and Business Decision Intelligence.
+- [ ] Final AI integration and production qualification.
+- [ ] Final release and FYP handover.

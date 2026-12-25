@@ -1,14 +1,14 @@
 ## Current release direction
 
-V41 Smart Menu is a locally qualified release candidate awaiting production and physical acceptance. The owner authorized consolidated release qualification.
+V41 Smart Menu is deployed and partially accepted. V38 remains the physically accepted baseline.
 
-The planned V42 UI/UX refinement adapts ZUS Coffee App layout and interaction to VELORA inventory and business management. Existing branding and functionality are preserved. V43 Dataset Import remains planned, not available as an implemented feature.
+V42 adds local AI foundation and compact global styling inspired by ZUS Coffee App. VELORA retains its branding and existing workflows. Dataset import remains planned for V44.
 
-## Smart Menu in V41 local development
+## Smart Menu
 
 Open **Inventory → Menu** as a verified Owner. Enter a dish name, then select **Auto-Fill Ingredients** or **Isi Bahan Automatik**. Review the proposed amount and unit for each ingredient. Map unresolved rows to a compatible item or open **Register Inventory Item** and complete the existing confirmation flow. The draft stays open while registering an item. Enter the selling price, review the serving yield and select **Save Menu**. Stock readiness applies when preparing the menu.
 
-Use **Recover Ingredients** when a request remains pending. Manual setup and Discover **Add to Menu** remain available. V40 was partially accepted with 8 PASS, 1 FAIL and 6 PENDING. V38 remains the accepted APK. V41 deployment, APK build and Android acceptance are pending.
+Use **Recover Ingredients** when a request remains pending. Manual setup and Discover **Add to Menu** remain available. V41 physical acceptance was 8 PASS, 3 FAIL and 4 PENDING.
 
 ## Development controls
 
@@ -64,11 +64,11 @@ Current sections supersede historical decisions. Full original section evidence 
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -100,7 +100,7 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
 ### Product direction
@@ -141,4 +141,73 @@ VELORA is an Android business-first smart inventory application. The approved ne
 - Existing source modification only.
 - No unnecessary new files or file deletion.
 - Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+- Superseded: User authorized continued development after partial V41 physical acceptance.
+
+## V42 local workflow
+
+Enter the menu name first, then choose **Auto-Fill Ingredients** or add requirements manually. The selling price uses decimal RM with up to two decimal places. Positive per-serving quantities must fit the displayed unit. **Save Menu** confirms the workspace write through its existing receipt. **Recover Ingredients** checks the existing AI ticket. Pending menu writes use the separate Menu recovery action.
+
+The Dashboard uses verified inventory and active Menu records. Where Business Insights is enabled, it shows monthly sales and forecast availability using the existing workspace-scoped service. See [PROJECT_STATUS.md](docs/PROJECT_STATUS.md) for release status and [PROGRESS.md](PROGRESS.md) for local evidence.
+
+## Inventory and Workspace Menu
+
+Use the permanent search field above the Ingredients/Menu tabs. The heading shows the current count. Add sits beside Filters and Sort by for Ingredients, or beside the tabs for Menu.
+
+Open **Inventory** in bottom navigation, then select **Ingredients** or **Menu**. The Menu sidebar groups loaded records by linked ingredients and follows the visible category as you scroll. Use **Load more** to include additional authorized Menu pages in search.
+
+Menu items with stock for one serving show their photo, name and price. Red **Out of stock** indicates one serving cannot be made. **Stock unavailable** indicates a reliable result could not be determined. Review batch readiness in Details. Owners can use **Menu options** to switch between **Active** and **Inactive**, or check a pending operation. Select an item to open full-screen Details, review ingredients and batch readiness, and use **Check Stock & Prepare** for an active menu. Owners use **Manage Menu** to edit, deactivate or activate. The editor retains **Auto-Fill Ingredients**, explicit review and **Save Menu**.
+
+V43E-A.1 awaits owner visual review. See [Project Status](docs/PROJECT_STATUS.md) and [Progress](PROGRESS.md) for qualification evidence. Dashboard and navigation changes belong to V43E-B.
+
+## V43E-B Dashboard and floating navigation
+
+**Latest V43E-B.1 decision:** Dashboard presentation uses Business Overview First: combined sales performance and inventory summary, soft AI briefing, responsive flat recommendations and three recent activities. Existing four-destination floating navigation is preserved.
+
+Dashboard shows the existing greeting and workspace above unified briefing, recommendation, business performance and activity cards. Home, Inventory, Insights and Account use the floating bar.
+
+## V43E-C Layout Lock and Android Acceptance
+
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
+
+### Latest Project Checkpoint
+
+VELORA V43E-C is the latest physically accepted Android UI/UX checkpoint.
+
+- Smartphone and tablet acceptance: 22/22 passed.
+- Accepted UI/UX and unrelated functionality are locked.
+- Existing architecture and technology stack remain unchanged.
+- Next development focus: AI feature improvement.
+- GitHub synchronization and production qualification remain pending.
+- This checkpoint is not the final production release.

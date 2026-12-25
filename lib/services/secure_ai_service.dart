@@ -497,7 +497,7 @@ class SecureAiService {
       identical((_currentCacheSession ?? currentSession)(), session);
 
   String _cacheKey(WorkspaceSession session, String? locale) =>
-      'discover-results.v3.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration, session.businessType, locale])}';
+      'discover-results.v4.${jsonEncode([cacheProjectId, session.uid, session.cafeId, session.ownerUid, session.role.name, session.membershipGeneration, session.businessType, locale])}';
 
   Future<({SecureAiResult result, int requested})?> restoreCached(
     WorkspaceSession session, {

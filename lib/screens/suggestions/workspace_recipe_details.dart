@@ -1233,14 +1233,6 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
             (declared?.issues.isEmpty ?? true) &&
             rows?.every((r) => r.status == RecipeAvailability.available) ==
                 true;
-        final nearExpiry =
-            rows?.any(
-              (r) =>
-                  r.status == RecipeAvailability.available &&
-                  InventoryBusinessDate.daysUntil(r.item!.expiryDate, now) <=
-                      InventoryExpiryPolicy.nearExpiryDays,
-            ) ==
-            true;
         final expiringCount =
             rows
                 ?.map((row) => row.item)
@@ -1357,19 +1349,6 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                 : RecipeAvailability.unknown,
                           ),
                         ),
-                        if (nearExpiry) ...[
-                          const SizedBox(height: 8),
-                          _statusLine(
-                            context,
-                            icon: Icons.schedule_outlined,
-                            text: ms
-                                ? 'Menggunakan bahan yang hampir luput'
-                                : 'Uses ingredients nearing expiry',
-                            color: theme.brightness == Brightness.dark
-                                ? const Color(0xFFF0C078)
-                                : const Color(0xFF956118),
-                          ),
-                        ],
                         const SizedBox(height: 8),
                         _divider(),
                         _sectionTabs(context, ms),

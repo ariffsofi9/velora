@@ -2,7 +2,7 @@
 
 KEEP the existing Flutter, Firebase Authentication, Firestore, Cloudflare Worker REST, Groq, Brevo, SQLite recovery and Shared Preferences architecture.
 
-V42 is a planned presentation refinement, not an architecture replacement. No additional API, dependency, database or provider is authorized.
+V42 uses the existing architecture, API, dependencies, database and provider.
 
 V43 import requires qualified schema mapping, permissions, validation, duplicate handling, preview and confirmed persistence. Ingredient costing and historical cost contracts must be resolved where required. No schema migration or live population is authorized in V41.
 
@@ -12,7 +12,7 @@ The existing authenticated `POST /ai/smart-menu` binds the menu name, workspace,
 
 V41 status reads can request `resumeIssued: true`. Only a verified, unexpired issued ticket with no receipt returns `issued`. The existing atomic admission transaction grants dispatch once. Legacy clients see `pending` for that state. Admitted and dispatched tickets use receipt recovery. Success settlement retains the shared 20-success fixed 24-hour workspace allowance and existing provider attempt guards.
 
-The editor uses the existing Add Item route and WorkspaceMenuCoordinator with SQLite-backed mutation recovery. V40 physical acceptance was 8 PASS, 1 FAIL and 6 PENDING. V41 deployment and physical acceptance are pending.
+The editor uses the existing Add Item route and WorkspaceMenuCoordinator with SQLite-backed mutation recovery. See the project status for release evidence.
 
 ## Historical checkpoint - V39 Unified Workspace Menu architecture
 
@@ -173,11 +173,11 @@ Menu authorization is locally qualified for stale Owner/Staff reads, cross-works
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -209,7 +209,7 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
 ### Architecture reconciliation
@@ -250,4 +250,81 @@ Existing Dashboard and Business Insights source are retained. Reuse business_ins
 - Existing source modification only.
 - No unnecessary new files or file deletion.
 - Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+- Superseded: User authorized continued development after partial V41 physical acceptance.
+
+## V42 lifecycle and presentation
+
+- The editor serializes integer sen through the shared money parser and validates quantities with the existing base-unit codec. Optional catalog lookup stays off the save path. Menu submission keeps the draft open while the coordinator claims the journal, sends one write and observes its receipt. Definitive failures retain the draft. Unknown outcomes lead to existing receipt observation.
+- The Smart Menu transport records the issued ticket in its existing scoped state before token acquisition for generation. Explicit status recovery can resume that ticket only when atomic admission permits dispatch. HTTP identity, account verification, membership and request fences remain separate trust boundaries. Ticket issuance uses one account check before the synchronous secret and provider checks. Generate and status retain their checks across asynchronous boundaries. Inventory snapshots protect result linkage. Menu mutation journal recovery never replays a write.
+- Discover selection version 2 filters expired stock before deterministic stock selection. The provider receives eligible names, identifiers, quantities and units without expiry dates. Fully covered recipes rank first. Older selection versions remain supported for receipt reconstruction. Current client cache keys replace expiry-ranked preview keys without deleting historical receipts, saved recipes or quota records.
+- Dashboard reuses the feature-gated BusinessInsightsService, inventory and activity repositories, and existing Discover route. Service and authority changes invalidate the displayed futures. Existing authorized Owner/Staff access applies. Demand forecast availability uses the existing Moving Average and Linear Regression evaluation, with chronological validation and MAE, RMSE and applicable MAPE. Dashboard reads never generate Groq requests.
+- Theme roles use Deep Teal, Soft Teal and Champagne Gold with separate dark-mode surfaces and semantic status colors. Theme changes preserve Plus Jakarta Sans, branding and unrelated page structure.
+
+## V43 workspace catalog and financial boundary
+
+V43E-A.1 uses one shared visible search field with the existing tab-specific controllers. The Menu heading count is derived from the same authorized and filtered groups rendered in the catalog. The count covers loaded pages and is withheld when the list is unavailable.
+
+The existing Inventory page owns the Ingredients/Menu tab controller and the verified inventory snapshot used by both panels. Menu continues to page through the existing workspace list route. The sidebar groups the loaded rows by verified linked Inventory category when all references resolve to one category, **Mixed ingredients** when they span categories, and **Unclassified** when a reference cannot be verified. **All Menu** is used when no verified stock snapshot is available. Grouping and search are client-only. Persistent menu categories would require an optional workspace-scoped category reference on each registered menu, an Owner-managed category identity and display name, and compatible Menu list, mutation and receipt handling for existing uncategorized records. This contract is pending approval. Scroll offsets are derived from the responsive grid and the sidebar selection follows the visible section.
+
+The V43E-A catalog uses the shared stock preview for one serving. Missing, expired or insufficient usable stock maps to red Out of stock. Unreliable stock maps to Stock unavailable. Configured batch readiness is evaluated in Details and preparation. Variable row extents include the exception only where a row needs it, and category navigation uses the same extents. Details uses a full-screen Material route within the same Inventory source and updates from the shared stock snapshot. Its compact title follows the measured scroll viewport boundary. A separate Scaffold footer reserves its own space, while Owner actions return an existing route result through the top management menu. The route and caller both check current workspace authority. The existing Cook Now path remains the sole deduction path. Menu writes and receipt observation use WorkspaceMenuCoordinator. Smart Menu uses V42 same-ticket recovery and atomic admission.
+
+Inventory items and stock movements carry no ingredient price or purchase cost basis. The existing sales event unitCostSen is a nullable sale-time snapshot and cannot supply ingredient costs. Registered menus persist a stored sellingPriceSen and a serving yield but the current contract does not designate the price as per serving or per batch. Consequently no batch cost, per-serving cost, gross profit or margin can be derived. An approved costing contract needs an exact sen amount and positive quantity/unit basis, a policy for rate changes and rounding, a price basis and an Owner-authorized read/write boundary outside Staff-readable inventory documents. Keep historical sales receipts unchanged.
+
+## V43D Dashboard integration boundary
+
+The V43D Dashboard uses the existing verified inventory stream, Workspace Menu list, business analytics service, Discover cache and activity repository. Home maps four navigation destinations to existing pages and uses an Inventory tab request for Menu entry. Current workspace name is displayed. Multi-workspace selection remains outside this architecture. V43E-A keeps these integrations locked.
+
+## V43E-B Dashboard and floating navigation
+
+**Latest V43E-B.1 decision:** Dashboard presentation merges the existing sales performance widget and inventory summary inside one local 12dp card. AI briefing uses a second local 12dp card. Existing sales coverage, revenue, gross profit, forecast calculations, chart painter, callbacks, workspace authorization and backend contracts remain unchanged. No chart dependency or runtime AI provider was added.
+
+Dashboard retains its existing state, calculations and callbacks. Home retains the IndexedStack and reserved Scaffold bottomNavigationBar space. Floating presentation is confined to VeloraBottomBar.
+
+## V43E-C Layout Lock and Android Acceptance
+
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
+
+### Architecture Decision
+
+- No architecture change is introduced by physical UI/UX acceptance.
+- Preserve Flutter, Dart, Kotlin, Gradle, Firebase Authentication,
+  Firestore, Cloudflare Workers REST API, Groq, Brevo, SQLite and
+  Shared Preferences.
+- Firestore remains the primary database.
+- SQLite supports transaction recovery, not full offline editing.
+- Limited Offline Mode remains read-only.
+- Antigravity is a development tool, not a runtime AI provider.
+- Production Worker compatibility remains subject to verification.
+- Future costing, category and dataset contracts require approval.

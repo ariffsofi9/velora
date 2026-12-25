@@ -1,4 +1,4 @@
-## Current milestone order - approved direction
+## Historical milestone order before V42 implementation
 
 1. CURRENT: V41 Smart Menu release qualification, selective GitHub synchronization, Worker deployment, APK verification and physical acceptance.
 2. V42: ZUS-inspired unified UI/UX. Approve individual pages and preserve existing global setup and unrelated functionality.
@@ -8,7 +8,7 @@
 
 The previous active milestone order is superseded where sequencing differs. Previously approved feature scope remains retained. Exact costing implementation scope and scheduling require reconciliation before development.
 
-## Current milestone order
+## Historical V41 milestone order
 
 1. Unified Smart Menu in V41. Dish-name-only auto-fill, deterministic matching and Owner-confirmed missing-ingredient resolution are implemented locally. V40 recorded 8 PASS, 1 FAIL and 6 PENDING. Qualify V41 production and Android after release approval.
 2. Ingredient Cost & Profit Intelligence, including Dashboard UI/UX Redesign.
@@ -121,11 +121,11 @@ Current sections supersede historical decisions. Full original section evidence 
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -157,54 +157,99 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
+### Superseded milestone order before V43E-B
+
+**Latest V43E-B.1 decision:** V43E-B.1 final Dashboard correction precedes V43E-C consolidated UI qualification. After physical acceptance, prioritize early AI improvement using Antigravity, then approved costing/category contracts, V43G Firebase cleanup, V44 dataset import, predictive demand and remaining AI integration. Standalone mass source cleanup remains canceled.
+
+V43E-A is physically accepted. Complete V43E-A.1 header review before V43E-B Dashboard and Floating Navigation, V43E-C final UI/UX qualification, and V43F costing and category contracts.
+
+1. V42 AI Foundation and Global Theme is locally qualified.
+2. V43 Inventory and Menu is locally implemented. V43E-A is physically accepted. V43E-A.1 awaits header acceptance.
+3. V43E-B Dashboard and navigation refinement is the next scoped batch.
+4. V43F costing and persistent categories require approval of the data and access contracts.
+5. V44 dataset import and automatic ingredient/menu population.
+6. V45 existing forecasting model training and evaluation using qualified data.
+7. V46 complete Business AI and Insights.
+8. V47 full Dashboard AI and Business Performance integration.
+9. Final synchronization, deployment, verified APK and physical release acceptance, subject to their release gates.
+
 ### Current milestone order
-1. Complete V41 release qualification and physical acceptance.
-2. Dashboard foundation, global theme and menu costing.
-3. Inventory and Menu refinement.
-4. Dataset preparation and approved import.
-5. Forecasting model training and evaluation.
-6. Existing Discover/Insights consolidation.
-7. AI Dashboard integration and final AI qualification.
-8. Final regression, security, acceptance and FYP release.
 
-This sequence supersedes the previous standalone V42 redesign-first sequence.
+1. V43E-B Dashboard and Floating Navigation.
+2. V43E-C Consolidated UI/UX Qualification.
+3. Early V46 AI Feature Improvement with existing data.
+4. V43F Menu Category and Costing.
+5. V43G Firebase Cleanup and Workspace Preparation.
+6. V44 Intelligent Dataset Import.
+7. V45 Predictive Demand Intelligence.
+8. Remaining V46 Business Decision Intelligence.
+9. V47 Final AI Integration.
+10. V48 Final Security and Production Verification.
+11. V49 Final APK and Release.
+12. FYP Report and Final Handover.
 
-## V41 qualified release candidate - 2026-12-25
+Cancel standalone architecture cleanup and mass removal of legacy source, assets and dependencies. Begin early AI work with Smart Prepare, Smart Promote, Smart Restock, AI Recipe Exploration and AI Business Briefing. Costing and forecasting depend on approved data contracts. V43G requires a read-only collection audit, verified backup, explicit deletion or reset approval, selective cleanup and integrity verification.
 
-- Source checkpoint: 92a2909efefc347da25dcef2c0735353f763a452.
-- Worker version: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
-- Production traffic: 100% verified.
-- Previous Worker: e82ef89d-76bf-4b41-8c29-074433587f9e.
-- Remote module SHA256: A1D44D749F22B5362758A049814849050B6404ABCC513563018E64883370E047.
-- Compatibility date, flags and bindings: verified against V40.
-- APK: VELORA-V41.apk.
-- Package: com.example.velora.
-- Version: 1.0.0+41.
-- ABIs: armeabi-v7a, arm64-v8a, x86_64.
-- APK SHA256: 191C76193E7898499E3C66DF2CB5CDEC6E28CDA1C110B0A3902C6DE701FD194D.
-- Signer SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D.
-- APK Signature Scheme v2 and Android Debug certificate retained.
-- V38, V40 and V41 signer continuity verified.
-- Previous signer mismatch was an output-format parsing defect, not a signing-key change.
-- Existing V41 build reused without rebuilding or re-signing.
-- Protected source and previous APKs remain unchanged.
-- No Firebase data mutation performed by this release batch.
-- Physical acceptance and live AI functional verification: PENDING.
-- V38 remains the physically accepted full-lock baseline.
-- V41 is a qualified testing candidate, not final production-signed FYP release.
-- Retained Gemini and DeepSeek secret bindings require consumer verification before approved final cleanup.
+## V43E-C Layout Lock and Android Acceptance
 
-### Latest approved development direction
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
 
-- AI First with ZUS-inspired global UI/UX.
-- Major structural refinement limited to Dashboard, Inventory, Menu and Discover/Insights.
-- Other pages receive global visual refinement only.
-- Preserve existing typography, branding, layouts outside approved scope and functionality.
-- Global palette: Deep Teal #146B70, Soft Teal #DCEFF0, Champagne Gold #BCA47C.
-- Existing source modification only.
-- No unnecessary new files or file deletion.
-- Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+### Active Master Plan
+
+The following milestone order supersedes earlier roadmap ordering
+where a conflict exists. Historical implementation records are retained.
+
+1. V43E-A Inventory and Menu refinement - COMPLETED.
+2. V43E-A.1 contextual search and header - COMPLETED.
+3. V43E-B floating navigation - COMPLETED.
+4. V43E-B.1 Dashboard refinement - COMPLETED.
+5. V43E-C Gradle APK and physical UI/UX acceptance - COMPLETED.
+6. Final UI/UX lock - APPROVED.
+7. Documentation and GitHub synchronization - CURRENT.
+8. Early AI feature improvement using Antigravity - NEXT.
+9. V43F Menu category and ingredient costing - PLANNED.
+10. V43G selective Firebase cleanup and workspace preparation - PLANNED.
+11. V44 Intelligent Dataset Import - PLANNED.
+12. V45 Predictive Demand - PLANNED.
+13. V46 Business Decision Intelligence - PLANNED.
+14. V47 Final AI Integration - PLANNED.
+15. Final security and production verification - PLANNED.
+16. Final APK, FYP report reconciliation and handover - PLANNED.
+
+Future implementation remains subject to scope and contract approval.
+Standalone mass cleanup remains cancelled.

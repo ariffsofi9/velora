@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:velora/services/business_insights_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:velora/logic/low_stock_policy.dart';
 import 'package:velora/widgets/dashboard/dashboard_header.dart';
+import 'package:velora/widgets/dashboard/dashboard_content.dart';
 import 'package:velora/repositories/workspace_activity_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,56 +75,191 @@ Widget app(Widget child, {double scale = 1, NavigatorObserver? observer}) =>
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('Dashboard visits stay stable and are isolated by user', (
-    tester,
-  ) async {
-    final secondUser = WorkspaceSession.fromVerified(
-      const CafeWorkspace(
-        cafeId: 'dashboard-cafe',
-        uid: 'staff-b',
-        ownerUid: 'owner-a',
-        role: CafeRole.staff,
-      ),
-    );
-    final firestore = dashboardFirestore();
-    Future<void> show(WorkspaceSession session, String greeting) async {
-      final inventory = WorkspaceInventoryRepository(
-        session: session,
-        dataSource: DashboardInventorySource(Stream.value(const [])),
-      );
-      final tab = ValueNotifier(0);
-      addTearDown(tab.dispose);
-      await tester.pumpWidget(
-        app(
-          ValueListenableBuilder<int>(
-            valueListenable: tab,
-            child: DashboardPage(
-              workspaceSession: session,
-              inventoryRepository: inventory,
-              firestore: firestore,
-            ),
-            builder: (context, index, dashboard) => IndexedStack(
-              index: index,
-              children: [dashboard!, const SizedBox()],
-            ),
-          ),
+  testWidgets(
+    'Dashboard reads scoped business data once and discards stale workspace results',
+    (tester) async {
+      final owner = e8Session();
+      final staff = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          cafeId: 'other-cafe',
+          uid: 'staff-b',
+          ownerUid: 'owner-b',
+          role: CafeRole.staff,
         ),
       );
-      await tester.pumpAndSettle();
-      expect(find.text(greeting), findsOneWidget);
-      tab.value = 1;
-      await tester.pump();
-      tab.value = 0;
-      await tester.pumpAndSettle();
-      expect(find.text(greeting), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    }
+      final ownerMonth = Completer<http.Response>();
+      final routes = <(String, String)>[];
+      String? ownerMonthKey;
+      http.Response monthResponse(String cafeId, String month, int revenue) =>
+          http.Response(
+            jsonEncode({
+              'schemaVersion': 1,
+              'cafeId': cafeId,
+              'month': month,
+              'coverage': {
+                'salesComplete': true,
+                'movementsComplete': true,
+                'receiptsComplete': true,
+                'unmatchedRecipeMovements': 0,
+              },
+              'inventory': {'items': []},
+              'sales': {
+                'totals': {
+                  'quantity': revenue == 0 ? 0 : 1,
+                  'revenueSen': revenue,
+                },
+                'daily': [],
+                'bestSelling': [],
+                'slowMoving': [],
+              },
+              'salesHistory': [],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
 
-    await show(dashboardSession, 'Welcome to Velora.');
-    await show(dashboardSession, 'Welcome back.');
-    await show(secondUser, 'Welcome to Velora.');
-    await show(secondUser, 'Welcome back.');
-  });
+      BusinessInsightsService service(WorkspaceSession session) {
+        return BusinessInsightsService(
+          workspace: session,
+          currentWorkspace: () => session,
+          transport: BusinessInsightsTransport(
+            client: MockClient((request) async {
+              routes.add((session.cafeId, request.url.path));
+              if (request.url.path == '/business-insights/read') {
+                final month =
+                    (jsonDecode(request.body) as Map)['month'] as String;
+                if (identical(owner, session)) {
+                  ownerMonthKey = month;
+                  return ownerMonth.future;
+                }
+                return monthResponse(session.cafeId, month, 0);
+              }
+              return http.Response(
+                jsonEncode({
+                  'schemaVersion': 1,
+                  'cafeId': session.cafeId,
+                  'menus': [],
+                }),
+                200,
+                headers: {'content-type': 'application/json'},
+              );
+            }),
+            origin: Uri.https('dashboard.invalid'),
+            freshToken: () async => 'synthetic.token',
+            requireCurrent: () {},
+          ),
+        );
+      }
+
+      final firestore = dashboardFirestore();
+      Widget dashboard(
+        WorkspaceSession session,
+        BusinessInsightsService insights,
+      ) => app(
+        DashboardPage(
+          workspaceSession: session,
+          firestore: firestore,
+          inventoryRepository: WorkspaceInventoryRepository(
+            session: session,
+            dataSource: DashboardInventorySource(Stream.value(const [])),
+          ),
+          businessInsightsService: insights,
+        ),
+      );
+
+      await tester.pumpWidget(dashboard(owner, service(owner)));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('active-menu-count')))
+            .data,
+        '0',
+      );
+      await tester.scrollUntilVisible(find.text('Loading performance...'), 200);
+      expect(routes, [
+        (owner.cafeId, '/workspace-menu/list'),
+        (owner.cafeId, '/business-insights/read'),
+      ]);
+
+      await tester.pumpWidget(dashboard(staff, service(staff)));
+      await tester.pumpAndSettle();
+      ownerMonth.complete(monthResponse(owner.cafeId, ownerMonthKey!, 99999));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('RM 0.00'), 200);
+      expect(find.text('RM 999.99'), findsNothing);
+      expect(find.text('Unable to load performance.'), findsNothing);
+      expect(routes.sublist(2), [
+        (staff.cafeId, '/workspace-menu/list'),
+        (staff.cafeId, '/business-insights/read'),
+      ]);
+      expect(routes, hasLength(4));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Dashboard time-based greeting persists through destination visibility changes',
+    (tester) async {
+      final secondUser = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          cafeId: 'dashboard-cafe',
+          uid: 'staff-b',
+          ownerUid: 'owner-a',
+          role: CafeRole.staff,
+        ),
+      );
+      final firestore = dashboardFirestore();
+      Future<void> show(WorkspaceSession session, String greeting) async {
+        final inventory = WorkspaceInventoryRepository(
+          session: session,
+          dataSource: DashboardInventorySource(Stream.value(const [])),
+        );
+        final tab = ValueNotifier(0);
+        addTearDown(tab.dispose);
+        await tester.pumpWidget(
+          app(
+            ValueListenableBuilder<int>(
+              valueListenable: tab,
+              child: DashboardPage(
+                workspaceSession: session,
+                inventoryRepository: inventory,
+                firestore: firestore,
+              ),
+              builder: (context, index, dashboard) => IndexedStack(
+                index: index,
+                children: [dashboard!, const SizedBox()],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(greeting), findsOneWidget);
+        tab.value = 1;
+        await tester.pump();
+        tab.value = 0;
+        await tester.pumpAndSettle();
+        expect(find.text(greeting), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+
+      await show(
+        dashboardSession,
+        DashboardContent.greeting(DateTime.now(), null, ms: false),
+      );
+      await show(
+        dashboardSession,
+        DashboardContent.greeting(DateTime.now(), null, ms: false),
+      );
+      await show(
+        secondUser,
+        DashboardContent.greeting(DateTime.now(), null, ms: false),
+      );
+      await show(
+        secondUser,
+        DashboardContent.greeting(DateTime.now(), null, ms: false),
+      );
+    },
+  );
 
   testWidgets(
     'Dashboard refreshes recent activity after inventory stream changes',
@@ -157,6 +297,8 @@ void main() {
       await tester.pump();
       await tester.pump();
 
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('dashboard-greeting')), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Recent Activity'), 250);
 
       expect(activity.paths, hasLength(1));
@@ -166,7 +308,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('recent-before')), findsOneWidget);
-      expect(find.text('Welcome to Velora.'), findsOneWidget);
 
       // Ordinary widget rebuild must not issue another activity query.
       await tester.pumpWidget(screen());
@@ -186,7 +327,11 @@ void main() {
 
       expect(find.byKey(const ValueKey('recent-after')), findsOneWidget);
       expect(find.byKey(const ValueKey('recent-before')), findsNothing);
-      expect(find.text('Welcome to Velora.'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('dashboard-greeting')),
+        -200,
+      );
+      expect(find.byKey(const ValueKey('dashboard-greeting')), findsOneWidget);
       expect(activity.paths, [
         'cafes/dashboard-cafe/activities',
         'cafes/dashboard-cafe/activities',
@@ -309,8 +454,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('AI Tips'), findsNothing);
-        await tester.scrollUntilVisible(find.text('Discover AI'), 150);
-        await tester.tap(find.text('Discover AI'));
+        await tester.scrollUntilVisible(
+          find.widgetWithText(TextButton, 'View All'),
+          150,
+        );
+        await tester.ensureVisible(find.widgetWithText(TextButton, 'View All'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(TextButton, 'View All'));
         await tester.pumpAndSettle();
         expect(
           tester
@@ -435,21 +585,13 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('total-count'))).data,
       '6',
     );
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('near-expiry-count'))).data,
-      '2',
-    );
+    expect(find.byKey(const ValueKey('near-expiry-count')), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('low-stock-count'))).data,
       '4',
     );
-    expect(
-      tester
-          .widget<Text>(find.byKey(const ValueKey('out-of-stock-count')))
-          .data,
-      '1',
-    );
-    expect(find.textContaining(RegExp(r'\b1 expired\b')), findsOneWidget);
+    expect(find.byKey(const ValueKey('out-of-stock-count')), findsNothing);
+    expect(find.textContaining(RegExp(r'\b1 expired\b')), findsNothing);
     await tester.scrollUntilVisible(find.text('Recent Activity'), 250);
     await tester.pumpAndSettle();
     expect(find.text('Recent activity cannot load right now.'), findsOneWidget);
@@ -492,13 +634,9 @@ void main() {
         updates.add(documents);
         await tester.pump();
         expect([
-          for (final key in [
-            'total-count',
-            'low-stock-count',
-            'out-of-stock-count',
-          ])
+          for (final key in ['total-count', 'low-stock-count'])
             int.parse(tester.widget<Text>(find.byKey(ValueKey(key))).data!),
-        ], expected);
+        ], expected.take(2).toList());
       }
 
       await tester.pumpWidget(
@@ -518,8 +656,9 @@ void main() {
       await check([normal], [1, 0, 0]);
       await check([normal, item('tracked', 5)], [2, 1, 0]);
       await check([normal, item('tracked', 0)], [2, 0, 1]);
-      await tester.tap(find.byKey(const ValueKey('out-of-stock-count')));
-      expect(selected, [StockAttention.outOfStock]);
+      expect(find.byKey(const ValueKey('out-of-stock-count')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('low-stock-count')));
+      expect(selected, [StockAttention.lowStock]);
       await check([normal, item('tracked', 0, archived: true)], [1, 0, 0]);
       await check([normal, item('tracked', 0)], [2, 0, 1]);
       await check([normal, item('tracked', 6)], [2, 0, 0]);
@@ -529,7 +668,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Inventory unavailable'), findsOneWidget);
-      expect(find.byKey(const ValueKey('out-of-stock-count')), findsNothing);
+      expect(find.byKey(const ValueKey('low-stock-count')), findsNothing);
       expect(find.byKey(const ValueKey('total-count')), findsNothing);
     },
   );
@@ -610,10 +749,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Discover AI'), 150);
-      await tester.ensureVisible(find.text('Discover AI'));
+      await tester.scrollUntilVisible(
+        find.widgetWithText(TextButton, 'View All'),
+        150,
+      );
+      await tester.ensureVisible(find.widgetWithText(TextButton, 'View All'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Discover AI'));
+      await tester.tap(find.widgetWithText(TextButton, 'View All'));
       await tester.pumpAndSettle();
       final destination = tester.widget<SuggestionsPage>(
         find.byType(SuggestionsPage),
@@ -670,10 +812,14 @@ void main() {
           expect(find.byType(SuggestionsPage), findsNothing);
           return;
         }
+        await tester.scrollUntilVisible(
+          find.widgetWithText(TextButton, 'View All'),
+          150,
+        );
+        await tester.ensureVisible(find.widgetWithText(TextButton, 'View All'));
+        await tester.pumpAndSettle();
         session.invalidate();
-        await tester.scrollUntilVisible(find.text('Discover AI'), 150);
-        await tester.ensureVisible(find.text('Discover AI'));
-        await tester.tap(find.text('Discover AI'));
+        await tester.tap(find.widgetWithText(TextButton, 'View All'));
         await tester.pumpAndSettle();
         expect(observer.latest, same(initialRoute));
         expect(find.byType(SuggestionsPage), findsNothing);
@@ -689,7 +835,7 @@ void main() {
   testWidgets('inventory, add and alerts use the trusted Home callbacks', (
     tester,
   ) async {
-    var addTaps = 0;
+    var menuTaps = 0;
     var inventoryTaps = 0;
     var alertTaps = 0;
     var activityTaps = 0;
@@ -700,7 +846,7 @@ void main() {
           inventoryRepository: dashboardInventoryRepository(),
           firestore: dashboardFirestore(),
           onCheckNotifications: () {},
-          onAddTap: () => addTaps++,
+          onMenuTap: () => menuTaps++,
           onInventoryTap: () => inventoryTaps++,
           onAlertTap: () => alertTaps++,
           onActivityTap: () => activityTaps++,
@@ -709,9 +855,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Add Item'));
-    await tester.tap(find.text('Inventory'));
-    await tester.tap(find.text('Alerts'));
+    expect(find.text('Inventory'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('total-count')));
+    await tester.tap(find.byKey(const ValueKey('active-menu-count')));
+    await tester.tap(find.byKey(const ValueKey('low-stock-count')));
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('open-activity')),
       250,
@@ -720,7 +867,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('open-activity')));
 
-    expect(addTaps, 1);
+    expect(menuTaps, 1);
     expect(inventoryTaps, 1);
     expect(alertTaps, 1);
     expect(activityTaps, 1);
@@ -758,7 +905,7 @@ void main() {
           await tester.scrollUntilVisible(find.text('Recent Activity'), 250);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          for (final label in ['Home', 'Inventory', 'Discover', 'Profile']) {
+          for (final label in ['Home', 'Inventory', 'Insights', 'Account']) {
             await tester.tap(
               find.descendant(
                 of: find.byType(VeloraBottomBar),
@@ -766,13 +913,8 @@ void main() {
               ),
             );
           }
-          await tester.tap(
-            find.descendant(
-              of: find.byType(VeloraBottomBar),
-              matching: find.bySemanticsLabel('Add Item'),
-            ),
-          );
-          expect(taps, [0, 1, 3, 4, 2]);
+          expect(find.bySemanticsLabel('Add Item'), findsNothing);
+          expect(taps, [0, 1, 2, 3]);
           expect(tester.takeException(), isNull);
         },
       );

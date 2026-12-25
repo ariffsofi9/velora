@@ -7,13 +7,14 @@ abstract final class AppBrandColors {
 }
 
 abstract final class AppColors {
-  static const secondary = Color(0xFFF0E5DC);
+  static const secondary = Color(0xFFDCEFF0);
   static const nude = secondary;
   static const sand = nude;
-  static const primary = Color(0xFF885B42);
+  static const primary = Color(0xFF146B70);
+  static const accent = Color(0xFFBCA47C);
   static const background = Color(0xFFFFFFFF);
-  static const card = Color(0xFFF6F6F7);
-  static const cardBorder = Color(0xFFD6D6DA);
+  static const card = Color(0xFFF6FAFA);
+  static const cardBorder = Color(0xFFD6E2E2);
   static const surface = Color(0xFFFFFFFF);
   static const textPrimary = Color(0xFF292929);
   static const textSecondary = Color(0xFF666666);
@@ -29,16 +30,16 @@ abstract final class AppColors {
 }
 
 abstract final class AppDarkColors {
-  static const background = Color(0xFF1C1815);
-  static const surface = Color(0xFF28211D);
-  static const elevated = Color(0xFF352B25);
-  static const selected = Color(0xFF43362E);
-  static const primary = Color(0xFFD3A485);
-  static const text = Color(0xFFF3EBE3);
-  static const secondaryText = Color(0xFFC3B5AB);
-  static const supportingText = Color(0xFFA99A8F);
-  static const border = Color(0xFF635249);
-  static const controlBorder = Color(0xFF89756A);
+  static const background = Color(0xFF101C1D);
+  static const surface = Color(0xFF19292B);
+  static const elevated = Color(0xFF223537);
+  static const selected = Color(0xFF28494B);
+  static const primary = Color(0xFF88D1D1);
+  static const text = Color(0xFFEAF4F4);
+  static const secondaryText = Color(0xFFBBCDCF);
+  static const supportingText = Color(0xFFA6BABC);
+  static const border = Color(0xFF40585A);
+  static const controlBorder = Color(0xFF71898B);
   static const success = Color(0xFF9AD4A7);
   static const successSurface = Color(0xFF263D2D);
   static const warning = Color(0xFFE9BF83);
@@ -65,8 +66,8 @@ abstract final class AppIconSize {
 }
 
 abstract final class AppRadius {
-  static const control = 12.0;
-  static const card = 16.0;
+  static const control = 8.0;
+  static const card = 8.0;
 }
 
 abstract final class AppLayout {

@@ -293,7 +293,7 @@ test('valid empty generation is recoverable with no history rows', async () => {
   assert.deepEqual(await f.status(ticketId, 3), result);
   assert.equal(f.store.docs.has(historyPath), false);
 });
-test('eligible stock is expiry-ranked before the 20-item limit; dishes ranked and deduplicated', async () => {
+test('eligible stock uses stable order before the 20-item limit; dishes are deduplicated', async () => {
   const dish = (title, itemId) => ({...recipe, title, ingredients: [{itemId, quantity: 1, unit: 'pcs'}]});
   const f = canonicalFixture(() => response([dish('Later dish', 'i2'), dish('Same Dish', 'i2'), dish('same dish', 'i1')]));
   const item = f.store.docs.get('cafes/a/inventory/item-1');
@@ -309,13 +309,13 @@ test('eligible stock is expiry-ranked before the 20-item limit; dishes ranked an
   const {ticketId} = await f.issue({maxRecipes: 3});
   const result = await f.generate(ticketId, {maxRecipes: 3});
   assert.deepEqual(result.inventorySelection, {eligibleCount: 24, usedCount: 20});
-  assert.deepEqual(result.recipes.map(r => r.title), ['same dish', 'Later dish']);
+  assert.deepEqual(result.recipes.map(r => r.title), ['Later dish', 'Same Dish']);
   assert.equal(result.provider, 'groq');
   assert.equal(f.calls(), 1);
   const input = f.inputs[0];
   assert.equal(input.businessType, 'Bakery');
-  assert.equal(input.inventory[0].name, 'Stock 23');
-  assert.equal(input.inventory[0].expiryDate, '2026-11-06');
+  assert.equal(input.inventory[0].name, 'Ingredient');
+  assert.ok(input.inventory.every(row => !Object.hasOwn(row, 'expiryDate')));
   assert.ok(input.inventory.every(i => !['old','archived','zero'].includes(i.name)));
   assert.deepEqual(await f.status(ticketId, 3), result);
   assert.deepEqual(inventory(), previous);
@@ -1138,7 +1138,7 @@ test('localized ticket binds language, validates base yield and preserves valid 
   assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 19);
 });
 
-test('Malaysia expiry selection omits expired and zero stock and ranks early recipes first', async () => {
+test('Malaysia expiry excludes expired and zero stock without promoting eligible early-expiry recipes', async () => {
   const f = canonicalFixture(input => {
     assert.deepEqual(input.inventory.map(row => row.name), ['Early', 'Later']);
     return response([
@@ -1155,7 +1155,7 @@ test('Malaysia expiry selection omits expired and zero stock and ranks early rec
     expiryDate: new Date(Date.UTC(2026, 10, day))});
   const {ticketId} = await f.issue({maxRecipes: 2});
   assert.deepEqual((await f.generate(ticketId, {maxRecipes: 2})).recipes.map(row => row.title),
-    ['Early dish', 'Later dish']);
+    ['Later dish', 'Early dish']);
 });
 
 test('workspace admission rejects unusable inventory before spending an attempt', async () => {
@@ -1250,7 +1250,7 @@ test('Groq rejects the reported espresso and two-fruit drinks without spending s
     f.provider(async (_, request) => {
       const prompt = JSON.parse(request.body).messages[0].content;
       assert.match(prompt, /choose only the required ingredients/);
-      assert.match(prompt, /early-expiry ingredients only as a tie-breaker/);
+      assert.doesNotMatch(prompt, /early.expiry|near.expiry/i);
       return response([{title, steps: [step], whyRecommended: locale === 'ms'
         ? 'Sesuai dengan menu kafe.' : 'Fits the cafe menu.', baseServings: 1,
       ingredients: selected.map(i => ({itemId: 'i' + (i + 1), unit: stock[i][1], quantity: stock[i][2]}))}]);
@@ -1396,7 +1396,7 @@ test('R3 diversity guidance remains advisory with one provider dispatch', async 
     const prompt = JSON.parse(request.body).messages[0].content;
     assert.match(prompt, /Consider all supplied items/);
     assert.match(prompt, /Diversity is a preference/);
-    assert.match(prompt, /early-expiry ingredients only as a tie-breaker/);
+    assert.doesNotMatch(prompt, /early.expiry|near.expiry/i);
     return response();
   });
   const {ticketId} = await f.issue({maxRecipes: 1});
@@ -1406,7 +1406,7 @@ test('R3 diversity guidance remains advisory with one provider dispatch', async 
 });
 
 
-test('R4 balanced selection preserves priority and recovers a rotated ingredient', async () => {
+test('R4 balanced selection preserves stable slots and recovers a rotated ingredient', async () => {
   const f = canonicalFixture(() => response([
     {...recipe, ingredients: [{itemId: 'i20', quantity: 1, unit: 'pcs'}]},
   ]));
@@ -1435,7 +1435,7 @@ test('R4 balanced selection preserves priority and recovers a rotated ingredient
   }
 
   const receipt = f.store.docs.get('ai_generation_requests/' + ticketId);
-  assert.equal(receipt.resultSummary.selectionVersion, 1);
+  assert.equal(receipt.resultSummary.selectionVersion, 2);
   assert.equal(result.recipes.length, 1);
   assert.deepEqual(await f.status(ticketId, 1), result);
   assert.equal(f.calls(), 1);
@@ -1450,7 +1450,7 @@ test('R4 legacy receipt without selection version remains recoverable', async ()
   const receipt = f.store.docs.get(path);
   const {selectionVersion, ...legacySummary} = receipt.resultSummary;
 
-  assert.equal(selectionVersion, 1);
+  assert.equal(selectionVersion, 2);
   f.store.put(path, {...receipt, resultSummary: legacySummary});
 
   assert.deepEqual(await f.status(ticketId, 1), result);
@@ -1488,7 +1488,7 @@ function r5Stock(f, count, longNames = false) {
   }
 }
 
-function r5LegacyFactory() {
+function r5LegacyFactory(version) {
   const Module = require('node:module');
   const fs = require('node:fs');
   const filename = require.resolve('../src/secure-groq-handler.js');
@@ -1503,10 +1503,18 @@ function r5LegacyFactory() {
     source = source.replace(before, () => after);
   }
 
-  replaceOne("  // Selection version 1 retains the earliest ten eligible items\n  // and rotates the remaining ten deterministically per ticket.\n  // Never exceed the existing Android response limit of twenty.\n  function balancedSelection(items, ticketId) {\n    const ranked = earliestFirst(items);\n    if (ranked.length \u003c= 20) return ranked;\n\n    const priority = ranked.slice(0, 10);\n    const remaining = ranked.slice(10);\n    const offset = parseInt(\n      digestOf([\u0027inventory-selection-v1\u0027, ticketId]).slice(0, 8), 16\n    ) % remaining.length;\n\n    const rotated = [\n      ...remaining.slice(offset),\n      ...remaining.slice(0, offset),\n    ];\n\n    return [...priority, ...rotated.slice(0, 10)];\n  }\n\n", "");
-  replaceOne("      const selectionVersion = summary?.selectionVersion;\n      if (selectionVersion !== undefined \u0026\u0026 selectionVersion !== 1) {\n        return {status: \u0027unavailable\u0027};\n      }\n      const selected = (selectionVersion === 1\n        ? balancedSelection(source, input.ticketId)\n        : (summary ? earliestFirst(source) : source).slice(0, 20))\n        .filter(item =\u003e usable.has(item.id));", "      const selected = (summary ? earliestFirst(source) : source).slice(0, 20)\n        .filter(item =\u003e usable.has(item.id));");
-  replaceOne("      const selected = historyEnabled\n        ? balancedSelection(eligible, input.ticketId)\n        : eligible.slice(0, 20);", "      const selected = (historyEnabled ? earliestFirst(eligible) : eligible).slice(0, 20);");
-  replaceOne("provider: \u0027groq\u0027, selectionVersion: 1,", "provider: \u0027groq\u0027,");
+  replaceOne(
+    '        ? balancedSelection(eligible, input.ticketId, 2)',
+    version === 1
+      ? '        ? balancedSelection(eligible, input.ticketId, 1)'
+      : '        ? earliestFirst(eligible).slice(0, 20)'
+  );
+  replaceOne(
+    '      if (selectionVersion !== undefined && ![1, 2].includes(selectionVersion)) {',
+    '      if (selectionVersion !== undefined && selectionVersion !== 1) {'
+  );
+  replaceOne("provider: 'groq', selectionVersion: 2,",
+    version === 1 ? "provider: 'groq', selectionVersion: 1," : "provider: 'groq',");
 
   const legacy = new Module(filename, module);
   legacy.filename = filename;
@@ -1587,12 +1595,13 @@ test('R5 history-enabled inventory above maximum never dispatches', async () => 
   assert.equal(f.calls(), 0);
 });
 
-test('R5 large legacy receipt recovers under current handler', async () => {
+for (const version of [undefined, 1]) test(
+  'R5 large legacy receipt recovers under current handler (version ' + version + ')', async () => {
   const legacy = canonicalFixture(() => response([
     {...recipe, ingredients: [
       {itemId: 'i20', quantity: 1, unit: 'pcs'}
     ]},
-  ]), {handlerFactory: r5LegacyFactory()});
+  ]), {handlerFactory: r5LegacyFactory(version)});
 
   const current = canonicalFixture(() => response([recipe]));
 
@@ -1605,7 +1614,7 @@ test('R5 large legacy receipt recovers under current handler', async () => {
     'ai_generation_requests/' + ticketId
   );
 
-  assert.equal(receipt.resultSummary.selectionVersion, undefined);
+  assert.equal(receipt.resultSummary.selectionVersion, version);
 
   current.store.docs.clear();
 

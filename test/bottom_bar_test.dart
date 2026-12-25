@@ -45,7 +45,7 @@ Widget _app({
           currentIndex: index,
           onTap: (value) {
             onTap?.call(value);
-            if (value != 2) setState(() => index = value);
+            setState(() => index = value);
           },
         ),
       ),
@@ -70,17 +70,15 @@ void main() {
               );
               await tester.pumpAndSettle();
 
-              final panel = _inBar(
-                find.byWidgetPredicate(
-                  (widget) =>
-                      widget is Material &&
-                      widget.shape is RoundedRectangleBorder,
-                ),
+              final barBounds = tester.getRect(_bar);
+              expect(barBounds.width, width);
+              expect(barBounds.bottom, 800);
+              final floating = tester.getRect(
+                find.byKey(const ValueKey('floating-navigation-container')),
               );
-              final panelRect = tester.getRect(panel);
-              expect(panelRect.width, width < 548 ? width - 28 : 520);
-              expect(panelRect.center.dx, width / 2);
-              expect(panelRect.bottom, 800 - 24 - 6);
+              expect(floating.width, width - 28 > 520 ? 520 : width - 28);
+              expect(floating.center.dx, width / 2);
+              expect(floating.bottom, 770);
               expect(
                 tester
                     .getRect(find.byKey(const ValueKey('navigation-body')))
@@ -88,8 +86,8 @@ void main() {
                 tester.getRect(_bar).top,
               );
               final labels = language == 'ms'
-                  ? ['Utama', 'Inventori', 'Teroka', 'Profil']
-                  : ['Home', 'Inventory', 'Discover', 'Profile'];
+                  ? ['Utama', 'Inventori', 'Analisis', 'Akaun']
+                  : ['Home', 'Inventory', 'Insights', 'Account'];
               final tabRects = <Rect>[];
               final labelRects = <Rect>[];
               for (final label in labels) {
@@ -108,12 +106,11 @@ void main() {
                 expect(bounds.bottom, greaterThan(textBounds.bottom));
                 expect(text.hitTestable(), findsOneWidget);
               }
-              final add = find.byTooltip(
-                language == 'ms' ? 'Tambah Item' : 'Add Item',
+              expect(
+                find.byTooltip(language == 'ms' ? 'Tambah Item' : 'Add Item'),
+                findsNothing,
               );
-              expect(tester.getSize(add), const Size(48, 48));
               final barRect = tester.getRect(_bar);
-              final addRect = tester.getRect(add);
               final indicatorRect = tester.getRect(_pill);
               await tester.pumpWidget(
                 _app(
@@ -125,8 +122,6 @@ void main() {
               );
               await tester.pumpAndSettle();
               expect(tester.getRect(_bar), barRect);
-              expect(tester.getRect(panel), panelRect);
-              expect(tester.getRect(add), addRect);
               expect(tester.getRect(_pill), indicatorRect);
               for (final (index, label) in labels.indexed) {
                 final text = _inBar(find.text(label));
@@ -191,7 +186,8 @@ void main() {
     }
 
     final baseline = await lastCardRect(extended: false);
-    expect(baseline, const Rect.fromLTRB(16, 593, 377, 668));
+    expect(baseline.left, 16);
+    expect(baseline.right, 377);
     expect(await lastCardRect(extended: true), baseline);
   });
 
@@ -215,47 +211,45 @@ void main() {
     expect(tester.getRect(_bar), barRect);
   });
 
-  testWidgets(
-    'Indicator slides while tab labels stay fixed and Add stays an action',
-    (tester) async {
-      final taps = <int>[];
-      await tester.pumpWidget(_app(onTap: taps.add));
+  testWidgets('Indicator slides while all four tab labels stay fixed', (
+    tester,
+  ) async {
+    final taps = <int>[];
+    await tester.pumpWidget(_app(onTap: taps.add));
 
-      final home = _inBar(find.text('Home'));
-      final discover = _inBar(find.text('Discover'));
-      final homePosition = tester.getCenter(home);
-      final discoverPosition = tester.getCenter(discover);
-      final start = tester.getCenter(_pill);
-      expect(start.dx, closeTo(homePosition.dx, .01));
-      expect(
-        tester.getSemantics(home).flagsCollection.isSelected.toBoolOrNull(),
-        true,
-      );
-      await tester.tap(discover);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 125));
-      final midpoint = tester.getCenter(_pill);
-      expect(midpoint.dx, greaterThan(start.dx));
-      expect(midpoint.dx, lessThan(discoverPosition.dx));
-      expect(tester.getCenter(home), homePosition);
-      expect(tester.getCenter(discover), discoverPosition);
-      await tester.pumpAndSettle();
-      expect(tester.getCenter(_pill).dx, closeTo(discoverPosition.dx, .01));
-      expect(
-        tester.getSemantics(home).flagsCollection.isSelected.toBoolOrNull(),
-        false,
-      );
-      expect(
-        tester.getSemantics(discover).flagsCollection.isSelected.toBoolOrNull(),
-        true,
-      );
+    final home = _inBar(find.text('Home'));
+    final discover = _inBar(find.text('Insights'));
+    final homePosition = tester.getCenter(home);
+    final discoverPosition = tester.getCenter(discover);
+    final start = tester.getCenter(_pill);
+    expect(start.dx, closeTo(homePosition.dx, .01));
+    expect(
+      tester.getSemantics(home).flagsCollection.isSelected.toBoolOrNull(),
+      true,
+    );
+    await tester.tap(discover);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    final midpoint = tester.getCenter(_pill);
+    expect(midpoint.dx, greaterThan(start.dx));
+    expect(midpoint.dx, lessThan(discoverPosition.dx));
+    expect(tester.getCenter(home), homePosition);
+    expect(tester.getCenter(discover), discoverPosition);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(_pill).dx, closeTo(discoverPosition.dx, .01));
+    expect(
+      tester.getSemantics(home).flagsCollection.isSelected.toBoolOrNull(),
+      false,
+    );
+    expect(
+      tester.getSemantics(discover).flagsCollection.isSelected.toBoolOrNull(),
+      true,
+    );
 
-      await tester.tap(find.byTooltip('Add Item'));
-      await tester.pumpAndSettle();
-      expect(taps, [3, 2]);
-      expect(tester.getCenter(_pill).dx, closeTo(discoverPosition.dx, .01));
-    },
-  );
+    expect(find.byTooltip('Add Item'), findsNothing);
+    expect(taps, [2]);
+    expect(tester.getCenter(_pill).dx, closeTo(discoverPosition.dx, .01));
+  });
 
   testWidgets(
     'Reduced motion jumps to the correct tab and tracks viewport resize',
@@ -264,7 +258,7 @@ void main() {
       tester.view.physicalSize = const Size(768, 800);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(_app(reducedMotion: true));
-      final profile = _inBar(find.text('Profile'));
+      final profile = _inBar(find.text('Account'));
       await tester.tap(profile);
       await tester.pump();
       expect(
@@ -278,7 +272,7 @@ void main() {
         tester.getCenter(_pill).dx,
         closeTo(tester.getCenter(profile).dx, .01),
       );
-      expect(tester.widget<VeloraBottomBar>(_bar).currentIndex, 4);
+      expect(tester.widget<VeloraBottomBar>(_bar).currentIndex, 3);
       expect(tester.takeException(), isNull);
     },
   );

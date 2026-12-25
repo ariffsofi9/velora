@@ -240,7 +240,7 @@ void main() {
           final colors = theme.colorScheme;
           final dark = theme.brightness == Brightness.dark;
           final card = dark ? colors.surfaceContainerLow : colors.surface;
-          expect(border.toARGB32(), dark ? 0xFF483C35 : 0xFFE5E7EB);
+          expect(border.toARGB32(), dark ? 0xFF2E4345 : 0xFFE5E7EB);
           final boundary = find.byKey(boundaryKey);
           final paint = tester.renderObject<RenderRepaintBoundary>(boundary);
           final origin = tester.getTopLeft(frame) - tester.getTopLeft(boundary);

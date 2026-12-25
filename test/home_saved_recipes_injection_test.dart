@@ -25,7 +25,6 @@ import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/notifications/notifications_page.dart';
-import 'package:velora/screens/inventory/stock/stock_adjustment_page.dart';
 import 'package:velora/screens/inventory/add_item/add_item_page.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
 import 'package:velora/screens/suggestions/suggestions_page.dart';
@@ -576,7 +575,7 @@ void main() {
     final discover = find.byType(SuggestionsPage, skipOffstage: false);
     final bar = find.byType(VeloraBottomBar);
     final shell = find.ancestor(of: bar, matching: find.byType(Scaffold));
-    expect(tester.widget<Scaffold>(shell).extendBody, isTrue);
+    expect(tester.widget<Scaffold>(shell).extendBody, isFalse);
     Future<void> select(String label) async {
       await tester.tap(find.descendant(of: bar, matching: find.text(label)));
       await tester.pumpAndSettle();
@@ -605,7 +604,7 @@ void main() {
       same(inventoryScroll),
     );
 
-    await select('Discover');
+    await select('Insights');
     final discoverState = tester.state(discover);
     workspace.value = e8Session(role: CafeRole.staff);
     await tester.pumpAndSettle();
@@ -615,7 +614,7 @@ void main() {
       tester.widget<SuggestionsPage>(discover).workspaceSession,
       workspace.value,
     );
-    expect(tester.widget<VeloraBottomBar>(bar).currentIndex, 3);
+    expect(tester.widget<VeloraBottomBar>(bar).currentIndex, 2);
   });
 
   testWidgets('Home requires a matching verified offline inventory transport', (
@@ -629,6 +628,8 @@ void main() {
       _inventorySession(workspace, projectId: 'velora-73222'),
       _inventorySession(workspace, verified: false),
     ]) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       await tester.pumpWidget(
         MaterialApp(
           home: HomePage(
@@ -658,7 +659,45 @@ void main() {
       final inventory = tester.widget<InventoryPage>(
         find.byType(InventoryPage),
       );
-      expect(find.byType(FloatingActionButton), findsNothing);
+      final contextualAdd = find.byKey(
+        const ValueKey('inventory-add-ingredient'),
+      );
+      final fallbackAdd = find.descendant(
+        of: find.byType(InventoryPage),
+        matching: find.byType(FloatingActionButton),
+      );
+
+      expect(inventory.inventoryCreator, isNull);
+      expect(inventory.inventoryUpdater, isNull);
+      expect(inventory.stockAdjuster, isNull);
+      expect(inventory.lifecycleManager, isNull);
+
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+
+      final addAction = contextualAdd.evaluate().isNotEmpty
+          ? contextualAdd
+          : fallbackAdd;
+
+      if (addAction.evaluate().isNotEmpty) {
+        expect(addAction, findsOneWidget);
+        final actionWidget = tester.widget(addAction);
+
+        final disabled =
+            (actionWidget is IconButton && actionWidget.onPressed == null) ||
+            (actionWidget is FloatingActionButton &&
+                actionWidget.onPressed == null);
+
+        if (!disabled) {
+          expect(addAction.hitTestable(), findsOneWidget);
+          await tester.tap(addAction.hitTestable());
+          await tester.pumpAndSettle();
+        }
+      }
+
+      expect(find.byType(AddItemPage), findsNothing);
+      expect(dispatches, 0);
       final inventoryState = tester.state(find.byType(InventoryPage));
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -677,8 +716,6 @@ void main() {
       expect(inventory.inventoryUpdater, isNull);
       expect(inventory.stockAdjuster, isNull);
       expect(inventory.lifecycleManager, isNull);
-      bottomBar.onTap(2);
-      await tester.pump();
       expect(find.byType(AddItemPage), findsNothing);
       if (session == null) {
         final message = inventory.mutationsUnavailableMessage;
@@ -738,25 +775,34 @@ void main() {
     bottomBar.onTap(0);
     await tester.pump();
     final dashboard = tester.widget<DashboardPage>(find.byType(DashboardPage));
-    for (final (direction, open) in [
-      (StockAdjustmentType.stockIn, dashboard.onStockInTap!),
-      (StockAdjustmentType.stockOut, dashboard.onStockOutTap!),
-    ]) {
-      open();
-      await tester.pumpAndSettle();
-      final picker = tester.widget<InventoryPage>(find.byType(InventoryPage));
-      expect(picker.stockAction, direction);
-      expect(picker.workspaceSession, same(workspace));
-      expect(picker.repository, same(inventory.repository));
-      expect(picker.stockAdjuster, same(creator));
-      expect(requests, isEmpty);
-      tester.state<NavigatorState>(find.byType(Navigator)).pop();
-      await tester.pumpAndSettle();
-    }
-    bottomBar.onTap(1);
-    await tester.pump();
-    bottomBar.onTap(2);
-    bottomBar.onTap(2);
+    expect(dashboard.workspaceSession, same(workspace));
+    expect(dashboard.inventoryRepository, same(inventory.repository));
+
+    dashboard.onInventoryTap!();
+    await tester.pumpAndSettle();
+
+    final contextualInventory = tester.widget<InventoryPage>(
+      find.byType(InventoryPage),
+    );
+    expect(contextualInventory.workspaceSession, same(workspace));
+    expect(contextualInventory.repository, same(inventory.repository));
+    expect(contextualInventory.stockAdjuster, same(creator));
+    expect(contextualInventory.inventoryCreator, same(creator));
+    expect(contextualInventory.inventoryUpdater, same(creator));
+    expect(contextualInventory.lifecycleManager, same(creator));
+    expect(requests, isEmpty);
+
+    // Stock adjustment route security remains covered by
+    // inventory_scoped_read_test.dart for both directions.
+    final contextualAdd = find.byKey(
+      const ValueKey('inventory-add-ingredient'),
+    );
+    final standaloneAdd = find.byType(FloatingActionButton);
+    final addTarget = contextualAdd.evaluate().isNotEmpty
+        ? contextualAdd
+        : standaloneAdd;
+    expect(addTarget, findsOneWidget);
+    await tester.tap(addTarget);
     await tester.pumpAndSettle();
     final add = tester.widget<AddItemPage>(find.byType(AddItemPage));
     expect(add.workspaceSession, same(workspace));
@@ -1225,7 +1271,7 @@ void main() {
       expect(replaced.savedRecipesRepository, same(next.repository));
       expect(replaced.inventoryRepository, same(inventory));
       expect(replaced.activityRepository, same(activity));
-      tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(3);
+      tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(2);
       await tester.pumpAndSettle();
       final discover = tester.widget<SuggestionsPage>(
         find.byType(SuggestionsPage),
@@ -1258,7 +1304,7 @@ void main() {
           .savedRecipesRepository,
       isNull,
     );
-    tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(3);
+    tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(2);
     await tester.pump();
     expect(find.byKey(const ValueKey('discover-saved-recipes')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

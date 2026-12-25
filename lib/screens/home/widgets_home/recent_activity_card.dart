@@ -13,6 +13,8 @@ class RecentActivityCard extends StatefulWidget {
   final WorkspaceActivityRepository? activityRepository;
   final VoidCallback? onViewAll;
   final int refreshRevision;
+  final int previewLimit;
+  final bool dashboardDensity;
 
   const RecentActivityCard({
     super.key,
@@ -20,6 +22,8 @@ class RecentActivityCard extends StatefulWidget {
     this.activityRepository,
     this.onViewAll,
     this.refreshRevision = 0,
+    this.previewLimit = 5,
+    this.dashboardDensity = false,
   });
 
   @override
@@ -281,8 +285,10 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Divider(height: 1, thickness: 1, color: colors.outlineVariant),
-          const SizedBox(height: 8),
+          if (!widget.dashboardDensity) ...[
+            Divider(height: 1, thickness: 1, color: colors.outlineVariant),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               Expanded(
@@ -376,7 +382,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                 final docs = [...snapshot.data!.activities]
                   ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
-                final visible = docs.take(5).toList();
+                final visible = docs.take(widget.previewLimit).toList();
 
                 if (visible.isEmpty) {
                   return _emptyState(context);
@@ -387,16 +393,23 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                     for (final doc in visible)
                       Container(
                         key: ValueKey('recent-${doc.id}'),
-                        constraints: const BoxConstraints(minHeight: 64),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            bottom: BorderSide(
-                              color: colors.outlineVariant,
-                              width: .7,
-                            ),
-                          ),
+                        constraints: BoxConstraints(
+                          minHeight: widget.dashboardDensity ? 52 : 64,
                         ),
+                        padding: EdgeInsets.symmetric(
+                          vertical: widget.dashboardDensity ? 6 : 10,
+                        ),
+                        decoration:
+                            widget.dashboardDensity && doc == visible.last
+                            ? null
+                            : BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: colors.outlineVariant,
+                                    width: .7,
+                                  ),
+                                ),
+                              ),
                         child: _activityRow(context, doc),
                       ),
                   ],

@@ -9,6 +9,9 @@ import 'package:velora/screens/auth/workspace_gate.dart';
 import 'dart:async';
 import 'item_history_test_reader.dart';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -22,9 +25,11 @@ import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/inventory/edit_item_page.dart';
 import 'package:velora/screens/inventory/add_item/add_item_page.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
+import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
 import 'package:velora/services/workspace_inventory_create_service.dart';
 import 'package:velora/services/workspace_inventory_update_service.dart';
+import 'package:velora/services/workspace_inventory_stock_service.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/screens/inventory/add_item/widgets_add/add_item_text_field.dart';
 
@@ -104,6 +109,13 @@ class _UnsubmittedIngredientCreator implements WorkspaceInventoryCreator {
   ) async => throw StateError('Opening registration must not create inventory');
 }
 
+class _UnsubmittedStockAdjuster implements WorkspaceInventoryStockAdjuster {
+  @override
+  Future<WorkspaceInventoryStockResult> adjustStock(
+    WorkspaceInventoryStockRequest request,
+  ) async => throw StateError('Evidence must not send a stock mutation.');
+}
+
 class _Updater implements WorkspaceInventoryUpdater {
   final List<Object> outcomes;
   final requests = <WorkspaceInventoryUpdateRequest>[];
@@ -125,7 +137,8 @@ class _Updater implements WorkspaceInventoryUpdater {
 class _Source implements WorkspaceInventoryDataSource {
   List<WorkspaceInventoryDocument> documents;
   int subscriptions = 0;
-  _Source(this.documents);
+  final Stream<List<WorkspaceInventoryDocument>>? updates;
+  _Source(this.documents, {this.updates});
 
   @override
   Future<List<WorkspaceInventoryDocument>> readCollection(String path) async =>
@@ -134,7 +147,7 @@ class _Source implements WorkspaceInventoryDataSource {
   @override
   Stream<List<WorkspaceInventoryDocument>> watchCollection(String path) {
     subscriptions++;
-    return Stream.value(documents);
+    return updates ?? Stream.value(documents);
   }
 }
 
@@ -237,10 +250,61 @@ class _CatalogTestAssetBundle extends PlatformAssetBundle {
   }
 }
 
+const _v43Evidence = String.fromEnvironment('V43_RASTER_DIR');
+bool _evidenceFontsLoaded = false;
+
+Future<void> _loadEvidenceFonts(WidgetTester tester) async {
+  if (_v43Evidence.isEmpty || _evidenceFontsLoaded) return;
+  await tester.runAsync(() async {
+    const sdk = String.fromEnvironment('FLUTTER_SDK');
+    for (final entry in {
+      'Plus Jakarta Sans':
+          'assets/fonts/plus_jakarta_sans/PlusJakartaSans-Regular.ttf',
+      'MaterialIcons':
+          '$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    }.entries) {
+      final loader = FontLoader(entry.key)
+        ..addFont(File(entry.value).readAsBytes().then(ByteData.sublistView));
+      await loader.load();
+    }
+  });
+  _evidenceFontsLoaded = true;
+}
+
+Future<void> _evidence(WidgetTester tester, String name) async {
+  if (_v43Evidence.isEmpty) return;
+  for (var pass = 0; pass < 3; pass++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 90)),
+    );
+    await tester.pump();
+  }
+  final view = tester.binding.renderViews.single;
+  await tester.runAsync(() async {
+    final layer = view.debugLayer! as OffsetLayer;
+    final image = await layer.toImage(Offset.zero & view.size);
+    try {
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      await File('$_v43Evidence/$name.png').writeAsBytes(
+        bytes!.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
+    } finally {
+      image.dispose();
+    }
+  });
+}
+
 void main() {
   testWidgets('Workspace Menu R4 Owner confirmed mutation lifecycle', (
     tester,
   ) async {
+    if (_v43Evidence.isNotEmpty) {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 852);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+    }
+    await _loadEvidenceFonts(tester);
     final workspace = menu_home.e8Session();
     final engine = journal.FakeTransactionalJournalEngine();
 
@@ -346,7 +410,7 @@ void main() {
           expect(configuration['servingYield'], 2);
 
           expect(configuration['ingredientRequirements'], [
-            {'itemId': 'item-a', 'unit': 'L', 'quantity': '1'},
+            {'itemId': 'item-a', 'unit': 'L', 'quantity': '0.125'},
           ]);
 
           records['menu-1'] = {
@@ -506,6 +570,7 @@ void main() {
           child: ValueListenableBuilder<bool>(
             valueListenable: malayDark,
             builder: (context, localized, _) => MaterialApp(
+              debugShowCheckedModeBanner: false,
               locale: localized ? const Locale('ms') : const Locale('en'),
               supportedLocales: const [Locale('en'), Locale('ms')],
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -515,6 +580,8 @@ void main() {
                   workspaceSession: workspace,
                   repository: repository,
                   inventoryCreator: _UnsubmittedIngredientCreator(),
+                  inventoryUpdater: _Updater(const []),
+                  stockAdjuster: _UnsubmittedStockAdjuster(),
                   menuService: service,
                   menuCoordinator: coordinator,
                   menuAi: ai,
@@ -528,7 +595,30 @@ void main() {
       );
 
       await advance('Inventory mounted');
-      await tap(find.text('Menu'), 'Menu opened');
+      if (_v43Evidence.isNotEmpty) {
+        await _evidence(tester, 'inventory-main');
+        await tap(find.text('Milk'), 'Ingredient Details');
+        await _evidence(tester, 'ingredient-details');
+        await tap(find.text('Edit Item'), 'Edit Ingredient');
+        await _evidence(tester, 'edit-ingredient');
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await advance('Ingredient editor closed');
+        await tap(find.text('Stock In'), 'Stock In');
+        await _evidence(tester, 'stock-in');
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await advance('Stock In closed');
+        await tap(
+          find.byKey(const ValueKey('open-stock-history')),
+          'Stock History',
+        );
+        await _evidence(tester, 'stock-history');
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await advance('Stock History closed');
+        tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+        await advance('Details closed');
+      }
+      await tap(find.widgetWithText(Tab, 'Menu'), 'Menu opened');
+      await _evidence(tester, 'menu-empty');
 
       final transferred = InventoryPage.addAiSuggestion(
         tester.element(find.byType(InventoryPage)),
@@ -557,7 +647,8 @@ void main() {
       await advance('Transfer cancelled');
       await transferred;
 
-      await tap(find.byTooltip('Add Menu'), 'Create editor opened');
+      await tap(find.byKey(const ValueKey('menu-add')), 'Create editor opened');
+      await _evidence(tester, 'add-menu');
 
       await enter('Menu Name', 'Synthetic Soup');
       await enter('Selling Price (RM)', '5.50');
@@ -579,7 +670,7 @@ void main() {
       }
 
       expect(mutations, isEmpty);
-      expect(find.text('Auto-Fill Ingredients'), findsOneWidget);
+      expect(find.text('Find Match'), findsOneWidget);
 
       expect(find.widgetWithText(TextFormField, 'Quantity'), findsNothing);
 
@@ -587,13 +678,14 @@ void main() {
       aiTransport.allMissing = true;
 
       aiTransport.release = Completer<void>();
-      final autoFill = find.text('Auto-Fill Ingredients');
+      final autoFill = find.text('Find Match');
       await tester.ensureVisible(autoFill);
       await tester.pump();
       await tester.tap(autoFill);
       await tester.pump();
       final loading = find.widgetWithText(TextButton, 'Getting Ingredients...');
       expect(tester.widget<TextButton>(loading).onPressed, isNull);
+      await _evidence(tester, 'smart-menu-matching');
       await tester.tap(loading);
       expect(aiTransport.names, ['Synthetic Soup']);
       aiTransport.release!.complete();
@@ -608,6 +700,10 @@ void main() {
 
       expect(missingFlour, findsOneWidget);
       expect(missingCream, findsOneWidget);
+      if (_v43Evidence.isNotEmpty) {
+        await tester.ensureVisible(missingFlour);
+        await _evidence(tester, 'missing-ingredients');
+      }
 
       final flourField = tester.widget<InputDecorator>(
         find.descendant(
@@ -651,7 +747,7 @@ void main() {
 
       malayDark.value = true;
       await advance('Malay dark draft');
-      final malayAutoFill = find.text('Isi Bahan Automatik');
+      final malayAutoFill = find.text('Cari Padanan');
       expect(malayAutoFill, findsOneWidget);
       expect(
         Theme.of(tester.element(malayAutoFill)).brightness,
@@ -662,6 +758,7 @@ void main() {
 
       await tap(find.text('Register Inventory Item'), 'Registration opened');
       expect(find.byType(AddItemPage), findsOneWidget);
+      await _evidence(tester, 'add-ingredient');
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await advance('Registration cancelled');
       expect(value('Menu Name'), 'Synthetic Soup');
@@ -682,7 +779,7 @@ void main() {
       // A deliberate new match may replace the unresolved draft.
       aiTransport.allMissing = false;
 
-      await tap(find.text('Auto-Fill Ingredients'), 'Auto-fill requested');
+      await tap(find.text('Find Match'), 'Auto-fill requested');
       await tap(find.text('Replace Ingredients'), 'Replace confirmed');
 
       expect(aiTransport.names, ['Synthetic Soup', 'Synthetic Soup']);
@@ -690,6 +787,21 @@ void main() {
       expect(missingCream, findsNothing);
       expect(value('Quantity'), '1');
       expect(mutations, isEmpty);
+
+      // Start a separate draft and submit a manual quantity and price.
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await advance('Matched draft cancelled');
+      await tap(
+        find.byKey(const ValueKey('menu-add')),
+        'Manual create editor opened',
+      );
+      await enter('Menu Name', 'Synthetic Soup');
+      await enter('Selling Price (RM)', '5.5');
+      await enter('Serving Yield (1-20)', '2');
+      await tap(find.text('Add Ingredient'), 'Manual ingredient picker opened');
+      await tap(find.text('Milk (L)'), 'Manual ingredient selected');
+      await enter('Quantity', '0.125');
+      expect(aiTransport.names, ['Synthetic Soup', 'Synthetic Soup']);
 
       tester.testTextInput.hide();
       await tester.pump();
@@ -703,8 +815,12 @@ void main() {
       expect(find.text('Synthetic Soup'), findsOneWidget);
 
       await tap(find.text('Synthetic Soup'), 'Created menu details');
+      await _evidence(tester, 'menu-details-cost-status');
 
+      await tap(find.byTooltip('Manage Menu'), 'Owner menu opened');
+      expect(find.text('Edit Menu').hitTestable(), findsOneWidget);
       await tap(find.text('Edit Menu'), 'Update editor opened');
+      await _evidence(tester, 'edit-menu');
 
       await enter('Menu Name', 'Updated Soup');
       await enter('Selling Price (RM)', '6.50');
@@ -723,6 +839,8 @@ void main() {
 
       await tap(find.text('Updated Soup'), 'Updated menu details');
 
+      await tap(find.byTooltip('Manage Menu'), 'Owner menu opened');
+      expect(find.text('Deactivate').hitTestable(), findsOneWidget);
       await tap(find.text('Deactivate'), 'Deactivate dialog');
 
       expect(find.text('Deactivate Menu?'), findsOneWidget);
@@ -734,12 +852,18 @@ void main() {
       expect(records['menu-1']!['state'], 'archived');
       expect(find.text('Updated Soup'), findsNothing);
 
-      await tap(find.text('Inactive'), 'Inactive list');
+      await tap(find.byTooltip('Menu options'), 'Filter menu opened');
+      await tap(
+        find.widgetWithText(CheckedPopupMenuItem<String>, 'Inactive'),
+        'Inactive list',
+      );
 
       await tap(find.text('Updated Soup'), 'Inactive menu details');
 
       expect(find.text('Check Stock & Prepare'), findsNothing);
 
+      await tap(find.byTooltip('Manage Menu'), 'Owner menu opened');
+      expect(find.text('Activate').hitTestable(), findsOneWidget);
       await tap(find.text('Activate'), 'Activate dialog');
 
       expect(find.text('Activate Menu?'), findsOneWidget);
@@ -751,7 +875,11 @@ void main() {
       expect(records['menu-1']!['state'], 'active');
       expect(find.text('Updated Soup'), findsNothing);
 
-      await tap(find.text('Active'), 'Active list restored');
+      await tap(find.byTooltip('Menu options'), 'Filter menu reopened');
+      await tap(
+        find.widgetWithText(CheckedPopupMenuItem<String>, 'Active'),
+        'Active list restored',
+      );
 
       expect(find.text('Updated Soup'), findsOneWidget);
 
@@ -775,11 +903,537 @@ void main() {
     }
   });
 
+  for (final tablet in [false, true]) {
+    testWidgets(
+      'V43 catalog categories, search and batch readiness on ${tablet ? 'tablet' : 'phone'}',
+      (tester) async {
+        await _loadEvidenceFonts(tester);
+        final workspace = menu_home.e8Session();
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = tablet
+            ? const Size(820, 1000)
+            : const Size(393, 852);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final updates =
+            StreamController<List<WorkspaceInventoryDocument>>.broadcast();
+        addTearDown(updates.close);
+        WorkspaceInventoryDocument ingredient(
+          String id,
+          String name,
+          String category,
+          int quantity,
+        ) => WorkspaceInventoryDocument(
+          id: id,
+          data: {
+            'name': name,
+            'category': category,
+            'quantity': quantity,
+            'unit': 'g',
+            'expiryDate': DateTime.utc(2099, 1),
+            'imageUrl': '',
+            'createdAt': DateTime.utc(2026),
+            'version': 1,
+          },
+        );
+        final dairy = ingredient('milk', 'Fresh Milk', 'Dairy', 1);
+        final pantry = ingredient('chocolate', 'Chocolate', 'Pantry', 4);
+        final produce = ingredient('tea', 'Tea', 'Drinks', 4);
+        const detailIngredients = [
+          'Unsweetened condensed coconut milk',
+          'Natural vanilla bean extract',
+          'Roasted salted almond flakes',
+          'Dark chocolate with cocoa nibs',
+          'Unsweetened whipped dairy cream',
+          'Freshly ground cinnamon powder',
+          'Whole roasted macadamia nuts',
+          'Organic dark brown cane sugar',
+          'Fine Himalayan pink sea salt',
+        ];
+        List<WorkspaceInventoryDocument> detailStock(String category) => [
+          for (var i = 0; i < detailIngredients.length; i++)
+            ingredient('detail-$i', detailIngredients[i], category, 8),
+        ];
+        final documents = [dairy, pantry, produce, ...detailStock('Dairy')];
+        final source = _Source(documents, updates: updates.stream);
+        var reads = 0;
+        final rows = [
+          ('Iced Latte', 'iced_latte', 'milk'),
+          ('Matcha Latte', 'matcha_latte', 'milk'),
+          ('Iced Matcha Latte', 'iced_matcha_latte', 'milk'),
+          ('Lemon Iced Tea', 'lemon_iced_tea', 'tea'),
+          ('Hot Chocolate', 'hot_chocolate', 'chocolate'),
+          ('Chocolate Cake', 'chocolate_cake', 'chocolate'),
+          ('Chocolate Croissant', 'chocolate_croissant', 'chocolate'),
+          ('Ghost Soup', 'ghost_soup', 'ghost'),
+        ];
+        final client = menu_mock.MockClient((request) async {
+          reads++;
+          expect(request.url.path, '/workspace-menu/list');
+          return http.Response(
+            jsonEncode({
+              'schemaVersion': 1,
+              'cafeId': workspace.cafeId,
+              'menus': [
+                for (final row in rows)
+                  {
+                    'menuId': row.$2,
+                    'cafeId': workspace.cafeId,
+                    'configuration': 'registered',
+                    'state': 'active',
+                    'menuName': row.$1,
+                    'sellingPriceSen': 500,
+                    'servingYield': 2,
+                    'version': 1,
+                    'photoId': row.$2,
+                    'ingredientRequirements': [
+                      {'itemId': row.$3, 'unit': 'g', 'quantity': '1'},
+                      if (row.$2 == 'iced_latte')
+                        for (var i = 0; i < detailIngredients.length; i++)
+                          {'itemId': 'detail-$i', 'unit': 'g', 'quantity': '2'},
+                    ],
+                  },
+              ],
+              'nextCursor': null,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+        addTearDown(client.close);
+        final service = menu_business.BusinessInsightsService(
+          workspace: workspace,
+          currentWorkspace: () => workspace,
+          transport: menu_business.BusinessInsightsTransport(
+            client: client,
+            origin: Uri.https('fixture.invalid'),
+            freshToken: () async => 'synthetic-token',
+            requireCurrent: () {},
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            locale: Locale(tablet ? 'ms' : 'en'),
+            supportedLocales: const [Locale('en'), Locale('ms')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: tablet ? AppTheme.dark : AppTheme.light,
+            builder: (context, child) {
+              final media = MediaQuery.of(context);
+              final scale = media.size.width < 350 ? 2.0 : (tablet ? 1.3 : 1.0);
+              return MediaQuery(
+                data: media.copyWith(textScaler: TextScaler.linear(scale)),
+                child: child!,
+              );
+            },
+            home: Scaffold(
+              body: InventoryPage(
+                workspaceSession: workspace,
+                repository: WorkspaceInventoryRepository(
+                  session: workspace,
+                  dataSource: source,
+                ),
+                menuService: service,
+                showStandaloneAdd: true,
+              ),
+              bottomNavigationBar: VeloraBottomBar(
+                currentIndex: 1,
+                onTap: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await _evidence(
+          tester,
+          'inventory-loading-${tablet ? 'tablet' : 'phone'}',
+        );
+        updates.add(documents);
+        await tester.pumpAndSettle();
+        await _evidence(
+          tester,
+          'inventory-main-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
+        );
+        final inventory = tablet ? 'Bahan' : 'Ingredients';
+        final menuGrid = find.byKey(const ValueKey('workspace-menu-grid'));
+        Finder category(String name) =>
+            find.byKey(ValueKey(('menu-category', name)));
+        bool selected(String name) =>
+            tester
+                .widget<Semantics>(
+                  find
+                      .ancestor(
+                        of: category(name),
+                        matching: find.byType(Semantics),
+                      )
+                      .first,
+                )
+                .properties
+                .selected ==
+            true;
+
+        if (_v43Evidence.isNotEmpty) {
+          await tester.tap(find.text('Menu'));
+          await tester.pumpAndSettle();
+          await _evidence(
+            tester,
+            'menu-main-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
+          );
+          await tester.tap(find.widgetWithText(Tab, inventory));
+          await tester.pumpAndSettle();
+        }
+        expect(
+          find.text(tablet ? 'Cari bahan...' : 'Search ingredients...'),
+          findsOneWidget,
+        );
+        expect(find.byIcon(Icons.search), findsNothing);
+        expect(
+          find.byKey(const ValueKey('inventory-title-count')),
+          findsOneWidget,
+        );
+        final ingredientAdd = find.byKey(
+          const ValueKey('inventory-add-ingredient'),
+        );
+        expect(ingredientAdd.hitTestable(), findsOneWidget);
+        expect(
+          tester.getCenter(ingredientAdd).dx,
+          greaterThan(
+            tester
+                .getCenter(find.text(tablet ? 'Susun mengikut' : 'Sort by'))
+                .dx,
+          ),
+        );
+        expect(tester.testTextInput.isVisible, isFalse);
+        await tester.tap(find.byType(TextField));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField), 'Chocolate');
+        await tester.pumpAndSettle();
+        expect(find.text('Fresh Milk'), findsNothing);
+        expect(find.text('Chocolate'), findsWidgets);
+        await _evidence(
+          tester,
+          'inventory-search-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
+        );
+
+        expect(tester.testTextInput.isVisible, isTrue);
+        final count = tester.widget<Text>(
+          find.byKey(const ValueKey('inventory-title-count')),
+        );
+        expect(count.data, tablet ? '2 daripada 12 item' : '2 of 12 items');
+        await tester.enterText(find.byType(TextField), 'NoMatchingIngredient');
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('inventory-no-matches')),
+          findsOneWidget,
+        );
+        await _evidence(
+          tester,
+          'ingredients-search-empty-${tablet ? 'tablet' : 'phone'}',
+        );
+        await tester.enterText(find.byType(TextField), 'Chocolate');
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Menu'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(tablet ? 'Cari menu...' : 'Search menu...'),
+          findsOneWidget,
+        );
+        expect(find.text(tablet ? '8 menu' : '8 menus'), findsOneWidget);
+        expect(category('Dairy'), findsOneWidget);
+        expect(category('Pantry'), findsOneWidget);
+        expect(selected('Dairy'), isTrue);
+        final latte = find.byKey(const ValueKey(('menu-item', 'iced_latte')));
+        final matcha = find.byKey(
+          const ValueKey(('menu-item', 'matcha_latte')),
+        );
+        Finder photo(Finder tile) =>
+            find.descendant(of: tile, matching: find.byType(ClipOval));
+        expect(tester.getSize(photo(latte)), tester.getSize(photo(matcha)));
+        expect(tester.getSize(photo(latte)).width, tablet ? 101 : 94);
+        // One serving is possible even though the configured batch is short.
+        expect(
+          find.descendant(of: latte, matching: find.byType(Text)),
+          findsNWidgets(2),
+        );
+        expect(find.byType(TabBar), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('Iced Latte')).dx,
+          lessThan(tester.getTopLeft(find.text('Matcha Latte')).dx),
+        );
+        expect(find.byIcon(Icons.location_on_outlined), findsNothing);
+        await _evidence(
+          tester,
+          'menu-catalog-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
+        );
+
+        await tester.tap(category('Pantry'));
+        await tester.pumpAndSettle();
+        expect(selected('Pantry'), isTrue);
+        await _evidence(
+          tester,
+          tablet ? 'menu-category-tablet' : 'menu-category-phone',
+        );
+        final controller = tester.widget<ListView>(menuGrid).controller!;
+        final pantryOffset = controller.offset;
+        expect(pantryOffset, greaterThan(0));
+        await tester.drag(menuGrid, Offset(0, pantryOffset + 30));
+        await tester.pumpAndSettle();
+        expect(selected('Dairy'), isTrue);
+
+        await tester.tap(category('Pantry'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(Tab, inventory));
+        await tester.pumpAndSettle();
+        expect(find.text('Chocolate'), findsWidgets);
+        expect(find.text('Fresh Milk'), findsNothing);
+        await tester.tap(find.text('Menu'));
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(pantryOffset, 1));
+
+        await tester.enterText(find.byType(TextField), 'Dairy');
+        await tester.pumpAndSettle();
+        expect(category('Pantry'), findsNothing);
+        expect(find.text(tablet ? '3 menu' : '3 menus'), findsOneWidget);
+        expect(find.text('Iced Latte'), findsOneWidget);
+        await _evidence(
+          tester,
+          'menu-search-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
+        );
+        await tester.enterText(find.byType(TextField), 'NoSuchMenu');
+        await tester.pumpAndSettle();
+        expect(
+          find.text(tablet ? 'Tiada menu sepadan.' : 'No matching menus.'),
+          findsOneWidget,
+        );
+        await _evidence(
+          tester,
+          'menu-search-empty-${tablet ? 'tablet' : 'phone'}',
+        );
+        await tester.tap(
+          find.byTooltip(tablet ? 'Kosongkan carian' : 'Clear search'),
+        );
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(pantryOffset, 1));
+
+        updates.add([
+          ingredient('milk', 'Fresh Milk', 'Bakery', 3),
+          pantry,
+          produce,
+          ...detailStock('Bakery'),
+        ]);
+        await tester.pumpAndSettle();
+        expect(category('Dairy'), findsNothing);
+        expect(category('Bakery'), findsOneWidget);
+        await tester.tap(category('Bakery'));
+        await tester.pumpAndSettle();
+        expect(
+          find.descendant(of: latte, matching: find.byType(Text)),
+          findsNWidgets(2),
+        );
+        expect(source.subscriptions, 1);
+        expect(reads, 1);
+        final suffix = tablet ? 'tablet-ms-dark' : 'phone-en-light';
+        final details = find.byKey(const ValueKey('workspace-menu-details'));
+        final readiness = find.byKey(const ValueKey('menu-details-readiness'));
+        final sticky = find.byKey(const ValueKey('menu-details-sticky-title'));
+        final back = find.descendant(
+          of: details,
+          matching: find.byType(BackButton),
+        );
+        final footer = find.byKey(const ValueKey('menu-details-footer'));
+        final prepare = find.text(
+          tablet ? 'Semak Stok & Sediakan' : 'Check Stock & Prepare',
+        );
+        final detailScroll = find.descendant(
+          of: details,
+          matching: find.byType(Scrollable),
+        );
+
+        tester.view.physicalSize = tablet
+            ? const Size(820, 620)
+            : const Size(393, 650);
+        await tester.pumpAndSettle();
+        await tester.tap(latte.hitTestable());
+        await tester.pumpAndSettle();
+        expect(details, findsOneWidget);
+        expect(tester.getSize(details), tester.view.physicalSize);
+        expect(find.byType(BottomSheet), findsNothing);
+        expect(find.byType(VeloraBottomBar), findsNothing);
+        final ingredients = find.byKey(
+          const ValueKey('menu-details-ingredients'),
+        );
+        expect(ingredients, findsOneWidget);
+        expect(find.text('Fresh Milk'), findsOneWidget);
+        expect(find.text('1 g'), findsOneWidget);
+        expect(find.text(tablet ? 'Tersedia' : 'Available'), findsNWidgets(10));
+        expect(
+          tester.widget<Text>(readiness).data,
+          tablet ? 'Kelompok sedia' : 'Batch ready',
+        );
+        expect(
+          tester
+              .getSize(
+                find.descendant(of: details, matching: find.byType(ClipOval)),
+              )
+              .width,
+          136,
+        );
+        expect(find.text('Iced Latte').hitTestable(), findsOneWidget);
+        expect(sticky, findsNothing);
+        expect(find.text('RM 5.00'), findsOneWidget);
+        final footerPosition = tester.getRect(footer);
+        final preparePosition = tester.getRect(prepare);
+        final position = tester.state<ScrollableState>(detailScroll).position;
+        expect(position.maxScrollExtent, greaterThan(190));
+        expect(position.pixels, 0);
+        await _evidence(tester, 'menu-details-upper-$suffix');
+
+        await tester.drag(detailScroll, const Offset(0, -500));
+        await tester.pumpAndSettle();
+        if (position.pixels < position.maxScrollExtent) {
+          await tester.drag(detailScroll, const Offset(0, -500));
+          await tester.pumpAndSettle();
+        }
+        expect(position.pixels, greaterThan(190));
+        expect(sticky.hitTestable(), findsOneWidget);
+        expect(find.text('Iced Latte').hitTestable(), findsOneWidget);
+        expect(tester.getRect(footer), footerPosition);
+        expect(tester.getRect(prepare), preparePosition);
+        expect(prepare.hitTestable(), findsOneWidget);
+        await _evidence(tester, 'menu-details-lower-$suffix');
+
+        updates.add([
+          ingredient('milk', 'Fresh Milk', 'Bakery', 1),
+          pantry,
+          produce,
+          ...detailStock('Bakery'),
+        ]);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Text>(readiness).data,
+          tablet ? 'Semak stok' : 'Check stock',
+        );
+
+        await tester.drag(detailScroll, const Offset(0, 1200));
+        await tester.pumpAndSettle();
+        expect(position.pixels, 0);
+        expect(sticky, findsNothing);
+        expect(back.hitTestable(), findsOneWidget);
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        expect(details, findsNothing);
+
+        if (!tablet) {
+          tester.view.physicalSize = const Size(320, 650);
+          await tester.pumpAndSettle();
+          await _evidence(tester, 'menu-header-large-text');
+          await tester.tap(find.widgetWithText(Tab, inventory));
+          await tester.pumpAndSettle();
+          expect(ingredientAdd.hitTestable(), findsOneWidget);
+          await _evidence(tester, 'ingredients-header-large-text');
+          final menuTab = find.widgetWithText(Tab, 'Menu');
+          expect(menuTab, findsOneWidget);
+
+          // The catalog tabs remain horizontally scrollable
+          // at narrow widths and enlarged accessibility text.
+          await tester.ensureVisible(menuTab);
+          await tester.pumpAndSettle();
+
+          expect(menuTab.hitTestable(), findsOneWidget);
+          final menuCenter = tester.getCenter(menuTab);
+          final viewportWidth =
+              tester.view.physicalSize.width / tester.view.devicePixelRatio;
+          expect(menuCenter.dx, greaterThanOrEqualTo(0));
+          expect(menuCenter.dx, lessThan(viewportWidth));
+
+          await tester.tap(menuTab.hitTestable());
+          await tester.pumpAndSettle();
+          expect(category('Bakery').hitTestable(), findsOneWidget);
+          await tester.tap(category('Bakery'));
+          await tester.pumpAndSettle();
+          await tester.tap(latte.hitTestable());
+          await tester.pumpAndSettle();
+          expect(prepare.hitTestable(), findsOneWidget);
+          final wrap = tester.widget<Wrap>(ingredients);
+          final cell = wrap.children.first as SizedBox;
+          expect(
+            cell.width,
+            greaterThan(tester.getSize(ingredients).width / 2),
+          );
+          final freshMilk = find.text('Fresh Milk');
+          final coconut = find.text(detailIngredients.first);
+          expect(
+            tester.getTopLeft(freshMilk).dy,
+            lessThan(tester.getTopLeft(coconut).dy),
+          );
+          expect(tester.widget<Text>(coconut).maxLines, isNull);
+          expect(tester.takeException(), isNull);
+          await _evidence(tester, 'menu-details-large-text');
+          await tester.tap(back);
+          await tester.pumpAndSettle();
+          tester.view.physicalSize = const Size(393, 650);
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(category(tablet ? 'Tiada kategori' : 'Unclassified'));
+        await tester.pumpAndSettle();
+        final ghost = find.byKey(const ValueKey(('menu-item', 'ghost_soup')));
+        final shortage = find.descendant(
+          of: ghost,
+          matching: find.text(tablet ? 'Kehabisan stok' : 'Out of stock'),
+        );
+        expect(shortage, findsOneWidget);
+        expect(
+          tester.widget<Text>(shortage).style?.color,
+          (tablet ? AppTheme.dark : AppTheme.light).colorScheme.error,
+        );
+        await _evidence(tester, 'menu-catalog-out-of-stock-$suffix');
+        await tester.tap(ghost);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(tablet ? 'Bahan tidak tersedia' : 'Unavailable ingredient'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(tablet ? 'Tidak tersedia' : 'Unavailable'),
+          findsWidgets,
+        );
+        await _evidence(tester, 'menu-details-missing-$suffix');
+        await tester.tap(back);
+        await tester.pumpAndSettle();
+        updates.addError(StateError('Synthetic inventory read error'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(tablet ? 'Stok tidak tersedia' : 'Stock unavailable'),
+          findsWidgets,
+        );
+        await _evidence(tester, 'menu-catalog-stock-unavailable-$suffix');
+        await tester.tap(find.widgetWithText(Tab, inventory));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('inventory-read-error')),
+          findsOneWidget,
+        );
+        await _evidence(
+          tester,
+          'inventory-error-${tablet ? 'tablet' : 'phone'}',
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
   group('Workspace Menu R3 qualification', () {
     for (final owner in <bool>[true, false]) {
       testWidgets('${owner ? "Owner" : "Staff"} Menu interaction', (
         tester,
       ) async {
+        await _loadEvidenceFonts(tester);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(393, 852);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
         final workspace = menu_home.e8Session(
           role: owner ? CafeRole.owner : CafeRole.staff,
         );
@@ -860,7 +1514,7 @@ void main() {
           ),
         );
 
-        final source = _Source([
+        final documents = [
           WorkspaceInventoryDocument(
             id: 'item-a',
             data: {
@@ -868,13 +1522,17 @@ void main() {
               'category': 'Dairy',
               'quantity': 4,
               'unit': 'L',
-              'expiryDate': DateTime(2030, 1, 2),
+              'expiryDate': DateTime.utc(2030, 1, 2),
               'imageUrl': '',
               'createdAt': DateTime(2026),
               'version': 1,
             },
           ),
-        ]);
+        ];
+        final source = _Source(
+          documents,
+          updates: Stream.multi((controller) => controller.add(documents)),
+        );
 
         final repository = WorkspaceInventoryRepository(
           session: workspace,
@@ -908,6 +1566,7 @@ void main() {
             DefaultAssetBundle(
               bundle: _CatalogTestAssetBundle(),
               child: MaterialApp(
+                debugShowCheckedModeBanner: false,
                 theme: AppTheme.light,
                 home: Scaffold(
                   body: InventoryPage(
@@ -915,6 +1574,7 @@ void main() {
                     repository: repository,
                     menuService: service,
                     menuCoordinator: coordinator,
+                    stockAdjuster: _UnsubmittedStockAdjuster(),
                     movementReader: EmptyHistoryMovementReader(),
                     activityReader: EmptyHistoryActivityReader(),
                   ),
@@ -924,33 +1584,86 @@ void main() {
           );
 
           await advance('Inventory mounted');
+          if (owner && _v43Evidence.isNotEmpty) {
+            await tester.tap(find.text('Milk'));
+            await advance('Positive-stock ingredient details opened');
+            await tester.tap(find.text('Stock Out'));
+            await advance('Stock Out opened');
+            await _evidence(tester, 'stock-out');
+            await closeModal();
+            await closeModal();
+          }
 
           await tester.tap(find.text('Menu'));
           await advance('Menu loaded');
 
           expect(find.text('Synthetic Soup'), findsOneWidget);
           expect(modes, contains('active'));
+          expect(find.text('1 menu'), findsOneWidget);
+          await _evidence(
+            tester,
+            owner ? 'menu-header-owner' : 'menu-header-staff',
+          );
 
           expect(
-            find.byTooltip('Add Menu'),
+            find.byKey(const ValueKey('menu-add')),
             owner ? findsOneWidget : findsNothing,
           );
 
-          expect(find.text('Inactive'), owner ? findsOneWidget : findsNothing);
+          final options = find.byTooltip('Menu options');
+          final manage = find.byTooltip('Manage Menu');
+          final details = find.byKey(const ValueKey('workspace-menu-details'));
+          final back = find.descendant(
+            of: details,
+            matching: find.byType(BackButton),
+          );
+          expect(options, owner ? findsOneWidget : findsNothing);
+          expect(find.text('Inactive'), findsNothing);
 
           await tester.tap(find.text('Synthetic Soup'));
           await advance('Menu details opened');
 
           expect(find.text('Check Stock & Prepare'), findsOneWidget);
-
-          expect(find.text('Edit Menu'), owner ? findsOneWidget : findsNothing);
-
           expect(
-            find.text('Deactivate'),
+            find.text('Menu costing'),
             owner ? findsOneWidget : findsNothing,
           );
 
+          expect(manage.hitTestable(), owner ? findsOneWidget : findsNothing);
+          expect(find.text('Edit Menu'), findsNothing);
+          expect(find.text('Deactivate'), findsNothing);
+          if (!owner) await _evidence(tester, 'menu-details-staff');
+
+          if (owner && _v43Evidence.isNotEmpty) {
+            await tester.tap(find.text('Check Stock & Prepare'));
+            await advance('Menu preparation opened');
+            expect(find.text('Maximum servings: 4'), findsOneWidget);
+            await _evidence(tester, 'menu-preparation');
+            final cook = find.text('Cook Now');
+            if (cook.evaluate().isEmpty) {
+              await tester.scrollUntilVisible(
+                cook,
+                140,
+                scrollable: find.byType(Scrollable).last,
+              );
+            }
+            await tester.ensureVisible(cook);
+            await tester.tap(cook);
+            await advance('Cook Now review opened');
+            expect(find.text('Confirm & Cook'), findsOneWidget);
+            await _evidence(tester, 'cook-now-review');
+            await closeModal();
+            await closeModal();
+            await tester.tap(find.text('Synthetic Soup'));
+            await advance('Menu details reopened');
+          }
+
           if (owner) {
+            await tester.tap(manage);
+            await advance('Owner management opened');
+            expect(find.text('Edit Menu').hitTestable(), findsOneWidget);
+            expect(find.text('Deactivate').hitTestable(), findsOneWidget);
+            await _evidence(tester, 'menu-details-owner-actions');
             await tester.tap(find.text('Edit Menu'));
             await advance('Edit Menu opened');
 
@@ -971,7 +1684,7 @@ void main() {
               await closeModal();
             }
 
-            await tester.tap(find.byTooltip('Add Menu'));
+            await tester.tap(find.byKey(const ValueKey('menu-add')));
             await advance('Add Menu opened');
 
             await verifyEditor('Add Menu');
@@ -980,6 +1693,9 @@ void main() {
             await tester.tap(find.text('Synthetic Soup'));
             await advance('Active details opened');
 
+            await tester.tap(manage);
+            await advance('Active management opened');
+            expect(find.text('Deactivate').hitTestable(), findsOneWidget);
             await tester.tap(find.text('Deactivate'));
             await advance('Deactivate confirmation');
 
@@ -992,19 +1708,26 @@ void main() {
               await closeModal();
             }
 
-            await tester.tap(find.text('Inactive'));
+            await tester.tap(options);
+            await advance('Catalog options opened');
+            expect(find.text('Check pending operation'), findsOneWidget);
+            await tester.tap(
+              find.widgetWithText(CheckedPopupMenuItem<String>, 'Inactive'),
+            );
             await advance('Inactive Menu loaded');
 
             expect(modes, contains('archived'));
-            expect(find.byTooltip('Add Menu'), findsNothing);
+            expect(find.byKey(const ValueKey('menu-add')), findsNothing);
 
             await tester.tap(find.text('Synthetic Soup'));
             await advance('Inactive details opened');
 
-            expect(find.text('Activate'), findsOneWidget);
-            expect(find.text('Edit Menu'), findsNothing);
             expect(find.text('Check Stock & Prepare'), findsNothing);
-
+            await _evidence(tester, 'menu-details-inactive');
+            await tester.tap(manage);
+            await advance('Inactive management opened');
+            expect(find.text('Activate').hitTestable(), findsOneWidget);
+            expect(find.text('Edit Menu'), findsNothing);
             await tester.tap(find.text('Activate'));
             await advance('Activate confirmation');
 
@@ -1012,10 +1735,26 @@ void main() {
 
             await tester.tap(find.text('Cancel'));
             await advance('Activate cancelled');
+            await tester.tap(find.text('Synthetic Soup'));
+            await advance('Inactive details reopened');
+            await tester.tap(manage);
+            await advance('Management opened before authority revocation');
+            expect(find.text('Activate').hitTestable(), findsOneWidget);
           } else {
-            await closeModal();
             expect(modes, everyElement('active'));
           }
+
+          workspace.suspendAuthority();
+          await advance('Authority revoked while details open');
+          expect(find.text('Menu unavailable.'), findsOneWidget);
+          expect(find.text('Activate'), findsNothing);
+          expect(find.text('Synthetic Soup'), findsNothing);
+          expect(find.text('Check Stock & Prepare'), findsNothing);
+          expect(manage, findsNothing);
+          expect(back.hitTestable(), findsOneWidget);
+          await tester.tap(back);
+          await advance('Details exited after authority revocation');
+          expect(details, findsNothing);
 
           expect(routes, isNotEmpty);
           expect(routes, everyElement('/workspace-menu/list'));

@@ -226,6 +226,7 @@ class SecureAiHttpsTransport
       throw _error('failed-precondition', unknown: true);
     }
     state.busy = true;
+    var generationDispatched = false;
     Future<Map<String, dynamic>> request(String action, {String? id}) async {
       if (workspace.authorityRevision != revision) throw _error('aborted');
       final raw = await _call(
@@ -239,9 +240,7 @@ class SecureAiHttpsTransport
         },
         session,
         onDispatch: () {
-          if (action == 'generate') {
-            state.pendingMenu = (id: id!, name: name, session: session);
-          }
+          if (action == 'generate') generationDispatched = true;
         },
       );
       if (workspace.authorityRevision != revision) throw _error('aborted');
@@ -264,14 +263,8 @@ class SecureAiHttpsTransport
         if (issued.length != 5 || issued['status'] != 'issued' || !_nonce(id)) {
           throw const FormatException();
         }
-        try {
-          raw = await request('generate', id: id as String);
-        } on SecureAiHttpsException catch (error) {
-          if (!error.outcomeUnknown && error.code != 'already-exists') {
-            state.pendingMenu = null;
-          }
-          rethrow;
-        }
+        state.pendingMenu = (id: id as String, name: name, session: session);
+        raw = await request('generate', id: id);
       } else {
         // A fresh, authenticated status read can follow a temporary authority
         // suspension in the same session. The in-flight response stays fenced.
@@ -370,6 +363,14 @@ class SecureAiHttpsTransport
             ),
       );
     } on SecureAiHttpsException catch (error) {
+      if (generationDispatched &&
+          !error.outcomeUnknown &&
+          error.code != 'already-exists' &&
+          error.code != 'aborted' &&
+          error.code != 'workspace-busy' &&
+          error.reason != 'workspace-busy') {
+        state.pendingMenu = null;
+      }
       if (state.pendingMenu != null && !error.outcomeUnknown) {
         throw _error(error.code, unknown: true);
       }

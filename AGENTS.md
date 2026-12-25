@@ -1,4 +1,4 @@
-## Current release control - V41
+## Historical release control - V41
 
 - APPROVED: V41 consolidated release qualification, selective source synchronization, Worker deployment and APK build.
 - REPLACE: For this V41 batch only, qualified source may synchronize before physical acceptance. This supersedes earlier acceptance-before-sync instructions for this batch.
@@ -8,7 +8,7 @@
 - No V42 implementation, Firebase data mutation or live dataset population in V41.
 - V38 remains the physically accepted baseline until explicit V41 acceptance.
 
-## Current checkpoint - V41 Smart Menu
+## Historical checkpoint - V41 Smart Menu
 
 - V38 is the accepted FULL LOCK baseline. V40 production physical acceptance recorded 8 PASS, 1 FAIL and 6 PENDING. Preserve the eight passed workflows recorded in PROGRESS.
 - V41 replaces inventory-first Find Match with Owner-only Auto-Fill Ingredients. Groq receives the dish name. The Worker matches the resulting per-serving requirements against active inventory and preserves unresolved rows, including in an empty workspace.
@@ -82,15 +82,15 @@ Current sections supersede historical decisions. Full original section evidence 
 - Preserve authorization, workspace isolation, atomic mutations, receipt recovery and all unrelated approved functionality.
 - Production deployment and final acceptance require authorization.
 
-## Current approved checkpoint - 2026-12-25
+## Qualified V41 release checkpoint - 2026-12-25
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -122,7 +122,7 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
 ### Development control
@@ -163,4 +163,83 @@ Full lock by default. Global styling approval does not authorize unrelated struc
 - Existing source modification only.
 - No unnecessary new files or file deletion.
 - Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+- Superseded: User authorized continued development after partial V41 physical acceptance.
+
+## Historical V42 batch control
+
+- MODIFY the existing Menu editor, Smart Menu request lifecycle, Discover generation policy, global theme and Dashboard within the approved V42 scope.
+- KEEP V38 as the physically accepted FULL LOCK baseline. V41 is deployed and partially accepted with 8 PASS, 3 FAIL and 4 PENDING. The owner authorized concurrent V42 development.
+- LOCK unrelated layouts, workflows, security and architecture. Retain Groq, expiry safety, atomic admission, quota and receipt-only menu mutation recovery.
+- DEFER category-grid redesign, Discover navigation replacement, ingredient costing, dataset import, complete Business AI integration and release work. Synchronization requires subsequent approval. No deployment, Firebase mutation or APK rebuild in this batch.
+
+## V43 Inventory and Menu checkpoint
+
+- MODIFY only the existing Inventory and Workspace Menu interface and its direct presentation, plus scoped tests and documentation. Keep the V42 theme, Dashboard, navigation, Discover, authentication, Account and all unrelated workflows locked.
+- KEEP existing Firebase, Worker, Groq, stock, menu, sales and recovery contracts. No production writes, deployment, APK rebuild or synchronization under this authorization.
+- DEFER persistent ingredient costing pending an approved cost basis, Owner-only visibility contract, rounding policy and selling price basis. Inventory or Menu category schema changes also require separate approval.
+- KEEP V38 as the physically accepted baseline. V41 remains 8 PASS, 3 FAIL and 4 PENDING. V42 and V43 physical acceptance remain open.
+
+## V43E-A and V43E-A.1 control
+
+V43E-A passed all 18 physical checks per the owner and is locked outside the approved header changes. V43E-A.1 covers permanent contextual search, heading counts, compact Add placement and filter spacing. Stop for review before building or synchronizing.
+
+- V43E-A covers the Inventory header, Menu Catalog, full-screen Menu Details and Owner lifecycle presentation in the existing Inventory source. Use Ingredients and Menu tabs under the Inventory heading. Menu defaults to Active and Owners switch filters through Menu options. Show red Out of stock only when usable ingredients cannot make one serving, and Stock unavailable for unreliable data.
+- The fixed footer shows the stored selling price and exposes preparation only for active menus. Owner management is in the top bar. Preserve existing batch validation, authority checks, coordinator mutations and receipt recovery.
+- Lock Inventory ingredient workflows and all source outside approved V43E-B presentation. V43E-A is the accepted Menu and header baseline. Git synchronization, deployment, Firebase mutation and APK builds require separate approval.
+- V43E-B Dashboard and navigation is locally qualified. V43F costing and persistent category contracts still require approval. See [PROGRESS.md](PROGRESS.md) for local evidence, V43D history and rollback.
+
+## V43E-B Dashboard and floating navigation
+
+**Latest V43E-B.1 decision:** V43E-B.1 supersedes the previous one-card-per-section Dashboard direction. Use Business Overview First with two content cards, flat responsive recommendations and flat recent activity. Keep the compact greeting, floating navigation, global theme, Inventory/Menu and existing business logic locked. Antigravity is reserved for AI development; VS Code PowerShell handles UI refinement and release operations. Groq remains the sole runtime generative AI provider.
+
+V43E-B authorizes Dashboard cards, compact localized greeting and the floating four-destination container. V43E-A.1 and unrelated UI, security and backend functionality stay locked. V43E-C acceptance and release authorization remain pending.
+
+## V43E-C Layout Lock and Android Acceptance
+
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
+
+### Active Development Rules
+
+- V43E-C is the latest physically accepted UI/UX checkpoint.
+- Full lock applies to all accepted and unrelated components.
+- Unlock only explicitly approved scope or authorized defect repair.
+- Antigravity is reserved for approved AI development.
+- VS Code and PowerShell remain the workflow for UI maintenance,
+  documentation, verification, APK builds and GitHub synchronization.
+- Groq remains the sole runtime generative AI provider.
+- Modify existing source where sufficient; avoid unnecessary files,
+  dependencies, APIs, abstractions and architecture changes.
+- Acceptance testing covers changed scope and relevant regressions.
+- Synchronize all eight existing project documents after approved batches.

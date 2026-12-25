@@ -418,6 +418,39 @@ void main() {
       },
     );
 
+    test(
+      'recovers an issued ticket when token acquisition blocks dispatch',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+        var tokenReads = 0;
+        f.token = (_) async =>
+            ++tokenReads == 2 ? null : 'synthetic.token.value';
+        f.client.handle = (request) async {
+          final body = payload(request);
+          final action = body['action'] as String;
+          actions.add(action);
+          if (action == 'issue') return response(envelope('issued'));
+          expect(body['ticketId'], ticketId);
+          if (action == 'status') {
+            return response(envelope('issued')..remove('ticketId'));
+          }
+          return response(envelope('completed', result: result()));
+        };
+
+        await expectLater(
+          f.transport.matchMenu(f.w, 'Omelette'),
+          throwsA(failure(code: 'unauthenticated', unknown: true)),
+        );
+        expect(actions, ['issue']);
+        expect(f.transport.pendingMenuName(f.w), 'Omelette');
+
+        await f.transport.matchMenu(f.w, 'Omelette');
+        expect(actions, ['issue', 'status', 'generate']);
+        expect(f.transport.pendingMenuName(f.w), isNull);
+      },
+    );
+
     test('accepts an entirely missing ingredient configuration', () async {
       final f = _Fixture(real: true);
       final actions = <String>[];

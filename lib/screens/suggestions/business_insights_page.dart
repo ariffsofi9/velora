@@ -10,11 +10,14 @@ import 'package:flutter/material.dart';
 
 import '../../services/business_insights_service.dart';
 
+enum BusinessInsightsSection { forecast, salesHistory }
+
 class BusinessInsightsPage extends StatefulWidget {
   final BusinessInsightsService service;
   final BusinessSalesCoordinator? coordinator;
   final WorkspaceSavedRecipeRepository? savedRecipes;
   final Stream<List<InventoryItem>>? inventoryItems;
+  final BusinessInsightsSection? initialSection;
 
   const BusinessInsightsPage({
     super.key,
@@ -22,6 +25,7 @@ class BusinessInsightsPage extends StatefulWidget {
     this.coordinator,
     this.savedRecipes,
     this.inventoryItems,
+    this.initialSection,
   });
 
   @override
@@ -31,6 +35,8 @@ class BusinessInsightsPage extends StatefulWidget {
 class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   BusinessJson? _data;
   late DateTime _month;
+  final _initialSectionKey = GlobalKey();
+  bool _positionedSection = false;
 
   bool _mutationBusy = false;
 
@@ -443,6 +449,14 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         _data = result;
         _loading = false;
       });
+      if (!_positionedSection && widget.initialSection != null) {
+        _positionedSection = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || request != _request) return;
+          final target = _initialSectionKey.currentContext;
+          if (target != null) Scrollable.ensureVisible(target, alignment: .04);
+        });
+      }
     } catch (_) {
       if (!mounted || request != _request) return;
 
@@ -984,16 +998,24 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       _section(_label('Slow-moving menus', 'Menu kurang laris'), [
         _businessSlowMoving(sales),
       ]),
-      _section(_label('Sales history', 'Sejarah jualan'), [
-        _salesHistory(_rows(data['salesHistory'])),
-        const SizedBox(height: 16),
-        Text(
-          _label('Demand forecast', 'Ramalan permintaan'),
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        _demandForecastSection(data),
-      ]),
+      KeyedSubtree(
+        key: widget.initialSection == BusinessInsightsSection.salesHistory
+            ? _initialSectionKey
+            : null,
+        child: _section(_label('Sales history', 'Sejarah jualan'), [
+          _salesHistory(_rows(data['salesHistory'])),
+          const SizedBox(height: 16),
+          Text(
+            _label('Demand forecast', 'Ramalan permintaan'),
+            key: widget.initialSection == BusinessInsightsSection.forecast
+                ? _initialSectionKey
+                : null,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          _demandForecastSection(data),
+        ]),
+      ),
     ];
   }
 
@@ -1173,8 +1195,18 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                       const AlwaysScrollableScrollPhysics(),
                                   padding: const EdgeInsets.all(16),
                                   children: [
-                                    ..._salesSections(data),
-                                    _inventorySection(data),
+                                    if (widget.initialSection == null) ...[
+                                      ..._salesSections(data),
+                                      _inventorySection(data),
+                                    ] else
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          ..._salesSections(data),
+                                          _inventorySection(data),
+                                        ],
+                                      ),
                                   ],
                                 ),
                               ),

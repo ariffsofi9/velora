@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/app_tokens.dart';
+
 class InventoryHealthCard extends StatelessWidget {
   final int total;
   final int nearExpiry;
@@ -55,17 +57,17 @@ class InventoryHealthCard extends StatelessWidget {
         : total == 0
         ? (ms ? 'Tambah item untuk bermula' : 'Add items to get started')
         : attention
-        ? details.join(' · ')
+        ? details.join(' \u00b7 ')
         : (ms
               ? 'Paras stok anda dalam keadaan baik'
               : 'Your stock levels are looking good');
 
     return Material(
       color: colors.primary.withValues(alpha: .065),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(AppRadius.card),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(

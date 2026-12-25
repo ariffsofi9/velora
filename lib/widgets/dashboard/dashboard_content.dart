@@ -1,233 +1,253 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
-import '../../logic/low_stock_policy.dart';
-import 'dashboard_quick_action_card.dart';
-import 'inventory_overview.dart';
-import 'dashboard_header.dart';
-import 'inventory_health_card.dart';
 
-/// Presentation only; live values, streams and navigation stay with the page.
+/// The Dashboard lists its sections in the same order at every width.
 class DashboardContent extends StatelessWidget {
-  final Future<bool>? firstDashboardVisit;
   final String? firstName;
-  final String? photoUrl;
-  final Widget? avatar;
   final String? businessIdentity;
-  final int expired;
   final int totalItems;
-  final int nearExpiry;
   final int lowStock;
-  final int outOfStock;
+  final String activeMenus;
   final Widget notificationBell;
+  final Widget briefing;
+  final Widget recommendations;
+  final Widget businessPerformance;
   final Widget recentActivity;
-  final VoidCallback onAddTap;
-  final VoidCallback onInventoryTap;
-  final VoidCallback onSuggestionTap;
-  final VoidCallback onAlertTap;
-  final ValueChanged<StockAttention>? onStockAlertTap;
-  final VoidCallback? onStockInTap;
-  final VoidCallback? onStockOutTap;
-  final bool showInventoryHealth;
+  final VoidCallback? onWorkspaceTap;
+  final VoidCallback? onInventoryTap;
+  final VoidCallback? onMenuTap;
+  final VoidCallback? onLowStockTap;
+
   const DashboardContent({
     super.key,
-    this.firstDashboardVisit,
     this.firstName,
-    this.photoUrl,
-    this.avatar,
     this.businessIdentity,
-    this.expired = 0,
     required this.totalItems,
-    required this.nearExpiry,
     required this.lowStock,
-    this.outOfStock = 0,
+    required this.activeMenus,
     required this.notificationBell,
+    required this.briefing,
+    required this.recommendations,
+    required this.businessPerformance,
     required this.recentActivity,
-    required this.onAddTap,
-    required this.onInventoryTap,
-    required this.onSuggestionTap,
-    required this.onAlertTap,
-    this.onStockAlertTap,
-    this.onStockInTap,
-    this.onStockOutTap,
-    this.showInventoryHealth = true,
+    this.onWorkspaceTap,
+    this.onInventoryTap,
+    this.onMenuTap,
+    this.onLowStockTap,
   });
 
-  Widget _action(
+  static String greeting(DateTime now, String? name, {required bool ms}) {
+    final salutation = now.hour < 12
+        ? (ms ? 'Selamat pagi' : 'Good morning')
+        : now.hour < 18
+        ? (ms ? 'Selamat petang' : 'Good afternoon')
+        : (ms ? 'Selamat malam' : 'Good evening');
+    final displayName = name?.trim();
+    return displayName == null || displayName.isEmpty
+        ? salutation
+        : '$salutation, $displayName!';
+  }
+
+  Widget _summary(
     BuildContext context,
-    String title,
+    String id,
+    String label,
+    String value,
     IconData icon,
-    VoidCallback onTap,
-  ) => Expanded(
-    child: DashboardQuickActionCard(
-      icon: icon,
-      title: title,
-      color: Theme.of(context).colorScheme.primary,
-      onTap: onTap,
-    ),
-  );
+    VoidCallback? onTap,
+  ) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    const radius = BorderRadius.all(Radius.circular(AppRadius.card));
+    return Material(
+      color: Colors.transparent,
+      borderRadius: radius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.xs,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    value,
+                    key: ValueKey(id),
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  Icon(icon, color: colors.primary, size: 15),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final ms = Localizations.localeOf(context).languageCode == 'ms';
-    final text = Theme.of(context).textTheme;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final split =
-            constraints.maxWidth >= AppLayout.dashboardSplitWidth &&
-            MediaQuery.textScalerOf(context).scale(14) <= 19;
-        final inset = AppLayout.pageMargin(constraints.maxWidth);
-        final summary = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+    final workspace = businessIdentity?.trim();
+    final name = workspace == null || workspace.isEmpty
+        ? (ms ? 'Ruang kerja' : 'Workspace')
+        : workspace;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView(
+          key: const ValueKey('dashboard-sections'),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.lg,
+          ),
           children: [
-            InventoryOverview(
-              total: totalItems,
-              nearExpiry: nearExpiry,
-              lowStock: lowStock,
-              outOfStock: outOfStock,
-              expired: expired,
-              onTap: onInventoryTap,
-              onStockTap: onStockAlertTap,
-            ),
-            if (showInventoryHealth) ...[
-              const SizedBox(height: 10),
-              InventoryHealthCard(
-                total: totalItems,
-                expired: expired,
-                onTap: onAlertTap,
-                nearExpiry: nearExpiry,
-                lowStock: lowStock,
-                outOfStock: outOfStock,
-              ),
-            ],
-            const SizedBox(height: 18),
-            Text(
-              ms ? 'Tindakan Pantas' : 'Quick Actions',
-              style: text.titleMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 10),
-            LayoutBuilder(
-              builder: (context, size) {
-                final four =
-                    size.maxWidth >= 300 &&
-                    MediaQuery.textScalerOf(context).scale(12) <= 16;
-                final actions = [
-                  _action(
-                    context,
-                    ms ? 'Tambah Item' : 'Add Item',
-                    Icons.add_rounded,
-                    onAddTap,
-                  ),
-                  _action(
-                    context,
-                    onStockInTap == null
-                        ? (ms ? 'Inventori' : 'Inventory')
-                        : (ms ? 'Stok Masuk' : 'Stock In'),
-                    onStockInTap == null
-                        ? Icons.inventory_2_outlined
-                        : Icons.south_west,
-                    onStockInTap ?? onInventoryTap,
-                  ),
-                  if (onStockOutTap != null)
-                    _action(
-                      context,
-                      ms ? 'Stok Keluar' : 'Stock Out',
-                      Icons.north_east,
-                      onStockOutTap!,
-                    ),
-                  _action(
-                    context,
-                    ms ? 'Teroka AI' : 'Discover AI',
-                    Icons.auto_awesome_outlined,
-                    onSuggestionTap,
-                  ),
-                  if (onStockOutTap == null)
-                    _action(
-                      context,
-                      ms ? 'Makluman' : 'Alerts',
-                      Icons.notifications_outlined,
-                      onAlertTap,
-                    ),
-                ];
-                Widget row(List<Widget> items) => IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < items.length; i++) ...[
-                        if (i > 0) const SizedBox(width: AppSpacing.md),
-                        items[i],
-                      ],
-                    ],
-                  ),
-                );
-                if (four) return row(actions);
-                return Column(
-                  children: [
-                    for (var index = 0; index < actions.length; index += 2) ...[
-                      if (index > 0) const SizedBox(height: 10),
-                      row(actions.skip(index).take(2).toList()),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ],
-        );
-        return Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: AppLayout.dashboardMaxWidth,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(inset, 1, inset, 1),
-                  child: DashboardHeader(
-                    notificationBell: notificationBell,
-                    photoUrl: photoUrl,
-                    avatar: avatar,
-                  ),
-                ),
-                const Divider(height: 1),
                 Expanded(
-                  child: ListView(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: inset,
-                      vertical: AppSpacing.lg,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      DashboardGreeting(
-                        firstDashboardVisit: firstDashboardVisit,
-                        firstName: firstName,
-                        businessIdentity: businessIdentity,
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          greeting(DateTime.now(), firstName, ms: ms),
+                          key: const ValueKey('dashboard-greeting'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: colors.primary,
+                          ),
+                        ),
                       ),
-                      const SizedBox(height: 18),
-                      if (split)
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(flex: 3, child: summary),
-                            const SizedBox(width: AppSpacing.lg),
-                            Expanded(flex: 2, child: recentActivity),
-                          ],
+                      if (onWorkspaceTap == null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.xs),
+                          child: Text(
+                            name,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12,
+                            ),
+                          ),
                         )
-                      else ...[
-                        summary,
-                        const SizedBox(height: 18),
-                        recentActivity,
-                      ],
+                      else
+                        TextButton.icon(
+                          iconAlignment: IconAlignment.end,
+                          onPressed: onWorkspaceTap,
+                          icon: const Icon(Icons.expand_more, size: 16),
+                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                          label: Text(
+                            name,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
+                notificationBell,
               ],
             ),
-          ),
-        );
-      },
+            const SizedBox(height: AppSpacing.lg),
+            Card(
+              key: const ValueKey('dashboard-business-overview'),
+              margin: EdgeInsets.zero,
+              color: theme.brightness == Brightness.light
+                  ? const Color(0xFFF6FAFA)
+                  : colors.surfaceContainer,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: colors.outlineVariant),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    businessPerformance,
+                    const SizedBox(height: AppSpacing.sm),
+                    const Divider(height: 1),
+                    const SizedBox(height: AppSpacing.sm),
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _summary(
+                              context,
+                              'total-count',
+                              ms ? 'Bahan' : 'Ingredients',
+                              '$totalItems',
+                              Icons.inventory_2_outlined,
+                              onInventoryTap,
+                            ),
+                          ),
+                          VerticalDivider(
+                            width: 1,
+                            color: colors.outlineVariant,
+                          ),
+                          Expanded(
+                            child: _summary(
+                              context,
+                              'active-menu-count',
+                              ms ? 'Menu aktif' : 'Active Menu',
+                              activeMenus,
+                              Icons.restaurant_menu,
+                              onMenuTap,
+                            ),
+                          ),
+                          VerticalDivider(
+                            width: 1,
+                            color: colors.outlineVariant,
+                          ),
+                          Expanded(
+                            child: _summary(
+                              context,
+                              'low-stock-count',
+                              ms ? 'Stok rendah' : 'Low Stock',
+                              '$lowStock',
+                              Icons.warning_amber_rounded,
+                              onLowStockTap,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            briefing,
+            const SizedBox(height: AppSpacing.lg),
+            recommendations,
+            const SizedBox(height: AppSpacing.lg),
+            const Divider(height: 1),
+            const SizedBox(height: AppSpacing.sm),
+            recentActivity,
+          ],
+        ),
+      ),
     );
   }
 }

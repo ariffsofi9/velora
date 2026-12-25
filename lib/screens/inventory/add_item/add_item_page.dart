@@ -524,9 +524,6 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       title: (Localizations.localeOf(context).languageCode == 'ms'
           ? 'Tambah Item'
           : 'Add Item'),
-      subtitle: (Localizations.localeOf(context).languageCode == 'ms'
-          ? 'Tambah item baharu ke inventori anda.'
-          : 'Add a new item to your inventory.'),
       children: [
         InventoryFormSection(
           title: (Localizations.localeOf(context).languageCode == 'ms'

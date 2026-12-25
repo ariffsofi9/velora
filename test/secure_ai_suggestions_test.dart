@@ -1056,7 +1056,7 @@ void main() {
       name: 'Free-range eggs',
       category: 'Other',
       quantity: 2,
-      expiryDate: DateTime.now().add(const Duration(days: 7)),
+      expiryDate: InventoryBusinessDate.today().add(const Duration(days: 1)),
       imageUrl: '',
       createdAt: DateTime.now(),
     );
@@ -1118,6 +1118,10 @@ void main() {
       tester.getTopLeft(find.text('Restock Suggestions')).dy,
       lessThan(tester.getTopLeft(find.text('Mock dish')).dy),
     );
+
+    expect(find.text('Ready to make'), findsOneWidget);
+    expect(find.text('Use before expiry'), findsNothing);
+    expect(find.text('Uses ingredients nearing expiry'), findsNothing);
 
     // Same display name and quantity cannot substitute for the selected item.
     changes.add([egg('different-egg')]);

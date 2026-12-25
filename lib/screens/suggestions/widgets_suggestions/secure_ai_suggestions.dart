@@ -101,9 +101,9 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
   final _openDetails = <ValueNotifier<bool>>{};
   final _inventoryViews = <ValueNotifier<Map<String, InventoryItem>?>>{};
   final _resultsAnchor = GlobalKey();
-  static const _previewCacheKey = 'discover-recipe-preview';
+  static const _previewCacheKey = 'discover-recipe-preview-v2';
   String? _recipeLocale;
-  static const _candidateCacheKey = 'discover-recipe-candidates';
+  static const _candidateCacheKey = 'discover-recipe-candidates-v2';
   static const _candidateLimit = 8;
 
   bool get _canGenerate =>
@@ -1155,7 +1155,6 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                   ];
                   final ready =
                       availability.issues.isEmpty && unresolvedNames.isEmpty;
-                  final nearExpiry = availability.nearExpiry;
 
                   final previewItems = recipe.ingredients
                       .take(2)
@@ -1167,7 +1166,7 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
 
                   final dark = theme.brightness == Brightness.dark;
 
-                  final statusColor = ready && !nearExpiry
+                  final statusColor = ready
                       ? (dark
                             ? const Color(0xFF86C99A)
                             : const Color(0xFF287744))
@@ -1197,8 +1196,6 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                             : '$missingCount missing ingredients')
                       : !ready
                       ? (ms ? 'Stok tiada' : 'Ingredient unavailable')
-                      : nearExpiry
-                      ? (ms ? 'Bahan hampir luput' : 'Use before expiry')
                       : (ms ? 'Sedia untuk dimasak' : 'Ready to make');
 
                   return Material(
@@ -1351,17 +1348,6 @@ class _SecureAiSuggestionsState extends State<SecureAiSuggestions> {
                       ).issues.isEmpty
                       ? (ms ? 'Sedia untuk dimasak' : 'Ready to make')
                       : (ms ? 'Semak bahan' : 'Check ingredients'),
-                ),
-              if (widget.canonical &&
-                  previewRecipeAvailability(
-                    _content(recipe),
-                    widget.ingredients,
-                    DateTime.now(),
-                  ).nearExpiry)
-                Text(
-                  ms
-                      ? 'Menggunakan bahan yang hampir luput'
-                      : 'Uses ingredients nearing expiry',
                 ),
               for (final ingredient in recipe.ingredients)
                 Text(

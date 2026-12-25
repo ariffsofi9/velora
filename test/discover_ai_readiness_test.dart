@@ -155,7 +155,7 @@ void main() {
       expect(
         decoration.color,
         brightness == Brightness.light
-            ? const Color(0xFFF6F6F7)
+            ? const Color(0xFFF6FAFA)
             : theme.colorScheme.surfaceContainer,
       );
 

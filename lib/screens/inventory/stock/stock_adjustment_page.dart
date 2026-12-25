@@ -428,7 +428,12 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
             constraints: const BoxConstraints(maxWidth: 520),
             child: ListView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 24),
+              padding: EdgeInsets.fromLTRB(
+                horizontal,
+                AppSpacing.sm,
+                horizontal,
+                AppSpacing.xl,
+              ),
               children: [
                 _ItemSummary(item: item, stockOut: stockOut),
                 if (pending) ...[
@@ -451,9 +456,9 @@ class _StockAdjustmentPageState extends State<StockAdjustmentPage> {
                     label: const Text('Reload Latest Item'),
                   ),
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: AppSpacing.lg),
                 const Divider(height: 1),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.lg),
                 _Label(
                   stockOut
                       ? tr('Quantity to remove', 'Kuantiti untuk dikeluarkan')

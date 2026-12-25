@@ -30,11 +30,11 @@ abstract final class AppTheme {
             onPrimaryContainer: AppColors.textPrimary,
             secondary: AppColors.secondary,
             onSecondary: AppColors.textPrimary,
-            secondaryContainer: AppColors.border,
+            secondaryContainer: AppColors.secondary,
             onSecondaryContainer: AppColors.textPrimary,
-            tertiary: AppColors.lavender,
+            tertiary: AppColors.accent,
             onTertiary: AppColors.textPrimary,
-            tertiaryContainer: AppColors.lavender,
+            tertiaryContainer: AppColors.accent,
             onTertiaryContainer: AppColors.textPrimary,
             surface: AppColors.surface,
             onSurface: AppColors.textPrimary,
@@ -55,6 +55,8 @@ abstract final class AppTheme {
             onSecondary: AppDarkColors.background,
             secondaryContainer: AppDarkColors.selected,
             onSecondaryContainer: AppDarkColors.text,
+            tertiary: AppColors.accent,
+            onTertiary: AppDarkColors.background,
             surface: AppDarkColors.background,
             surfaceDim: AppDarkColors.background,
             surfaceContainerLowest: AppDarkColors.background,
@@ -72,7 +74,7 @@ abstract final class AppTheme {
             onErrorContainer: AppDarkColors.error,
             inverseSurface: AppDarkColors.text,
             onInverseSurface: AppDarkColors.background,
-            inversePrimary: AppBrandColors.cinnamon,
+            inversePrimary: AppColors.primary,
             surfaceTint: Colors.transparent,
           );
     final base = ThemeData(
@@ -130,8 +132,8 @@ abstract final class AppTheme {
       ),
       padding: const WidgetStatePropertyAll(
         EdgeInsets.symmetric(
-          horizontal: AppSpacing.xl,
-          vertical: AppSpacing.md,
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.sm,
         ),
       ),
       shape: WidgetStatePropertyAll(controlShape),
@@ -247,7 +249,7 @@ abstract final class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: surface,
-        contentPadding: const EdgeInsets.all(AppSpacing.lg),
+        contentPadding: const EdgeInsets.all(AppSpacing.md),
         constraints: const BoxConstraints(minHeight: AppSpacing.minTouchTarget),
         hintStyle: textTheme.bodyMedium?.copyWith(
           color: light ? scheme.onSurfaceVariant : AppDarkColors.supportingText,

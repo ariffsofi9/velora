@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/repositories/workspace_activity_repository.dart';
+import 'package:velora/screens/home/widgets_home/recent_activity_card.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
@@ -61,6 +62,7 @@ Widget _workspaceScreen(int currentIndex, Widget content) => Scaffold(
 
 // Opt-in offline previews. Fixtures here are never production data.
 void main() {
+  var activityOpened = 0;
   testWidgets(
     'Capture representative screens in Light and Dark',
     (tester) async {
@@ -99,9 +101,9 @@ void main() {
               dataSource: _ActivityFixture(),
             ),
             onCheckNotifications: () {},
-            onActivityTap: () {},
-            onStockInTap: () {},
-            onStockOutTap: () {},
+            onActivityTap: () => activityOpened++,
+            onInventoryTap: () {},
+            onMenuTap: () {},
           ),
         ),
         'inventory': (_) => _workspaceScreen(
@@ -249,23 +251,68 @@ void main() {
               await tester.pumpAndSettle();
             }
             if (entry.key == 'dashboard') {
-              final activity = find.text('View All');
-              if (activity.evaluate().isEmpty) {
-                await tester.scrollUntilVisible(activity, 240);
+              // Scoped to RecentActivityCard: the generic 'View All' text
+              // belongs to the Insights section, and activity uses its own
+              // 'open-activity' key and 'View all' label.
+              final card = find.byType(RecentActivityCard);
+              final open = find.byKey(const ValueKey('open-activity'));
+              if (open.evaluate().isEmpty) {
+                await tester.scrollUntilVisible(card, 240);
               }
-              final row = find.byKey(const ValueKey('recent-activity-0'));
+              await tester.pumpAndSettle();
+              Finder inRow(String id, Finder what) => find.descendant(
+                of: find.byKey(ValueKey('recent-$id')),
+                matching: what,
+              );
+              // Latest-first: Milk (6 min), Rice (12 min), Tomatoes (30 min).
+              final rows = [
+                for (final id in ['activity-0', 'activity-1', 'activity-2'])
+                  tester.getTopLeft(find.byKey(ValueKey('recent-$id'))).dy,
+              ];
+              expect(rows[1], lessThan(rows[2]));
+              expect(rows[2], lessThan(rows[0]));
               expect(
                 find.descendant(
-                  of: row,
-                  matching: find.textContaining('Tomatoes'),
+                  of: card,
+                  matching: find.byWidgetPredicate(
+                    (w) =>
+                        w.key is ValueKey<String> &&
+                        (w.key! as ValueKey<String>).value.startsWith(
+                          'recent-activity-',
+                        ),
+                  ),
                 ),
+                findsNWidgets(3),
+              );
+              expect(
+                inRow('activity-0', find.textContaining('Tomatoes')),
                 findsOneWidget,
               );
               expect(
-                find.descendant(of: row, matching: find.text('Item Created')),
+                inRow('activity-0', find.text('Item Added')),
                 findsOneWidget,
               );
-              expect(find.text('View All'), findsOneWidget);
+              expect(
+                inRow('activity-1', find.textContaining('Milk')),
+                findsOneWidget,
+              );
+              expect(
+                inRow('activity-1', find.text('Stock In')),
+                findsOneWidget,
+              );
+              expect(
+                inRow('activity-2', find.textContaining('Rice')),
+                findsOneWidget,
+              );
+              expect(
+                inRow('activity-2', find.text('Stock Out')),
+                findsOneWidget,
+              );
+              expect(open, findsOneWidget);
+              activityOpened = 0;
+              await tester.ensureVisible(open);
+              await tester.tap(open);
+              expect(activityOpened, 1);
             }
           }
         }

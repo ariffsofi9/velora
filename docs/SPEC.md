@@ -1,4 +1,4 @@
-## Approved future presentation and import scope
+## Approved follow-on presentation and import scope
 
 V42 adapts ZUS Coffee App design principles to VELORA inventory and business management. Retain actual VELORA branding, typography, languages, themes, responsive layouts and existing permissions.
 
@@ -12,7 +12,6 @@ V43 supports planned Excel/CSV ingredient, menu and ingredient-requirement impor
 - Display matched and unresolved rows with quantities and units. Require an explicit mapping to a compatible item or use the existing confirmed Add Item workflow. Preserve the draft through that workflow. Block Save Menu until all requirements are valid. Zero stock is valid for registration.
 - Use the existing localized editor with **Auto-Fill Ingredients** and **Isi Bahan Automatik**. Require confirmation before replacing draft ingredients. Expose pending recovery and prevent concurrent requests. Manual setup, Discover Add to Menu and Cook Now retain their own workflows.
 - Recover the existing ticket. Only an authenticated issued state permits a same-ticket generation attempt through atomic admission. Completed recovery uses the receipt and the shared fixed 24-hour allowance remains 20 successes per workspace.
-- V40 physical acceptance recorded 8 PASS, 1 FAIL and 6 PENDING. V41 release and physical acceptance are pending.
 
 ## Historical checkpoint - V39 Unified Workspace Menu requirements
 
@@ -114,11 +113,11 @@ Existing Menu operations reject stale sessions, cross-workspace cursors, inactiv
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -150,7 +149,7 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
 ### Approved requirements
@@ -195,4 +194,80 @@ Global visual refinement applies to all existing pages without unrelated functio
 - Existing source modification only.
 - No unnecessary new files or file deletion.
 - Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+- Superseded: User authorized continued development after partial V41 physical acceptance.
+
+## V42 AI foundation and global presentation
+
+- Owner menu creation accepts a name, serving yield, explicit MYR price and one to ten positive per-serving requirements. Saving creates a registered menu independently of cooking availability. The editor requires an explicit inventory link for each missing ingredient and retains Owner-entered values during matching.
+- Auto-Fill Ingredients starts from a menu name. Links require deterministic compatible inventory matches or a deliberate Owner selection. Stock deduction remains an explicit Cook Now action. No quota is spent on manual creation or receipt observation.
+- CANCEL expiry-driven recommendation selection, prompts and ranking. KEEP expiry tracking, alerts, expired ingredient exclusion and stock safety validation. Eligible recommendations prefer recipe coherence, readiness and relevance to the available business data.
+- The Dashboard provides compact workspace summaries, a briefing based on verified stock, contextual Discover access, existing business performance and a three-entry activity preview. Forecast and profit require adequate underlying records. Preserve active workspace authorization, English/Malay, light/dark and responsive layouts.
+- The global palette uses Deep Teal `#146B70`, Soft Teal `#DCEFF0` and Champagne Gold `#BCA47C` with compact controls and approximately 48dp touch targets. Preserve existing typography and VELORA branding. Unrelated structural changes remain locked.
+
+## Inventory and Menu requirements through V43E-A.1
+
+The Inventory heading displays the current count. Permanent contextual search sits above the underline tabs. Ingredients Add shares the Filters and Sort by row. Owner Menu Add precedes overflow beside the tabs. Preserve existing search, sorting, filters and authorization.
+
+- Inventory remains the bottom navigation destination. Its heading includes contextual search. Ingredients and Menu occupy the tab strip beneath the heading. Contextual Add and the existing Ingredient filters, expiry indicators, stock actions and history remain available.
+- Menu uses a responsive catalog with the existing circular photos and sidebar. The sidebar follows the visible section and supports tap-to-section. Group loaded records by verified linked ingredient categories and preserve search by name and category with the authorized cursor.
+- Active is the default Menu filter. Owners can switch to Inactive in Menu options. The catalog shows the photo, name and selling price when one serving is possible. Show red **Out of stock / Kehabisan stok** when a required usable ingredient is missing, depleted or insufficient for one serving. Show **Stock unavailable** when the result cannot be reliably determined. A short batch alone does not produce a catalog warning.
+- Menu Details opens full-screen with explicit Back, a centered hero/name, a compact title after the main name scrolls out of view and a fixed selling price. Present quantity, unit and availability per ingredient with a responsive flat grid. Retain configured serving yield and batch readiness. Offer Check Stock & Prepare only for active menus and deduct stock only through confirmed Cook Now.
+- Keep Owner-only creation, active-menu editing, activation/deactivation, recovery and name-first Auto-Fill Ingredients. Management actions live in the Details top bar and require current authority. Keep production cost, estimated gross profit and margin labeled unavailable until an authorized ingredient cost, price and rounding contract exists.
+
+## Dashboard target
+
+The approved V43D target includes the personalized greeting, workspace name, bell, summaries, forecast, recommendations, business performance and recent activity. Home, Inventory, Insights and Account occupy the four-destination bar. The target retains authorized data, existing typography and theme, with unavailable states for insufficient data. V43E-B refines Dashboard presentation and floating navigation within this scope.
+
+## V43E-B Dashboard and floating navigation
+
+**Latest V43E-B.1 decision:** The latest Dashboard requirement supersedes individual section cards: two main content cards, Business Overview First, local light backgrounds #F6FAFA and #EDF5F5, local 12dp radius, responsive two-column recommendations with narrow/large-text fallback, and flat latest-three activity. Preserve existing localized values, unavailable states and navigation.
+
+The Dashboard uses a compact 16sp semibold greeting, 12sp workspace label and unified cards for the existing sections. Floating navigation retains four destinations with 14dp side margins, 6dp plus SafeArea below, 520dp maximum width and 28dp radius.
+
+## V43E-C Layout Lock and Android Acceptance
+
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
+
+### Accepted Scope and Requirements
+
+- Android smartphones and tablets are supported target platforms.
+- V43E-C changed UI/UX scope passed physical acceptance on both.
+- Preserve accepted Dashboard, Inventory, Menu and navigation layouts.
+- Preserve unrelated UI/UX, functionality and security requirements.
+- AI accuracy, ingredient matching, demand forecasting, dataset import,
+  costing and business intelligence require separate qualification.
+- Planned functionality must not be described as implemented.
+- iOS remains cancelled; Web remains excluded from FYP release scope.
+- Chrome remains an internal preview environment only.

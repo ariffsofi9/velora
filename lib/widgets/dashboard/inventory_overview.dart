@@ -108,7 +108,7 @@ class InventoryOverview extends StatelessWidget {
               ? border
               : AppColors.cardBorder,
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppRadius.card),
       ),
       child: Material(
         color: theme.brightness == Brightness.dark

@@ -423,6 +423,15 @@ class ItemDetailsPage extends StatelessWidget {
                 expiryText,
                 valueColor: expiryColor,
               ),
+              if (workspaceSession?.isActive == true &&
+                  workspaceSession?.isOwner == true &&
+                  _hasVerifiedContext) ...[
+                const SizedBox(height: AppSpacing.md),
+                infoRow(
+                  ms ? 'Kos bahan' : 'Ingredient cost',
+                  ms ? 'Belum tersedia' : 'Unavailable',
+                ),
+              ],
               const SizedBox(height: 10),
               TextButton(
                 key: const ValueKey('open-stock-history'),

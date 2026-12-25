@@ -42,93 +42,37 @@ void main() {
                   firstName: name,
                   businessIdentity: business,
                   totalItems: 2,
-                  nearExpiry: 1,
+                  activeMenus: '3',
                   lowStock: 1,
                   notificationBell: const NotificationBell(
                     unreadCount: 2,
                     compact: true,
                   ),
                   recentActivity: const SizedBox(height: 700),
-                  onAddTap: () {},
-                  onInventoryTap: () {},
-                  onSuggestionTap: () {},
-                  onAlertTap: () {},
+                  briefing: const Text('Forecast fixture'),
+                  recommendations: const Text('Recommendation fixture'),
+                  businessPerformance: const Text('Performance fixture'),
                 ),
               ),
             ),
           );
           await tester.pumpAndSettle();
-          final bar = find.byType(DashboardHeader);
-          final position = tester.getTopLeft(bar);
-          expect(tester.getSize(bar).height, 48);
-          final bell = find.byIcon(Icons.notifications_none_rounded);
-          expect(tester.getSize(bell), const Size.square(18));
-          expect(
-            tester.getSize(find.byType(NotificationBell)),
-            const Size.square(48),
-          );
+          final greeting = find.byKey(const ValueKey('dashboard-greeting'));
+          final notification = find.byType(NotificationBell);
+          expect(tester.getSize(notification), const Size.square(48));
           expect(find.text('2'), findsWidgets);
-          expect(
-            tester.widget<Icon>(bell).color,
-            enlarged ? const Color(0xFFC9C9CC) : const Color(0xFF55555A),
-          );
-          expect(
-            tester.getSize(find.byType(CircleAvatar)),
-            const Size.square(30),
-          );
-          expect(find.byIcon(Icons.person_outline), findsOneWidget);
-          expect(tester.widget<Text>(find.text('VELORA')).style?.fontSize, 14);
-          final businessTitle = find.text(business);
-          final personalizedGreeting = find.text(
-            enlarged ? 'Selamat kembali, $name.' : 'Welcome back, $name.',
-          );
-          expect(businessTitle, findsOneWidget);
-          expect(personalizedGreeting, findsOneWidget);
-          expect(tester.widget<Text>(businessTitle).style?.fontSize, 22);
-          expect(tester.widget<Text>(personalizedGreeting).style?.fontSize, 12);
-          expect(
-            find.text(enlarged ? 'Ringkasan Inventori' : 'Inventory Overview'),
-            findsOneWidget,
-          );
-          expect(
-            find.text(enlarged ? 'Jumlah Item' : 'Total Items'),
-            findsOneWidget,
-          );
-          final greeting = find.byType(DashboardGreeting);
-          final cardContext = tester.element(greeting);
-          final date = find.text(
-            MaterialLocalizations.of(
-              cardContext,
-            ).formatFullDate(DateTime.now()),
-          );
-          expect(tester.widget<Text>(date).style?.fontSize, 11);
-          final card = tester.widget<Container>(
-            find.descendant(of: greeting, matching: find.byType(Container)),
-          );
-          final decoration = card.decoration! as BoxDecoration;
-          expect(
-            decoration.color,
-            Theme.of(cardContext).colorScheme.primaryContainer,
-          );
-          expect(decoration.borderRadius, BorderRadius.circular(12));
-          expect(decoration.gradient, isNull);
-          expect(decoration.boxShadow, isNull);
-          if (!enlarged && width >= 768) {
-            expect(tester.getSize(greeting).height, inInclusiveRange(90, 100));
-          }
-          final initialGreetingY = tester.getTopLeft(greeting).dy;
-          final scrollable = tester.state<ScrollableState>(
-            find.byType(Scrollable),
-          );
+          expect(find.text(business), findsOneWidget);
+          expect(find.text(DashboardContent.greeting(DateTime.now(), name, ms: enlarged)), findsOneWidget);
+          expect(find.text('VELORA'), findsNothing);
+          expect(find.text('Inventory Overview'), findsNothing);
+          expect(find.byKey(const ValueKey('total-count')), findsOneWidget);
+          expect(find.byKey(const ValueKey('active-menu-count')), findsOneWidget);
+          expect(find.byKey(const ValueKey('low-stock-count')), findsOneWidget);
+          final start = tester.getTopLeft(greeting).dy;
+          final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
           scrollable.position.jumpTo(24);
           await tester.pumpAndSettle();
-          expect(tester.getTopLeft(bar), position);
-          expect(find.text('VELORA').hitTestable(), findsOneWidget);
-          expect(scrollable.position.pixels, greaterThan(0));
-          expect(
-            tester.getTopLeft(greeting).dy,
-            closeTo(initialGreetingY - 24, .01),
-          );
+          expect(tester.getTopLeft(greeting).dy, closeTo(start - 24, .01));
           expect(tester.takeException(), isNull);
         },
       );
@@ -241,8 +185,8 @@ void main() {
       tester.widget<Text>(find.byKey(const ValueKey('total-count'))).data,
       '0',
     );
-    await tester.scrollUntilVisible(find.text('Your inventory is empty'), 150);
-    expect(find.text('Add items to get started'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('total-count')), 150);
+    expect(find.text('No low-stock ingredients.'), findsOneWidget);
   });
 
   testWidgets(
@@ -269,27 +213,30 @@ void main() {
   );
 
   testWidgets(
-    'Summary and both status cards open the existing Inventory destination',
+    'All three summary metrics retain their contextual actions',
     (tester) async {
       var taps = 0;
       await tester.pumpWidget(
         _app(
           DashboardContent(
             totalItems: 6,
-            nearExpiry: 3,
+            activeMenus: '2',
             lowStock: 4,
             notificationBell: const SizedBox(),
             recentActivity: const SizedBox(),
+            briefing: const SizedBox(),
+            recommendations: const SizedBox(),
+            businessPerformance: const SizedBox(),
             onInventoryTap: () => taps++,
-            onAddTap: () {},
-            onSuggestionTap: () {},
-            onAlertTap: () {},
+            onMenuTap: () => taps++,
+            onLowStockTap: () => taps++,
+
           ),
         ),
       );
       for (final key in [
         'total-count',
-        'near-expiry-count',
+        'active-menu-count',
         'low-stock-count',
       ]) {
         final target = find.byKey(ValueKey(key));

@@ -1,4 +1,4 @@
-## V41 consolidated release qualification evidence
+## Historical V41 release qualification preflight
 
 Preflight passed against documentation checkpoint 5ba7a47120bd76b50988a58bb1caa9f6d4879498.
 
@@ -17849,11 +17849,11 @@ Backup: C:\Users\23000\AppData\Local\Temp\VELORA-V38-AcceptanceLock-20261225-040
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -17885,7 +17885,7 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
 ### Current progress
@@ -17929,4 +17929,253 @@ Approved but not implemented: scoped UI/UX refinement, global theme, dataset imp
 - Existing source modification only.
 - No unnecessary new files or file deletion.
 - Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+- Superseded: User authorized continued development after partial V41 physical acceptance.
+
+## V42 AI foundation and global UI evidence
+
+### Physical acceptance carried forward
+
+The owner recorded V41 as 8 PASS, 3 FAIL and 4 PENDING and authorized continued development. The reported failures were Manual Add Menu, ingredient prefill and manual price, and Find Match without preselected ingredients. The pending checks are missing ingredient confirmation, incomplete save prevention, zero-stock handling and pending recovery without duplicate generation or deduction.
+
+The eight owner-reported passes remain the regression baseline: Discover Add to Menu, no new quota or stock use when adding a menu, Cook Now deduction, login/workspace/setup, Staff restrictions and retired Saved Recipes navigation, unrelated behavior and localization, ingredient relevance, and quantity/unit prefill.
+
+### Source findings and fixes
+
+- Manual Add Menu was blocked by unrelated menu-list reads and waited for optional photo matching before serializing a new menu. A catalog exception or a draft change during that lookup could prevent the write. Saving now submits the captured form through the existing coordinator while the editor displays progress. Price and quantity use shared exact parsers. Definitive failures retain the draft.
+- The editor's optional photo lookup could block saving even after the Owner had entered a valid price and quantities. Generated quantities remain bound to their own controllers. Title, yield and price are captured at Save Menu. Stale matching results do not overwrite changed ingredients. Manual or generated requirements can use a compatible stock unit. Missing rows require explicit mapping.
+- The matching control was tied to photo and inventory loading. Matching now starts from the name and displays unresolved requirements independently of stock. The transport retains a confirmed issued ticket even if token acquisition fails before dispatch. The test fixture reproduces that gap. Physical incident traces were unavailable, so these source findings do not establish which path failed on each V41 device.
+- Removed expiry-based inventory and recipe ranking and expiry fields from the provider payload. Retained expired-stock exclusion, preparation safety and compatibility for older receipt versions. Bumped existing result and preview cache keys. Removed expiry-based recipe badges while keeping ingredient-level safety indicators.
+- Dashboard reuses the existing authorized Menu, Business Insights, inventory and activity services. The snapshot displays real monthly coverage and existing forecast availability. Global light/dark theme roles centralize Deep Teal, Soft Teal and Champagne Gold. The existing bottom bar consumes the primary and secondary theme roles. Dashboard keeps contextual navigation and removes the redundant Inventory quick action.
+
+### Exact scope
+
+- `AGENTS.md`
+- `PROGRESS.md`
+- `README.md`
+- `TASKS.md`
+- `docs/ARCHITECTURE.md`
+- `docs/PROJECT_STATUS.md`
+- `docs/ROADMAP.md`
+- `docs/SPEC.md`
+- `functions/src/secure-groq-handler.js`
+- `functions/test/secure-groq-handler.test.js`
+- `lib/core/theme/app_theme.dart`
+- `lib/core/theme/app_tokens.dart`
+- `lib/screens/dashboard/dashboard_page.dart`
+- `lib/screens/home/home_page.dart`
+- `lib/screens/home/widgets_home/bottom_bar.dart`
+- `lib/screens/home/widgets_home/recent_activity_card.dart`
+- `lib/screens/inventory/inventory_page.dart`
+- `lib/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart`
+- `lib/screens/suggestions/workspace_recipe_details.dart`
+- `lib/services/secure_ai_https_transport.dart`
+- `lib/services/secure_ai_service.dart`
+- `lib/widgets/dashboard/dashboard_content.dart`
+- `lib/widgets/dashboard/inventory_health_card.dart`
+- `lib/widgets/dashboard/inventory_overview.dart`
+- `test/dashboard_page_test.dart`
+- `test/dashboard_visual_test.dart`
+- `test/inventory_secure_edit_test.dart`
+- `test/secure_ai_https_transport_test.dart`
+- `test/secure_ai_suggestions_test.dart`
+
+### Local verification and rollback
+
+- Dart formatting checked 19 files and Flutter Analyze reported no issues. Both exited 0.
+- The final Flutter run passed 387 tests with exit 0. Suites covered Inventory/Menu editing, Secure AI HTTPS and service behavior, Discover, Dashboard page and premium layouts, the opt-in Dashboard raster, Business Insights, Cook Now containment and quantity consistency, and Home route injection. The 393dp raster was inspected. Smartphone and tablet width, large text, English/Malay and light/dark cases ran off-device.
+- The final Node run passed 471 tests with exit 0 from the secure Groq handler, AI quota, AI2 provider and sales suites. These were offline fixtures, including the Windows synthetic relay test. Legacy receipt recovery and expiry-neutral selection, ordering and labels passed.
+- The preparation manifest covered 994 paths. The 965 protected paths outside the 29-file batch matched byte-for-byte. The 29 pre-edit backup copies were verified. Diff whitespace and added-line credential signature checks passed. Git reported no staged or unexpected untracked files. The existing Wrangler cache edit is outside the batch.
+- APK SHA256 values for V38, V40 and V41 matched their pre-edit values. V41 matched 191C76193E7898499E3C66DF2CB5CDEC6E28CDA1C110B0A3902C6DE701FD194D. Local branch main and the existing origin/main tracking ref both resolve to ede0bbbb8221d4868215977cf7f1815605bb1d7f. No commit, push, Firebase mutation, Worker deployment or APK rebuild took place.
+- Device checks and live AI verification remain pending. The two historical Add Item catalog failures were outside the targeted rerun.
+
+Revert only the listed files. Use the verified preparation source backup at `C:\Users\23000\AppData\Local\Temp\VELORA-V42-AI-Foundation-20261225-142429-986\source` for matching files and the hash-checked pre-edit copies at `C:\Users\23000\AppData\Local\Temp\VELORA-V42-implementation-20261225-142943-511` for additional paths and the eight intentional documentation edits. Preserve the pre-existing Wrangler cache edit. Keep journals and receipts intact. A future Worker downgrade to V41 cannot recover new version-2 Discover receipts until compatible code is restored, so observe and resolve them before an approved rollback. V42 remained local. Production Worker, Firebase data and Rules, and accepted APKs were untouched.
+
+## V43 Inventory and Menu Intelligence
+
+- V42 source and intentional uncommitted changes were the starting point. V43 changes are isolated within Inventory/Menu, existing tests and the eight project documents. The pre-existing Wrangler cache is outside the batch.
+- The former full-width tabs and Menu rows became a compact segmented control, contextual search, linked-ingredient category rail and responsive flat catalog tiles. Inventory retained its compact rows. Menu readiness reflects the registered batch and live verified stock. Existing details, forms, stock/history, Cook Now and recovery flows remain in use.
+- Confirmed the current registered menu contract has neither a persistent category nor an explicit price basis. Confirmed Inventory and purchase/stock routes have no persisted ingredient cost rate. The nullable sales event unitCostSen is a historical snapshot. Owner detail and editor views report unavailable estimates. No persisted financial fields, APIs, rounding policy or currency semantics were invented.
+- Reused V42 name-first matching as Find Match. Selection, quantities and missing links remain in the existing draft and receipt flows. No changes to Groq, backend, database, stock deduction, session checks, sales or quotas.
+
+### V43 exact change manifest
+
+- `AGENTS.md`
+- `README.md`
+- `docs/ARCHITECTURE.md`
+- `docs/PROJECT_STATUS.md`
+- `docs/ROADMAP.md`
+- `docs/SPEC.md`
+- `PROGRESS.md`
+- `TASKS.md`
+- `lib/screens/inventory/inventory_page.dart`
+- `lib/screens/inventory/widgets_inventory/inventory_search_bar.dart`
+- `lib/screens/inventory/item_details_page.dart`
+- `lib/screens/inventory/add_item/add_item_page.dart`
+- `lib/screens/inventory/edit_item_page.dart`
+- `lib/screens/inventory/stock/stock_adjustment_page.dart`
+- `lib/screens/inventory/stock/stock_history_page.dart`
+- `test/inventory_secure_edit_test.dart`
+
+### V43 verification and actual Flutter evidence
+
+- The main offline Flutter suite passed 190 tests, including the real Inventory and Menu widgets, read isolation, stock/movement history, Menu mutations, Cook Now and Dashboard raster capture. The separate Smart Menu HTTPS suite passed 12 tests, including pre-dispatch token recovery, no duplicate calls and stale-workspace handling. Exit codes were 0.
+- Eight offline Node suites passed 626 tests with exit 0. These covered Inventory create/update/stock/recovery/lifecycle, Menu and sales, secure Groq and quota.
+- The 994-file pre-edit manifest detected exactly 16 approved file edits. All 978 other files, including V42 Dashboard, global design tokens and the Wrangler cache edit, matched. Scoped backups and V38, V40 and V41 APK hashes matched. Diff check and added-line credential scan passed. Git reported no staged or unexpected files.
+- Fixture-based Flutter PNGs are under `C:/Users/23000/AppData/Local/Temp/VELORA-V43-20261225-151707-143/qualified-flutter-renders`. The ingredient records, menu names and prices in these images are offline test inputs. Captures include the phone and tablet catalog, Inventory, both searches, ingredient details and forms, stock in/out/history, Menu editor/details and costing availability, Smart Menu matching, unresolved rows, Cook Now and loading/empty/error states. The existing Dashboard was rerendered from the locked V42 widgets.
+- Compared with the attached reference, VELORA uses a 200dp segmented control, 76dp phone category rail, 108dp phone image circles, two centered flat columns, and the reference section-start marker. The tablet uses a 108dp rail and 116dp image circles in a centered two-column panel. The main Menu shows existing stock readiness in plain text. Remaining differences are VELORA colors, type, catalog photographs rather than branded cutouts, verified ingredient grouping, Owner actions and locked bottom navigation. The outlet selector, geographic name, promotions, consumer controls and their reserved space are omitted.
+- After the final two-column adjustment, both phone and tablet catalog tests passed again with exit 0. They verified equal-size images, category taps, automatic rail selection, search and scroll restoration, dynamic regrouping and batch readiness. Dart format and Flutter Analyze exited 0 on the final checkout. The unchanged Dashboard raster test passed again and its refreshed PNG was copied into the evidence directory.
+
+### V43 release and rollback
+
+Keep V38, V40 and V41 APK files. V41 cannot recover V42 selection-version-2 Discover receipts. Qualify the combined V42/V43 client and compatible Worker together before an approved deployment. Preserve outstanding receipts and journals during rollback.
+
+Restore only V43 changed paths from the hash-verified pre-edit copies under `C:/Users/23000/AppData/Local/Temp/VELORA-V43-20261225-151707-143/source`. They include the intentional V42 changes and original documentation. Leave the original Wrangler cache edit, application journals and all APKs intact.
+
+## V43D Dashboard and navigation ? PARTIAL / PAUSED
+
+**V43D final stabilization (2026-12-25) - locally verified, NOT physically accepted.** Flutter Analyze: zero issues. Dashboard Recent Activity visual failure was a stale test (it expected the oldest row first, label 'Item Created' and a generic 'View All'); application source is correct (latest-first, 3 rows, 'open-activity' key, 'View all'); test now asserts order, content, 3-row cap and the callback. Six legacy colour assertions replaced with the approved palette (card #F6FAFA, card border #D6E2E2, primary #146B70, dark thumbnail border #2E4345). Full flutter test: 4 unrelated failures remain, identical at Git HEAD (add_item_secure x2, firestore_inventory_mutations canonical unverified Owner, profile_avatar_transaction). Workspace selector stays noninteractive: membership is one document per user (user_cafe_memberships/{uid}); multi-workspace switching is unsupported and needs owner approval. No deployment, Firebase mutation, APK rebuild or Git staging. Evidence: PROGRESS.md V43D section. Rollback: scoped backup C:/Users/23000/AppData/Local/Temp/VELORA-V43D-Final-Backup-20261225-171332.
+(Earlier paused-state text below is superseded where it conflicts.)
+
+The owner halted implementation and restricted this checkpoint to documentation. Existing local V42 and V43 work remains preserved.
+
+### V43D source state
+
+- The Dashboard source replaces its logo/welcome banner, 2?2 overview, separate inventory-health card and standalone Discover shortcut with a compact time-based greeting, workspace name, bell, three summary metrics, forecast panel, four recommendation rows, sales performance and up to three activities.
+- The Dashboard source binds its presentation to existing workspace-scoped inventory, Menu, forecasting, sales and Discover-cache data. The new sales chart and period presentation remain unqualified. No Dashboard AI generation path was added. The existing workspace-switch action could not be identified in source and the Home connection is pending.
+- Home source maps four destinations to the existing Dashboard, Inventory/Menu, Discover/Business Insights and Settings pages. The central Add affordance was replaced in source by contextual Inventory Add. Existing Add Menu remains. Dashboard Menu entry and optional Insights section anchors are wired in source and await regression and route verification.
+- Dashboard and tab tests were partly updated for the approved hierarchy. Other previous tests still reference retired dashboard callbacks. No completed V43D release qualification is claimed.
+
+### V43D exact changed paths
+
+- `AGENTS.md`
+- `README.md`
+- `docs/ARCHITECTURE.md`
+- `docs/PROJECT_STATUS.md`
+- `docs/ROADMAP.md`
+- `docs/SPEC.md`
+- `PROGRESS.md`
+- `TASKS.md`
+- `lib/screens/dashboard/dashboard_page.dart`
+- `lib/screens/home/home_page.dart`
+- `lib/screens/home/widgets_home/bottom_bar.dart`
+- `lib/screens/home/widgets_home/recent_activity_card.dart`
+- `lib/screens/inventory/inventory_page.dart`
+- `lib/screens/suggestions/business_insights_page.dart`
+- `lib/widgets/dashboard/dashboard_content.dart`
+- `test/bottom_bar_test.dart`
+- `test/dashboard_page_test.dart`
+- `test/dashboard_premium_test.dart`
+- `test/secondary_presentation_test.dart`
+
+### Actual evidence and outstanding verification
+
+- The approved target Dashboard image was supplied. No V43D Flutter renders were generated. Direct comparison and discrepancy measurement are pending. The V43 baseline Dashboard is `C:/Users/23000/AppData/Local/Temp/VELORA-V43-20261225-151707-143/qualified-flutter-renders/dashboard-v42.png`. The previous evidence folder is `C:/Users/23000/AppData/Local/Temp/VELORA-V43-20261225-151707-143/qualified-flutter-renders`. Those are pre-V43D fixture renders.
+- Flutter Analyze ran once and exited 1 with 30 diagnostics at the analyzed snapshot. Confirmed compile errors included the nullable revenue and gross-profit folds in the Dashboard source and obsolete Dashboard callback references in existing tests. Some test references were edited after that snapshot. No subsequent analysis or Flutter test run occurred, so the current diagnostic count is unknown. Dart formatting ran on selected edited files, and parse errors in the initial Dashboard edit were corrected before the analyzer run. No final formatting or diff verification was run after the stop.
+- The pre-edit manifest recorded 994 files. The scoped source backups requested before editing were hash checked, and the additional baseline test copy was hash checked against that manifest. Pre-edit V38/V40/V41 APK hashes were recorded. A post-edit protected-file, APK or added-line credential scan was not performed.
+- No Chrome run, APK build, Worker deployment, Firebase mutation, Git staging, commit or push occurred. The combined V42/V43/V43D checkout is not qualified for V43D synchronization or release. V41 Worker recovery limitations for V42 Discover selection-version-2 receipts still apply.
+
+### V43D rollback
+
+Backup root `C:/Users/23000/AppData/Local/Temp/VELORA-V43D-20261225-155138-405` contains the pre-edit hash manifest, scoped source copies and APK hashes. No rollback was performed. If separately authorized, restore only the V43D paths from its source subdirectory. The backup is based on the existing uncommitted V42/V43 working tree. Preserve the Wrangler cache edit, journals, receipts and APKs.
+
+## V43E-A Menu Catalog and Details
+
+### Scope and superseded attempts
+
+- Starting point was main at the local checkpoint \`ede0bbbb8221d4868215977cf7f1815605bb1d7f\` with existing uncommitted work. The V43E Details R3 checkpoint was previously rolled back after Deactivate could not be reached behind the footer. Command 08D did not recover terminal history and made no source change. The V43D stabilization above remains the historical Dashboard checkpoint.
+- \`lib/screens/inventory/inventory_page.dart\` replaces the segmented control and Active/Inactive chips with one Ingredients/Menu tab strip, an Inventory heading, contextual search and Add, and Owner filters in Menu options. The catalog keeps the category rail, section tracking and 94dp phone and 101dp tablet circular photos. Row height uses the actual visible labels.
+- The final owner override retires both Batch ready and the proposed Insufficient stock label from the catalog. The shared validator checks one serving for red Out of stock / Kehabisan stok. Stock unavailable remains for unreliable data. A batch-only shortage leaves the catalog tile at photo, name and price.
+- Full-screen Menu Details shows Back, the existing 136dp hero, flat ingredient grid, yield, batch readiness, and Owner costing availability. The compact title follows the viewport edge. The separate footer shows price and active-only Check Stock & Prepare. The top management menu returns Edit, Deactivate or Activate through the existing guarded coordinator and confirmation path. Details observes stock updates and authority changes. Existing preparation and atomic deduction contracts apply.
+- \`test/inventory_secure_edit_test.dart\` retains the existing mutation, authorization, stock, editor and recovery assertions, and extends in-place coverage for single-serving catalog availability, scroll position, sticky title, fixed footer, back, lifecycle hit targets, authority suspension and large text. The evidence captures are Flutter fixture renders.
+
+### Verification and Flutter evidence
+
+- Dart format and targeted Flutter Analyze passed with zero diagnostics. \`inventory_secure_edit_test.dart\` passed all 27 tests. The eight adjacent Cook Now, readiness, navigation and Inventory test files passed 151 tests. The existing opt-in Batch 04B Add/Edit raster capture was skipped by its flag. The full project suite was outside this targeted run.
+- Inspected both ZUS reference videos. VELORA follows the centered hero and name, compact sticky title, flat ingredients and persistent price area using its existing theme and work-management controls.
+- Inspected Flutter raster fixtures under the backup's \`renders\` directory. \`menu-main-phone-en-light.png\` and \`menu-main-tablet-ms-dark.png\` show the catalog. \`menu-catalog-out-of-stock-*\` and \`menu-catalog-stock-unavailable-*\` show both stock exceptions in English and Malay. \`menu-details-upper-*\` and \`menu-details-lower-*\` show distinct scroll positions. Tests verify scroll beyond 190dp, one visible title, sticky-title reversal and stable footer geometry. \`menu-details-large-text.png\` shows a 320dp view at 2? scale with the stacked footer.
+- Inspected \`menu-details-owner-actions.png\`, \`menu-details-staff.png\`, \`menu-details-inactive.png\`, both \`menu-details-missing-*\` images, \`menu-preparation.png\` and \`cook-now-review.png\`. The review renderer uses a synthetic stock fixture without a live write transport. Owner mutations and receipt behavior were exercised separately in the guarded fixture tests.
+- SHA256 matched for 10 of 10 scoped backups, 986 of 986 protected working files and 19 of 19 external retained APKs. V43D-TEST SHA256 is \`BBB99F4720B195A3AB47563BC8A8C812C8815AC50042E46B30C3799F21DA85EB\`. Main HEAD and the absence of staged changes were verified.
+
+### Rollback and release boundary
+
+- The pre-edit backup is \`C:/Users/23000/AppData/Local/Temp/VELORA-V43E-A-20261225-202518-221\`. If rollback is authorized, restore only this batch's ten paths from its \`source\` folder against \`scoped-hashes.csv\`. Preserve other working-tree edits. The backup also contains \`protected-hashes.csv\`, \`retained-apks.csv\`, verification logs and the \`renders\` folder.
+- V43E-A stops for owner visual review and physical acceptance. V43E-B Dashboard and navigation comes next under separate scope. V43F costing and persistent categories remain pending approval. Live Worker compatibility and physical qualification remain open. Firebase and the retained APKs were outside the local execution scope.
+
+## V43E-A physical acceptance and V43E-A.1 header refinement
+
+The owner reported 7/7 Menu Catalog, 7/7 Menu Details and 4/4 Global Setup checks passed. The reported direct Gradle release build preserved 994 tracked source files and 19 previous APKs. The retained V43EA test APK was independently checked at 74,513,529 bytes, package com.example.velora, version 1.0.0+43, Android Debug v2, SHA256 211B534C271FE7047CA866F169BD51FDF34ABB7C8A5032710CC34CFA0D5C7029. Worker compatibility and Git synchronization remain pending.
+
+V43E-A.1 replaces expandable search and standalone icons with permanent contextual search and compact Add actions. Counts move to the heading. Menu count reflects authorized matching loaded records. Shared validation and accepted catalog, detail and Ingredient card presentation remain in scope lock.
+
+The verified pre-batch source copies, protected hashes, retained APK hashes and exact working-tree diff are under C:/Users/23000/AppData/Local/Temp/VELORA-V43EA1-header-20261225. Restore only this batch's scoped paths if rollback is authorized.
+
+Dart format and targeted Flutter Analyze passed with zero issues. The Inventory/Menu suite passed 27/27. Five adjacent suites passed 92 tests, with one existing opt-in Add/Edit raster capture skipped by its flag. Inspected Flutter rasters in the backup's renders directory for both tabs, active and empty searches, selection and category scroll, phone English Light, tablet Malay Dark, Owner and Staff, and 320dp at 2x text. The header stays readable with wrapped toolbar controls at 2x. The locked navigation and category labels retain their existing narrow-screen wrapping.
+
+Local and remote main matched ede0bbbb8221d4868215977cf7f1815605bb1d7f. SHA256 matched all 983 protected tracked files, 11 scoped backup copies and 22 retained APK paths. V43E-A.1 is locally verified and awaits user visual and physical acceptance.
+
+## V43E-B Dashboard and floating navigation
+
+**Latest V43E-B.1 decision:** V43E-B.1 modifies existing Dashboard presentation and raster assertions. The preceding Inventory regression recovery modified test/inventory_secure_edit_test.dart only. It replaced the off-screen Menu tab tap with scroll-qualified interaction and added visibility and viewport assertions. Original Menu and Details assertions and application source were preserved. Targeted format, analysis and phone regression passed. Dashboard raster qualification scrolls lazy sections into view before checking layout, section order and card colours. Business Overview merges performance and inventory summary. AI briefing retains its existing data and chart. Recommendations use a responsive flat grid; Recent Activity has no enclosing card. No source files, assets or dependencies were added or deleted. No APK, deployment, Firebase mutation or Git synchronization occurred.
+
+Local evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-V43EB1-20261225-215749-967.
+
+V43E-B updates Dashboard card boundaries, greeting typography and floating navigation using existing business data, actions and theme. Scoped Flutter result: 00:59 +154: All tests passed!. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-V43EB-20261225-212703-346. Protected files: 980. Retained APK paths: 22. Visual review and physical acceptance remain pending.
+
+The Dashboard greeting uses 16sp semibold and the workspace label uses 12sp. Inspected Flutter PNGs include phone and tablet English Light and Malay Dark, 320dp at 2x text, latest-first Recent Activity, loading, empty and error Dashboard states, Inventory and Menu, four selected destinations and simulated keyboard insets. Insights and Account images isolate the navigation widget. Device keyboard and physical acceptance remain open. Existing navigation labels can wrap at 320dp and 2x text.
+
+The extended raster fixture passed independently after the 154-test consolidated suite. The reproducible guarded master is C:/Users/23000/AppData/Local/Temp/VELORA-V43EB-master.ps1.
+
+## V43E-C Layout Lock and Android Acceptance
+
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
+
+### Acceptance Evidence
+
+Smartphone and tablet each passed all eleven changed-scope checks:
+
+1. Compact greeting and workspace.
+2. Business Overview, soft card and chart.
+3. Integrated Inventory Summary.
+4. AI Briefing soft card.
+5. Recommendations 2x2.
+6. Flat Recent Activity, latest three.
+7. Permanent search and item count.
+8. Compact Ingredients/Menu tabs.
+9. Contextual Add, Filters and Sort.
+10. Floating rounded navigation bar.
+11. Four destinations, selected indicator and transition.
+
+Owner physical acceptance: 22 PASS, 0 FAIL, 0 PENDING.
+No additional APK rebuild is required for this documentation batch.

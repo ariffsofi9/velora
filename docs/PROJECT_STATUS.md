@@ -1,4 +1,4 @@
-## V41 release qualification checkpoint
+## Historical V41 release preflight
 
 - Repository and remote checkpoint verified at 5ba7a47120bd76b50988a58bb1caa9f6d4879498 before synchronization.
 - Verified backup contains 994 files. Protected hashes and diff integrity passed.
@@ -8,7 +8,7 @@
 - V38 remains the accepted FULL LOCK baseline. V40 was partially accepted.
 - V42 and V43 implementation remain on hold.
 
-## Current checkpoint - V41 Smart Menu
+## Historical checkpoint - V41 before deployment
 
 V41 changes are local. Production remains on the verified V40 candidate and V38 remains the accepted FULL LOCK baseline. The reported V40 physical results were **8 PASS, 1 FAIL, 6 PENDING**. Find Match without preselected ingredients failed for Ayam Penyet with a pending message and no result. Production ticket state and the cause of that observation are unconfirmed.
 
@@ -65,11 +65,11 @@ V37 Menu authorization qualification: six read-boundary tests and four Staff mut
 
 ### Release status
 - Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
 - Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
 - Remote module and configuration qualification completed.
 - V41 APK build completed; physical acceptance remains pending.
-- No production promotion or Firebase mutation in this batch.
+- V41 production promotion completed; no Firebase data mutation performed by the release batch.
 
 ### Latest approved development direction
 AI First + ZUS-inspired global UI/UX + existing code modification only.
@@ -101,11 +101,11 @@ AI First + ZUS-inspired global UI/UX + existing code modification only.
 - No database schema change or live dataset import without approval.
 - No fabricated forecasting, financial figures or model evaluation.
 - Preserve workspace isolation, atomic mutations, quotas and recovery.
-- Complete V41 release and physical acceptance before new implementation.
+- V41 release completed; unresolved physical checks remain open during authorized continued development.
 - Update all eight project documents after every verified batch.
 
 ### Verified progress
-Source audit, protected backup, V41 source synchronization and inactive candidate discovery completed. Dashboard and global-theme changes are approved but not implemented. Existing forecasting references do not establish completed model training or accuracy.
+Source audit, protected backup, V41 source synchronization and inactive candidate discovery completed. At that V41 checkpoint, Dashboard and global-theme changes were approved for V42. Existing forecasting references do not establish completed model training or accuracy.
 
 ## V41 qualified release candidate - 2026-12-25
 
@@ -142,4 +142,79 @@ Source audit, protected backup, V41 source synchronization and inactive candidat
 - Existing source modification only.
 - No unnecessary new files or file deletion.
 - Full lock by default; unlock by explicit approval only.
-- Begin the next implementation milestone after V41 physical acceptance.
+- Superseded: User authorized continued development after partial V41 physical acceptance.
+
+## V42 qualification checkpoint
+
+V41 production remains Worker `24a71769-9b3c-4db8-9f7f-87cd39b8f2ac`. The qualified APK is version 1.0.0+41. The owner recorded 8 PASS, 3 FAIL and 4 PENDING for V41 and authorized V42 development. V38 is the physically accepted baseline.
+
+V42 implements the Menu editor, matching recovery, neutral recipe selection, theme and Dashboard foundation in local source. Local verification passed 387 Flutter and 471 Node tests, formatting and Flutter Analyze. See [PROGRESS.md](../PROGRESS.md) for the exact changes and evidence. Physical causes of the three V41 failures remain unconfirmed on hardware. V42 physical acceptance and deployed qualification remain pending. Full costing, import and final Business AI qualification remain deferred.
+
+## V43 Inventory and Menu status
+
+The V43 Inventory and Menu presentation, verified-ingredient grouping, contextual search and batch readiness are implemented locally. Cost management and financial estimates are blocked by the missing authorized ingredient cost and price-basis contracts. The costing UI states that values are unavailable. V43 is not a complete costing release. Offline verification passed 190 targeted Flutter tests, 12 Smart Menu recovery tests and 626 Node tests. The final phone/tablet catalog rerun, formatting and Analyze passed. See [PROGRESS.md](../PROGRESS.md) for the scoped evidence.
+
+V42 remains locally qualified and unsynchronized. V41 production remains on Worker 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac. V41 has 8 physical PASS, 3 FAIL and 4 PENDING. V38 remains accepted. V42 and V43 physical acceptance, synchronization and deployment remain pending.
+
+## V43E-A acceptance and V43E-A.1 status
+
+The owner reported physical acceptance of V43E-A at 18/18. The retained V43EA test APK was verified locally. V43E-A.1 is locally verified and awaits its own visual and physical acceptance. Targeted analysis passed, with 27 Inventory/Menu and 92 adjacent tests passing. See Progress for exact APK and verification evidence.
+
+The local checkout includes the simplified Inventory heading and Ingredients/Menu tabs, one-serving catalog stock exceptions and full-screen Menu Details with a fixed preparation footer. Owner Edit, Deactivate and Activate are accessible from the top management menu. Locally verified with zero targeted analyzer diagnostics, 27 Inventory/Menu tests passed and 151 adjacent tests passed. Inspected phone and tablet Flutter fixture captures are recorded in [Progress](../PROGRESS.md). V43E-A.1 visual review and physical Android acceptance remain open.
+
+V43D remains locally stabilized and awaits physical acceptance. V43E-B Dashboard and navigation is locally qualified. V43F costing and category contracts await approval. V38 remains the earlier accepted checkpoint. The recorded V41 production and APK status above remains the release reference.
+
+## V43E-B Dashboard and floating navigation
+
+**Latest V43E-B.1 decision:** V43E-B.1 passed local format, targeted analysis, regression and raster generation. Visual review, consolidated V43E-C APK and physical phone/tablet acceptance remain pending. Production compatibility and costing contract approval remain open.
+
+Local evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-V43EB1-20261225-215749-967.
+
+V43E-B passed targeted local qualification and awaits V43E-C. V43E-A.1 remains locally verified with 27 Inventory/Menu and 92 adjacent tests, zero analysis issues, 983 protected tracked files and 22 retained APK paths verified.
+
+## V43E-C Layout Lock and Android Acceptance
+
+- STATUS: V43E-C Android APK built, verified and physically accepted.
+- ACCEPTANCE DATE: 2026-12-25.
+- SMARTPHONE: 11/11 PASS.
+- TABLET: 11/11 PASS.
+- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
+- DASHBOARD: 12/12 checks across both devices.
+- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
+- FLOATING NAVIGATION: 4/4 checks across both devices.
+- LOCK: All accepted UI/UX and unrelated functionality.
+- KEEP: Existing branding, typography, global setup, responsive
+  layouts, animations, transitions, Light/Dark Mode and English/Malay.
+- KEEP: Authentication, authorization, workspace isolation,
+  database integrity and existing architecture.
+- MODIFY: Existing documentation only in this acceptance batch.
+- ADD: Physical acceptance evidence and final UI/UX lock decision.
+- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
+- CANCEL: Standalone mass source cleanup remains cancelled.
+- DEFER: Selective Firebase cleanup until approved dedicated batch.
+- APK: VELORA-V43EC-TEST.apk.
+- PACKAGE: com.example.velora.
+- VERSION: 1.0.0+43.
+- SIZE: 71.08 MiB.
+- BUILD: Gradle assembleRelease, existing test signing certificate.
+- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
+- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
+- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
+  0 failed, 2 skipped; separate raster test passed.
+- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
+- GITHUB: Local acceptance documentation updated; synchronization pending.
+- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
+  security or production release acceptance.
+- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
+- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
+
+### Current Verified Status
+
+- V43E-C physical UI/UX acceptance: COMPLETED.
+- Final accepted UI/UX lock: ACTIVE.
+- Accepted APK preservation: REQUIRED.
+- Documentation reconciliation: COMPLETED by this batch if verified.
+- GitHub synchronization: PENDING approval.
+- AI improvement: NEXT after synchronization.
+- Production compatibility and final AI acceptance: PENDING.
+- Final production release: NOT COMPLETE.

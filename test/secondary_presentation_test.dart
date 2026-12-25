@@ -13,9 +13,9 @@ void main() {
     'Shared typography stays readable on light surfaces and primary buttons',
     () {
       final theme = AppTheme.light;
-      expect(theme.colorScheme.primary, const Color(0xFF885B42));
+      expect(theme.colorScheme.primary, const Color(0xFF146B70));
       expect(theme.scaffoldBackgroundColor, Colors.white);
-      expect(AppColors.nude, const Color(0xFFF0E5DC));
+      expect(AppColors.nude, const Color(0xFFDCEFF0));
       expect(theme.textTheme.headlineSmall?.color, AppColors.textPrimary);
       expect(theme.textTheme.titleLarge?.color, AppColors.textPrimary);
       expect(theme.textTheme.bodyMedium?.color, AppColors.textPrimary);
@@ -120,7 +120,7 @@ void main() {
                     currentIndex: selected,
                     onTap: (index) {
                       actions.add(index);
-                      if (index != 2) setState(() => selected = index);
+                      setState(() => selected = index);
                     },
                   );
                   return MediaQuery(
@@ -144,13 +144,11 @@ void main() {
           await tester.pumpAndSettle();
           final bar = find.byType(VeloraBottomBar);
           final content = find.byKey(const ValueKey('scrollable-content'));
-          final add = find.byTooltip('Add Item');
           final barBounds = tester.getRect(bar);
           expect(barBounds.bottom, size.height);
           expect(barBounds.width, size.width);
           expect(tester.getRect(content).bottom, barBounds.top);
-          expect(tester.getCenter(add).dx, size.width / 2);
-          expect(tester.getSize(add), const Size(48, 48));
+          expect(find.byTooltip('Add Item'), findsNothing);
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.sendKeyEvent(LogicalKeyboardKey.enter);
           expect(actions, [0]);
@@ -164,7 +162,7 @@ void main() {
             find.descendant(of: content, matching: find.byType(Scrollable)),
           );
           final scrollOffset = scroll.position.pixels;
-          for (final label in ['Home', 'Inventory', 'Discover', 'Profile']) {
+          for (final label in ['Home', 'Inventory', 'Insights', 'Account']) {
             final target = find
                 .ancestor(of: find.text(label), matching: find.byType(InkWell))
                 .first;
@@ -175,12 +173,9 @@ void main() {
             await tester.tap(target.hitTestable());
             await tester.pumpAndSettle();
           }
-          await tester.ensureVisible(find.byTooltip('Add Item'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.byTooltip('Add Item').hitTestable());
-          expect(actions, [0, 1, 3, 4, 2]);
+          expect(actions, [0, 1, 2, 3]);
           final selectedItem = find.ancestor(
-            of: find.text('Profile'),
+            of: find.text('Account'),
             matching: find.byWidgetPredicate(
               (widget) =>
                   widget is Semantics && widget.properties.selected == true,
@@ -200,7 +195,15 @@ void main() {
             addTearDown(tester.view.resetViewInsets);
             tester.view.padding = const FakeViewPadding(bottom: 24);
             await tester.pumpAndSettle();
-            expect(tester.getRect(add).bottom, lessThanOrEqualTo(676));
+            for (final label in ['Home', 'Inventory', 'Insights', 'Account']) {
+              final target = find
+                  .ancestor(
+                    of: find.text(label),
+                    matching: find.byType(InkWell),
+                  )
+                  .first;
+              expect(tester.getRect(target).bottom, lessThanOrEqualTo(676));
+            }
             tester.view.viewInsets = const FakeViewPadding(bottom: 280);
             await tester.pumpAndSettle();
             expect(tester.getRect(content).bottom, lessThanOrEqualTo(420));

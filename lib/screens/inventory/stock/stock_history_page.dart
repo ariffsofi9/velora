@@ -2,6 +2,7 @@ import 'package:velora/logic/inventory_quantity_display.dart';
 import '../widgets_inventory/catalog_ingredient_text.dart';
 import '../../../repositories/workspace_activity_repository.dart';
 import '../../../logic/item_history_controller.dart';
+import '../../../core/theme/app_tokens.dart';
 import '../../../logic/item_history_merge.dart';
 import '../../../models/workspace_activity.dart';
 import '../../../widgets/inventory_activity_labels.dart';
@@ -104,7 +105,12 @@ class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
 
         final records = controller.records.where(_matches).toList();
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
           children: [
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -180,7 +186,7 @@ class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
                   key: controller.complete && controller.records.isEmpty
                       ? const ValueKey('stock-history-empty')
                       : null,
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   child: Text(
                     controller.complete
                         ? (ms
