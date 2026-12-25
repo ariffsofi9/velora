@@ -59,3 +59,86 @@ The V30 recorded command used `flutter build apk --release --no-pub --build-name
 ## Evidence and precedence
 
 Current sections supersede historical decisions. Full original section evidence is retained in [PROGRESS.md](PROGRESS.md) under the historical evidence registry. Historical records are not active instructions. Consult actual source for unresolved contracts.
+
+## Current approved checkpoint - 2026-12-25
+
+### Release status
+- Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
+- V41 inactive Worker candidate: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
+- Remote module and configuration qualification completed.
+- V41 APK build completed; physical acceptance remains pending.
+- No production promotion or Firebase mutation in this batch.
+
+### Latest approved development direction
+AI First + ZUS-inspired global UI/UX + existing code modification only.
+
+- MODIFY: Dashboard, Inventory, Menu and Discover/Insights within approved scope.
+- MODIFY: Centralized global theme and design tokens across existing pages.
+- KEEP: Other page layouts, functionality, branding, permissions and architecture.
+- KEEP: Flutter, Dart, Kotlin, Firebase, Cloudflare Workers, Groq, Brevo, SQLite recovery and Shared Preferences.
+- MERGE: Related AI outputs into Dashboard and existing Insights/Discover components.
+- CANCEL: Proposed redundant Dashboard Inventory/Menu quick actions.
+- REMOVE: No source files authorized for deletion in this batch.
+- ADD: Required logic within existing files only.
+- REPLACE: Obsolete scoped logic only after consumer verification.
+- LOCK: All unrelated components; unlock by explicit approval only.
+
+### Approved global visual direction
+- Primary Deep Teal: #146B70.
+- Secondary Soft Teal: #DCEFF0.
+- Accent Champagne Gold: #BCA47C.
+- Compact cards, consistent spacing, subtle borders and minimal shadows.
+- Preserve existing typography, logo and branding.
+- Preserve accessibility, responsive smartphone/tablet layouts, English/Malay and Light/Dark Mode.
+- Other pages receive global visual refinement only, not structural redesign.
+- Exact sizing and dark-mode mapping require implementation verification.
+
+### Development constraints
+- Reuse existing widgets, services, repositories, APIs and assets.
+- No duplicate pages, unnecessary files, dependencies or infrastructure.
+- No database schema change or live dataset import without approval.
+- No fabricated forecasting, financial figures or model evaluation.
+- Preserve workspace isolation, atomic mutations, quotas and recovery.
+- Complete V41 release and physical acceptance before new implementation.
+- Update all eight project documents after every verified batch.
+
+### Product direction
+VELORA is an Android business-first smart inventory application. The approved next refinement integrates existing AI capabilities into a compact business dashboard and contextual inventory/menu workflows.
+
+## V41 qualified release candidate - 2026-12-25
+
+- Source checkpoint: 92a2909efefc347da25dcef2c0735353f763a452.
+- Worker version: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
+- Production traffic: 100% verified.
+- Previous Worker: e82ef89d-76bf-4b41-8c29-074433587f9e.
+- Remote module SHA256: A1D44D749F22B5362758A049814849050B6404ABCC513563018E64883370E047.
+- Compatibility date, flags and bindings: verified against V40.
+- APK: VELORA-V41.apk.
+- Package: com.example.velora.
+- Version: 1.0.0+41.
+- ABIs: armeabi-v7a, arm64-v8a, x86_64.
+- APK SHA256: 191C76193E7898499E3C66DF2CB5CDEC6E28CDA1C110B0A3902C6DE701FD194D.
+- Signer SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D.
+- APK Signature Scheme v2 and Android Debug certificate retained.
+- V38, V40 and V41 signer continuity verified.
+- Previous signer mismatch was an output-format parsing defect, not a signing-key change.
+- Existing V41 build reused without rebuilding or re-signing.
+- Protected source and previous APKs remain unchanged.
+- No Firebase data mutation performed by this release batch.
+- Physical acceptance and live AI functional verification: PENDING.
+- V38 remains the physically accepted full-lock baseline.
+- V41 is a qualified testing candidate, not final production-signed FYP release.
+- Retained Gemini and DeepSeek secret bindings require consumer verification before approved final cleanup.
+
+### Latest approved development direction
+
+- AI First with ZUS-inspired global UI/UX.
+- Major structural refinement limited to Dashboard, Inventory, Menu and Discover/Insights.
+- Other pages receive global visual refinement only.
+- Preserve existing typography, branding, layouts outside approved scope and functionality.
+- Global palette: Deep Teal #146B70, Soft Teal #DCEFF0, Champagne Gold #BCA47C.
+- Existing source modification only.
+- No unnecessary new files or file deletion.
+- Full lock by default; unlock by explicit approval only.
+- Begin the next implementation milestone after V41 physical acceptance.
