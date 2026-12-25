@@ -1,3 +1,11 @@
+## V41 release and future architecture boundaries
+
+KEEP the existing Flutter, Firebase Authentication, Firestore, Cloudflare Worker REST, Groq, Brevo, SQLite recovery and Shared Preferences architecture.
+
+V42 is a planned presentation refinement, not an architecture replacement. No additional API, dependency, database or provider is authorized.
+
+V43 import requires qualified schema mapping, permissions, validation, duplicate handling, preview and confirmed persistence. Ingredient costing and historical cost contracts must be resolved where required. No schema migration or live population is authorized in V41.
+
 ## V41 Smart Menu architecture
 
 The existing authenticated `POST /ai/smart-menu` binds the menu name, workspace, membership generation and ticket purpose. Groq receives only the menu name and returns one to ten named per-serving ingredients. The Worker validates exact base quantities, normalizes names, uses the existing catalog display-name translations and a small set of exact equivalents and links only unambiguous, dimension-compatible active inventory items. It checks the inventory snapshot around provider dispatch. Empty inventory produces unresolved requirements. The schema-version-1 matched/unmatched response and stored receipt shape stay compatible.

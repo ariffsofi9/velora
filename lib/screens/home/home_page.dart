@@ -147,6 +147,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   BusinessInsightsService? _businessInsightsService;
   BusinessSalesCoordinator? _businessSalesCoordinator;
   WorkspaceMenuCoordinator? _workspaceMenuCoordinator;
+  final _menuCreated = ValueNotifier(0);
   int _realInventoryRevision = 0;
   AndroidPilotPolicy? _policy;
   WorkspaceSession? _recoverySession;
@@ -548,6 +549,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _notifications?.dispose();
     _notifications = null;
     _invalidateInventoryMutations();
+    _menuCreated.dispose();
     unawaited(_inventorySessionChanges.close());
     super.dispose();
   }
@@ -667,6 +669,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final stockAdjuster = _realInventory ?? _inventoryMutations;
     _pages = [
       DashboardPage(
+        addToMenu: _workspaceMenuCoordinator == null ? null : _addAiSuggestion,
         cookNow: _cookNow,
         notifications: _notifications,
         aiService: _recipeService,
@@ -692,6 +695,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         menuService: _businessInsightsService,
         menuCoordinator: _workspaceMenuCoordinator,
         menuCookNow: _cookNow,
+        menuAi: _recipeService,
+        menuCreated: _menuCreated,
         showStandaloneAdd: false,
         reserveBottomNavigationInset: true,
         workspaceSession: widget.workspaceSession,
@@ -704,6 +709,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       const SizedBox(),
       SuggestionsPage.discover(
+        addToMenu: _workspaceMenuCoordinator == null ? null : _addAiSuggestion,
         businessInsightsService: _businessInsightsService,
         businessSalesCoordinator: _businessSalesCoordinator,
         aiService: _recipeService,
@@ -715,6 +721,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       SettingsPage(workspaceSession: widget.workspaceSession),
     ];
+  }
+
+  Future<void> _addAiSuggestion(
+    BuildContext context,
+    SecureAiRecipe recipe,
+    bool Function() isCurrent,
+  ) async {
+    final coordinator = _workspaceMenuCoordinator;
+    if (!mounted || coordinator == null) return;
+    final created = await InventoryPage.addAiSuggestion(
+      context,
+      coordinator: coordinator,
+      repository: _inventoryRepository,
+      recipe: recipe,
+      isCurrent: () =>
+          mounted &&
+          isCurrent() &&
+          identical(_workspaceMenuCoordinator, coordinator),
+    );
+    if (created &&
+        mounted &&
+        identical(_workspaceMenuCoordinator, coordinator)) {
+      _menuCreated.value++;
+    }
   }
 
   void _changePage(int index) {

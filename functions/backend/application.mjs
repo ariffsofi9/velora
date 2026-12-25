@@ -98,7 +98,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     ...(ai.timeoutMs === undefined ? {} : {timeoutMs: ai.timeoutMs}),
     now, getAccount,
     accountTimeoutMs: identityTimeoutMs};
-  const enabledAiRoutes = realWorker ? [...aiRoutes, '/ai/status', '/ai/quota', '/ai/promotion'] : aiRoutes;
+  const enabledAiRoutes = realWorker ? [...aiRoutes, '/ai/status', '/ai/quota', '/ai/promotion', '/ai/smart-menu'] : aiRoutes;
   if (aiOptions) createAiHttp({...common, ...aiOptions, verifyIdentity, store});
 
   const enabledSalesRoutes = realWorker ? [...salesRoutes, ...menuRoutes] : salesRoutes;

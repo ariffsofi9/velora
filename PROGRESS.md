@@ -1,3 +1,16 @@
+## V41 consolidated release qualification evidence
+
+Preflight passed against documentation checkpoint 5ba7a47120bd76b50988a58bb1caa9f6d4879498.
+
+Verified backup:
+C:\Users\23000\AppData\Local\Temp\VELORA-V41-Release-20261225-125008-647
+
+994 file hashes verified. Previous V40 APK preserved. Existing local qualification evidence retained without claiming a new test execution. The two pre-change Add Item catalog failures remain recorded.
+
+23 accumulated source/test changes are within the release review allowlist. Wrangler cache is excluded from synchronization.
+
+The owner approved selective source synchronization before physical acceptance for this release. ZUS-inspired V42 and planned V43 import decisions are recorded without implementation. Production and physical acceptance remain pending.
+
 ## V41 Smart Menu evidence
 
 ### V40 physical acceptance reported by the Owner

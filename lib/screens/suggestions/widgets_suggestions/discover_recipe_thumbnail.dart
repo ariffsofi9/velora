@@ -139,6 +139,40 @@ class DiscoverRecipePhotoCatalog {
     return Map.unmodifiable(result);
   }
 
+  /// Resolves an existing verified catalog title.
+  static Future<String?> menuTitleForPhotoId(String id) async {
+    final asset = await resolveMenuPhotoId(id);
+    if (asset == null) return null;
+
+    try {
+      final raw = await rootBundle.loadString(
+        'assets/recipe_catalog/recipes.json',
+      );
+      final decoded = jsonDecode(raw);
+      final verified = parse(raw);
+
+      for (final entry in decoded['recipes'] as List) {
+        if (entry is! Map || entry['asset'] != asset) continue;
+
+        final titles = entry['titles'];
+        if (titles is! List) continue;
+
+        for (final title in titles) {
+          if (title is String &&
+              title.trim().isNotEmpty &&
+              title.trim().length <= 120 &&
+              verified[normalize(title)] == asset) {
+            return title.trim();
+          }
+        }
+      }
+    } catch (_) {
+      return null;
+    }
+
+    return null;
+  }
+
   static Future<String?> resolveMenuPhotoId(String id) async {
     final assets = await menuPhotoAssets();
     return assets[id];

@@ -2,6 +2,7 @@ import 'android_pilot_policy.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../logic/inventory_quantity_codec.dart';
 import 'secure_ai_service.dart';
 import 'workspace_session.dart';
 import 'workspace_inventory_https_transport.dart' show HttpsWorkspaceInventory;
@@ -75,6 +76,7 @@ class _Scope {
   bool busy = false, uncertain = false;
   final recoveryClock = Stopwatch();
   String? uncertainTicket;
+  ({String id, String name, SecureAiHttpsSession session})? pendingMenu;
 }
 
 final _scopes = Expando<_Scope>('secure AI transport evidence');
@@ -87,7 +89,11 @@ final _scopes = Expando<_Scope>('secure AI transport evidence');
 /// Configure the containing service's timeout above completionBudget so this
 /// adapter can classify uncertainty and finish bounded cleanup first.
 class SecureAiHttpsTransport
-    implements SecureAiTransport, SecureAiResultRecovery, SecureAiQuotaReader {
+    implements
+        SecureAiTransport,
+        SecureAiResultRecovery,
+        SecureAiQuotaReader,
+        SmartMenuTransport {
   final AndroidPilotPolicy pilotPolicy;
   bool get _policyAllowed =>
       pilotPolicy.state == AndroidPilotState.normal ||
@@ -177,6 +183,201 @@ class SecureAiHttpsTransport
   void _check(SecureAiHttpsSession s, bool unknown) {
     if (!s.workspace.isActive || !s.matches(currentSession())) {
       throw _error('aborted', unknown: unknown);
+    }
+  }
+
+  @override
+  bool get supportsSmartMenu =>
+      available && projectId == HttpsWorkspaceInventory.realProject;
+
+  @override
+  String? pendingMenuName(WorkspaceSession workspace) {
+    final pending = _scopes[sessionScope]?.pendingMenu;
+    if (pending == null ||
+        !identical(pending.session.workspace, workspace) ||
+        !pending.session.matches(currentSession())) {
+      return null;
+    }
+    return pending.name;
+  }
+
+  @override
+  Future<SmartMenuSuggestion> matchMenu(
+    WorkspaceSession workspace,
+    String name,
+  ) async {
+    if (!supportsSmartMenu) throw _error('unavailable');
+    final session = _capture();
+    final revision = workspace.authorityRevision;
+    if (!identical(session.workspace, workspace)) throw _error('aborted');
+    if (!workspace.isOwner) throw _error('permission-denied');
+    if (name.isEmpty || name != name.trim() || name.length > 120) {
+      throw _error('invalid-argument');
+    }
+    final state = _scopes[sessionScope] ??= _Scope();
+    if (state.busy) {
+      throw _error('resource-exhausted', reason: 'workspace-busy');
+    }
+    final pending = state.pendingMenu;
+    if (pending != null && !pending.session.matches(session)) {
+      throw _error('aborted');
+    }
+    if (pending != null && pending.name != name) {
+      throw _error('failed-precondition', unknown: true);
+    }
+    state.busy = true;
+    Future<Map<String, dynamic>> request(String action, {String? id}) async {
+      if (workspace.authorityRevision != revision) throw _error('aborted');
+      final raw = await _call(
+        '/ai/smart-menu',
+        {
+          ...workspace.mutationData,
+          'action': action,
+          'menuName': name,
+          'ticketId': ?id,
+          if (action == 'status') 'resumeIssued': true,
+        },
+        session,
+        onDispatch: () {
+          if (action == 'generate') {
+            state.pendingMenu = (id: id!, name: name, session: session);
+          }
+        },
+      );
+      if (workspace.authorityRevision != revision) throw _error('aborted');
+      if (raw['schemaVersion'] != 1 ||
+          raw['cafeId'] != workspace.cafeId ||
+          raw['menuName'] != name) {
+        throw const FormatException();
+      }
+      return raw;
+    }
+
+    try {
+      Map<String, dynamic> raw;
+      if (pending == null) {
+        final issued = await request('issue');
+        if (issued.length == 4 && issued['status'] == 'insufficient-data') {
+          throw _error('failed-precondition', reason: 'insufficient-data');
+        }
+        final id = issued['ticketId'];
+        if (issued.length != 5 || issued['status'] != 'issued' || !_nonce(id)) {
+          throw const FormatException();
+        }
+        try {
+          raw = await request('generate', id: id as String);
+        } on SecureAiHttpsException catch (error) {
+          if (!error.outcomeUnknown && error.code != 'already-exists') {
+            state.pendingMenu = null;
+          }
+          rethrow;
+        }
+      } else {
+        // A fresh, authenticated status read can follow a temporary authority
+        // suspension in the same session. The in-flight response stays fenced.
+        raw = await request('status', id: pending.id);
+        if (raw.length == 4 && raw['status'] == 'issued') {
+          // Admission atomically grants dispatch to at most one caller.
+          raw = await request('generate', id: pending.id);
+        }
+      }
+      if (raw.length == 4 && raw['status'] == 'pending') {
+        throw _error('unavailable', unknown: true);
+      }
+      if (raw.length == 4 &&
+          (raw['status'] == 'unavailable' ||
+              pending == null && raw['status'] == 'insufficient-data')) {
+        state.pendingMenu = null;
+        throw _error('failed-precondition', reason: raw['status'] as String);
+      }
+      final result = raw['result'];
+      if (raw.length != 5 ||
+          raw['status'] != 'completed' ||
+          result is! Map<String, dynamic> ||
+          result.length != 6 ||
+          result['schemaVersion'] != 1 ||
+          result['provider'] != 'groq' ||
+          result['cafeId'] != workspace.cafeId ||
+          result['menuName'] != name) {
+        throw const FormatException();
+      }
+      final ingredients = result['ingredients'];
+      final missingRows = result['missingIngredients'];
+      if (ingredients is! List ||
+          missingRows is! List ||
+          ingredients.length + missingRows.length < 1 ||
+          ingredients.length + missingRows.length > 10) {
+        throw const FormatException();
+      }
+      final ids = <String>{};
+      final matched = <SecureAiIngredient>[];
+      for (final row in ingredients) {
+        if (row is! Map<String, dynamic> ||
+            row.length != 3 ||
+            !_id(row['itemId']) ||
+            !ids.add(row['itemId'] as String) ||
+            row['quantity'] is! num ||
+            row['unit'] is! String) {
+          throw const FormatException();
+        }
+        final quantity = (row['quantity'] as num).toDouble();
+        final ingredient = SecureAiIngredient(
+          row['itemId'] as String,
+          quantity,
+          row['unit'] as String,
+        );
+        InventoryQuantityCodec.recipeRequirementBase(
+          ingredient.quantityLabel,
+          ingredient.unit,
+          20,
+        );
+        matched.add(ingredient);
+      }
+      final names = <String>{};
+      final missing = <({String name, num quantity, String unit})>[];
+      for (final row in missingRows) {
+        if (row is! Map<String, dynamic> ||
+            row.length != 3 ||
+            row['name'] is! String ||
+            row['quantity'] is! num ||
+            row['unit'] is! String) {
+          throw const FormatException();
+        }
+        final name = row['name'] as String;
+        final quantity = row['quantity'] as num;
+        final unit = row['unit'] as String;
+        if (name.isEmpty ||
+            name != name.trim() ||
+            name.length > 120 ||
+            !names.add(name.toLowerCase().replaceAll(RegExp(r'\s+'), ' '))) {
+          throw const FormatException();
+        }
+        InventoryQuantityCodec.recipeRequirementBase(
+          quantity is double && quantity == quantity.truncateToDouble()
+              ? quantity.toInt().toString()
+              : quantity.toString(),
+          unit,
+          20,
+        );
+        missing.add((name: name, quantity: quantity, unit: unit));
+      }
+      state.pendingMenu = null;
+      return (
+        ingredients: List<SecureAiIngredient>.unmodifiable(matched),
+        missingIngredients:
+            List<({String name, num quantity, String unit})>.unmodifiable(
+              missing,
+            ),
+      );
+    } on SecureAiHttpsException catch (error) {
+      if (state.pendingMenu != null && !error.outcomeUnknown) {
+        throw _error(error.code, unknown: true);
+      }
+      rethrow;
+    } on FormatException {
+      throw _error('data-loss', unknown: state.pendingMenu != null);
+    } finally {
+      state.busy = false;
     }
   }
 
@@ -572,7 +773,8 @@ class SecureAiHttpsTransport
         };
         final code = decoded['error'];
         if (projectId == HttpsWorkspaceInventory.realProject &&
-            path == '/ai/generate' &&
+            (path == '/ai/generate' ||
+                path == '/ai/smart-menu' && data['action'] == 'generate') &&
             decoded.length == 1) {
           final reason = response.headers['x-velora-ai-failure'];
           if (response.statusCode == 422 && code == 'data-loss') {

@@ -172,14 +172,17 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   const writeUsage = (tx, path, previous, next) => previous ? tx.update(path, next) : tx.create(path, next);
   const checkDigest = (ticket, digest, purpose) => {
     if (ticket.purpose !== purpose) fail('failed-precondition');
+    if (purpose === 'smart-menu' && ticket.uid !== ticket.ownerUid) {
+      fail('permission-denied');
+    }
     if (requirePayloadDigest || Object.hasOwn(ticket, 'payloadDigest') || digest !== undefined) {
       if (!nonce(digest) || !nonce(ticket.payloadDigest) || digest !== ticket.payloadDigest) fail('failed-precondition');
     }
   };
 
   async function issue({auth, expected, payloadDigest, purpose}) {
-    if (purpose !== undefined && purpose !== 'promotion') fail('invalid-argument');
-    if (purpose === 'promotion' && (!workspaceAttemptQuota || !nonce(payloadDigest))) {
+    if (purpose !== undefined && !['promotion', 'smart-menu'].includes(purpose)) fail('invalid-argument');
+    if (purpose !== undefined && (!workspaceAttemptQuota || !nonce(payloadDigest))) {
       fail('failed-precondition');
     }
     if ((requirePayloadDigest || payloadDigest !== undefined) && !nonce(payloadDigest)) fail('invalid-argument');
@@ -188,6 +191,9 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     const attempt = allowRecovery => transaction(async tx => {
       const {current, records: [previousUser, previousWorkspace]} = await authority(tx, auth, expected,
         (uid, cafeId) => [userPath(uid), workspacePath(cafeId)]);
+      if (purpose === 'smart-menu' && current.uid !== current.ownerUid) {
+        fail('permission-denied');
+      }
       const time = clock(); const day = Math.floor(time / DAY);
       const up = userPath(current.uid); const wp = workspacePath(current.cafeId);
       const user = usage(previousUser, day, current.uid);
@@ -319,7 +325,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         state = ticket.state === 'admitted' ? 'abandoned' : 'quarantined';
       } else {
         if (ticket.state !== 'dispatched') fail('failed-precondition');
-        if (ticket.purpose === 'promotion' && outcome === 'success') {
+        if (['promotion', 'smart-menu'].includes(ticket.purpose) && outcome === 'success') {
           fail('failed-precondition');
         }
         if (outcome === 'partial-unknown' && time >= lock.until) fail('failed-precondition');
@@ -481,7 +487,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
 
   // Status is observation only. Bind both records to the original actor and
   // membership episode before the caller can read any workspace result.
-  async function inspectResult({auth, expected, ticketId, payloadDigest, read, purpose}) {
+  async function inspectResult({auth, expected, ticketId, payloadDigest, read, purpose, resumeIssued = false}) {
     if (!nonce(ticketId) || typeof read !== 'function') fail('invalid-argument');
     return transaction(async tx => {
       const {current, cafe, records: [ticket, receipt]} = await authority(tx, auth, expected,
@@ -491,7 +497,8 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       checkDigest(ticket, payloadDigest, purpose);
       if (ticket.state === 'issued') {
         if (receipt) fail('failed-precondition');
-        return {status: clock() < ticket.expiresAt ? 'pending' : 'unavailable'};
+        return {status: clock() >= ticket.expiresAt ? 'unavailable' :
+          resumeIssued ? 'issued' : 'pending'};
       }
       validReceipt(receipt, ticket, ticketId);
       if (ticket.state === 'admitted' || ticket.state === 'dispatched') {
@@ -505,9 +512,76 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   }
 
 
-  async function completePromotion({
+  function validSmartMenuResult(result) {
+    if (result.schemaVersion !== 1 ||
+        typeof result.menuName !== 'string' ||
+        !result.menuName.trim() ||
+        result.menuName.length > 120 ||
+        !Array.isArray(result.ingredients) ||
+        !Array.isArray(result.missingIngredients) ||
+        result.ingredients.length + result.missingIngredients.length < 1 ||
+        result.ingredients.length + result.missingIngredients.length > 10) {
+      return false;
+    }
+
+    const validAmount = row => row && smartMenuQuantityBase(row.quantity, row.unit) !== null;
+
+    return result.ingredients.every(row =>
+      validAmount(row) && id(row.itemId) &&
+      Object.keys(row).every(key =>
+        ['itemId', 'quantity', 'unit'].includes(key))) &&
+      new Set(result.ingredients.map(row => row.itemId)).size ===
+        result.ingredients.length &&
+      result.missingIngredients.every(row =>
+        validAmount(row) &&
+        typeof row.name === 'string' &&
+        row.name.trim().length > 0 &&
+        row.name.length <= 120 &&
+        Object.keys(row).every(key =>
+          ['name', 'quantity', 'unit'].includes(key))) &&
+      Object.keys(result).every(key =>
+        ['schemaVersion', 'provider', 'cafeId', 'menuName',
+          'ingredients', 'missingIngredients'].includes(key));
+  }
+
+  async function completePromotion(input) {
+    return completePurposeResult({
+      ...input,
+      purpose: 'promotion',
+      receiptField: 'promotionResult',
+    });
+  }
+
+  async function completeSmartMenu(input) {
+    return completePurposeResult({
+      ...input,
+      resultVersion: 1,
+      purpose: 'smart-menu',
+      receiptField: 'smartMenuResult',
+    });
+  }
+
+  async function inspectSmartMenu({
+    auth, expected, ticketId, payloadDigest, resumeIssued
+  }) {
+    return inspectResult({
+      auth, expected, ticketId, payloadDigest,
+      purpose: 'smart-menu', resumeIssued,
+      read: async (tx, current, receipt) => {
+        const result = receipt.smartMenuResult;
+        if (!result || result.cafeId !== current.cafeId ||
+            result.provider !== 'groq' ||
+            !validSmartMenuResult(result)) {
+          return {status: 'unavailable'};
+        }
+        return {status: 'completed', result};
+      },
+    });
+  }
+
+  async function completePurposeResult({
     auth, expected, ticketId, payloadDigest, fence, result,
-    resultVersion = 1
+    resultVersion = 1, purpose, receiptField
   }) {
     if (!workspaceAttemptQuota || !nonce(ticketId) ||
         !nonce(payloadDigest) || !nonce(fence) ||
@@ -515,9 +589,12 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         ![1, 2].includes(resultVersion) ||
         result.schemaVersion !== resultVersion ||
         result.provider !== 'groq' ||
-        !Array.isArray(result.recommendations) ||
-        result.recommendations.length < 1 ||
-        result.recommendations.length > 3) {
+        !(purpose === 'promotion'
+          ? Array.isArray(result.recommendations) &&
+            result.recommendations.length >= 1 &&
+            result.recommendations.length <= 3
+          : purpose === 'smart-menu' &&
+            validSmartMenuResult(result))) {
       fail('invalid-argument');
     }
 
@@ -542,7 +619,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
 
       validTicket(ticket, ticketId);
       sameAuthority(ticket, current);
-      checkDigest(ticket, payloadDigest, 'promotion');
+      checkDigest(ticket, payloadDigest, purpose);
       validReceipt(receipt, ticket, ticketId);
 
       if (detached.cafeId !== current.cafeId ||
@@ -552,12 +629,12 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
 
       if (ticket.state === 'completed' &&
           receipt.outcome === 'success' &&
-          receipt.promotionResult !== undefined &&
+          receipt[receiptField] !== undefined &&
           time < ticket.retainUntil) {
-        if (receipt.promotionResult.schemaVersion !== resultVersion) {
+        if (receipt[receiptField].schemaVersion !== resultVersion) {
           fail('failed-precondition');
         }
-        return receipt.promotionResult;
+        return receipt[receiptField];
       }
 
       const workspace = usage(old, Math.floor(time / DAY), current.cafeId);
@@ -568,7 +645,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
           workspace.lock?.until !== receipt.leaseUntil ||
           time < receipt.admittedAt ||
           time >= receipt.leaseUntil ||
-          receipt.promotionResult !== undefined) {
+          receipt[receiptField] !== undefined) {
         fail('failed-precondition');
       }
 
@@ -585,7 +662,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         state: 'completed',
         updatedAt: time,
         outcome: 'success',
-        promotionResult: detached,
+        [receiptField]: detached,
       });
       tx.update(workspacePath(current.cafeId), {
         ...workspace,
@@ -661,9 +738,23 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  return {issue, admit, completePromotion, inspectPromotion, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
+  return {issue, admit, completePromotion, inspectPromotion, completeSmartMenu, inspectSmartMenu, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};
 }
-module.exports = {createAiQuota, adminQuotaStore, AiQuotaError};
+function smartMenuQuantityBase(quantity, unit) {
+  if (!['g', 'kg', 'ml', 'L', 'pcs'].includes(unit) ||
+      typeof quantity !== 'number' || !Number.isFinite(quantity)) return null;
+
+  const factor = smartMenuUnitScale(unit);
+  const base = Math.round(quantity * factor);
+  return base > 0 && base / factor === quantity &&
+    Number.isSafeInteger(base) && Number.isSafeInteger(base * 20) ? base : null;
+}
+
+function smartMenuUnitScale(unit) {
+  return ['kg', 'L'].includes(unit) ? 1000 : 1;
+}
+
+module.exports = {createAiQuota, adminQuotaStore, AiQuotaError, smartMenuQuantityBase, smartMenuUnitScale};

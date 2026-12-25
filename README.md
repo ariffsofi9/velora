@@ -1,3 +1,9 @@
+## Current release direction
+
+V41 Smart Menu is a locally qualified release candidate awaiting production and physical acceptance. The owner authorized consolidated release qualification.
+
+The planned V42 UI/UX refinement adapts ZUS Coffee App layout and interaction to VELORA inventory and business management. Existing branding and functionality are preserved. V43 Dataset Import remains planned, not available as an implemented feature.
+
 ## Smart Menu in V41 local development
 
 Open **Inventory → Menu** as a verified Owner. Enter a dish name, then select **Auto-Fill Ingredients** or **Isi Bahan Automatik**. Review the proposed amount and unit for each ingredient. Map unresolved rows to a compatible item or open **Register Inventory Item** and complete the existing confirmation flow. The draft stays open while registering an item. Enter the selling price, review the serving yield and select **Save Menu**. Stock readiness applies when preparing the menu.

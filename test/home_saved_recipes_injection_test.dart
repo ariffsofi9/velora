@@ -1226,35 +1226,17 @@ void main() {
       expect(replaced.inventoryRepository, same(inventory));
       expect(replaced.activityRepository, same(activity));
       tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(3);
-      // Finish Discover's asynchronous initialization before opening a route.
-      // This offline inventory source completes with an error, not a spinner.
       await tester.pumpAndSettle();
       final discover = tester.widget<SuggestionsPage>(
         find.byType(SuggestionsPage),
       );
       expect(discover.savedRecipesRepository, same(next.repository));
       expect(discover.workspaceSession, same(session));
-      await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-      await tester.pumpAndSettle();
-      expect(find.text('No active saved recipes.'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
       expect(
-        tester.widget<SuggestionsPage>(find.byType(SuggestionsPage)),
-        same(discover),
+        find.byKey(const ValueKey('discover-saved-recipes')),
+        findsNothing,
       );
-      next.populated = true;
-      final entry = find.byKey(const ValueKey('discover-saved-recipes'));
-      expect(tester.widget<TextButton>(entry).onPressed, isNotNull);
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-      expect(next.operations, ['list', 'list']);
-      expect(find.byKey(const ValueKey('saved-recipe-search')), findsOneWidget);
-      expect(find.text('Offline latte'), findsOneWidget);
-      await tester.tap(find.text('Offline latte'));
-      await tester.pumpAndSettle();
-      expect(find.text('Offline sample.'), findsOneWidget);
-      expect(next.operations, ['list', 'list', 'get']);
+      expect(next.operations, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
       // Both dependencies remain usable after borrowers have unmounted.
@@ -1278,59 +1260,33 @@ void main() {
     );
     tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(3);
     await tester.pump();
-    expect(
-      tester
-          .widget<TextButton>(
-            find.byKey(const ValueKey('discover-saved-recipes')),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(find.byKey(const ValueKey('discover-saved-recipes')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(
-    'Home rejects mismatched workspace and invalidates open library',
+    'Home never consults a mismatched legacy repository from Discover',
     (tester) async {
-      final session = e8Session();
+      final workspace = e8Session();
       final wrong = E8SavedFixture(e8Session());
-      final matching = E8SavedFixture(session);
-      var current = wrong.repository;
-      late StateSetter update;
       await tester.pumpWidget(
         MaterialApp(
-          home: StatefulBuilder(
-            builder: (_, setState) {
-              update = setState;
-              return HomePage(
-                workspaceSession: session,
-                savedRecipesRepository: current,
-              );
-            },
+          home: HomePage(
+            workspaceSession: workspace,
+            savedRecipesRepository: wrong.repository,
           ),
         ),
       );
       tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(3);
-      await tester.pump();
-      final entry = find.byKey(const ValueKey('discover-saved-recipes'));
-      expect(tester.widget<TextButton>(entry).onPressed, isNull);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('discover-saved-recipes')),
+        findsNothing,
+      );
       expect(wrong.operations, isEmpty);
-      update(() => current = matching.repository);
-      await tester.pump();
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('saved-recipe-search')), findsOneWidget);
-      session.invalidate();
-      matching.changes.add(null);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('saved-recipe-search')), findsNothing);
-      expect(tester.widget<TextButton>(entry).onPressed, isNull);
-      await tester.pumpWidget(const MaterialApp(home: Text('Signed out')));
-      await tester.pump();
-      expect(find.byType(SuggestionsPage), findsNothing);
-      expect(matching.reconciles, 0);
+      expect(wrong.reconciles, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
       await wrong.close();
-      await matching.close();
     },
   );
 }

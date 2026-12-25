@@ -1,3 +1,13 @@
+## V41 release qualification checkpoint
+
+- Repository and remote checkpoint verified at 5ba7a47120bd76b50988a58bb1caa9f6d4879498 before synchronization.
+- Verified backup contains 994 files. Protected hashes and diff integrity passed.
+- Previous V40 APK hash matched the recorded artifact.
+- Existing evidence records 404 backend passes and 96 Flutter passes. Two Add Item catalog failures reproduced against pre-change source remain unresolved.
+- Production deployment, remote module verification, V41 APK verification and physical acceptance remain pending.
+- V38 remains the accepted FULL LOCK baseline. V40 was partially accepted.
+- V42 and V43 implementation remain on hold.
+
 ## Current checkpoint - V41 Smart Menu
 
 V41 changes are local. Production remains on the verified V40 candidate and V38 remains the accepted FULL LOCK baseline. The reported V40 physical results were **8 PASS, 1 FAIL, 6 PENDING**. Find Match without preselected ingredients failed for Ayam Penyet with a pending message and no result. Production ticket state and the cause of that observation are unconfirmed.

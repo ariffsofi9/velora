@@ -376,6 +376,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
   }
 
   Widget _sectionTabs(BuildContext context, bool ms) {
+    if (widget._menu != null) {
+      return const SizedBox.shrink();
+    }
+
     final colors = Theme.of(context).colorScheme;
     return Row(
       children: [
@@ -1375,7 +1379,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                               ? Duration.zero
                               : const Duration(milliseconds: 180),
                           alignment: Alignment.topCenter,
-                          child: _showInstructions
+                          child: widget._menu == null && _showInstructions
                               ? Column(
                                   children: [
                                     for (final (index, step)

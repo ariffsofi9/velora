@@ -318,9 +318,11 @@ void main() {
               .savedRecipesRepository,
           same(first.repository),
         );
-        await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-        await tester.pumpAndSettle();
-        expect(find.text('No active saved recipes.'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('discover-saved-recipes')),
+          findsNothing,
+        );
+        expect(first.operations, isEmpty);
         final outer = observer.latest!.navigator!;
         outer.push<void>(
           MaterialPageRoute(

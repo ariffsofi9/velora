@@ -1,3 +1,11 @@
+## Approved future presentation and import scope
+
+V42 adapts ZUS Coffee App design principles to VELORA inventory and business management. Retain actual VELORA branding, typography, languages, themes, responsive layouts and existing permissions.
+
+Proposed presentation includes compact navigation, Inventory/Menu segmented switching, category navigation, contextual search and contextual AI. Exact navigation and page designs are not yet individually approved.
+
+V43 supports planned Excel/CSV ingredient, menu and ingredient-requirement import with validation, duplicate prevention, preview and authorized confirmation. Retain manual Add Item and Add Menu. No customer ordering features or additional AI provider are authorized.
+
 ## V41 Smart Menu requirements
 
 - A verified Owner with an active workspace and a valid menu name can auto-fill ingredients with zero, some or all rows matched. The provider returns one to ten requirements per serving with positive, exactly convertible quantities in g, kg, ml, L or pcs. Stock and inventory references stay outside the provider request.

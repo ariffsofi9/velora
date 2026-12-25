@@ -47,10 +47,28 @@ abstract interface class SecureAiTransport {
   Future<Object?> call(Map<String, Object> data);
 }
 
-typedef SecureAiDailyQuota = ({int dailyLimit, int remaining, DateTime? resetAt});
+typedef SecureAiDailyQuota = ({
+  int dailyLimit,
+  int remaining,
+  DateTime? resetAt,
+});
 
 abstract interface class SecureAiQuotaReader {
   Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session);
+}
+
+typedef SmartMenuSuggestion = ({
+  List<SecureAiIngredient> ingredients,
+  List<({String name, num quantity, String unit})> missingIngredients,
+});
+
+abstract interface class SmartMenuTransport {
+  bool get supportsSmartMenu;
+  String? pendingMenuName(WorkspaceSession workspace);
+  Future<SmartMenuSuggestion> matchMenu(
+    WorkspaceSession workspace,
+    String name,
+  );
 }
 
 abstract interface class SecureAiResultRecovery {
@@ -424,6 +442,44 @@ class SecureAiService {
   bool _busy = false;
   bool get available => _policyAllowed && transport.available;
   bool get isDemo => _policyAllowed && transport.isDemo;
+
+  bool canMatchMenu(WorkspaceSession workspace) {
+    final adapter = transport;
+    return available &&
+        workspace.isActive &&
+        workspace.isOwner &&
+        identical(currentSession(), workspace) &&
+        adapter is SmartMenuTransport &&
+        (adapter as SmartMenuTransport).supportsSmartMenu;
+  }
+
+  String? pendingMenuName(WorkspaceSession workspace) {
+    if (!canMatchMenu(workspace)) return null;
+    return (transport as SmartMenuTransport).pendingMenuName(workspace);
+  }
+
+  Future<SmartMenuSuggestion> matchMenu(
+    WorkspaceSession workspace,
+    String name,
+  ) async {
+    if (!canMatchMenu(workspace)) {
+      throw const SecureAiException(SecureAiFailure.denied);
+    }
+    if (_busy) throw const SecureAiException(SecureAiFailure.busy);
+    final revision = workspace.authorityRevision;
+    _busy = true;
+    try {
+      final result = await (transport as SmartMenuTransport).matchMenu(
+        workspace,
+        name,
+      );
+      _check(workspace, revision);
+      return result;
+    } finally {
+      _busy = false;
+    }
+  }
+
   SecureAiService({
     required this.pilotPolicy,
     required WorkspaceSession? Function() currentSession,
@@ -630,7 +686,8 @@ class SecureAiService {
         'inventory-capacity': SecureAiFailure.inventoryLimit,
         'invalid-response': SecureAiFailure.invalidResponse,
         'provider-rate-limited': SecureAiFailure.providerRateLimited,
-        'provider-attempts-exhausted': SecureAiFailure.providerAttemptsExhausted,
+        'provider-attempts-exhausted':
+            SecureAiFailure.providerAttemptsExhausted,
         'quota-transition': SecureAiFailure.quotaTransition,
         'recipe-validation-rejected': SecureAiFailure.validationRejected,
       };

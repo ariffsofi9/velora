@@ -198,6 +198,319 @@ class _InputProbe extends MapBase<String, Object> {
 }
 
 void main() {
+  group('Smart Menu', () {
+    Map<String, Object> envelope(String status, {Object? result}) => {
+      'schemaVersion': 1,
+      'cafeId': 'cafe',
+      'menuName': 'Omelette',
+      'status': status,
+      if (status == 'issued') 'ticketId': ticketId,
+      'result': ?result,
+    };
+    Map<String, Object> result({num quantity = 0.125, String cafe = 'cafe'}) =>
+        {
+          'schemaVersion': 1,
+          'cafeId': cafe,
+          'menuName': 'Omelette',
+          'provider': 'groq',
+          'ingredients': [
+            {'itemId': 'milk', 'quantity': quantity, 'unit': 'L'},
+          ],
+          'missingIngredients': [
+            {'name': 'Egg', 'quantity': 2, 'unit': 'pcs'},
+            {'name': 'Oil', 'quantity': 5, 'unit': 'ml'},
+            {'name': 'Salt', 'quantity': 1, 'unit': 'g'},
+          ],
+        };
+    Map<String, dynamic> payload(http.BaseRequest request) {
+      expect(request.url.path, '/ai/smart-menu');
+      expect(request.headers['authorization'], 'Bearer synthetic.token.value');
+      return jsonDecode((request as http.Request).body) as Map<String, dynamic>;
+    }
+
+    test('binds issue, one generate and receipt-only recovery', () async {
+      final f = _Fixture(real: true);
+      final actions = <String>[];
+      final dispatch = Completer<http.StreamedResponse>();
+      final started = Completer<void>();
+      f.client.handle = (request) async {
+        final body = payload(request);
+        final action = body['action'] as String;
+        actions.add(action);
+        expect(body, {
+          'action': action,
+          'expectedCafeId': 'cafe',
+          'expectedMembershipGeneration': 7,
+          'menuName': 'Omelette',
+          if (action != 'issue') 'ticketId': ticketId,
+          if (action == 'status') 'resumeIssued': true,
+        });
+        if (action == 'generate') {
+          started.complete();
+          return dispatch.future;
+        }
+        return response(
+          action == 'issue'
+              ? envelope('issued')
+              : envelope('completed', result: result()),
+        );
+      };
+
+      final first = f.transport.matchMenu(f.w, 'Omelette');
+      final unknown = expectLater(first, throwsA(failure(unknown: true)));
+      await started.future;
+      await expectLater(
+        f.transport.matchMenu(f.w, 'Omelette'),
+        throwsA(failure(code: 'resource-exhausted')),
+      );
+      dispatch.completeError(StateError('response lost'));
+      await unknown;
+      f.w.suspendAuthority();
+      await expectLater(
+        f.transport.matchMenu(f.w, 'Omelette'),
+        throwsA(failure(code: 'unauthenticated')),
+      );
+      f.w.resumeAuthority();
+      final recreated = f.build();
+      expect(recreated.pendingMenuName(f.w), 'Omelette');
+      final recovered = await recreated.matchMenu(f.w, 'Omelette');
+      expect(actions, ['issue', 'generate', 'status']);
+      expect(recovered.ingredients.single.quantityLabel, '0.125');
+      expect(recovered.ingredients.single.itemId, 'milk');
+      expect(recovered.missingIngredients.map((row) => row.name), [
+        'Egg',
+        'Oil',
+        'Salt',
+      ]);
+      expect(recreated.pendingMenuName(f.w), isNull);
+    });
+
+    test(
+      'resumes only the same ticket after authenticated issued status',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+        f.client.handle = (request) async {
+          final body = payload(request);
+          final action = body['action'] as String;
+          actions.add(action);
+          if (action == 'issue') return response(envelope('issued'));
+          expect(body['ticketId'], ticketId);
+          if (action == 'status') {
+            expect(body['resumeIssued'], true);
+            return response({...envelope('issued')}..remove('ticketId'));
+          }
+          if (actions.length == 2) {
+            throw http.ClientException('connection lost');
+          }
+          return response(envelope('completed', result: result()));
+        };
+
+        await expectLater(
+          f.transport.matchMenu(f.w, 'Omelette'),
+          throwsA(failure(unknown: true)),
+        );
+        expect(f.transport.pendingMenuName(f.w), 'Omelette');
+        final recovered = await f.transport.matchMenu(f.w, 'Omelette');
+        expect(recovered.ingredients, hasLength(1));
+        expect(f.transport.pendingMenuName(f.w), isNull);
+        expect(actions, ['issue', 'generate', 'status', 'generate']);
+      },
+    );
+
+    test(
+      'fresh terminal unavailable clears pending without redispatch',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+
+        f.client.handle = (request) async {
+          final action = payload(request)['action'] as String;
+          actions.add(action);
+
+          return response(
+            action == 'issue' ? envelope('issued') : envelope('unavailable'),
+          );
+        };
+
+        await expectLater(
+          f.transport.matchMenu(f.w, 'Omelette'),
+          throwsA(failure(code: 'failed-precondition', unknown: false)),
+        );
+
+        expect(f.transport.pendingMenuName(f.w), isNull);
+        expect(actions, ['issue', 'generate']);
+      },
+    );
+
+    test(
+      'pending status recovers an all-missing receipt without redispatch',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+
+        f.client.handle = (request) async {
+          final action = payload(request)['action'] as String;
+          actions.add(action);
+
+          if (action == 'issue') {
+            return response(envelope('issued'));
+          }
+
+          if (action == 'generate') {
+            return response(envelope('pending'));
+          }
+
+          return response(
+            envelope('completed', result: {...result(), 'ingredients': []}),
+          );
+        };
+
+        await expectLater(
+          f.transport.matchMenu(f.w, 'Omelette'),
+          throwsA(failure(code: 'unavailable', unknown: true)),
+        );
+
+        expect(f.transport.pendingMenuName(f.w), 'Omelette');
+
+        final recovered = await f.transport.matchMenu(f.w, 'Omelette');
+
+        expect(recovered.ingredients, isEmpty);
+        expect(recovered.missingIngredients, hasLength(3));
+        expect(f.transport.pendingMenuName(f.w), isNull);
+        expect(actions, ['issue', 'generate', 'status']);
+      },
+    );
+
+    test(
+      'terminal status unavailable clears an existing pending ticket',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+
+        f.client.handle = (request) async {
+          final action = payload(request)['action'] as String;
+          actions.add(action);
+
+          return response(
+            action == 'issue'
+                ? envelope('issued')
+                : action == 'generate'
+                ? envelope('pending')
+                : envelope('unavailable'),
+          );
+        };
+
+        await expectLater(
+          f.transport.matchMenu(f.w, 'Omelette'),
+          throwsA(failure(code: 'unavailable', unknown: true)),
+        );
+
+        expect(f.transport.pendingMenuName(f.w), 'Omelette');
+
+        await expectLater(
+          f.transport.matchMenu(f.w, 'Omelette'),
+          throwsA(failure(code: 'failed-precondition', unknown: false)),
+        );
+
+        expect(f.transport.pendingMenuName(f.w), isNull);
+        expect(actions, ['issue', 'generate', 'status']);
+      },
+    );
+
+    test('accepts an entirely missing ingredient configuration', () async {
+      final f = _Fixture(real: true);
+      final actions = <String>[];
+      f.client.handle = (request) async {
+        final action = payload(request)['action'] as String;
+        actions.add(action);
+        return response(
+          action == 'issue'
+              ? envelope('issued')
+              : envelope('completed', result: {...result(), 'ingredients': []}),
+        );
+      };
+
+      final matched = await f.transport.matchMenu(f.w, 'Omelette');
+      expect(matched.ingredients, isEmpty);
+      expect(matched.missingIngredients, hasLength(3));
+      expect(f.transport.pendingMenuName(f.w), isNull);
+      expect(actions, ['issue', 'generate']);
+    });
+
+    test('rejects an entirely empty ingredient configuration', () async {
+      final f = _Fixture(real: true);
+      f.client.handle = (request) async => response(
+        payload(request)['action'] == 'issue'
+            ? envelope('issued')
+            : envelope(
+                'completed',
+                result: {
+                  ...result(),
+                  'ingredients': [],
+                  'missingIngredients': [],
+                },
+              ),
+      );
+
+      await expectLater(
+        f.transport.matchMenu(f.w, 'Omelette'),
+        throwsA(failure(code: 'data-loss', unknown: true)),
+      );
+    });
+
+    test('rejects Staff and a different workspace before HTTP', () async {
+      final staff = _Fixture(real: true, role: CafeRole.staff);
+      await expectLater(
+        staff.transport.matchMenu(staff.w, 'Omelette'),
+        throwsA(failure(code: 'permission-denied')),
+      );
+      final owner = _Fixture(real: true);
+      await expectLater(
+        owner.transport.matchMenu(workspace(cafe: 'other'), 'Omelette'),
+        throwsA(failure(code: 'aborted')),
+      );
+      expect(staff.client.calls, isEmpty);
+      expect(owner.client.calls, isEmpty);
+    });
+
+    for (final invalid in [result(quantity: 0.0001), result(cafe: 'other')]) {
+      test('rejects invalid Smart Menu result $invalid', () async {
+        final f = _Fixture(real: true);
+        f.client.handle = (request) async => response(
+          payload(request)['action'] == 'issue'
+              ? envelope('issued')
+              : envelope('completed', result: invalid),
+        );
+        await expectLater(
+          f.transport.matchMenu(f.w, 'Omelette'),
+          throwsA(failure(code: 'data-loss', unknown: true)),
+        );
+        expect(f.client.calls, hasLength(2));
+      });
+    }
+
+    test('session replacement drops late match', () async {
+      final f = _Fixture(real: true);
+      f.client.handle = (request) async {
+        if (payload(request)['action'] == 'issue') {
+          return response(envelope('issued'));
+        }
+        final replacement = session(
+          workspace(cafe: 'other'),
+          project: 'velora-73222',
+        );
+        f.current = replacement;
+        f.changes.add(replacement);
+        return response(envelope('completed', result: result()));
+      };
+      await expectLater(
+        f.transport.matchMenu(f.w, 'Omelette'),
+        throwsA(failure(code: 'aborted', unknown: true)),
+      );
+    });
+  });
+
   test(
     'locale is forwarded and mismatch cannot dispatch an issued ticket',
     () async {
@@ -282,7 +595,11 @@ void main() {
         ),
       );
       await dispatch.future;
-      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0, resetAt: DateTime.utc(1970, 1, 2)));
+      expect(await service.readDailyQuota(f.w), (
+        dailyLimit: 10,
+        remaining: 0,
+        resetAt: DateTime.utc(1970, 1, 2),
+      ));
       final quotaRequest = f.client.calls.last as http.Request;
       expect(
         quotaRequest.headers['authorization'],
@@ -291,7 +608,11 @@ void main() {
       expect(jsonDecode(quotaRequest.body), f.w.mutationData);
       pending.completeError(http.ClientException('connection lost'));
       await failed;
-      expect(await service.readDailyQuota(f.w), (dailyLimit: 10, remaining: 0, resetAt: DateTime.utc(1970, 1, 2)));
+      expect(await service.readDailyQuota(f.w), (
+        dailyLimit: 10,
+        remaining: 0,
+        resetAt: DateTime.utc(1970, 1, 2),
+      ));
       final recovered = await service.generate(maxRecipes: 3);
       expect(recovered.ticketId, ticketId);
       expect(recovered.requested, 1);
@@ -372,7 +693,7 @@ void main() {
         f.client.handle = (_) async => response(
           {'error': code},
           status: status,
-          headers: {if (reason != null) 'x-velora-ai-failure': reason},
+          headers: {'x-velora-ai-failure': ?reason},
         );
         await expectLater(
           f.generate(),
@@ -386,23 +707,28 @@ void main() {
       },
     );
   }
-  test('REAL attempt-limit header preserves legacy 429 and identifies the daily cap', () async {
-    final f = _Fixture(real: true);
-    f.client.handle = (_) async => response(
-      {'error': 'resource-exhausted', 'reason': 'workspace-busy'},
-      status: 429,
-      headers: {'x-velora-ai-failure': 'provider-attempts-exhausted'},
-    );
-    await expectLater(
-      f.issue(),
-      throwsA(failure(
-        code: 'resource-exhausted',
-        reason: 'provider-attempts-exhausted',
-        unknown: false,
-      )),
-    );
-    expect(f.client.calls, hasLength(1));
-  });
+  test(
+    'REAL attempt-limit header preserves legacy 429 and identifies the daily cap',
+    () async {
+      final f = _Fixture(real: true);
+      f.client.handle = (_) async => response(
+        {'error': 'resource-exhausted', 'reason': 'workspace-busy'},
+        status: 429,
+        headers: {'x-velora-ai-failure': 'provider-attempts-exhausted'},
+      );
+      await expectLater(
+        f.issue(),
+        throwsA(
+          failure(
+            code: 'resource-exhausted',
+            reason: 'provider-attempts-exhausted',
+            unknown: false,
+          ),
+        ),
+      );
+      expect(f.client.calls, hasLength(1));
+    },
+  );
   for (final reason in [
     null,
     'workspace-busy',

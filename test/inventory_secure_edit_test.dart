@@ -1,3 +1,4 @@
+import 'package:velora/services/secure_ai_service.dart';
 import 'package:velora/services/business_insights_service.dart' as menu_journal;
 import 'package:http/testing.dart' as menu_mock;
 import 'package:velora/services/business_insights_service.dart'
@@ -10,6 +11,7 @@ import 'item_history_test_reader.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -18,8 +20,10 @@ import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/inventory_item.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/screens/inventory/edit_item_page.dart';
+import 'package:velora/screens/inventory/add_item/add_item_page.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
+import 'package:velora/services/workspace_inventory_create_service.dart';
 import 'package:velora/services/workspace_inventory_update_service.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/screens/inventory/add_item/widgets_add/add_item_text_field.dart';
@@ -51,6 +55,54 @@ InventoryItem _item({
   createdAt: DateTime(2026),
   version: version,
 );
+
+class _SmartMenuFixture implements SecureAiTransport, SmartMenuTransport {
+  final names = <String>[];
+  bool allMissing = false;
+  Completer<void>? release;
+  @override
+  bool get available => true;
+  @override
+  bool get isDemo => false;
+  @override
+  bool get supportsSmartMenu => true;
+  @override
+  String? pendingMenuName(WorkspaceSession workspace) => null;
+  @override
+  Future<Object?> call(Map<String, Object> data) =>
+      throw StateError('Recipe generation was not requested');
+  @override
+  Future<SmartMenuSuggestion> matchMenu(
+    WorkspaceSession workspace,
+    String name,
+  ) async {
+    expect(workspace.isOwner, isTrue);
+    names.add(name);
+    await release?.future;
+
+    if (allMissing) {
+      return (
+        ingredients: const <SecureAiIngredient>[],
+        missingIngredients: const [
+          (name: 'Flour', quantity: 60, unit: 'g'),
+          (name: 'Cream', quantity: 30, unit: 'ml'),
+        ],
+      );
+    }
+
+    return (
+      ingredients: const [SecureAiIngredient('item-a', 1, 'L')],
+      missingIngredients: const <({String name, num quantity, String unit})>[],
+    );
+  }
+}
+
+class _UnsubmittedIngredientCreator implements WorkspaceInventoryCreator {
+  @override
+  Future<WorkspaceInventoryCreateResult> createItem(
+    WorkspaceInventoryCreateRequest request,
+  ) async => throw StateError('Opening registration must not create inventory');
+}
 
 class _Updater implements WorkspaceInventoryUpdater {
   final List<Object> outcomes;
@@ -366,7 +418,7 @@ void main() {
         data: {
           'name': 'Milk',
           'category': 'Dairy',
-          'quantity': 4,
+          'quantity': 0,
           'unit': 'L',
           'expiryDate': DateTime(2030, 1, 2),
           'imageUrl': '',
@@ -379,6 +431,17 @@ void main() {
     final repository = WorkspaceInventoryRepository(
       session: workspace,
       dataSource: source,
+    );
+
+    final aiTransport = _SmartMenuFixture();
+    final ai = SecureAiService(
+      pilotPolicy: AndroidPilotPolicy.parse(
+        const {},
+        isWeb: false,
+        platform: TargetPlatform.android,
+      ),
+      currentSession: () => workspace,
+      transport: aiTransport,
     );
 
     Future<void> advance(String stage) async {
@@ -435,20 +498,29 @@ void main() {
       expect(engine.commits, version * 2);
     }
 
+    final malayDark = ValueNotifier(false);
     try {
       await tester.pumpWidget(
         DefaultAssetBundle(
           bundle: _CatalogTestAssetBundle(),
-          child: MaterialApp(
-            theme: AppTheme.light,
-            home: Scaffold(
-              body: InventoryPage(
-                workspaceSession: workspace,
-                repository: repository,
-                menuService: service,
-                menuCoordinator: coordinator,
-                movementReader: EmptyHistoryMovementReader(),
-                activityReader: EmptyHistoryActivityReader(),
+          child: ValueListenableBuilder<bool>(
+            valueListenable: malayDark,
+            builder: (context, localized, _) => MaterialApp(
+              locale: localized ? const Locale('ms') : const Locale('en'),
+              supportedLocales: const [Locale('en'), Locale('ms')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              theme: localized ? AppTheme.dark : AppTheme.light,
+              home: Scaffold(
+                body: InventoryPage(
+                  workspaceSession: workspace,
+                  repository: repository,
+                  inventoryCreator: _UnsubmittedIngredientCreator(),
+                  menuService: service,
+                  menuCoordinator: coordinator,
+                  menuAi: ai,
+                  movementReader: EmptyHistoryMovementReader(),
+                  activityReader: EmptyHistoryActivityReader(),
+                ),
               ),
             ),
           ),
@@ -458,19 +530,166 @@ void main() {
       await advance('Inventory mounted');
       await tap(find.text('Menu'), 'Menu opened');
 
+      final transferred = InventoryPage.addAiSuggestion(
+        tester.element(find.byType(InventoryPage)),
+        coordinator: coordinator,
+        repository: repository,
+        recipe: const SecureAiRecipe(
+          'Transferred Soup',
+          [SecureAiIngredient('item-a', 0.25, 'L')],
+          ['Mix'],
+          'Uses milk',
+        ),
+        isCurrent: () => true,
+      );
+      await advance('Transfer opened existing editor');
+      String value(String label) => tester
+          .widget<TextFormField>(find.widgetWithText(TextFormField, label))
+          .controller!
+          .text;
+      expect(value('Menu Name'), 'Transferred Soup');
+      expect(value('Serving Yield (1-20)'), '1');
+      expect(value('Quantity'), '0.25');
+      expect(value('Selling Price (RM)'), isEmpty);
+      expect(mutations, isEmpty);
+      expect(aiTransport.names, isEmpty);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await advance('Transfer cancelled');
+      await transferred;
+
       await tap(find.byTooltip('Add Menu'), 'Create editor opened');
 
       await enter('Menu Name', 'Synthetic Soup');
       await enter('Selling Price (RM)', '5.50');
       await enter('Serving Yield (1-20)', '2');
 
-      final dropdown = find.byType(DropdownButtonFormField<String>);
+      // A menu without any configured ingredients must not mutate storage.
+      final incompleteSave = find.widgetWithText(FilledButton, 'Save Menu');
+      expect(incompleteSave, findsOneWidget);
+      tester.testTextInput.hide();
+      await tester.pump();
+      await tester.ensureVisible(incompleteSave);
+      await tester.pump();
 
-      await tap(dropdown, 'Ingredient picker opened');
+      final incompleteButton = tester.widget<FilledButton>(incompleteSave);
 
-      await tap(find.text('Milk (L)').last, 'Ingredient selected');
+      if (incompleteButton.onPressed != null) {
+        await tester.tap(incompleteSave);
+        await tester.pump();
+      }
 
-      await enter('Quantity', '1');
+      expect(mutations, isEmpty);
+      expect(find.text('Auto-Fill Ingredients'), findsOneWidget);
+
+      expect(find.widgetWithText(TextFormField, 'Quantity'), findsNothing);
+
+      // An all-missing result must remain a draft and never mutate storage.
+      aiTransport.allMissing = true;
+
+      aiTransport.release = Completer<void>();
+      final autoFill = find.text('Auto-Fill Ingredients');
+      await tester.ensureVisible(autoFill);
+      await tester.pump();
+      await tester.tap(autoFill);
+      await tester.pump();
+      final loading = find.widgetWithText(TextButton, 'Getting Ingredients...');
+      expect(tester.widget<TextButton>(loading).onPressed, isNull);
+      await tester.tap(loading);
+      expect(aiTransport.names, ['Synthetic Soup']);
+      aiTransport.release!.complete();
+      await advance('All-missing Smart Menu result');
+
+      expect(aiTransport.names, ['Synthetic Soup']);
+      expect(mutations, isEmpty);
+      expect(find.widgetWithText(TextFormField, 'Quantity'), findsNothing);
+
+      final missingFlour = find.byKey(const ValueKey(('missing', 'Flour')));
+      final missingCream = find.byKey(const ValueKey(('missing', 'Cream')));
+
+      expect(missingFlour, findsOneWidget);
+      expect(missingCream, findsOneWidget);
+
+      final flourField = tester.widget<InputDecorator>(
+        find.descendant(
+          of: missingFlour,
+          matching: find.byType(InputDecorator),
+        ),
+      );
+
+      final creamField = tester.widget<InputDecorator>(
+        find.descendant(
+          of: missingCream,
+          matching: find.byType(InputDecorator),
+        ),
+      );
+
+      expect(flourField.decoration.labelText, 'Missing: Flour');
+      expect(flourField.decoration.helperText, '60 g');
+      expect(creamField.decoration.labelText, 'Missing: Cream');
+      expect(creamField.decoration.helperText, '30 ml');
+
+      tester.testTextInput.hide();
+      await tester.pump();
+
+      final blockedSave = find.widgetWithText(FilledButton, 'Save Menu');
+
+      expect(blockedSave, findsOneWidget);
+      await tester.ensureVisible(blockedSave);
+      await tester.pump();
+
+      final blockedButton = tester.widget<FilledButton>(blockedSave);
+
+      if (blockedButton.onPressed != null) {
+        await tester.tap(blockedSave);
+        await tester.pump();
+      }
+
+      expect(mutations, isEmpty);
+      expect(missingFlour, findsOneWidget);
+      expect(missingCream, findsOneWidget);
+      expect(aiTransport.names, ['Synthetic Soup']);
+
+      malayDark.value = true;
+      await advance('Malay dark draft');
+      final malayAutoFill = find.text('Isi Bahan Automatik');
+      expect(malayAutoFill, findsOneWidget);
+      expect(
+        Theme.of(tester.element(malayAutoFill)).brightness,
+        Brightness.dark,
+      );
+      malayDark.value = false;
+      await advance('English light draft');
+
+      await tap(find.text('Register Inventory Item'), 'Registration opened');
+      expect(find.byType(AddItemPage), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await advance('Registration cancelled');
+      expect(value('Menu Name'), 'Synthetic Soup');
+      expect(missingFlour, findsOneWidget);
+      expect(missingCream, findsOneWidget);
+      expect(aiTransport.names, ['Synthetic Soup']);
+
+      await tap(missingCream, 'Compatible mapping opened');
+      await tap(find.text('Milk').last, 'Compatible mapping selected');
+      expect(missingFlour, findsOneWidget);
+      expect(missingCream, findsNothing);
+      expect(value('Quantity'), '0.03');
+      expect(value('Menu Name'), 'Synthetic Soup');
+      expect(value('Selling Price (RM)'), '5.50');
+      expect(mutations, isEmpty);
+      expect(aiTransport.names, ['Synthetic Soup']);
+
+      // A deliberate new match may replace the unresolved draft.
+      aiTransport.allMissing = false;
+
+      await tap(find.text('Auto-Fill Ingredients'), 'Auto-fill requested');
+      await tap(find.text('Replace Ingredients'), 'Replace confirmed');
+
+      expect(aiTransport.names, ['Synthetic Soup', 'Synthetic Soup']);
+      expect(missingFlour, findsNothing);
+      expect(missingCream, findsNothing);
+      expect(value('Quantity'), '1');
+      expect(mutations, isEmpty);
 
       tester.testTextInput.hide();
       await tester.pump();
@@ -550,6 +769,7 @@ void main() {
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       await advance('Fixture disposed');
+      malayDark.dispose();
       client.close();
       workspace.dispose();
     }

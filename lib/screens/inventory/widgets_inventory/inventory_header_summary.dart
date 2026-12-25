@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 class InventoryHeaderSummary extends StatelessWidget {
   final int totalItems;
   final int visibleItems;
+  final bool showTitle;
 
   const InventoryHeaderSummary({
     super.key,
     required this.totalItems,
     required this.visibleItems,
+    this.showTitle = true,
   });
 
   @override
@@ -28,6 +30,22 @@ class InventoryHeaderSummary extends StatelessWidget {
         : ms
         ? '$count ditunjukkan'
         : '$count shown';
+    final countLabel = Text(
+      count,
+      key: const ValueKey('inventory-title-count'),
+      semanticsLabel: announcedCount,
+      textAlign: TextAlign.end,
+      style: theme.textTheme.bodySmall?.copyWith(
+        fontSize: 12,
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+    if (!showTitle) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: countLabel,
+      );
+    }
     return Row(
       children: [
         Expanded(
@@ -43,16 +61,7 @@ class InventoryHeaderSummary extends StatelessWidget {
         Flexible(
           child: Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: Text(
-              count,
-              key: const ValueKey('inventory-title-count'),
-              semanticsLabel: announcedCount,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontSize: 12,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+            child: countLabel,
           ),
         ),
       ],

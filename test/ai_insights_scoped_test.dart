@@ -5,11 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
-// ignore: depend_on_referenced_packages
-import 'package:shared_preferences_platform_interface/types.dart'
-    show GetAllParameters;
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
@@ -133,7 +128,7 @@ void main() {
     expect(source.watchedPath, 'cafes/ai-cafe/inventory');
     expect(find.text('Find something to make today.'), findsNothing);
     expect(find.text('What can you make?'), findsOneWidget);
-    expect(find.text('Saved'), findsOneWidget);
+    expect(find.text('Saved'), findsNothing);
     expect(find.byKey(const ValueKey('discover-neutral-hero')), findsNothing);
     final restock = find.byType(LocalRestockReminder);
     expect(restock, findsNothing);
@@ -156,15 +151,8 @@ void main() {
     }
     expect(find.text('Archived milk'), findsNothing);
     expect(find.byType(RecipeSuggestionsContent), findsNothing);
-    expect(find.byTooltip('Saved Recipes'), findsOneWidget);
-    expect(
-      tester
-          .widget<TextButton>(
-            find.byKey(const ValueKey('discover-saved-recipes')),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(find.byTooltip('Saved Recipes'), findsNothing);
+    expect(find.byKey(const ValueKey('discover-saved-recipes')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -581,331 +569,33 @@ void main() {
     unawaited(events.close());
   });
 
-  testWidgets('Saved Recipes is unavailable without an injected repository', (
-    tester,
-  ) async {
-    final source = _InventorySource(Stream.value([_item()]));
-    await tester.pumpWidget(_app(source));
-    await tester.pumpAndSettle();
-
-    final entry = tester.widget<TextButton>(
-      find.byKey(const ValueKey('discover-saved-recipes')),
-    );
-    expect(entry.onPressed, isNull);
-    expect(find.text('Fresh Milk'), findsWidgets);
-  });
-
-  testWidgets(
-    'Discover Saved belongs to the AI Suggestions section before inventory loads',
-    (tester) async {
-      final events = StreamController<List<WorkspaceInventoryDocument>>();
-      addTearDown(() {
-        unawaited(events.close());
-      });
-      final session = _context();
-      final fixture = _SavedRecipeFixture(session);
-      final source = _InventorySource(events.stream);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SuggestionsPage.discover(
-            workspaceSession: session,
-            repository: WorkspaceInventoryRepository(
-              session: session,
-              dataSource: source,
-            ),
-            savedRecipesRepository: fixture.repository,
-          ),
-        ),
-      );
-      await tester.pump();
-      final shortcut = find.byKey(const ValueKey('discover-saved-recipes'));
-      final heading = find.text('AI Suggestions');
-      expect(heading, findsOneWidget);
-      expect(shortcut.hitTestable(), findsOneWidget);
-      expect(
-        find.descendant(of: find.byType(AppBar), matching: shortcut),
-        findsNothing,
-      );
-      expect(
-        tester.getCenter(shortcut).dx,
-        greaterThan(tester.getCenter(heading).dx),
-      );
-      expect(tester.widget<TextButton>(shortcut).onPressed, isNotNull);
-      expect(
-        find.descendant(
-          of: shortcut,
-          matching: find.byIcon(Icons.bookmark_outline),
-        ),
-        findsOneWidget,
-      );
-      events.add([]);
-      await tester.pumpAndSettle();
-      expect(shortcut.hitTestable(), findsOneWidget);
-      expect(heading, findsOneWidget);
-    },
-  );
-
-  for (final role in [CafeRole.owner, CafeRole.staff]) {
-    testWidgets('Saved Recipes opens read-only library for ${role.name}', (
-      tester,
-    ) async {
-      final session = _context(role: role);
-      final fixture = _SavedRecipeFixture(session);
-      final source = _InventorySource(Stream.value([_item()]));
-      await tester.pumpWidget(_savedPage(session, source, fixture.repository));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-      await tester.pumpAndSettle();
-      expect(find.text('Shared workspace library'), findsOneWidget);
-      expect(fixture.reads, 1);
-      expect(fixture.reconciles, 0);
-      expect(find.text('Save'), findsNothing);
-
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Fresh Milk'), findsWidgets);
-      expect(source.watches, 1);
-      await _unmountAndDispose(tester, [fixture]);
-    });
-  }
-
-  testWidgets('mismatched workspace repository fails closed', (tester) async {
-    final session = _context();
-    final fixture = _SavedRecipeFixture(_context());
-    await tester.pumpWidget(
-      _savedPage(
-        session,
-        _InventorySource(Stream.value([_item()])),
-        fixture.repository,
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextButton>(
+  for (final role in CafeRole.values) {
+    for (final sameWorkspace in [true, false]) {
+      testWidgets(
+        'Discover exposes no Saved Recipes route for $role ($sameWorkspace)',
+        (tester) async {
+          final session = _context(role: role);
+          final fixture = _SavedRecipeFixture(
+            sameWorkspace ? session : _context(),
+          );
+          final source = _InventorySource(Stream.value([_item()]));
+          await tester.pumpWidget(
+            _savedPage(session, source, fixture.repository),
+          );
+          await tester.pumpAndSettle();
+          expect(
             find.byKey(const ValueKey('discover-saved-recipes')),
-          )
-          .onPressed,
-      isNull,
-    );
-    expect(fixture.reads, 0);
-    await _unmountAndDispose(tester, [fixture]);
-  });
-
-  testWidgets(
-    'early Saved Recipes navigation reopens without legacy initialization',
-    (tester) async {
-      final originalStore = SharedPreferencesStorePlatform.instance;
-      final preferences = _PendingPreferences();
-      SharedPreferencesStorePlatform.instance = preferences;
-      addTearDown(() {
-        if (!preferences.pending.isCompleted) preferences.pending.complete({});
-        SharedPreferencesStorePlatform.instance = originalStore;
-      });
-      final session = _context();
-      final fixture = _SavedRecipeFixture(session);
-      final source = _InventorySource(Stream.value([_item()]));
-      await tester.pumpWidget(_savedPage(session, source, fixture.repository));
-      expect(preferences.started, isFalse);
-      expect(preferences.pending.isCompleted, isFalse);
-      final discoverState = tester.state(find.byType(SuggestionsPage));
-      final entry = find.byKey(const ValueKey('discover-saved-recipes'));
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-      expect(fixture.reads, 1);
-      expect(find.text('Shared workspace library'), findsOneWidget);
-
-      // Navigation must remain independent of legacy preferences loading.
-      expect(preferences.started, isFalse);
-      expect(preferences.pending.isCompleted, isFalse);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<TextButton>(
-              find.byKey(
-                const ValueKey('discover-saved-recipes'),
-                skipOffstage: false,
-              ),
-            )
-            .onPressed,
-        isNull,
+            findsNothing,
+          );
+          expect(find.text('Fresh Milk'), findsWidgets);
+          expect(fixture.reads, 0);
+          expect(fixture.reconciles, 0);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await fixture.dispose();
+        },
       );
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(tester.state(find.byType(SuggestionsPage)), same(discoverState));
-      expect(tester.widget<TextButton>(entry).onPressed, isNotNull);
-      await tester.tap(entry);
-      await tester.pumpAndSettle();
-      expect(find.text('Shared workspace library'), findsOneWidget);
-      expect(fixture.reads, 2);
-      expect(preferences.started, isFalse);
-      expect(fixture.reconciles, 0);
-      expect(source.watches, 1);
-      fixture.invalidate();
-      await tester.pumpAndSettle();
-      expect(find.text('Shared workspace library'), findsNothing);
-      expect(tester.widget<TextButton>(entry).onPressed, isNull);
-      await _unmountAndDispose(tester, [fixture]);
-    },
-  );
-
-  testWidgets('destination loading, empty, and read failure remain read-only', (
-    tester,
-  ) async {
-    final session = _context();
-    final loading = Completer<Object?>();
-    final fixture = _SavedRecipeFixture(
-      session,
-      response: () => loading.future,
-    );
-    await tester.pumpWidget(
-      _savedPage(
-        session,
-        _InventorySource(Stream.value([_item()])),
-        fixture.repository,
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-    // The pending read keeps the progress indicator animating. Settle only the
-    // route transition so pumpAndSettle cannot advance to the read timeout.
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    expect(loading.isCompleted, isFalse);
-    expect(fixture.reads, 1);
-    final semantics = tester.ensureSemantics();
-    try {
-      expect(
-        find.bySemanticsLabel(RegExp(r'Loading saved recipes')),
-        findsOneWidget,
-      );
-    } finally {
-      semantics.dispose();
     }
-    loading.complete(_savedList(const []));
-    await tester.pumpAndSettle();
-    expect(find.text('No active saved recipes.'), findsOneWidget);
-    expect(fixture.reconciles, 0);
-
-    final failing = _SavedRecipeFixture(
-      session,
-      response: () => throw StateError('offline'),
-    );
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(
-      _savedPage(
-        session,
-        _InventorySource(Stream.value([_item()])),
-        failing.repository,
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-    await tester.pumpAndSettle();
-    expect(
-      find.text('Saved recipes could not be loaded. Please try again.'),
-      findsOneWidget,
-    );
-    expect(failing.reconciles, 0);
-    await _unmountAndDispose(tester, [fixture, failing]);
-  });
-
-  testWidgets('session, parent, and repository replacement close open routes', (
-    tester,
-  ) async {
-    final session = _context();
-    final fixture = _SavedRecipeFixture(session);
-    final source = _InventorySource(Stream.value([_item()]));
-    final inventory = WorkspaceInventoryRepository(
-      session: session,
-      dataSource: source,
-    );
-    var activeSession = session;
-    var activeInventory = inventory;
-    var activeSavedRecipes = fixture.repository;
-    late StateSetter update;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: StatefulBuilder(
-          builder: (_, setState) {
-            update = setState;
-            return SuggestionsPage(
-              workspaceSession: activeSession,
-              repository: activeInventory,
-              savedRecipesRepository: activeSavedRecipes,
-            );
-          },
-        ),
-      ),
-    );
-    await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('View recipe: Iced Latte'));
-    await tester.pumpAndSettle();
-    expect(find.text('Iced Latte'), findsWidgets);
-
-    fixture.invalidate();
-    await tester.pumpAndSettle();
-    expect(find.text('Shared workspace library'), findsNothing);
-    expect(find.text('Fresh Milk'), findsWidgets);
-
-    final replacement = _SavedRecipeFixture(session);
-    update(() => activeSavedRecipes = replacement.repository);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-    await tester.pumpAndSettle();
-    final swapped = _SavedRecipeFixture(session);
-    update(() => activeSavedRecipes = swapped.repository);
-    await tester.pumpAndSettle();
-    expect(find.text('Shared workspace library'), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('discover-saved-recipes')));
-    await tester.pumpAndSettle();
-    final otherSession = _context(cafe: 'other-cafe');
-    final otherInventory = WorkspaceInventoryRepository(
-      session: otherSession,
-      dataSource: _InventorySource(Stream.value([_item()])),
-    );
-    update(() {
-      activeSession = otherSession;
-      activeInventory = otherInventory;
-    });
-    await tester.pumpAndSettle();
-    expect(find.text('Shared workspace library'), findsNothing);
-    expect(
-      tester
-          .widget<TextButton>(
-            find.byKey(const ValueKey('discover-saved-recipes')),
-          )
-          .onPressed,
-      isNull,
-    );
-    await _unmountAndDispose(tester, [fixture, replacement, swapped]);
-  });
-
-  testWidgets('rapid Saved Recipes taps produce one read-only route', (
-    tester,
-  ) async {
-    final session = _context();
-    final fixture = _SavedRecipeFixture(session);
-    await tester.pumpWidget(
-      _savedPage(
-        session,
-        _InventorySource(Stream.value([_item()])),
-        fixture.repository,
-      ),
-    );
-    final entry = find.byKey(const ValueKey('discover-saved-recipes'));
-    final open = tester.widget<TextButton>(entry).onPressed!;
-    open();
-    open();
-    await tester.pumpAndSettle();
-    expect(find.text('Shared workspace library'), findsOneWidget);
-    expect(fixture.reads, 1);
-    expect(fixture.reconciles, 0);
-    await _unmountAndDispose(tester, [fixture]);
-  });
+  }
 }
 
 WorkspaceSession _context({
@@ -979,12 +669,11 @@ class _SavedRecipeFixture
   final WorkspaceSession workspace;
   final StreamController<saved.SavedRecipeSession?> _changes =
       StreamController<saved.SavedRecipeSession?>.broadcast(sync: true);
-  final Future<Object?> Function()? response;
   late final saved.SavedRecipeSession session;
   late final saved.WorkspaceSavedRecipeRepository repository;
   int reads = 0, reconciles = 0;
 
-  _SavedRecipeFixture(this.workspace, {this.response}) {
+  _SavedRecipeFixture(this.workspace) {
     session = saved.SavedRecipeSession(
       projectId: 'velora-spark-test',
       uid: workspace.uid,
@@ -1008,7 +697,6 @@ class _SavedRecipeFixture
     Map<String, Object?> request,
   ) async {
     reads++;
-    if (response != null) return response!();
     if (operation == 'list') return _savedList([_savedSummary()]);
     return _savedGet();
   }
@@ -1025,33 +713,6 @@ class _SavedRecipeFixture
   void invalidate() => _changes.add(null);
   Future<void> dispose() =>
       _changes.isClosed ? Future.value() : _changes.close();
-}
-
-class _PendingPreferences extends InMemorySharedPreferencesStore {
-  _PendingPreferences() : super.empty();
-  final pending = Completer<Map<String, Object>>();
-  bool started = false;
-  @override
-  Future<Map<String, Object>> getAll() {
-    started = true;
-    return pending.future;
-  }
-
-  @override
-  Future<Map<String, Object>> getAllWithParameters(
-    GetAllParameters parameters,
-  ) => getAll();
-}
-
-Future<void> _unmountAndDispose(
-  WidgetTester tester,
-  Iterable<_SavedRecipeFixture> fixtures,
-) async {
-  await tester.pumpWidget(const SizedBox.shrink());
-  await tester.pump();
-  for (final fixture in fixtures) {
-    await fixture.dispose();
-  }
 }
 
 Map<String, Object?> _savedList(List<Object?> items) => {

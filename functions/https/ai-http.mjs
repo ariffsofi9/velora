@@ -23,13 +23,7 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
   const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, isProviderLimited, timeoutMs, historyEnabled: !!realWorker, workspaceAttemptQuota: !!realWorker,
     diagnose: realWorker ? (stage, category) => console.info({event: 'recipe-generation-failure', stage, category}) : undefined,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
-  const promotion = realWorker ? groq.createPromotionLifecycle({
-    quota,
-    transport,
-    getSecret,
-    isProviderLimited,
-    timeoutMs,
-    requireAccount: async auth => {
+  const requireAccount = async auth => {
       const reject = () => {
         throw new groq.SecureGroqError('unauthenticated');
       };
@@ -56,7 +50,19 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
         if (!Number.isFinite(validAfter) ||
             auth.token.auth_time * 1000 < validAfter) reject();
       }
-    },
+  };
+  const smartMenu = realWorker ? groq.createSmartMenuLifecycle({
+    quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount,
+    readTrustedInventory: ({auth, expected}) => quota.inspectWorkspace({auth, expected,
+      read: async (tx, current) => {
+        if (current.uid !== current.ownerUid) throw new groq.SecureGroqError('permission-denied');
+        const docs = await tx.inventory(current.cafeId, 101);
+        return groq.smartMenuInventory(docs, current.cafeId);
+      },
+    }),
+  }) : undefined;
+  const promotion = realWorker ? groq.createPromotionLifecycle({
+    quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount,
     readTrustedMonth: async ({
       auth, expected, month, resultVersion = 1
     }) => {
@@ -83,17 +89,17 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     ...(scheduleTimeout === undefined ? {} : {scheduleTimeout}),
     domainErrorTypes: [groq.SecureGroqError], domainStatuses: {...DOMAIN_HTTP_STATUSES, aborted: 409,
       ...(realWorker ? {'data-loss': 422, 'provider-rejected': 424, 'provider-timeout': 504} : {})},
-    routes: new Map((realWorker ? ['issue', 'generate', 'status', 'history', 'quota', 'promotion'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, async ({auth, data, accept}) => {
+    routes: new Map((realWorker ? ['issue', 'generate', 'status', 'history', 'quota', 'promotion', 'smart-menu'] : ['issue', 'generate']).map(operation => [operation === 'history' ? '/recipes/history' : `/ai/${operation}`, async ({auth, data, accept}) => {
       // Operation comes exclusively from the route; even an identical client
       // selector is rejected instead of silently overriding a privileged field.
       if (Object.hasOwn(data, 'operation')) throw new groq.SecureGroqError('invalid-argument');
-      if (operation === 'promotion') {
+      if (operation === 'promotion' || operation === 'smart-menu') {
         const {action, ...payload} = data;
         if (!['issue', 'generate', 'status'].includes(action)) {
           throw new groq.SecureGroqError('invalid-argument');
         }
         try {
-          return await promotion({
+          return await (operation === 'smart-menu' ? smartMenu : promotion)({
             auth,
             data: {...payload, operation: action},
           });

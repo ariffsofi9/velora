@@ -1112,3 +1112,191 @@ test('shared quota admits without a control document and fences concurrent admis
     );
   });
 }
+
+/* V39 Smart Menu shared quota qualification */
+{
+  const smartDigest = 'a'.repeat(64);
+
+  test('Smart Menu quota rejects Staff issuance', async () => {
+    const f = fixture({workspaceAttemptQuota: true});
+
+    await assert.rejects(
+      f.q.issue({
+        auth: auth('a-staff-0'),
+        expected,
+        purpose: 'smart-menu',
+        payloadDigest: smartDigest,
+      }),
+      code('permission-denied')
+    );
+  });
+
+  test('Smart Menu all-missing receipt settles and recovers exactly once', async () => {
+    const f = fixture({workspaceAttemptQuota: true});
+    const bound = {
+      auth: auth('owner-a'),
+      expected,
+      purpose: 'smart-menu',
+      payloadDigest: smartDigest,
+    };
+
+    const before = await f.q.inspectDailyQuota(bound);
+    const ticket = await f.q.issue(bound);
+    const request = {...bound, ticketId: ticket.ticketId};
+    const lease = await f.q.admit(request);
+    const claimed = {...request, ...lease};
+
+    await f.q.dispatch(claimed);
+
+    const result = {
+      schemaVersion: 1,
+      provider: 'groq',
+      cafeId: 'a',
+      menuName: 'Croissant',
+      ingredients: [],
+      missingIngredients: [
+        {name: 'Flour', quantity: 60, unit: 'g'},
+        {name: 'Butter', quantity: 30, unit: 'g'},
+      ],
+    };
+
+    assert.deepEqual(
+      await f.q.completeSmartMenu({...claimed, result}),
+      result
+    );
+
+    const after = await f.q.inspectDailyQuota(bound);
+    assert.equal(after.remaining, before.remaining - 1);
+
+    assert.deepEqual(
+      await f.q.completeSmartMenu({...claimed, result}),
+      result
+    );
+
+    assert.deepEqual(
+      await f.q.inspectSmartMenu(request),
+      {status: 'completed', result}
+    );
+
+    assert.deepEqual(
+      await f.q.inspectSmartMenu(request),
+      {status: 'completed', result}
+    );
+
+    assert.equal(
+      (await f.q.inspectDailyQuota(bound)).remaining,
+      after.remaining
+    );
+  });
+
+  test('Smart Menu shares quota and recovers exactly once', async () => {
+    const f = fixture({workspaceAttemptQuota: true});
+    const bound = {
+      auth: auth('owner-a'),
+      expected,
+      purpose: 'smart-menu',
+      payloadDigest: smartDigest,
+    };
+
+    const before = await f.q.inspectDailyQuota(bound);
+    const ticket = await f.q.issue(bound);
+    const request = {...bound, ticketId: ticket.ticketId};
+
+    await assert.rejects(
+      f.q.admit({...request, purpose: 'promotion'}),
+      code('failed-precondition')
+    );
+
+    const lease = await f.q.admit(request);
+    const claimed = {...request, ...lease};
+
+    await f.q.dispatch(claimed);
+
+    await assert.rejects(
+      f.q.complete({...claimed, outcome: 'success'}),
+      code('failed-precondition')
+    );
+
+    const result = {
+      schemaVersion: 1,
+      provider: 'groq',
+      cafeId: 'a',
+      menuName: 'Latte',
+      ingredients: [
+        {itemId: 'milk', quantity: 150, unit: 'ml'},
+      ],
+      missingIngredients: [],
+    };
+
+    await assert.rejects(
+      f.q.completeSmartMenu({
+        ...claimed,
+        result: {...result, ingredients: []},
+      }),
+      code('invalid-argument')
+    );
+
+    assert.equal(
+      (await f.q.inspectDailyQuota(bound)).remaining,
+      before.remaining
+    );
+
+    assert.deepEqual(
+      await f.q.completeSmartMenu({...claimed, result}),
+      result
+    );
+
+    assert.deepEqual(
+      await f.q.completeSmartMenu({...claimed, result}),
+      result
+    );
+
+    assert.deepEqual(
+      await f.q.inspectSmartMenu(request),
+      {status: 'completed', result}
+    );
+
+    assert.equal(
+      (await f.q.inspectDailyQuota(bound)).remaining,
+      before.remaining - 1
+    );
+
+    await assert.rejects(
+      f.q.inspectPromotion(request),
+      code('failed-precondition')
+    );
+  });
+
+  test('Smart Menu invalid output does not consume success quota', async () => {
+    const f = fixture({workspaceAttemptQuota: true});
+    const bound = {
+      auth: auth('owner-a'),
+      expected,
+      purpose: 'smart-menu',
+      payloadDigest: smartDigest,
+    };
+
+    const before = await f.q.inspectDailyQuota(bound);
+    const ticket = await f.q.issue(bound);
+    const request = {...bound, ticketId: ticket.ticketId};
+    const lease = await f.q.admit(request);
+    const claimed = {...request, ...lease};
+
+    await f.q.dispatch(claimed);
+
+    await f.q.complete({
+      ...claimed,
+      outcome: 'invalid-output',
+    });
+
+    assert.equal(
+      (await f.q.inspectDailyQuota(bound)).remaining,
+      before.remaining
+    );
+
+    assert.deepEqual(
+      await f.q.inspectSmartMenu(request),
+      {status: 'unavailable'}
+    );
+  });
+}

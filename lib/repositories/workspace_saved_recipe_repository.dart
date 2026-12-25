@@ -342,22 +342,6 @@ class WorkspaceSavedRecipeRepository {
     return _session.workspace.remember(key, page);
   }
 
-  Future<SavedRecipe?> findActiveContent(SavedRecipeContent recipe) async {
-    _check();
-    if (journal == null) return null;
-    final (id, digest) = await _contentIdentity(recipe);
-    _check();
-    try {
-      final saved = await get('recipe_$id');
-      return saved.isArchived || saved.data['contentDigest'] != digest
-          ? null
-          : saved;
-    } on SavedRecipeException catch (error) {
-      if (error.failure == SavedRecipeFailure.notFound) return null;
-      rethrow;
-    }
-  }
-
   Future<(String, String)> _contentIdentity(SavedRecipeContent recipe) async {
     // Canonical content uses JSON numbers. Normalize integral Dart doubles
     // before encoding so whole quantities match JSON.stringify.

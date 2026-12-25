@@ -1,3 +1,13 @@
+## Current authorized V41 release tasks
+
+- Complete selective source and documentation synchronization.
+- Qualify the REAL Worker bundle and verify production baseline and rollback compatibility.
+- Upload an inactive Worker version; independently verify remote module and configuration before promotion.
+- Build and verify V41 APK using qualified production configuration and retained signing identity.
+- Stop for smartphone/tablet physical acceptance and explicit FULL LOCK.
+- Keep V42 UI/UX and V43 Dataset Import implementation on hold.
+- Retain costing, forecasting, business AI, unresolved regression and final cleanup tasks.
+
 ## V41 release and acceptance gates
 
 - Record V40 physical acceptance as 8 PASS, 1 FAIL and 6 PENDING. Preserve the eight passed workflows in [PROGRESS.md](PROGRESS.md).

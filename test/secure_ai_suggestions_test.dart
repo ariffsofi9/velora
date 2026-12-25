@@ -1,3 +1,4 @@
+import 'package:velora/models/saved_recipe.dart' show SavedRecipeIngredient;
 import 'package:velora/screens/suggestions/restock_suggestion_service.dart';
 import 'package:velora/services/android_pilot_policy.dart';
 import 'dart:async';
@@ -20,64 +21,17 @@ import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/screens/auth/workspace_session_boundary.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/recipe_suggestions_content.dart';
 import 'secure_ai_service_test.dart' as fixtures;
-import 'package:velora/models/saved_recipe.dart';
 import 'package:velora/repositories/workspace_saved_recipe_repository.dart';
-import 'workspace_saved_recipe_repository_test.dart' as recipe_fixtures;
 
 class _SaveRecipe extends Fake implements WorkspaceSavedRecipeRepository {
   final SavedRecipeSession session;
-  final requests = <SavedRecipeSaveIntent>[];
-  final lifecycleRequests = <SavedRecipeLifecycleIntent>[];
-  bool successfulLifecycle = false;
-  final response = Completer<SavedRecipeAcknowledgement>();
-  SavedRecipe? activeRecipe;
-  Future<SavedRecipe?> Function()? lookup;
-  int lookups = 0;
   final Stream<void>? changes;
   _SaveRecipe(this.session, {this.changes});
-  @override
-  bool get canMutate => true;
   @override
   SavedRecipeSession? Function() get currentSession =>
       () => session;
   @override
   Stream<void> get sessionChanges => changes ?? const Stream.empty();
-  @override
-  Future<SavedRecipeAcknowledgement> save(SavedRecipeSaveIntent intent) {
-    requests.add(intent);
-    return response.future;
-  }
-
-  @override
-  Future<SavedRecipeAcknowledgement> lifecycle(
-    SavedRecipeLifecycleIntent intent,
-  ) async {
-    lifecycleRequests.add(intent);
-
-    if (successfulLifecycle) {
-      final archive = intent.request['action'] == 'archive';
-      final version = intent.request['expectedVersion'] as int;
-
-      return SavedRecipeAcknowledgement.parse(
-        {
-          ...recipe_fixtures.ack(
-            outcome: archive ? 'archived' : 'restored',
-            replayed: false,
-          ),
-          'version': version + 1,
-        },
-        cafeId: 'cafe',
-        operation: 'lifecycle',
-      );
-    }
-    throw const SavedRecipeException(SavedRecipeFailure.conflict);
-  }
-
-  @override
-  Future<SavedRecipe?> findActiveContent(SavedRecipeContent recipe) async {
-    lookups++;
-    return lookup == null ? activeRecipe : await lookup!();
-  }
 }
 
 class _Inventory extends Fake implements WorkspaceInventoryRepository {
@@ -513,259 +467,79 @@ void main() {
     },
   );
 
-  testWidgets('Staff can unsave from Discover and shared Recipe Details', (
-    tester,
-  ) async {
-    final workspace = WorkspaceSession.fromVerified(
-      const CafeWorkspace(
-        cafeId: 'cafe',
-        uid: 'staff',
-        ownerUid: 'owner',
-        role: CafeRole.staff,
-        membershipGeneration: 7,
-      ),
-    );
-    final library = _SaveRecipe(
-      SavedRecipeSession(
-        projectId: 'velora-73222',
-        uid: workspace.uid,
-        revision: 1,
-        emailVerified: true,
-        workspace: workspace,
-      ),
-    );
-    final archived = ValueNotifier<String?>(null);
-    final restored = ValueNotifier<String?>(null);
-    addTearDown(archived.dispose);
-    addTearDown(restored.dispose);
-    final transport = _RecipeTransport();
-    final service = SecureAiService(
-      pilotPolicy: _normalPolicy,
-      currentSession: () => workspace,
-      transport: transport,
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: SecureAiSuggestions(
-              workspaceSession: workspace,
-              service: service,
-              savedRecipes: library,
-              canonical: true,
-              archivedRecipe: archived,
-              restoredRecipe: restored,
-            ),
+  for (final role in CafeRole.values) {
+    testWidgets(
+      'Generated recipe menu transfer is restricted to the Owner ($role)',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final workspace = WorkspaceSession.fromVerified(
+          CafeWorkspace(
+            cafeId: 'cafe',
+            uid: role == CafeRole.owner ? 'owner' : 'staff',
+            ownerUid: 'owner',
+            role: role,
           ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Generate Recipe'));
-    transport.completion.complete(fixtures.result());
-    await tester.pumpAndSettle();
-    final bookmark = find.byKey(
-      const ValueKey('discover-quick-save-Mock dish'),
-    );
-    await tester.ensureVisible(bookmark);
-    await tester.tap(bookmark);
-    library.response.complete(
-      SavedRecipeAcknowledgement.parse(
-        recipe_fixtures.ack(),
-        cafeId: 'cafe',
-        operation: 'save',
-      ),
-    );
-    await tester.pumpAndSettle();
-    final saved = SavedRecipe.parse(
-      {...recipe_fixtures.record(), 'projectId': 'velora-73222'},
-      projectId: 'velora-73222',
-      cafeId: 'cafe',
-    );
-    String? label() => tester.widget<IconButton>(bookmark).tooltip;
-    expect(label(), 'Saved');
+        );
+        final transport = _RecipeTransport();
+        final service = SecureAiService(
+          pilotPolicy: _normalPolicy,
+          currentSession: () => workspace.isActive ? workspace : null,
+          transport: transport,
+        );
+        final transfers = <SecureAiRecipe>[];
+        Future<void> add(
+          BuildContext context,
+          SecureAiRecipe recipe,
+          bool Function() current,
+        ) async {
+          expect(current(), isTrue);
+          transfers.add(recipe);
+        }
 
-    library.successfulLifecycle = true;
-
-    await tester.ensureVisible(bookmark);
-    await tester.tap(bookmark);
-    await tester.pumpAndSettle();
-
-    expect(library.lifecycleRequests, hasLength(1));
-    expect(library.lifecycleRequests.single.request['action'], 'archive');
-    expect(library.lifecycleRequests.single.request['expectedCafeId'], 'cafe');
-    expect(
-      library.lifecycleRequests.single.request['expectedMembershipGeneration'],
-      7,
-    );
-    expect(label(), 'Save Recipe');
-    expect(find.text('Mock dish'), findsOneWidget);
-
-    library.activeRecipe = saved;
-    restored.value = saved.recipeId;
-    await tester.pumpAndSettle();
-    expect(label(), 'Saved');
-
-    final recipeRow = find.widgetWithText(InkWell, 'Mock dish');
-    await tester.ensureVisible(recipeRow);
-    await tester.tap(recipeRow);
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Remove saved recipe'));
-    await tester.pumpAndSettle();
-    expect(find.text('Remove saved recipe?'), findsOneWidget);
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(library.lifecycleRequests, hasLength(1));
-
-    await tester.tap(find.byTooltip('Remove saved recipe'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
-    await tester.pumpAndSettle();
-
-    expect(library.lifecycleRequests, hasLength(2));
-    expect(library.lifecycleRequests.last.request['action'], 'archive');
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(label(), 'Save Recipe');
-
-    expect(transport.requests.map((call) => call['operation']), [
-      'issue',
-      'generate',
-    ]);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets(
-    'Discover follows Unsave and Undo and ignores a stale bookmark lookup',
-    (tester) async {
-      final workspace = WorkspaceSession.fromVerified(
-        const CafeWorkspace(
-          cafeId: 'cafe',
-          uid: 'owner',
-          ownerUid: 'owner',
-          role: CafeRole.owner,
-          membershipGeneration: 7,
-        ),
-      );
-      final library = _SaveRecipe(
-        SavedRecipeSession(
-          projectId: 'velora-73222',
-          uid: workspace.uid,
-          revision: 1,
-          emailVerified: true,
-          workspace: workspace,
-        ),
-      );
-      final archived = ValueNotifier<String?>(null);
-      final restored = ValueNotifier<String?>(null);
-      addTearDown(archived.dispose);
-      addTearDown(restored.dispose);
-      final transport = _RecipeTransport();
-      final service = SecureAiService(
-        pilotPolicy: _normalPolicy,
-        currentSession: () => workspace,
-        transport: transport,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: SecureAiSuggestions(
-                workspaceSession: workspace,
-                service: service,
-                savedRecipes: library,
-                canonical: true,
-                archivedRecipe: archived,
-                restoredRecipe: restored,
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SecureAiSuggestions(
+                  canonical: true,
+                  workspaceSession: workspace,
+                  service: service,
+                  hasEligibleIngredients: true,
+                  addToMenu: add,
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.text('Generate Recipe'));
-      transport.completion.complete(fixtures.result());
-      await tester.pumpAndSettle();
-      final bookmark = find.byKey(
-        const ValueKey('discover-quick-save-Mock dish'),
-      );
-      await tester.ensureVisible(bookmark);
-      await tester.tap(bookmark);
-      library.response.complete(
-        SavedRecipeAcknowledgement.parse(
-          recipe_fixtures.ack(),
-          cafeId: 'cafe',
-          operation: 'save',
-        ),
-      );
-      await tester.pumpAndSettle();
-      final saved = SavedRecipe.parse(
-        {...recipe_fixtures.record(), 'projectId': 'velora-73222'},
-        projectId: 'velora-73222',
-        cafeId: 'cafe',
-      );
-      String? label() => tester.widget<IconButton>(bookmark).tooltip;
-      expect(label(), 'Saved');
-      final recipeRow = find.widgetWithText(InkWell, 'Mock dish');
-      await tester.ensureVisible(recipeRow);
-      await tester.tap(recipeRow);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Remove saved recipe'));
-      await tester.pumpAndSettle();
-      expect(find.text('Remove saved recipe?'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Remove saved recipe'), findsOneWidget);
-      expect(library.lifecycleRequests, isEmpty);
-      await tester.tap(find.byTooltip('Remove saved recipe'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
-      await tester.pumpAndSettle();
-      expect(library.lifecycleRequests.single.request['action'], 'archive');
-      expect(find.byTooltip('Remove saved recipe'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.text('Recipe could not be removed.'), findsOneWidget);
+        );
+        await tester.tap(find.text('Generate Recipe'));
+        transport.completion.complete(fixtures.result());
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Save Recipe'), findsNothing);
+        expect(find.byTooltip('Remove saved recipe'), findsNothing);
+        if (role == CafeRole.owner) {
+          await tester.tap(find.byTooltip('Add to Menu'));
+          await tester.pumpAndSettle();
+          expect(transfers.single.title, 'Mock dish');
+          final oldTap = tester
+              .widget<IconButton>(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is IconButton && widget.tooltip == 'Add to Menu',
+                ),
+              )
+              .onPressed!;
+          workspace.suspendAuthority();
+          oldTap();
+          expect(transfers, hasLength(1));
+        } else {
+          expect(find.byTooltip('Add to Menu'), findsNothing);
+          expect(transfers, isEmpty);
+        }
+        expect(transport.requests, hasLength(2));
+      },
+    );
+  }
 
-      // The filled Discover bookmark must invoke the existing archive path.
-      expect(tester.widget<IconButton>(bookmark).onPressed, isNotNull);
-      await tester.ensureVisible(bookmark);
-      await tester.tap(bookmark);
-      await tester.pumpAndSettle();
-      expect(library.lifecycleRequests, hasLength(2));
-      expect(library.lifecycleRequests.last.request['action'], 'archive');
-      expect(label(), 'Saved');
-      expect(find.text('Mock dish'), findsOneWidget);
-
-      archived.value = saved.recipeId;
-      await tester.pump();
-      expect(label(), 'Save Recipe');
-
-      final stale = Completer<SavedRecipe?>();
-      library.lookup = () => stale.future;
-      restored.value = saved.recipeId;
-      await tester.pump();
-      archived.value = null;
-      archived.value = saved.recipeId;
-      stale.complete(saved);
-      await tester.pumpAndSettle();
-      expect(label(), 'Save Recipe');
-
-      library.lookup = null;
-      library.activeRecipe = saved;
-      restored.value = null;
-      restored.value = saved.recipeId;
-      await tester.pumpAndSettle();
-      expect(label(), 'Saved');
-      expect(library.lookups, 2);
-      expect(library.requests, hasLength(1));
-      expect(transport.requests.map((call) => call['operation']), [
-        'issue',
-        'generate',
-      ]);
-    },
-  );
   test(
     'recipe preview converts exact amounts and rejects fractional legacy stock',
     () {
@@ -820,347 +594,6 @@ void main() {
         }, now).status,
         RecipeAvailability.missing,
       );
-    },
-  );
-  testWidgets(
-    'Staff save uses generated ingredients and waits for acknowledgement',
-    (tester) async {
-      final workspace = fixtures.session('cafe', 7);
-      final repo = _SaveRecipe(
-        SavedRecipeSession(
-          projectId: 'velora-73222',
-          uid: workspace.uid,
-          revision: 1,
-          emailVerified: true,
-          workspace: workspace,
-        ),
-      );
-      final transport = _RecipeTransport();
-      final service = SecureAiService(
-        pilotPolicy: _normalPolicy,
-        currentSession: () => workspace,
-        transport: transport,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ListView(
-              children: [
-                SecureAiSuggestions(
-                  workspaceSession: workspace,
-                  service: service,
-                  savedRecipes: repo,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      await tester.tap(find.text('Generate Recipes'));
-      transport.completion.complete(fixtures.result());
-      await tester.pumpAndSettle();
-      final submit = tester
-          .widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, 'Save Recipe'),
-          )
-          .onPressed!;
-      submit();
-      submit();
-      await tester.pump();
-      final request = repo.requests.single.request;
-      expect(request['expectedCafeId'], 'cafe');
-      expect(request['expectedMembershipGeneration'], 7);
-      expect((request['recipe'] as Map)['ingredients'], [
-        {'itemId': 'egg', 'quantity': 1, 'unit': 'pcs'},
-      ]);
-      expect((request['attribution'] as Map)['ticketId'], fixtures.ticket);
-      expect(find.text('Saved'), findsNothing);
-      repo.response.complete(
-        SavedRecipeAcknowledgement.parse(
-          recipe_fixtures.ack(),
-          cafeId: 'cafe',
-          operation: 'save',
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Saved to the workspace library.'), findsOneWidget);
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Saved'),
-            )
-            .onPressed,
-        isNull,
-      );
-    },
-  );
-
-  testWidgets(
-    'Canonical Quick Save accepts missing stock and waits for acknowledgement',
-    (tester) async {
-      final session = fixtures.session('cafe');
-      final repo = _SaveRecipe(
-        SavedRecipeSession(
-          projectId: 'velora-73222',
-          uid: session.uid,
-          revision: 1,
-          emailVerified: true,
-          workspace: session,
-        ),
-      );
-
-      final transport = _RecipeTransport();
-      final service = SecureAiService(
-        pilotPolicy: _normalPolicy,
-        currentSession: () => session,
-        transport: transport,
-      );
-
-      final now = InventoryBusinessDate.calendarDate(DateTime.now());
-
-      final egg = InventoryItem(
-        id: 'egg',
-        name: 'Egg',
-        category: 'Other',
-        quantity: 2,
-        imageUrl: '',
-        expiryDate: now.add(const Duration(days: 3)),
-        createdAt: now,
-      );
-
-      Widget discover(Map<String, InventoryItem> stock) => MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: SecureAiSuggestions(
-              canonical: true,
-              workspaceSession: session,
-              service: service,
-              savedRecipes: repo,
-              ingredients: stock,
-            ),
-          ),
-        ),
-      );
-
-      await tester.pumpWidget(discover({'egg': egg}));
-      await tester.tap(find.text('Generate Recipe'));
-
-      final data = fixtures.result();
-      final first = (data['recipes'] as List).first as Map;
-      final missing = [
-        {'name': 'Ginger', 'quantity': 125, 'unit': 'g'},
-        {'name': 'Sesame Oil', 'quantity': 0.125, 'unit': 'L'},
-      ];
-
-      data.addAll({
-        'provider': 'groq',
-        'recipes': [
-          {...first, 'title': 'Second dish', 'missingIngredients': missing},
-        ],
-      });
-
-      transport.completion.complete(data);
-      await tester.pumpAndSettle();
-
-      expect(transport.requests, hasLength(2));
-      expect(find.text('2 missing ingredients'), findsOneWidget);
-      expect(find.text('Ginger, Sesame Oil'), findsOneWidget);
-      expect(
-        find.text('Inventory changed. Ingredient availability updated.'),
-        findsNothing,
-      );
-
-      // Stock disappears after generation.
-      // Saving must not depend on cooking eligibility.
-      await tester.pumpWidget(discover({}));
-      await tester.pumpAndSettle();
-
-      final quickSave = find.byKey(
-        const ValueKey('discover-quick-save-Second dish'),
-      );
-
-      expect(quickSave, findsOneWidget);
-      await tester.ensureVisible(quickSave);
-
-      final submit = tester.widget<IconButton>(quickSave).onPressed!;
-
-      submit();
-      submit();
-      await tester.pump();
-
-      expect(repo.requests, hasLength(1));
-
-      expect(tester.widget<IconButton>(quickSave).onPressed, isNull);
-
-      expect(
-        find.descendant(
-          of: quickSave,
-          matching: find.byType(CircularProgressIndicator),
-        ),
-        findsOneWidget,
-      );
-
-      expect(
-        find.descendant(
-          of: quickSave,
-          matching: find.byIcon(Icons.bookmark_rounded),
-        ),
-        findsNothing,
-      );
-
-      final request = repo.requests.single.request;
-
-      expect(request['expectedCafeId'], session.cafeId);
-
-      expect(request['attribution'], {
-        'kind': 'claimed-ai',
-        'provider': 'groq',
-        'ticketId': fixtures.ticket,
-      });
-
-      expect((request['recipe'] as Map)['ingredients'], [
-        {'itemId': 'egg', 'quantity': 1, 'unit': 'pcs'},
-      ]);
-      expect((request['recipe'] as Map)['missingIngredients'], missing);
-
-      repo.response.complete(
-        SavedRecipeAcknowledgement.parse(
-          recipe_fixtures.ack(),
-          cafeId: session.cafeId,
-          operation: 'save',
-        ),
-      );
-
-      await tester.pumpAndSettle();
-
-      expect(
-        find.descendant(
-          of: quickSave,
-          matching: find.byIcon(Icons.bookmark_rounded),
-        ),
-        findsOneWidget,
-      );
-
-      expect(tester.widget<IconButton>(quickSave).onPressed, isNotNull);
-
-      expect(repo.requests, hasLength(1));
-      expect(transport.requests, hasLength(2));
-
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(discover({'egg': egg}));
-      await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(quickSave).onPressed, isNotNull);
-      expect(repo.requests, hasLength(1));
-      expect(transport.requests, hasLength(2));
-    },
-  );
-
-  testWidgets(
-    'saving a single result uses its provider from cached Discover details',
-    (tester) async {
-      final session = fixtures.session('cafe');
-      final repo = _SaveRecipe(
-        SavedRecipeSession(
-          projectId: 'velora-73222',
-          uid: session.uid,
-          revision: 1,
-          emailVerified: true,
-          workspace: session,
-        ),
-      );
-      final transport = _RecipeTransport();
-      final service = SecureAiService(
-        pilotPolicy: _normalPolicy,
-        currentSession: () => session,
-        transport: transport,
-      );
-      final now = DateTime.now();
-      final egg = InventoryItem(
-        id: 'egg',
-        name: 'Egg',
-        category: 'Other',
-        quantity: 2,
-        imageUrl: '',
-        expiryDate: now.add(const Duration(days: 3)),
-        createdAt: now,
-      );
-      Widget discover() => MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: SecureAiSuggestions(
-              canonical: true,
-              workspaceSession: session,
-              service: service,
-              savedRecipes: repo,
-              ingredients: {'egg': egg},
-            ),
-          ),
-        ),
-      );
-      await tester.pumpWidget(discover());
-      await tester.tap(find.text('Generate Recipe'));
-      final data = fixtures.result();
-      final first = (data['recipes'] as List).first as Map;
-      data.addAll({
-        'provider': 'groq',
-        'recipes': [
-          {
-            ...first,
-            'title': 'Second dish',
-            'missingIngredients': [
-              {'name': 'Salt', 'quantity': 2, 'unit': 'g'},
-            ],
-            'classification': {
-              'version': 1,
-              'seasonings': [1],
-              'optionalIngredients': [
-                {'name': 'Lime', 'quantity': 1, 'unit': 'pcs'},
-              ],
-            },
-          },
-        ],
-      });
-      transport.completion.complete(data);
-      await tester.pumpAndSettle();
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(discover());
-      await tester.pumpAndSettle();
-      expect(find.text('AI Suggestions'), findsOneWidget);
-      expect(find.text('2 recipes'), findsNothing);
-      await tester.ensureVisible(find.text('Second dish'));
-      await tester.tap(find.text('Second dish'));
-      await tester.pumpAndSettle();
-      expect(find.text('Recipe Details'), findsOneWidget);
-      final ingredients = find.byKey(const ValueKey('recipe-ingredients-list'));
-      expect(ingredients, findsOneWidget);
-      expect(find.text('Main Ingredients'), findsOneWidget);
-      expect(find.text('Seasonings & Cooking Essentials'), findsOneWidget);
-      expect(find.text('Optional Ingredients'), findsOneWidget);
-      expect(find.text('Salt'), findsOneWidget);
-      final instructions = find.text('Instructions');
-      await tester.ensureVisible(instructions);
-      await tester.tap(instructions);
-      await tester.pumpAndSettle();
-      expect(ingredients, findsNothing);
-      await tester.tap(find.text('Ingredients'));
-      await tester.pumpAndSettle();
-      expect(ingredients, findsOneWidget);
-      await tester.tap(find.byTooltip('Save Recipe'));
-      await tester.pump();
-      expect(repo.requests.single.request['attribution'], {
-        'kind': 'claimed-ai',
-        'provider': 'groq',
-        'ticketId': fixtures.ticket,
-      });
-      repo.response.complete(
-        SavedRecipeAcknowledgement.parse(
-          recipe_fixtures.ack(),
-          cafeId: session.cafeId,
-          operation: 'save',
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(transport.requests, hasLength(2));
     },
   );
   testWidgets(
@@ -1244,11 +677,9 @@ void main() {
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final stockSession = fixtures.session('persistent-cafe', 9);
-      _SaveRecipe? library;
       final prefs = await SharedPreferences.getInstance();
       Future<(WorkspaceSession, _RecipeTransport)> reopen({
         bool offline = false,
-        bool withBookmark = false,
       }) async {
         await tester.pumpWidget(const SizedBox());
         final session = fixtures.session(
@@ -1257,27 +688,6 @@ void main() {
         );
         if (offline) session.suspendAuthority();
         final transport = _RecipeTransport();
-        if (withBookmark) {
-          library =
-              _SaveRecipe(
-                  SavedRecipeSession(
-                    projectId: 'velora-73222',
-                    uid: session.uid,
-                    revision: 1,
-                    emailVerified: true,
-                    workspace: session,
-                  ),
-                )
-                ..activeRecipe = SavedRecipe.parse(
-                  {
-                    ...recipe_fixtures.record(),
-                    'projectId': 'velora-73222',
-                    'cafeId': session.cafeId,
-                  },
-                  projectId: 'velora-73222',
-                  cafeId: session.cafeId,
-                );
-        }
         final service = SecureAiService(
           pilotPolicy: _normalPolicy,
           currentSession: () => session.isActive ? session : null,
@@ -1293,7 +703,6 @@ void main() {
                   workspaceSession: session,
                   service: service,
                   canonical: true,
-                  savedRecipes: withBookmark ? library : null,
                 ),
               ),
             ),
@@ -1391,13 +800,11 @@ void main() {
       replacement.completion.complete(response);
       await tester.pumpAndSettle();
       expect(prefs.getString(key), isNot(original));
-      final (_, restored) = await reopen(withBookmark: true);
+      final (_, restored) = await reopen();
       expect(find.text('Replacement dish'), findsOneWidget);
       expect(find.text('Mock dish'), findsNothing);
       expect(restored.requests, isEmpty);
-      expect(library?.lookups, 1);
-      expect(library?.requests, isEmpty);
-      expect(find.byTooltip('Saved'), findsOneWidget);
+      expect(find.byTooltip('Saved'), findsNothing);
     },
   );
 
@@ -1531,16 +938,7 @@ void main() {
         tester.getTopLeft(restock).dy,
         greaterThan(tester.getBottomLeft(find.byType(FilledButton).first).dy),
       );
-      expect(
-        tester.getTopRight(saved).dx,
-        closeTo(
-          viewport.width -
-              (viewport.width > 760 ? (viewport.width - 760) / 2 : 0) -
-              16,
-          1,
-        ),
-      );
-      expect(tester.getSize(saved).height, greaterThanOrEqualTo(48));
+      expect(saved, findsNothing);
       expect(
         headingTop - headerBottom,
         closeTo(14, 0.01),
@@ -1550,7 +948,7 @@ void main() {
   });
 
   testWidgets(
-    'Discover Saved stays available beside loading, cached and error states',
+    'Discover has no Saved Recipes shortcut while loading, cached or failed',
     (tester) async {
       SharedPreferences.setMockInitialValues({});
       final workspace = fixtures.session();
@@ -1600,27 +998,26 @@ void main() {
 
       final shortcut = find.byKey(const ValueKey('discover-saved-recipes'));
       final generate = find.byKey(const ValueKey('discover-generate-recipes'));
-      void expectSaved() {
+      void expectNoSaved() {
         expect(find.text('AI Suggestions'), findsOneWidget);
-        expect(tester.widget<TextButton>(shortcut).onPressed, isNotNull);
-        expect(shortcut.hitTestable(), findsOneWidget);
+        expect(shortcut, findsNothing);
       }
 
       final first = await open();
       expect(find.text('Mock dish'), findsNothing);
-      expectSaved();
+      expectNoSaved();
       await tester.tap(generate);
       await tester.pump();
       expect(find.text('Cancel'), findsOneWidget);
-      expectSaved();
+      expectNoSaved();
       first.completion.complete(fixtures.result());
       await tester.pumpAndSettle();
       expect(find.text('Mock dish'), findsOneWidget);
-      expectSaved();
+      expectNoSaved();
 
       final retry = await open();
       expect(find.text('Cached recipes'), findsOneWidget);
-      expectSaved();
+      expectNoSaved();
       await tester.tap(generate);
       await tester.pump();
       retry.completion.completeError(
@@ -1628,7 +1025,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Mock dish'), findsOneWidget);
-      expectSaved();
+      expectNoSaved();
     },
   );
 

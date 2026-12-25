@@ -1,3 +1,13 @@
+## Current release control - V41
+
+- APPROVED: V41 consolidated release qualification, selective source synchronization, Worker deployment and APK build.
+- REPLACE: For this V41 batch only, qualified source may synchronize before physical acceptance. This supersedes earlier acceptance-before-sync instructions for this batch.
+- FULL LOCK BY DEFAULT. Unlock only explicitly approved components. Preserve all unrelated UI/UX, functionality, security, architecture and accepted APKs.
+- V42 uses ZUS Coffee App as its primary global UI/UX reference. Actual VELORA branding and functionality remain authoritative. Each page requires scoped approval.
+- V43 Dataset Import remains approved but not implemented.
+- No V42 implementation, Firebase data mutation or live dataset population in V41.
+- V38 remains the physically accepted baseline until explicit V41 acceptance.
+
 ## Current checkpoint - V41 Smart Menu
 
 - V38 is the accepted FULL LOCK baseline. V40 production physical acceptance recorded 8 PASS, 1 FAIL and 6 PENDING. Preserve the eight passed workflows recorded in PROGRESS.

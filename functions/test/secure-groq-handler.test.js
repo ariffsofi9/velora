@@ -3306,3 +3306,195 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     ba.deepEqual(recovered, original);
   });
 }
+
+/* Smart Menu provider and deterministic inventory matching */
+{
+  const smart = require('../src/secure-groq-handler');
+  const stock = (itemId, name, unit) => ({cafeId: 'a', itemId, name, unit});
+  const context = items => smart.smartMenuContext({
+    cafeId: 'a', menuName: 'Latte', inventory: items,
+  });
+  const milk = {name: 'Milk', quantity: 150, unit: 'ml'};
+  const coffee = {name: 'Coffee', quantity: 18, unit: 'g'};
+  const output = {ingredients: [milk, coffee]};
+  const latteStock = [stock('milk', 'Susu', 'L'), stock('coffee', 'Coffee', 'kg')];
+
+  test('Smart Menu resolves exact and alias matches with exact unit conversion', () => {
+    const result = smart.validateSmartMenuOutput(output, context(latteStock));
+    assert.deepEqual(result.ingredients, [
+      {itemId: 'milk', quantity: 0.15, unit: 'L'},
+      {itemId: 'coffee', quantity: 0.018, unit: 'kg'},
+    ]);
+    assert.deepEqual(result.missingIngredients, []);
+  });
+
+  test('Smart Menu reuses catalog translations without substituting different cuts', () => {
+    const result = smart.validateSmartMenuOutput({
+      ingredients: [
+        {name: 'Kepak Ayam', unit: 'g', quantity: 120},
+        {name: 'Chicken Breast', unit: 'g', quantity: 150},
+      ],
+    }, context([stock('whole', 'Chicken', 'kg'), stock('wing', 'Chicken Wings', 'kg')]));
+    assert.deepEqual(result.ingredients, [{itemId: 'wing', unit: 'kg', quantity: 0.12}]);
+    assert.deepEqual(result.missingIngredients, [{name: 'Chicken Breast', unit: 'g', quantity: 150}]);
+  });
+
+  test('Smart Menu keeps ambiguous, incompatible and absent ingredients unresolved', () => {
+    for (const inventory of [
+      [stock('milk', 'Milk', 'pcs'), latteStock[1]],
+      [latteStock[0], stock('second', 'Milk', 'ml'), latteStock[1]],
+      [latteStock[1]],
+    ]) {
+      const result = smart.validateSmartMenuOutput(output, context(inventory));
+      assert.equal(result.ingredients.length, 1);
+      assert.deepEqual(result.missingIngredients, [milk]);
+    }
+  });
+
+  test('Smart Menu rejects foreign, inactive and duplicate inventory identities', () => {
+    for (const inventory of [
+      [{...latteStock[0], cafeId: 'b'}],
+      [{...latteStock[0], lifecycleState: 'inactive'}],
+      [latteStock[0], {...latteStock[0], name: 'Coffee'}],
+    ]) {
+      assert.throws(() => context(inventory));
+    }
+  });
+
+  for (const [label, ingredients] of [
+    ['empty output', []],
+    ['excessive output', Array.from({length: 11}, (_, index) => ({...milk, name: String(index)}))],
+    ['unsupported unit', [{...milk, unit: 'cup'}]],
+    ['fractional ml', [{...milk, quantity: 1.5}]],
+    ['excessive amount', [{...milk, quantity: Number.MAX_SAFE_INTEGER}]],
+    ['zero amount', [{...milk, quantity: 0}]],
+    ['invented identity', [{...milk, itemId: 'fake'}]],
+    ['duplicate normalized names', [milk, {...milk, name: ' susu '}]],
+  ]) {
+    test(`Smart Menu rejects ${label}`, () => {
+      assert.throws(() => smart.validateSmartMenuOutput({ingredients}, context(latteStock)));
+    });
+  }
+
+  test('Smart Menu rejects instructions and extra output', () => {
+    assert.throws(() => smart.validateSmartMenuOutput({
+      ...output, steps: ['Mix ingredients'],
+    }, context(latteStock)));
+  });
+
+  test('Smart Menu sends just the dish name with empty or irrelevant inventory', async () => {
+    for (const inventory of [[], [stock('potato', 'Potato', 'kg')]]) {
+      let calls = 0;
+      const result = await smart.requestGroqSmartMenu({
+        context: context(inventory),
+        getSecret: () => 'synthetic-test-key',
+        transport: async (url, options) => {
+          calls++;
+          const body = JSON.parse(options.body);
+          assert.deepEqual(JSON.parse(body.messages[1].content), {menuName: 'Latte'});
+          return new Response(JSON.stringify({
+            choices: [{finish_reason: 'stop', message: {content: JSON.stringify(output)}}],
+          }));
+        },
+      });
+      assert.equal(calls, 1);
+      assert.deepEqual(result.ingredients, []);
+      assert.deepEqual(result.missingIngredients, output.ingredients);
+    }
+  });
+
+  test('Smart Menu invalid provider output is classified', async () => {
+    await assert.rejects(smart.requestGroqSmartMenu({
+      context: context(latteStock),
+      getSecret: () => 'synthetic-test-key',
+      transport: async () => new Response(JSON.stringify({
+        choices: [{finish_reason: 'stop', message: {content: '{"ingredients":[]}'}}],
+      })),
+    }), error => error.invalidSmartMenuOutput === true);
+  });
+}
+
+test('Smart Menu lifecycle: owner issue, generate and recover without duplicate dispatch', async () => {
+  const {createSmartMenuLifecycle} = require('../src/secure-groq-handler');
+  const f = fixture({workspaceAttemptQuota: true});
+  let calls = 0;
+  let items = [{cafeId:'a',itemId:'item-1',name:'Ingredient',unit:'kg'}];
+  let release;
+  let started;
+  const providerStarted = new Promise(resolve => { started = resolve; });
+  const providerRelease = new Promise(resolve => { release = resolve; });
+  const run = createSmartMenuLifecycle({quota: f.q, requireAccount: async () => {},
+    readTrustedInventory: async () => items,
+    getSecret: () => 'unit-test-secret-placeholder', transport: async () => {
+      calls++;
+      started();
+      await providerRelease;
+      return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({ingredients:[{name:'Ingredient',quantity:1001,unit:'g'}]})}}]}));
+    }});
+  const call = (operation, extra = {}, uid = 'owner-a') => run({auth:f.auth(uid),data:{operation,...expected,menuName:'Dish',...extra}});
+  await assert.rejects(call('issue', {}, 'a-staff-0'), e => e.code === 'permission-denied');
+  const issued = await call('issue');
+  assert.equal(calls,0);
+  assert.equal((await call('status',{ticketId:issued.ticketId})).status,'pending');
+  assert.equal((await call('status',{ticketId:issued.ticketId,resumeIssued:true})).status,'issued');
+  assert.equal(calls,0);
+  const inFlight = call('generate',{ticketId:issued.ticketId});
+  await providerStarted;
+  try {
+    assert.equal((await call('status',{ticketId:issued.ticketId,resumeIssued:true})).status,'pending');
+    assert.equal((await call('generate',{ticketId:issued.ticketId})).status,'pending');
+  } finally {
+    release();
+  }
+  const generated = await inFlight;
+  assert.equal(generated.status,'completed');
+  assert.deepEqual(generated.result.ingredients, [{itemId:'item-1',quantity:1.001,unit:'kg'}]);
+  assert.deepEqual(await call('status',{ticketId:issued.ticketId}),generated);
+  assert.deepEqual(await call('generate',{ticketId:issued.ticketId}),generated);
+  assert.equal(calls,1);
+  assert.equal((await f.q.inspectDailyQuota({auth:f.auth('owner-a'),expected})).remaining,19);
+
+  items = [];
+  const empty = await call('issue',{menuName:'Another Dish'});
+  const emptyResult = await call('generate',{menuName:'Another Dish',ticketId:empty.ticketId});
+  assert.equal(emptyResult.status,'completed');
+  assert.deepEqual(emptyResult.result.ingredients,[]);
+  assert.deepEqual(emptyResult.result.missingIngredients,[{name:'Ingredient',quantity:1001,unit:'g'}]);
+  assert.deepEqual(await call('status',{menuName:'Another Dish',ticketId:empty.ticketId}),emptyResult);
+  assert.equal(calls,2);
+  assert.equal((await f.q.inspectDailyQuota({auth:f.auth('owner-a'),expected})).remaining,18);
+});
+
+
+test('Smart Menu accepts all-missing but rejects empty configuration', () => {
+  const assert = require('node:assert/strict');
+  const {
+    smartMenuContext,
+    validateSmartMenuOutput,
+  } = require('../src/secure-groq-handler.js');
+
+  const context = smartMenuContext({
+    cafeId: 'cafe',
+    menuName: 'Croissant',
+    inventory: [{
+      cafeId: 'cafe',
+      itemId: 'potato',
+      name: 'Potato',
+      unit: 'kg',
+    }],
+  });
+
+  const matched = validateSmartMenuOutput({
+    ingredients: [
+      {name: 'Flour', quantity: 60, unit: 'g'},
+      {name: 'Butter', quantity: 30, unit: 'g'},
+    ],
+  }, context);
+
+  assert.deepEqual(matched.ingredients, []);
+  assert.equal(matched.missingIngredients.length, 2);
+
+  assert.throws(() => validateSmartMenuOutput({
+    ingredients: [],
+  }, context));
+});

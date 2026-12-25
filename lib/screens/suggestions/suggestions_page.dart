@@ -1,7 +1,6 @@
 import '../../services/business_insights_service.dart';
 import 'business_insights_page.dart';
 import '../../core/theme/app_tokens.dart';
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -20,7 +19,6 @@ import '../../widgets/suggestions/suggestion_sections.dart';
 
 import 'restock_suggestion_service.dart';
 import 'widgets_suggestions/recipe_suggestions_content.dart';
-import 'saved_recipes_page.dart' as saved_ui;
 
 class SuggestionsPage extends StatefulWidget {
   final BusinessInsightsService? businessInsightsService;
@@ -29,6 +27,8 @@ class SuggestionsPage extends StatefulWidget {
   final WorkspaceInventoryRepository? repository;
   final saved.WorkspaceSavedRecipeRepository? savedRecipesRepository;
   final SecureAiService? aiService;
+  final Future<void> Function(BuildContext, SecureAiRecipe, bool Function())?
+  addToMenu;
   final WorkspaceInventoryTransport? cookNow;
   final bool _discover;
 
@@ -40,6 +40,7 @@ class SuggestionsPage extends StatefulWidget {
     this.repository,
     this.savedRecipesRepository,
     this.aiService,
+    this.addToMenu,
   }) : _discover = false,
        cookNow = null;
 
@@ -51,6 +52,7 @@ class SuggestionsPage extends StatefulWidget {
     this.repository,
     this.savedRecipesRepository,
     this.aiService,
+    this.addToMenu,
     this.cookNow,
   }) : _discover = true;
 
@@ -63,24 +65,30 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
   final RestockSuggestionService _restockService = RestockSuggestionService();
   WorkspaceInventoryRepository? _repository;
   Stream<List<InventoryItem>>? _itemsStream;
-  StreamSubscription<void>? _savedRecipesSubscription;
-  saved.WorkspaceSavedRecipeRepository? _savedRecipesRepository;
-  saved.SavedRecipeSession? _savedRecipesSession;
-  MaterialPageRoute<void>? _savedRecipesRoute;
-  bool _openingSavedRecipes = false, _savedRecipesInvalidated = false;
-  final _archivedRecipe = ValueNotifier<String?>(null);
-  final _restoredRecipe = ValueNotifier<String?>(null);
-
   @override
   void initState() {
     super.initState();
     _configureInventory();
-    _configureSavedRecipes();
   }
 
   bool get _verified =>
       widget.workspaceSession?.canReadCached == true &&
       identical(_repository?.session, widget.workspaceSession);
+
+  saved.WorkspaceSavedRecipeRepository? get _salesRecipeRepository {
+    final repository = widget.savedRecipesRepository;
+    if (!_verified || repository == null) return null;
+    try {
+      final session = repository.currentSession();
+      if (session?.validForCachedRead == true &&
+          identical(session?.workspace, widget.workspaceSession)) {
+        return repository;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
 
   void _configureInventory() {
     final session = widget.workspaceSession;
@@ -91,125 +99,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
     _itemsStream = _verified ? _repository!.watchItems() : null;
   }
 
-  bool get _savedRecipesAvailable {
-    final workspace = widget.workspaceSession;
-    final repository = _savedRecipesRepository;
-    final session = _savedRecipesSession;
-    if (_savedRecipesInvalidated ||
-        workspace?.canReadCached != true ||
-        repository == null ||
-        session == null ||
-        !identical(repository, widget.savedRecipesRepository) ||
-        !session.validForCachedRead ||
-        !identical(session.workspace, workspace)) {
-      return false;
-    }
-    try {
-      return session.matches(repository.currentSession());
-    } catch (_) {
-      return false;
-    }
-  }
-
-  void _configureSavedRecipes() {
-    unawaited(_savedRecipesSubscription?.cancel());
-    _savedRecipesSubscription = null;
-    _savedRecipesRepository = widget.savedRecipesRepository;
-    _savedRecipesSession = null;
-    _savedRecipesInvalidated = false;
-    final repository = _savedRecipesRepository;
-    try {
-      _savedRecipesSession = repository?.currentSession();
-    } catch (_) {
-      _savedRecipesInvalidated = true;
-    }
-    if (!_savedRecipesAvailable || repository == null) {
-      _savedRecipesInvalidated = true;
-      return;
-    }
-    _savedRecipesSubscription = repository.sessionChanges.listen(
-      (_) => _invalidateSavedRecipes(repository),
-      onError: (Object _) => _invalidateSavedRecipes(repository),
-      onDone: () => _invalidateSavedRecipes(repository),
-    );
-  }
-
-  void _invalidateSavedRecipes(saved.WorkspaceSavedRecipeRepository source) {
-    if (!identical(source, _savedRecipesRepository)) return;
-    _savedRecipesInvalidated = true;
-    _closeSavedRecipesRoute();
-    if (mounted) setState(() {});
-  }
-
-  void _closeSavedRecipesRoute() {
-    final route = _savedRecipesRoute;
-    if (route == null || !route.isActive || !mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !route.isActive) return;
-      final navigator = Navigator.of(context);
-      navigator.popUntil((candidate) => candidate == route);
-      if (route.isActive) navigator.pop();
-    });
-  }
-
-  bool _savedRecipesCurrent(
-    saved.WorkspaceSavedRecipeRepository repository,
-    saved.SavedRecipeSession session,
-  ) {
-    if (!_savedRecipesAvailable ||
-        !identical(repository, _savedRecipesRepository) ||
-        !identical(session, _savedRecipesSession)) {
-      return false;
-    }
-    try {
-      return session.matches(repository.currentSession());
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> _openSavedRecipes() async {
-    if (_openingSavedRecipes) return;
-    final repository = _savedRecipesRepository;
-    final session = _savedRecipesSession;
-    if (repository == null ||
-        session == null ||
-        !_savedRecipesCurrent(repository, session)) {
-      if (repository != null) _invalidateSavedRecipes(repository);
-      return;
-    }
-    setState(() => _openingSavedRecipes = true);
-    late final MaterialPageRoute<void> route;
-    route = MaterialPageRoute<void>(
-      builder: (_) => saved_ui.SavedRecipesPage(
-        repository: repository,
-        inventoryRepository: _repository,
-        cookNow: widget.cookNow,
-        compact: widget._discover,
-        onArchived: (id) {
-          if (_savedRecipesCurrent(repository, session)) {
-            _archivedRecipe.value = id;
-            _archivedRecipe.value = null;
-          }
-        },
-        onRestored: (id) {
-          if (_savedRecipesCurrent(repository, session)) {
-            _restoredRecipe.value = id;
-            _restoredRecipe.value = null;
-          }
-        },
-      ),
-    );
-    _savedRecipesRoute = route;
-    try {
-      await Navigator.of(context).push<void>(route);
-    } finally {
-      if (identical(_savedRecipesRoute, route)) _savedRecipesRoute = null;
-      _openingSavedRecipes = false;
-      if (mounted) setState(() {});
-    }
-  }
-
   @override
   void didUpdateWidget(covariant SuggestionsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -217,24 +106,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
         !identical(oldWidget.repository, widget.repository)) {
       _configureInventory();
     }
-    if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
-        !identical(
-          oldWidget.savedRecipesRepository,
-          widget.savedRecipesRepository,
-        )) {
-      _closeSavedRecipesRoute();
-      _configureSavedRecipes();
-    } else if (!_savedRecipesAvailable && _savedRecipesRepository != null) {
-      _invalidateSavedRecipes(_savedRecipesRepository!);
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_savedRecipesSubscription?.cancel());
-    _archivedRecipe.dispose();
-    _restoredRecipe.dispose();
-    super.dispose();
   }
 
   void _retryInventory() {
@@ -250,44 +121,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
         widget._discover &&
         widget.aiService != null &&
         !widget.aiService!.isDemo;
-    final compactLibraryAction =
-        MediaQuery.sizeOf(context).width <
-        360 * (MediaQuery.textScalerOf(context).scale(14) / 14);
-    final savedRecipesAction = TextButton(
-      key: const ValueKey('discover-saved-recipes'),
-      style: widget._discover
-          ? TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: const Size.square(48),
-              textStyle: Theme.of(context).textTheme.bodySmall,
-            )
-          : null,
-      onPressed: _savedRecipesAvailable && !_openingSavedRecipes
-          ? () => _openSavedRecipes()
-          : null,
-      child: widget._discover
-          ? Tooltip(
-              message: ms ? 'Resipi Disimpan' : 'Saved Recipes',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(Icons.bookmark_outline, size: 20),
-                  const SizedBox(width: AppSpacing.xs),
-                  Flexible(child: Text(ms ? 'Disimpan' : 'Saved')),
-                ],
-              ),
-            )
-          : compactLibraryAction
-          ? Tooltip(
-              message: ms ? 'Resipi Disimpan' : 'Saved Recipes',
-              excludeFromSemantics: true,
-              child: Icon(
-                Icons.bookmark_outline,
-                semanticLabel: ms ? 'Resipi Disimpan' : 'Saved Recipes',
-              ),
-            )
-          : const Text('Saved Recipes'),
-    );
     final suggestionsHeading = Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -303,13 +136,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: savedRecipesAction,
                 ),
               ),
             ],
@@ -348,16 +174,13 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                       builder: (_) => BusinessInsightsPage(
                         service: service,
                         coordinator: widget.businessSalesCoordinator,
-                        savedRecipes: _savedRecipesAvailable
-                            ? _savedRecipesRepository
-                            : null,
+                        savedRecipes: _salesRecipeRepository,
                         inventoryItems: _itemsStream,
                       ),
                     ),
                   );
                 },
               ),
-            if (!widget._discover) savedRecipesAction,
           ],
         ),
         body: SafeArea(
@@ -422,16 +245,13 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
                     builder: (_) => BusinessInsightsPage(
                       service: service,
                       coordinator: widget.businessSalesCoordinator,
-                      savedRecipes: _savedRecipesAvailable
-                          ? _savedRecipesRepository
-                          : null,
+                      savedRecipes: _salesRecipeRepository,
                       inventoryItems: _itemsStream,
                     ),
                   ),
                 );
               },
             ),
-          if (!widget._discover) savedRecipesAction,
         ],
       ),
       body: SafeArea(
@@ -752,15 +572,11 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
             cookNow: widget.cookNow,
             resultsHeading: resultsHeading,
             restockSection: restockSection,
-            archivedRecipe: _archivedRecipe,
-            restoredRecipe: _restoredRecipe,
             workspaceSession: widget.workspaceSession,
             service: service,
             ingredients: inventory == null ? null : stock,
             hasEligibleIngredients: ingredients.isNotEmpty,
-            savedRecipes: _savedRecipesAvailable
-                ? _savedRecipesRepository
-                : null,
+            addToMenu: widget.addToMenu,
           )
         else ...[
           SuggestionSectionTitle(
@@ -791,14 +607,6 @@ class _SuggestionsPageState extends State<SuggestionsPage> {
             const SizedBox(height: 20),
             resultsHeading,
           ],
-        ],
-        if (!_savedRecipesAvailable) ...[
-          const SizedBox(height: AppSpacing.lg),
-          Text(
-            ms
-                ? 'Resipi Simpanan Bersama tidak tersedia buat masa ini.'
-                : 'Shared Saved Recipes are currently unavailable.',
-          ),
         ],
       ],
     );

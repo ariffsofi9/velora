@@ -26,6 +26,8 @@ import '../suggestions/suggestions_page.dart';
 
 class DashboardPage extends StatefulWidget {
   final SecureAiService? aiService;
+  final Future<void> Function(BuildContext, SecureAiRecipe, bool Function())?
+  addToMenu;
   final WorkspaceInventoryTransport? cookNow;
   final WorkspaceSession workspaceSession;
   final WorkspaceSavedRecipeRepository? savedRecipesRepository;
@@ -46,6 +48,7 @@ class DashboardPage extends StatefulWidget {
     super.key,
     required this.workspaceSession,
     this.aiService,
+    this.addToMenu,
     this.cookNow,
     this.savedRecipesRepository,
     this.inventoryRepository,
@@ -194,6 +197,7 @@ class _DashboardPageState extends State<DashboardPage> {
               },
               child: SuggestionsPage.discover(
                 aiService: widget.aiService,
+                addToMenu: widget.addToMenu,
                 cookNow: widget.cookNow,
                 workspaceSession: session,
                 repository: inventory,
