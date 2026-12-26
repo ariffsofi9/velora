@@ -356,4 +356,10 @@ V46-R1 is implemented within the approved Insights calendar comparison scope. Ke
 
 V46-R1.1 authorizes only the three lint braces and existing Dashboard fixture coverage. Keep all other implementation locked. The eight Markdown documents are authoritative factual references for FYP writing. Keep internal change and approval history separate from academic claims.
 
-V46 is implemented, locally qualified and locked. Synchronization requires explicit approval. Keep financial evidence-only scope locked. The eight documents are authoritative factual FYP references. Keep internal change, approval and rollback records separate from academic report prose.
+V46 is implemented, locally qualified, locked and synchronized at ba9de956. Keep financial evidence-only scope locked. The eight documents are authoritative factual FYP references. Keep internal change, approval and rollback records separate from academic report prose.
+
+## Groq Business AI integration
+
+V47 is implemented, locally qualified and locked. Preserve the Owner-only Business Insights lifecycle, deterministic Dashboard and Business Insights recommendations, workspace isolation, private cost data, shared quota and receipt-only recovery. GitHub staging, commit and push require explicit approval for this checkpoint. Preserve the excluded Wrangler cache.
+
+Use descriptive progress names and retain historical identifiers, test names, backups and commits for traceability. Use the approved specification, source and verified evidence as academic FYP references. Internal change decisions and operational history serve development traceability. Describe the final system, methodology, evaluation and limitations in academic prose.

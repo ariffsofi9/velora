@@ -339,3 +339,11 @@ V46-R1 compares consecutive Malaysia business-date labels using UTC calendar ari
 V46-R1.1 fixes three block-lint findings and adds Dashboard scenarios for forecast shortages, stock thresholds, missing or incompatible links, and archived stock. Native qualification passed.
 
 V46 provides workspace-scoped forecasts, advisory Prepare, Restock and stock-aware Promote. Financial evidence distinguishes recorded revenue and historical profit from current ingredient-cost estimates. Missing costs remain unknown and private purchase rates are Owner-only. Local English/Malay phone and tablet widget qualification passed; physical acceptance remains open.
+
+Owners with a verified online workspace can request advisory Business AI in Business Insights and check an original result after interruption. The existing Worker evaluates current-month evidence.
+
+## Groq Business AI integration
+
+Business Insights combines deterministic demand and stock evidence with optional Groq advisory generation for a verified online Owner. The Worker builds trusted workspace context, validates its output, and supports receipt-only recovery. Staff retain authorized operational access. English and Malay presentation supports Android smartphones and tablets.
+
+The integration is locally qualified and locked with 767 scoped regression passes. See [Project status](docs/PROJECT_STATUS.md) for evidence and limitations, [Specification](docs/SPEC.md) for requirements and [Roadmap](docs/ROADMAP.md) for baseline and final release gates.

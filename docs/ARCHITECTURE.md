@@ -461,10 +461,18 @@ Receipt reads are Owner-authorized and do not dispatch a mutation. Matching sour
 
 V46 reuses the V45 forecast, the existing full-batch stock plan and shared restock aggregation. Prepare keeps seven-day demand as the primary key, compares exact target-day demand on ties, then prefers a near-expiry ingredient and finally orders by menu ID. Existing Malaysia today-through-day-three expiry applies after stock is usable on the target date. No provider or backend changes.
 
-V46 ranks batch-ready candidates by seven-day forecast, target-day forecast, eligible near-expiry preference, then menu ID. The expiry window is today through day three inclusive and does not guarantee food safety. The revenue comparison currently parses date-only values as device-local midnight. An offset transition can make consecutive business dates less than 24 hours apart and suppress the comparison. V46-R1 corrects this with UTC calendar-date arithmetic.
+V46 ranks batch-ready candidates by seven-day forecast, target-day forecast, eligible near-expiry preference, then menu ID. The expiry window is today through day three inclusive and does not guarantee food safety. Before R1, the revenue comparison parsed date-only values as device-local midnight. An offset transition can make consecutive business dates less than 24 hours apart and suppress the comparison. V46-R1 corrects this with UTC calendar-date arithmetic.
 
 V46-R1 constructs UTC dates from validated YYYY-MM-DD ledger labels before calculating adjacency. The current Malaysia date remains the cutoff. This avoids device-local offset transitions without changing stored dates or coverage requirements.
 
 V46-R1.1 leaves calendar-date, forecasting, ranking and stock algorithms unchanged. Dashboard fixtures exercise the authorized menu and monthly reads and the Inventory repository archive filter before inspecting recommendation output.
 
 V46 combines deterministic Moving Average and Linear Regression with existing authorized workspace snapshots. Full-batch readiness gates Prepare. Seven-day and target-day demand precede bounded near-expiry preference and deterministic menu ID ordering. Restock aggregates shortages before subtracting usable stock and uses threshold reminders as fallback. Actual revenue comparisons use UTC calendar-date arithmetic and a Malaysia business-date cutoff.
+
+## Groq Business AI integration
+
+Flutter and Dart provide the Android interface with Kotlin-backed SQLite recovery and Shared Preferences. Firebase Auth and Firestore provide identity and workspace data. The Cloudflare Worker exposes authenticated REST operations, Groq is the sole runtime LLM provider, and Brevo supports invitations.
+
+Business Insights reuses POST /ai/promotion with issue, generate and status, resultVersion 2, month and workspace episode. The Owner preflight validates only the workspace episode fields and preserves quota-domain denials as HTTP 403. The lifecycle validates the full request, assembles trusted current-month workspace evidence and constrains and validates the Groq response against eligible candidates before atomic settlement. Generate and status bind the original ticket. Flutter atomically claims dispatch with a separate journal key and observes status for receipt recovery. Its captured account, workspace, role and generation guards discard stale responses. The Discover Smart Cache retains its independent lifecycle. Limited Offline Mode is read-only and SQLite is a recovery journal.
+
+Deterministic analytics use chronological sales observations and seven-day Moving Average and Linear Regression forecasts with eligibility checks and error metrics. Groq supplies advisory selections grounded in trusted menu, sales and stock evidence. Exact calculations and durable state changes remain in deterministic application services. The integration is locally qualified and locked.

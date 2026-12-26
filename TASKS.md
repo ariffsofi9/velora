@@ -334,7 +334,7 @@ V45A implementation and local qualification are complete. The V45A checkpoint is
 
 Keep production verification and physical Android smartphone/tablet acceptance open. Prepare schema-validated datasets for established and new F&B workspaces. Cafe is the primary quantitative case, with optional restaurant secondary validation. Keep period cancellation and reopening deferred. Retain optional V47C and controlled V47D API usage, and preserve the roadmap through V49.
 
-Qualify V46 in VS Code PowerShell using Dashboard, scoped Insights and Cook Now stock fixtures. Check general F&B cold start and English/Malay physical presentation. Cafe remains the primary quantitative FYP case, with optional restaurant secondary validation. Keep Groq UI activation and multi-menu allocation deferred.
+Historical V46 qualification plan: qualify in VS Code PowerShell using Dashboard, scoped Insights and Cook Now stock fixtures. Check general F&B cold start and English/Malay physical presentation. Cafe remains the primary quantitative FYP case, with optional restaurant secondary validation. Keep Groq UI activation and multi-menu allocation deferred.
 
 Qualify the approved UTC calendar-date comparison repair before V46 coverage closure. Add focused revenue, stock-aware promotion, fallback and bilingual phone/tablet recommendation assertions in existing fixtures. Keep GitHub synchronization, production verification and physical acceptance pending.
 
@@ -342,4 +342,10 @@ Run native V46-R1 formatting, analysis and targeted Flutter qualification. Inclu
 
 Native formatting, scoped analysis and Dashboard, Insights, Cook Now, costing visibility and expiry regressions are complete. Final local execution evidence is recorded. Use verified descriptions for FYP writing and retain internal traceability separately.
 
-V46 local qualification is complete. Obtain approval to commit and push the 13-file scope excluding the Wrangler cache. Keep production verification and physical smartphone/tablet acceptance open. Defer Groq Business AI UI activation to V47 and keep multi-menu shared-stock allocation deferred. Menu Pricing Assistance requires separate approval.
+V46 local qualification is complete. The approved V46 scope synchronized at ba9de956, excluding the Wrangler cache. Keep production verification and physical smartphone/tablet acceptance open. Groq Business AI UI activation was deferred to V47 at this checkpoint and keep multi-menu shared-stock allocation deferred. Menu Pricing Assistance requires separate approval.
+
+## Groq Business AI checkpoint follow-up
+
+- Local scoped qualification is complete. Preserve the verified Worker and Flutter evidence and obtain explicit approval for GitHub synchronization of the 15 approved modified paths. Exclude the Wrangler cache.
+- Prepare the separate native Gradle baseline APK and verify deployed Worker compatibility. Obtain separate approval for deployment if required. Capture smartphone and tablet baseline evidence before optimization or training.
+- Keep direct Business Insights reconnect, production compatibility, culinary accuracy, dataset provenance and real-data evaluation as open evidence items. Follow the [approved master plan](docs/ROADMAP.md#approved-master-plan).

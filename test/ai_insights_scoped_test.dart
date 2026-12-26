@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'platform_journal_store_test.dart'
+    show FakeTransactionalJournalEngine, store;
 import 'package:velora/screens/suggestions/business_insights_page.dart';
 import 'dart:math' as evaluation03_math;
 import 'package:velora/services/business_insights_service.dart' as forecast02b;
@@ -76,6 +81,311 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  for (final (tablet, scenario, title) in [
+    (
+      false,
+      'normal',
+      'explicit recommendation and receipt recovery on English phone',
+    ),
+    (
+      true,
+      'normal',
+      'explicit recommendation and receipt recovery on Malay tablet',
+    ),
+    (
+      false,
+      'malformed',
+      'rejects malformed advisory and observes original receipt',
+    ),
+    (false, 'quota', 'shows quota rejection without automatic retry'),
+    (
+      false,
+      'replacement',
+      'discards stale Owner response after workspace and role replacement',
+    ),
+    (false, 'insufficient', 'shows insufficient evidence without generating'),
+  ]) {
+    testWidgets('V47 $title', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = tablet
+          ? const Size(1024, 900)
+          : const Size(393, 852);
+      addTearDown(tester.view.reset);
+      final workspace = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          cafeId: 'fixture-cafe',
+          uid: 'owner',
+          ownerUid: 'owner',
+          role: CafeRole.owner,
+        ),
+      );
+      var active = workspace;
+      var malformed = scenario == 'malformed';
+      final engine = FakeTransactionalJournalEngine();
+      final calls = <String>[];
+      final ticket = List.filled(64, 'a').join();
+      final generate = Completer<void>();
+      final staleResponseCancelled = Completer<void>();
+      forecast02b.BusinessInsightsService makeService(
+        WorkspaceSession workspace,
+      ) => forecast02b.BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: () => active,
+        transport: forecast02b.BusinessInsightsTransport(
+          origin: Uri.https('fixture.invalid'),
+          freshToken: () async => 'synthetic',
+          requireCurrent: () {},
+          client: MockClient.streaming((request, body) async {
+            final data =
+                jsonDecode(await body.bytesToString()) as Map<String, dynamic>;
+            final month = data['month'];
+            final response = <String, Object?>{
+              'schemaVersion': 1,
+              'cafeId': workspace.cafeId,
+              'month': month,
+            };
+            if (request.url.path == '/ai/promotion') {
+              final action = data['action'] as String;
+              calls.add(action);
+              expect(data['resultVersion'], 2);
+              expect(
+                data['expectedMembershipGeneration'],
+                workspace.membershipGeneration,
+              );
+              if (action == 'issue') {
+                if (scenario == 'insufficient') {
+                  response['status'] = 'insufficient-data';
+                } else {
+                  response.addAll({'status': 'issued', 'ticketId': ticket});
+                }
+              } else {
+                expect(data['ticketId'], ticket);
+                if (action == 'generate') {
+                  await generate.future;
+                  if (scenario == 'quota') {
+                    return http.StreamedResponse(
+                      Stream.value(
+                        utf8.encode('{"error":"resource-exhausted"}'),
+                      ),
+                      429,
+                      headers: {'content-type': 'application/json'},
+                    );
+                  }
+                  response['status'] = 'pending';
+                }
+                if (action == 'status' || scenario == 'replacement') {
+                  if (scenario == 'quota') {
+                    response['status'] = 'unavailable';
+                  } else {
+                    response.addAll({
+                      'status': 'completed',
+                      'result': {
+                        'schemaVersion': 2,
+                        'cafeId': workspace.cafeId,
+                        'month': month,
+                        'provider': 'groq',
+                        'recordedDays': 3,
+                        'recommendations': [
+                          {
+                            'category': 'prepare',
+                            'menuId': 'menu-1',
+                            'menuName': 'Fixture stew',
+                            'menuVersion': 1,
+                            'recordedQuantity': 10,
+                            'recordedRevenueSen': 5000,
+                            'servings': malformed ? -1 : 2,
+                            'shortages': [],
+                          },
+                        ],
+                      },
+                    });
+                  }
+                }
+              }
+            } else {
+              expect(request.url.path, '/business-insights/read');
+              response.addAll({
+                'coverage': {
+                  'salesComplete': true,
+                  'movementsComplete': true,
+                  'receiptsComplete': true,
+                  'unmatchedRecipeMovements': 0,
+                },
+                'sales': {
+                  'totals': {},
+                  'daily': [],
+                  'bestSelling': [],
+                  'slowMoving': [],
+                },
+                'salesHistory': [],
+                'inventory': {'items': []},
+              });
+            }
+            final bytes = utf8.encode(jsonEncode(response));
+            Stream<List<int>> responseBody = Stream.value(bytes);
+            if (scenario == 'replacement' && data['action'] == 'generate') {
+              // Keep await-for cancellation on the widget test's fake clock.
+              final stream = StreamController<List<int>>(
+                onCancel: () async {
+                  staleResponseCancelled.complete();
+                },
+              );
+              stream.add(bytes);
+              unawaited(stream.close());
+              responseBody = stream.stream;
+            }
+            return http.StreamedResponse(
+              responseBody,
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        ),
+      );
+      final service = makeService(workspace);
+      final coordinator = forecast02b.BusinessSalesCoordinator(
+        service: service,
+        journal: forecast02b.BusinessSalesJournal(
+          store: store(engine),
+          projectId: 'fixture',
+          workspace: workspace,
+        ),
+      );
+      Widget page({forecast02b.BusinessSalesCoordinator? replacement}) =>
+          MaterialApp(
+            locale: Locale(tablet ? 'ms' : 'en'),
+            supportedLocales: const [Locale('en'), Locale('ms')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: tablet ? AppTheme.dark : AppTheme.light,
+            home: BusinessInsightsPage(
+              service: replacement?.service ?? service,
+              coordinator: replacement ?? coordinator,
+            ),
+          );
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      final button = find.widgetWithText(
+        FilledButton,
+        tablet ? 'Jana cadangan' : 'Generate recommendation',
+      );
+      await tester.tap(button);
+      await tester.pump();
+      await tester.pump();
+      if (scenario == 'insufficient') {
+        await tester.pumpAndSettle();
+        expect(calls, ['issue']);
+        expect(find.text('Insufficient qualified evidence.'), findsOneWidget);
+        expect(find.text('Fixture stew'), findsNothing);
+        return;
+      }
+      expect(tester.widget<FilledButton>(button).onPressed, isNull);
+      expect(calls, ['issue', 'generate']);
+      if (scenario == 'replacement') {
+        final replacement = WorkspaceSession.fromVerified(
+          const CafeWorkspace(
+            cafeId: 'replacement-cafe',
+            uid: 'staff',
+            ownerUid: 'other-owner',
+            role: CafeRole.staff,
+          ),
+        );
+        active = replacement;
+        final replacementService = makeService(replacement);
+        final replacementCoordinator = forecast02b.BusinessSalesCoordinator(
+          service: replacementService,
+          journal: forecast02b.BusinessSalesJournal(
+            store: store(engine),
+            projectId: 'fixture',
+            workspace: replacement,
+          ),
+        );
+        await tester.pumpWidget(page(replacement: replacementCoordinator));
+        generate.complete();
+        await tester.pump();
+        expect(staleResponseCancelled.isCompleted, isTrue);
+        expect(find.text('Fixture stew'), findsNothing);
+        expect(button, findsNothing);
+        expect(calls, ['issue', 'generate']);
+        final ownerReplacement = WorkspaceSession.fromVerified(
+          const CafeWorkspace(
+            cafeId: 'replacement-cafe',
+            uid: 'other-owner',
+            ownerUid: 'other-owner',
+            role: CafeRole.owner,
+          ),
+        );
+        active = ownerReplacement;
+        final ownerService = makeService(ownerReplacement);
+        await tester.pumpWidget(
+          page(
+            replacement: forecast02b.BusinessSalesCoordinator(
+              service: ownerService,
+              journal: forecast02b.BusinessSalesJournal(
+                store: store(engine),
+                projectId: 'fixture',
+                workspace: ownerReplacement,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Check original result'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No recoverable recommendation available.'),
+          findsOneWidget,
+        );
+        expect(calls, ['issue', 'generate']);
+        return;
+      }
+      generate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Fixture stew'), findsNothing);
+      if (scenario == 'quota') {
+        expect(
+          find.text('AI quota or provider capacity unavailable.'),
+          findsOneWidget,
+        );
+        expect(find.text('Monthly overview'), findsOneWidget);
+        expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+        expect(calls, ['issue', 'generate']);
+        await tester.tap(find.text('Check original result'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No recoverable recommendation available.'),
+          findsOneWidget,
+        );
+        expect(calls, ['issue', 'generate', 'status']);
+        return;
+      }
+      await tester.tap(
+        find.text(tablet ? 'Semak keputusan asal' : 'Check original result'),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, ['issue', 'generate', 'status']);
+      if (malformed) {
+        expect(find.text('Fixture stew'), findsNothing);
+        expect(
+          find.textContaining('Recommendation unavailable.'),
+          findsOneWidget,
+        );
+        malformed = false;
+        await tester.tap(find.text('Check original result'));
+        await tester.pumpAndSettle();
+        expect(calls, ['issue', 'generate', 'status', 'status']);
+      }
+      expect(find.text('Fixture stew'), findsOneWidget);
+      workspace.suspendAuthority();
+      await tester.pumpAndSettle();
+      expect(find.text('Fixture stew'), findsNothing);
+      expect(button, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   group('V46-R1 completed calendar revenue comparison', () {
     for (final (prior, latest, today) in [
       ('2026-03-08', '2026-03-09', '2026-03-10'),

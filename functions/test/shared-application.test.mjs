@@ -2223,6 +2223,18 @@ test('canonical Insights bounds monthly sales pagination and withholds truncated
     assert.equal(response.status, 403);
   });
 
+  test('REAL promotion validates the lifecycle payload separately from the workspace episode', async () => {
+    const f = createPromotionFixture();
+    const before = f.fake.snapshot();
+    const invalid = await f.call('/ai/promotion', {...payload, unexpected: true});
+    assert.equal(invalid.status, 400);
+    assert.deepEqual(f.fake.snapshot(), before);
+    const valid = await f.call('/ai/promotion', payload);
+    assert.equal(valid.status, 200);
+    assert.equal(valid.body.status, 'insufficient-data');
+    assert.deepEqual(f.fake.snapshot(), before);
+  });
+
   test('REAL promotion: insufficient sales', async () => {
     const f = createPromotionFixture();
     const before = f.fake.snapshot();
@@ -2979,6 +2991,18 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
       ...f.payload,
       ticketId: issued.body.ticketId,
     };
+
+    const beforeStaffRequests = f.fake.snapshot();
+    for (const action of ['issue', 'generate', 'status']) {
+      const denied = await f.call(route, {
+        ...f.payload, action,
+        ...(action === 'issue' ? {} : {ticketId: issued.body.ticketId}),
+      }, {uid: 'staff'});
+      assert.equal(denied.status, 403, `Staff ${action}: ${JSON.stringify(denied.body)}`);
+      assert.deepEqual(denied.body, {error: 'permission-denied'});
+      assert.deepEqual(f.fake.snapshot(), beforeStaffRequests);
+    }
+    assert.equal(f.providerCalls.length, 0);
 
     const generated = await f.call(route, {
       ...request,

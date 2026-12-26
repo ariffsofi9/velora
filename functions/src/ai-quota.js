@@ -172,7 +172,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   const writeUsage = (tx, path, previous, next) => previous ? tx.update(path, next) : tx.create(path, next);
   const checkDigest = (ticket, digest, purpose) => {
     if (ticket.purpose !== purpose) fail('failed-precondition');
-    if (purpose === 'smart-menu' && ticket.uid !== ticket.ownerUid) {
+    if (['smart-menu', 'promotion'].includes(purpose) && ticket.uid !== ticket.ownerUid) {
       fail('permission-denied');
     }
     if (requirePayloadDigest || Object.hasOwn(ticket, 'payloadDigest') || digest !== undefined) {
@@ -191,7 +191,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     const attempt = allowRecovery => transaction(async tx => {
       const {current, records: [previousUser, previousWorkspace]} = await authority(tx, auth, expected,
         (uid, cafeId) => [userPath(uid), workspacePath(cafeId)]);
-      if (purpose === 'smart-menu' && current.uid !== current.ownerUid) {
+      if (['smart-menu', 'promotion'].includes(purpose) && current.uid !== current.ownerUid) {
         fail('permission-denied');
       }
       const time = clock(); const day = Math.floor(time / DAY);

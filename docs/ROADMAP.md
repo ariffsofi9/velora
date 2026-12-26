@@ -348,7 +348,7 @@ V43F category and costing is locally verified. Qualify the coordinated Worker/Ru
 
 V44A deterministic CSV understanding, validation and read-only preview is locally complete. V43G selective cleanup remains deferred until before an authorized live import. V44B.1 qualifies registration and ingredient links locally. Owner confirmation, mutations, durable idempotency and recovery require V44B.2.
 
-## Current Master Plan through V44A
+## Historical master plan through V44A
 
 | State | Milestone |
 |---|---|
@@ -362,7 +362,7 @@ V44A deterministic CSV understanding, validation and read-only preview is locall
 | Qualified, locked and synchronized | V45 Predictive Demand |
 | Locally qualified and locked, synchronization pending | V45A Historical Sales Dataset Import |
 | Locally qualified and locked, synchronization pending | V46 Business Decision Intelligence |
-| Pending | V47 Final AI Integration |
+| Historical pending status | V47 Final AI Integration |
 | Pending | V47A Dataset and Baseline Evaluation |
 | Pending | V47B Lightweight LLM Optimization |
 | Optional, subject to time, complexity, compatibility and resources | V47C Optional LLM Fine-tuning |
@@ -384,12 +384,31 @@ V45A historical sales import precedes V46. Option A implements shared cross-chan
 
 V45A historical sales and period boundaries are locally qualified and locked. V46 Business Decision Intelligence starts after approved GitHub synchronization. Retain V47A through V47D, V43G, V48 and V49, including final physical acceptance. For FYP evaluation, cafe is the primary quantitative case and restaurant is optional secondary coverage. Preserve the external dataset collection pause.
 
-V46 local regression passed. Final scoped qualification passed. Defer Groq Business AI UI activation to V47 and keep multi-menu allocation deferred. Preserve the sequence through V49.
+V46 local regression passed. Final scoped qualification passed. Groq Business AI UI activation was deferred to V47 at this checkpoint and keep multi-menu allocation deferred. Preserve the sequence through V49.
 
-V46 passed its scoped local regression. Final qualification passed; synchronization remains pending. Preserve V47 Groq UI activation deferral, multi-menu allocation deferral and milestones through V49.
+V46 passed its scoped local regression. Final qualification passed and synchronization completed at ba9de956. Groq UI activation was deferred to V47 at that checkpoint. Multi-menu allocation remains deferred.
 
-V46-R1 passed local qualification. Preserve V47 through V49, deferred Groq UI activation, deferred multi-menu allocation and cafe-focused quantitative evaluation.
+V46-R1 passed local qualification. Groq UI activation was deferred to V47 at the V46-R1 checkpoint. Multi-menu allocation remains deferred and cafe remains the primary quantitative case.
 
 V46-R1.1 addresses the analysis interruption and prepares remaining recommendation coverage. Keep synchronization and subsequent milestones gated on qualification. Preserve the roadmap through V49.
 
-V46 is locally qualified and locked, awaiting GitHub synchronization approval. Retain V47 Final Groq Business AI Integration, V47A Dataset and Baseline Evaluation, V47B Lightweight LLM Optimization, optional V47C, controlled V47D, V43G, V48, V49 Consolidated Gradle APK, Android physical acceptance and FYP handover. Menu Pricing Assistance is an unapproved proposal.
+V46 is locally qualified, locked and synchronized at ba9de956. Retain V47 Final Groq Business AI Integration, V47A Dataset and Baseline Evaluation, V47B Lightweight LLM Optimization, optional V47C, controlled V47D, V43G, V48, V49 Consolidated Gradle APK, Android physical acceptance and FYP handover. Menu Pricing Assistance is an unapproved proposal.
+
+## Approved Master Plan
+
+**Current progress** Final Documentation Reconciliation. Groq Business AI integration (V47) is implemented, locally qualified and locked.
+
+1. Approved GitHub Synchronization.
+2. Pre-Training Baseline Gradle APK.
+3. Deployed Worker compatibility verification and separately approved deployment if required.
+4. Smartphone and Tablet Baseline Testing.
+5. Dataset Preparation and Baseline Evaluation (V47A). Verify provenance and licensing. Preserve the dataset collection pause and the cafe-primary, restaurant-optional evaluation scope.
+6. LLM Optimization (V47B), covering prompt, context and validation refinement.
+7. Optional LLM Fine-tuning (V47C), subject to feasibility and compatibility. Fine-tuning changes model weights and must not delay final release or FYP submission.
+8. Comparative AI Evaluation (V47D) with controlled API usage.
+9. Approved Selective Firebase Cleanup (V43G).
+10. Final Security and Production Verification (V48).
+11. Final Gradle APK (V49).
+12. Physical Acceptance and FYP Handover.
+
+Keep the pre-training baseline APK separate from the final APK. Record the source commit, APK SHA256, package and version, build configuration, signing identity, Worker version and source provenance, Groq model identifier, prompt and validation configuration, controlled inputs and outputs, workspace and inventory snapshots, and smartphone and tablet evaluation evidence. The APK alone does not freeze server-side AI behavior. Reuse equivalent evaluation conditions for comparison and capture baseline evidence before optimization or training.

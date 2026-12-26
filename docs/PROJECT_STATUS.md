@@ -299,7 +299,7 @@ AI Batch 08G rotation retention and memory expiry regression passed locally. No 
 
 AI Batch 08H: expired merged-preview regression, rotation regression and memory expiry regression passed locally. Persistent ingredient identity remains open.
 
-## Current checkpoint through V44A
+## Historical checkpoint through V44A
 
 V01–V43E-C Core Development and UI/UX is the accepted baseline. AI Batches 01–09, V43F and V44A are locally verified, subject to their recorded limitations. This checkpoint authorizes a source synchronization only. Production deployment and physical acceptance for these changes remain pending.
 
@@ -333,4 +333,10 @@ V46-R1 calendar-date repair and new fixtures are implemented locally. The earlie
 
 R1 formatting passed. Static analysis stopped on three curly_braces_in_flow_control_structures findings before runtime regression. R1.1 encloses those bodies and adds four Dashboard scenarios. Post-repair local qualification passed.
 
-V46 final local qualification passed 206/206 Flutter tests. The targeted calendar (7/7) and Malay tablet (1/1) reruns resolve earlier reporter attribution and are included in the consolidated scope. Reported five-file analysis found zero issues. GitHub synchronization, physical Android acceptance and production verification remain pending.
+V46 final local qualification passed 206/206 Flutter tests. The targeted calendar (7/7) and Malay tablet (1/1) reruns resolve earlier reporter attribution and are included in the consolidated scope. Reported five-file analysis found zero issues. V46 synchronization completed at ba9de956. Physical Android acceptance and production verification remain pending.
+
+## Groq Business AI integration status
+
+V46 remains synchronized at ba9de956011eff4fd387390712979c4edb6ebc6e. Groq Business AI integration (V47) is implemented, locally qualified and locked. GitHub synchronization is pending explicit approval. The final automated record is 541/541 Worker and 226/226 Flutter, totaling 767/767 scoped tests. Worker failures, skips, cancellations and todo were zero. Scoped Dart analysis reported zero issues. All six Business AI widget cases passed. See [Progress](../PROGRESS.md) for the saved evidence and repair history.
+
+Live production compatibility and physical smartphone and tablet acceptance remain pending. Direct Business Insights network reconnect coverage has not been established. Dashboard independence has adjacent regression coverage. Journal tests cover authority suspension and resumption. Actual culinary accuracy and real-world AI performance require controlled evaluation. Dataset provenance and real-data evaluation remain pending. Fine-tuning, production deployment and APK builds have not occurred for this checkpoint. These evidence limits do not establish production defects.

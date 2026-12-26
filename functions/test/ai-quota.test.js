@@ -724,7 +724,7 @@ test('shared quota admits without a control document and fences concurrent admis
     });
   }
 
-  function request(uid = 'a-staff-0') {
+  function request(uid = 'owner-a') {
     return {
       auth: auth(uid),
       expected,
@@ -745,7 +745,7 @@ test('shared quota admits without a control document and fences concurrent admis
     };
   }
 
-  async function start(f, uid = 'a-staff-0') {
+  async function start(f, uid = 'owner-a') {
     const input = request(uid);
     const ticket = await f.q.issue(input);
     const lease = await f.q.admit({
@@ -764,6 +764,33 @@ test('shared quota admits without a control document and fences concurrent admis
       auth: auth(uid), expected,
     })).remaining;
   }
+
+  test('promotion transaction: Staff cannot issue, admit or inspect an Owner ticket', async () => {
+    const f = promotionFixture();
+    const owner = request();
+    const ticket = await f.q.issue(owner);
+    const staff = request('a-staff-0');
+    const before = structuredClone(f.store.docs);
+    await assert.rejects(f.q.issue(staff), code('permission-denied'));
+    await assert.rejects(f.q.admit({...staff, ...ticket}), code('permission-denied'));
+    await assert.rejects(f.q.inspectPromotion({...staff, ...ticket}), code('permission-denied'));
+    assert.deepEqual(f.store.docs, before);
+  });
+
+  test('promotion transaction: former Owner cannot settle or recover after canonical role change', async () => {
+    const f = promotionFixture();
+    const input = await start(f);
+    const cafe = 'cafes/a';
+    const original = cafe + '/members/owner-a';
+    const replacement = cafe + '/members/a-staff-0';
+    f.store.put(cafe, {...f.store.docs.get(cafe), ownerUid: 'a-staff-0'});
+    f.store.put(original, {...f.store.docs.get(original), role: 'staff'});
+    f.store.put(replacement, {...f.store.docs.get(replacement), role: 'owner'});
+    const before = structuredClone(f.store.docs);
+    await assert.rejects(f.q.completePromotion({...input, result: result()}), code('permission-denied'));
+    await assert.rejects(f.q.inspectPromotion(input), code('permission-denied'));
+    assert.deepEqual(f.store.docs, before);
+  });
 
   test('promotion transaction: successful atomic settlement', async () => {
     const f = promotionFixture();
@@ -983,7 +1010,7 @@ test('shared quota admits without a control document and fences concurrent admis
     const f = promotionFixture();
     const input = await start(f);
 
-    const memberPath = 'user_cafe_memberships/a-staff-0';
+    const memberPath = 'user_cafe_memberships/owner-a';
 
     f.store.put(memberPath, {
       ...f.store.docs.get(memberPath),
@@ -998,7 +1025,7 @@ test('shared quota admits without a control document and fences concurrent admis
     );
 
     assert.deepEqual(f.store.docs, before);
-    assert.equal(await remaining(f), 20);
+    assert.equal(f.store.docs.get(workspacePath).successWindowCount, 0);
   });
 
   test('promotion transaction: commit failure is atomic', async () => {

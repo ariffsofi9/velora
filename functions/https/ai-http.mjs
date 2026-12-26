@@ -99,6 +99,20 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
           throw new groq.SecureGroqError('invalid-argument');
         }
         try {
+          if (operation === 'promotion') {
+            await quota.inspectWorkspace({
+              auth,
+              expected: {
+                expectedCafeId: payload.expectedCafeId,
+                expectedMembershipGeneration: payload.expectedMembershipGeneration,
+              },
+              read: async (_tx, current) => {
+                if (current.uid !== current.ownerUid) {
+                  throw new quotaDomain.AiQuotaError('permission-denied');
+                }
+              },
+            });
+          }
           return await (operation === 'smart-menu' ? smartMenu : promotion)({
             auth,
             data: {...payload, operation: action},

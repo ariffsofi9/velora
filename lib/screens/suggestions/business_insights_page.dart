@@ -399,6 +399,157 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     );
   }
 
+  bool _recommendationBusy = false;
+  int _recommendationRequest = 0;
+  BusinessJson? _recommendationResult;
+  String? _recommendationStatus;
+
+  void _clearRecommendation() {
+    _recommendationRequest++;
+    _recommendationBusy = false;
+    _recommendationResult = null;
+    _recommendationStatus = null;
+  }
+
+  Future<void> _requestRecommendation({required bool recover}) async {
+    final coordinator = widget.coordinator;
+    final service = widget.service;
+    final workspace = service.workspace;
+    if (_recommendationBusy ||
+        coordinator == null ||
+        !identical(coordinator.service, service) ||
+        !workspace.isOwner ||
+        !workspace.isActive) {
+      return;
+    }
+    final revision = workspace.authorityRevision;
+    final request = ++_recommendationRequest;
+    bool current() =>
+        mounted &&
+        request == _recommendationRequest &&
+        identical(widget.service, service) &&
+        identical(widget.coordinator, coordinator) &&
+        workspace.isActive &&
+        workspace.isOwner &&
+        workspace.authorityRevision == revision;
+    setState(() {
+      _recommendationBusy = true;
+      _recommendationStatus = null;
+      _recommendationResult = null;
+    });
+    try {
+      final response = await coordinator.businessRecommendation(
+        recover: recover,
+        requirePage: () {
+          if (!current()) throw const BusinessInsightsFailure('session');
+        },
+      );
+      if (!current()) return;
+      setState(() {
+        _recommendationStatus = response['status'] as String;
+        final result = response['result'];
+        _recommendationResult = result == null ? null : businessObject(result);
+      });
+    } on BusinessInsightsFailure catch (failure) {
+      if (!current()) return;
+      setState(
+        () => _recommendationStatus = failure.code == 'resource-exhausted'
+            ? 'quota'
+            : failure.outcomeUnknown || failure.code == 'pending-operation'
+            ? 'pending'
+            : 'failed',
+      );
+    } catch (_) {
+      if (current()) setState(() => _recommendationStatus = 'failed');
+    } finally {
+      if (current()) setState(() => _recommendationBusy = false);
+    }
+  }
+
+  Widget _businessRecommendationSection() {
+    final status = _recommendationStatus;
+    final result = _recommendationResult;
+    return _section(_label('AI business recommendations', 'Cadangan perniagaan AI'), [
+      Text(
+        _label(
+          'Advisory only. Uses qualified current-month sales and stock evidence.',
+          'Panduan sahaja. Menggunakan bukti jualan dan stok bulan semasa yang layak.',
+        ),
+      ),
+      if (_recommendationBusy) const LinearProgressIndicator(),
+      if (status != null && status != 'completed')
+        Text(switch (status) {
+          'pending' => _label(
+            'Outcome pending. Check the original result.',
+            'Hasil belum pasti. Semak keputusan asal.',
+          ),
+          'insufficient-data' => _label(
+            'Insufficient qualified evidence.',
+            'Bukti yang layak tidak mencukupi.',
+          ),
+          'quota' => _label(
+            'AI quota or provider capacity unavailable.',
+            'Kuota AI atau kapasiti penyedia tidak tersedia.',
+          ),
+          'unavailable' => _label(
+            'No recoverable recommendation available.',
+            'Tiada cadangan yang boleh dipulihkan.',
+          ),
+          _ => _label(
+            'Recommendation unavailable. Check the original result if a request was sent.',
+            'Cadangan tidak tersedia. Semak keputusan asal jika permintaan telah dihantar.',
+          ),
+        }),
+      if (result != null) ...[
+        Text(
+          _label(
+            "Evidence: ${result['month']} ? ${result['recordedDays']} recorded sales days",
+            "Bukti: ${result['month']} ? ${result['recordedDays']} hari jualan direkodkan",
+          ),
+        ),
+        for (final row in _rows(result['recommendations']))
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(row['menuName'] as String),
+            subtitle: Text(switch (row['category']) {
+              'prepare' => _label(
+                "Review preparation for ${row['servings']} servings.",
+                "Semak penyediaan untuk ${row['servings']} hidangan.",
+              ),
+              'promote' => _label(
+                "Consider promoting this menu. Recorded sales: ${row['recordedQuantity']} servings.",
+                "Pertimbangkan promosi menu ini. Jualan direkodkan: ${row['recordedQuantity']} hidangan.",
+              ),
+              _ => _label(
+                "Review ingredient shortages for ${row['servings']} servings.",
+                "Semak kekurangan bahan untuk ${row['servings']} hidangan.",
+              ),
+            }),
+          ),
+      ],
+      Wrap(
+        spacing: 8,
+        children: [
+          FilledButton(
+            onPressed: _recommendationBusy || status == 'pending'
+                ? null
+                : () => _requestRecommendation(recover: false),
+            child: Text(_label('Generate recommendation', 'Jana cadangan')),
+          ),
+          TextButton(
+            onPressed: _recommendationBusy
+                ? null
+                : () => _requestRecommendation(recover: true),
+            child: Text(
+              _label('Check original result', 'Semak keputusan asal'),
+            ),
+          ),
+        ],
+      ),
+    ]);
+  }
+
   bool _loading = false;
   bool _failed = false;
   int _request = 0;
@@ -427,6 +578,10 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   void didUpdateWidget(covariant BusinessInsightsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
 
+    if (!identical(oldWidget.coordinator, widget.coordinator) ||
+        !identical(oldWidget.service, widget.service)) {
+      _clearRecommendation();
+    }
     if (!identical(oldWidget.service, widget.service)) {
       oldWidget.service.workspace.removeListener(_authorityChanged);
 
@@ -453,6 +608,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     _request++;
 
     setState(() {
+      _clearRecommendation();
       _data = null;
       _loading = false;
       _failed = false;
@@ -1268,6 +1424,9 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                       const AlwaysScrollableScrollPhysics(),
                                   padding: const EdgeInsets.all(16),
                                   children: [
+                                    if (workspace.isOwner &&
+                                        widget.coordinator != null)
+                                      _businessRecommendationSection(),
                                     if (widget.initialSection == null) ...[
                                       ..._salesSections(data),
                                       _inventorySection(data),
