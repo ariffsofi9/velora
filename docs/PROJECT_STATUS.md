@@ -560,4 +560,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+Local REAL Worker candidate qualification passed at `27a5c0806ffd3730c0d966615dd6e67025554d50`. Worker 75 remains at 100% on deployment `ccc5a841-25fe-468a-acf6-db204c4bcdf9`. The 884 previously reported regression passes were retained. Live recovery and Android physical acceptance remain pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

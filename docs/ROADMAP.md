@@ -676,4 +676,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+The existing 12-milestone plan now records the Worker bundle qualification step as complete. Separate approval gates remain for upload, promotion and Android build, followed by live recovery and device acceptance.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

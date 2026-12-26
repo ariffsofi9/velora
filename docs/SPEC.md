@@ -698,4 +698,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+For the qualified release candidate, authenticated status-only recovery uses the original ticket and does not dispatch generation or settle additional quota. Final account authorization, workspace isolation and receipt ownership continue to apply. Live verification remains pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

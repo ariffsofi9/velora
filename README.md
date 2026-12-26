@@ -567,4 +567,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+The synchronized Smart Menu recovery changes have a locally qualified REAL Worker bundle. Production still serves Worker 75. An Android build containing ticket retention and physical acceptance of the recovery flow remain pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

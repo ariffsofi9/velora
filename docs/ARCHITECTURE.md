@@ -699,4 +699,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+Static candidate inspection confirmed post-commit account verification and outcome reporting (`lookup-failed`, `lookup-deadline`, `account-rejected`, `token-rejected`, `verified`). The client ticket retention change belongs to the Android source. The original incident's account-check outcome and discarded-ticket recoverability remain unknown.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

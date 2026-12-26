@@ -604,4 +604,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+Local Worker qualification is complete. After separate approval, upload the qualified module inactive and verify remote digest, bindings and rollback gates before promotion. Android build and phone/tablet acceptance remain pending. The original discarded ticket's recoverability remains unverified.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

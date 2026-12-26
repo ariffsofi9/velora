@@ -600,4 +600,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+Use synchronized checkpoint `27a5c0806ffd3730c0d966615dd6e67025554d50` for the qualified recovery release candidate. Upload, activation and Android build each require separate approval. Preserve Worker 75 as the verified rollback baseline.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

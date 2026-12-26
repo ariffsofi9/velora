@@ -18706,4 +18706,6 @@ ROLLBACK:
 - Restore only the relevant verified scope.
 - Never force-push or rewrite published history.
 
+GitHub main matches `27a5c0806ffd3730c0d966615dd6e67025554d50`. Wrangler 4.173.1 REAL dry-run produced `worker-entry.js` (668436 bytes, SHA256 `D8086B3A1DBBBFCBF7D973817871F85FFF7940E539C33A68426B7C4B5D6891C9`). Read-only production verification confirmed Worker 75 at 100%, module SHA256 `11C9C41AC97319B1C5A7B77177520004ADBD37E27405F9F6D2DF4CD5922AD900`. Evidence is in `%TEMP%/VELORA-Worker-Candidate-Qualification-20261227-013245-791`. Remote parity of the candidate remains an upload gate.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
