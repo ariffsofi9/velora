@@ -445,3 +445,7 @@ Keep milestone 6 open. The retained Cloudflare preflight logs provide invocation
 ### Minimal provider observability
 
 The telemetry-only backend candidate is locally qualified. Preserve the original nine frozen AI hashes and version 72. Production promotion, real provider correlation and pilot consumption require separate approval.
+
+### Qualified production telemetry release
+
+Preserve the verified telemetry release. Production provider qualification and pilot authorization remain separate gates.

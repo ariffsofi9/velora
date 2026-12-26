@@ -542,3 +542,7 @@ The frozen Worker exposes invocation logs. Discover failure-stage diagnostics ar
 ### Minimal provider observability
 
 The existing REAL HTTP composition supplies a structured console sink. At the two existing Groq transport sites, an attempt records a UUID, UTC time and digests of workspace and ticket references. Transport terminal means HTTP headers received, abort before response, or rejected transport. It is separate from output rejection, successful quota commit and status-only recovery. The structured provider helper serves Smart Menu and Business AI. The REAL Fetch adapter uses manual redirects and the generation paths make at most one explicit transport call. Client Smart Cache remains outside Worker logging.
+
+### Qualified production telemetry release
+
+The production Worker now emits the approved transport observability events. Route preflights verified routing. End-to-end provider correlation remains pending.

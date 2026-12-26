@@ -542,3 +542,7 @@ The pilot uses one outstanding generation across both workspaces. Check canonica
 ### Minimal provider observability
 
 Never log credentials, raw prompts or output, user identity, or financial and stock records. Deduplicate dispatch and terminal records by attempt reference and event category. Expect exactly one of each per observed transport invocation. A local dispatch is not proof of provider receipt. Pause on missing or inconsistent records, including an absent terminal event. Reconcile application outcome, receipt and quota before the next request. No retry or replay of uncertain generation.
+
+### Qualified production telemetry release
+
+Keep one pilot request outstanding, reconcile actual dispatch and terminal observations with receipts and quota, and stop on uncertain or missing evidence.

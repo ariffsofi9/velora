@@ -411,3 +411,7 @@ The synthetic baseline artifacts remain available for reproducible offline analy
 ### Minimal provider observability
 
 The isolated REAL Worker dry run passed. The observability candidate adds best-effort transport and lifecycle events for Discover, Smart Menu and Business AI. Runtime import, live provider qualification and independent review remain pending.
+
+### Qualified production telemetry release
+
+The telemetry Worker passed production release readback and route preflights. Live AI qualification and final acceptance remain pending.

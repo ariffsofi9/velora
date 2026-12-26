@@ -404,3 +404,7 @@ On 26 December 2026 (Malaysia), Cloudflare reported deployment 36bd8478-7bab-40a
 ### Minimal provider observability
 
 The telemetry candidate passed 12 targeted mocked backend tests and the REAL dry run with all 14 reported binding rows matching the prior dry run. Worker version 72 remains at 100%. Production attribution, log completeness and independent baseline review remain unqualified. This batch consumed zero live attempts.
+
+### Qualified production telemetry release
+
+The qualified telemetry Worker is serving production traffic. Retained targeted qualification remains 12/12.

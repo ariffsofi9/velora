@@ -441,3 +441,7 @@ First qualify retained dispatch and terminal evidence in the existing Cloudflare
 ### Minimal provider observability
 
 After separate release approval, verify the inactive module digest and complete remote runtime parity against version 72, verify active Rules and traffic, and only then consider promotion. Confirm retention, ingestion delay and required event correlation with a separately authorized in-budget pilot request. Keep one request outstanding and reconcile terminal, validation, quota and receipt. Retain the five-case, five-success initial cap and wider 12-success/16-attempt overall and four-success/six-attempt per-feature ceilings.
+
+### Qualified production telemetry release
+
+Qualify provider-event completeness with a separately authorized in-budget cohort request after workspace and runtime import gates pass. Continue independent review after pilot outputs exist.

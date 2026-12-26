@@ -515,3 +515,7 @@ Milestone 6 remains current, including provider telemetry, isolated runtime impo
 ### Minimal provider observability
 
 Milestone 6 remains in progress. Local telemetry implementation is complete. Production qualification and safe serialized execution are still within milestone 6. Preserve the remaining 12-milestone Master Plan.
+
+### Qualified production telemetry release
+
+AI Baseline Evaluation remains milestone 6 in the existing 12-milestone Master Plan. Runtime import, live provider qualification and independent review remain gated.
