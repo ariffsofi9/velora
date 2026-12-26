@@ -399,3 +399,15 @@ The 11-case external reviewer pack and matched comparison protocol are prepared.
 ## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
 
 Date-aligned synthetic cafe workbooks and CSV companions are prepared externally. Actual offline preview passed all five inputs. The alignment does not establish authenticated import, human review or live AI performance. Direct XLSX import remains a future refinement.
+
+## AI Baseline Evaluation
+
+Synthetic forecast performance was measured over 84 frozen holdout targets, and the retained bilingual matcher overlay was scored separately. Live provider behavior, runtime acceptance and human quality scoring remain open within AI Baseline Evaluation.
+
+### Remaining baseline qualification
+
+The synthetic baseline artifacts remain available for reproducible offline analysis. Runtime import, the five-case pilot and independent reviewer scores remain pending.
+
+### Minimal provider observability
+
+The isolated REAL Worker dry run passed. The observability candidate adds best-effort transport and lifecycle events for Discover, Smart Menu and Business AI. Runtime import, live provider qualification and independent review remain pending.

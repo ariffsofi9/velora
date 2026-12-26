@@ -38,6 +38,7 @@ function fixture(options = {}) {
     historyEnabled: options.historyEnabled ?? false,
     workspaceAttemptQuota: options.workspaceAttemptQuota ?? false,
     diagnose: options.diagnose,
+    observeProvider: options.observeProvider,
     transport: async (...args) => { calls++; return provider(...args); }});
   const issue = (data = {}, uid = 'a-staff-0') => handler({auth: auth(uid), data: {operation: 'issue', ...expected, ...data}});
   const generate = (ticketId, data = {}, uid = 'a-staff-0') => handler({auth: auth(uid),
@@ -3527,6 +3528,7 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   const {createSmartMenuLifecycle} = require('../src/secure-groq-handler');
   const f = fixture({workspaceAttemptQuota: true});
   let calls = 0;
+  const events = [];
   let items = [{cafeId:'a',itemId:'item-1',name:'Ingredient',unit:'kg'}];
   let release;
   let started;
@@ -3534,6 +3536,7 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   const providerRelease = new Promise(resolve => { release = resolve; });
   const run = createSmartMenuLifecycle({quota: f.q, requireAccount: async () => {},
     readTrustedInventory: async () => items,
+    observeProvider: event => events.push(event),
     getSecret: () => 'unit-test-secret-placeholder', transport: async () => {
       calls++;
       started();
@@ -3572,6 +3575,15 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   assert.deepEqual(await call('status',{menuName:'Another Dish',ticketId:empty.ticketId}),emptyResult);
   assert.equal(calls,2);
   assert.equal((await f.q.inspectDailyQuota({auth:f.auth('owner-a'),expected})).remaining,18);
+  const dispatches = events.filter(event => event.event === 'groq-dispatch-initiated');
+  const terminals = events.filter(event => event.event === 'groq-transport-terminal');
+  assert.equal(dispatches.length, 2);
+  assert.notEqual(dispatches[0].attemptRef, dispatches[1].attemptRef);
+  assert.notEqual(dispatches[0].lifecycleRef, dispatches[1].lifecycleRef);
+  assert.equal(dispatches[0].workspaceRef, dispatches[1].workspaceRef);
+  assert.deepEqual(terminals.map(event => event.attemptRef), dispatches.map(event => event.attemptRef));
+  assert.ok(events.every(event => event.feature === 'smart-menu'));
+  assert.ok(events.some(event => event.event === 'groq-status-only'));
 });
 
 
@@ -3691,4 +3703,83 @@ test('AI Batch 06C complete recipe generation contract', async () => {
   }
 
   assert.equal(f.calls(), 1);
+});
+
+test('Groq telemetry correlates transport, rejection, quota and status without exposing payloads', async () => {
+  const events = [];
+  const f = fixture({historyEnabled: true, workspaceAttemptQuota: true,
+    observeProvider: event => events.push(event)});
+  const {ticketId} = await f.issue();
+  assert.deepEqual(events, []);
+  await assert.rejects(f.generate(ticketId, {}, 'unknown-user'), code('unauthenticated'));
+  assert.deepEqual(events, []);
+
+  let request;
+  f.provider(async (url, options) => {
+    request = {url, body: options.body, redirect: options.redirect};
+    return response([{...recipe, ingredients: [{itemId: 'i1', quantity: 1, unit: 'pcs'}]}]);
+  });
+  const result = await f.generate(ticketId);
+  assert.equal(result.recipes.length, 1);
+  assert.equal(request.redirect, 'error');
+  const baseline = fixture({historyEnabled: true, workspaceAttemptQuota: true});
+  baseline.provider(async (url, options) => {
+    assert.deepEqual({url, body: options.body, redirect: options.redirect}, request);
+    return response([{...recipe, ingredients: [{itemId: 'i1', quantity: 1, unit: 'pcs'}]}]);
+  });
+  const baselineTicket = (await baseline.issue()).ticketId;
+  const baselineResult = await baseline.generate(baselineTicket);
+  assert.deepEqual({...baselineResult, ticketId}, result);
+  const recovered = await f.handler({auth: f.auth('a-staff-0'),
+    data: {...expected, operation: 'status', ticketId}});
+  assert.deepEqual(recovered.recipes, result.recipes);
+  assert.equal(f.calls(), 1);
+  assert.deepEqual(events.map(event => event.event), [
+    'groq-dispatch-initiated', 'groq-transport-terminal', 'groq-success-committed', 'groq-status-only',
+  ]);
+  const [dispatch, terminal] = events;
+  assert.equal(terminal.attemptRef, dispatch.attemptRef);
+  assert.equal(terminal.outcome, 'http-success');
+  assert.ok(terminal.durationMs >= 0);
+  assert.ok(events.every(event => event.feature === 'discover' &&
+    event.workspaceRef === dispatch.workspaceRef && event.lifecycleRef === dispatch.lifecycleRef &&
+    Number.isFinite(Date.parse(event.timestamp))));
+  assert.match(dispatch.workspaceRef, /^[a-f0-9]{64}$/);
+  assert.match(dispatch.lifecycleRef, /^[a-f0-9]{64}$/);
+  assert.deepEqual(Object.keys(dispatch).sort(),
+    ['attemptRef', 'event', 'feature', 'lifecycleRef', 'timestamp', 'workspaceRef']);
+  assert.doesNotMatch(JSON.stringify(events), new RegExp(ticketId + '|unit-test-secret|Ingredient|owner-a|item-1'));
+});
+
+for (const [label, provider, outcome, outputRejected] of [
+  ['HTTP rejection', async () => new Response('private error', {status: 429}), 'http-failure', false],
+  ['transport rejection', async () => { throw Error('private error'); }, 'transport-rejected-uncertain', false],
+  ['timeout', async () => new Promise(() => {}), 'transport-aborted-uncertain', false],
+  ['malformed output', async () => new Response('private error'), 'http-success', true],
+]) {
+  test('Groq telemetry records ' + label + ' once without committing success', async () => {
+    const events = [];
+    const f = fixture({historyEnabled: true, workspaceAttemptQuota: true,
+      timeoutMs: label === 'timeout' ? 15 : 15000, observeProvider: event => events.push(event)});
+    f.provider(provider);
+    const {ticketId} = await f.issue();
+    await assert.rejects(f.generate(ticketId), SecureGroqError);
+    assert.equal(f.calls(), 1);
+    assert.equal(events.length, outputRejected ? 3 : 2);
+    assert.equal(events[1].attemptRef, events[0].attemptRef);
+    assert.equal(events[1].outcome, outcome);
+    if (outputRejected) assert.equal(events[2].event, 'groq-output-rejected');
+    assert.doesNotMatch(JSON.stringify(events), /private error/);
+    assert.equal((await f.q.inspectDailyQuota({auth: f.auth('a-staff-0'), expected})).remaining, 20);
+  });
+}
+
+test('Groq telemetry sink failure leaves provider response and quota behavior intact', async () => {
+  const f = fixture({historyEnabled: true, workspaceAttemptQuota: true,
+    observeProvider: () => { throw Error('sink unavailable'); }});
+  f.provider(async () => response([{...recipe, ingredients: [{itemId: 'i1', quantity: 1, unit: 'pcs'}]}]));
+  const {ticketId} = await f.issue();
+  assert.equal((await f.generate(ticketId)).recipes.length, 1);
+  assert.equal(f.calls(), 1);
+  assert.equal((await f.q.inspectDailyQuota({auth: f.auth('a-staff-0'), expected})).remaining, 19);
 });

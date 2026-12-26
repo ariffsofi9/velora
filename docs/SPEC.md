@@ -530,3 +530,15 @@ Retain recognizable culinary identity regardless of UI locale, unchanged Owner-d
 ## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
 
 The aligned derivative retains 28 ingredients, four Menus and 16 links for the existing cafe, and ten ingredients, three Menus and ten links for cold start. Preserve stock and financial fields exactly. The zero and unknown cells remain calendar-only. Seven and three rows respectively remain near expiry. No baseline stock row was expired, so expiry rejection is tested with an isolated boundary case. Date-qualified inputs do not confer authorization.
+
+## AI Baseline Evaluation
+
+Compare identical chronological targets with no leakage. Report unrounded predictions, actuals, MAE, RMSE, applicable MAPE and exclusions. Count matcher TP/FP/FN only for eligible links; report abstention separately. The retained SM02 overlay gives 1 TP, 0 FP, 0 FN and 3/3 correct abstentions. This result does not measure provider semantic quality.
+
+### Remaining baseline qualification
+
+The pilot uses one outstanding generation across both workspaces. Check canonical Owner, episode, snapshot, Malaysia business date, stock, sales, cache, budget and telemetry before admission. Reconcile actual dispatch and terminal outcome, validations, receipts and quota before continuing. Stop on uncertainty, and use status-only receipt recovery. Reserve for the maximum verified dispatch count, including any transport-level retries if present.
+
+### Minimal provider observability
+
+Never log credentials, raw prompts or output, user identity, or financial and stock records. Deduplicate dispatch and terminal records by attempt reference and event category. Expect exactly one of each per observed transport invocation. A local dispatch is not proof of provider receipt. Pause on missing or inconsistent records, including an absent terminal event. Reconcile application outcome, receipt and quota before the next request. No retry or replay of uncertain generation.

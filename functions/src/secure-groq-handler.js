@@ -1,6 +1,6 @@
 'use strict';
 
-const {createHash} = require('node:crypto');
+const {createHash, randomUUID} = require('node:crypto');
 const {createAiQuota, AiQuotaError, smartMenuQuantityBase, smartMenuUnitScale} = require('./ai-quota');
 const {mutationEpisode} = require('./mutation-episode');
 const {assertResponseBytes} = require('./secure-ai-callable-contract');
@@ -11,6 +11,50 @@ const GROQ_COMPLETIONS_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const MODEL = 'openai/gpt-oss-20b';
 const MODEL_VERSION = 1;
 const digestOf = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+// Telemetry is best effort and receives only server-derived, non-secret fields.
+function observeLifecycle(sink, feature, bound) {
+  if (!sink) return undefined;
+  return (event, details) => {
+    try {
+      sink({
+        event, feature,
+        workspaceRef: digestOf(['groq-workspace', bound.expected.expectedCafeId]),
+        lifecycleRef: digestOf(['groq-lifecycle', bound.ticketId]),
+        timestamp: new Date().toISOString(),
+        ...details,
+      });
+    } catch (_) { /* logging cannot affect the generation */ }
+  };
+}
+
+async function observedProviderFetch(transport, url, options, observe) {
+  if (!observe) return transport(url, options);
+  const attemptRef = randomUUID();
+  const started = performance.now();
+  const {signal} = options;
+  let terminal = false;
+  const finish = outcome => {
+    if (terminal) return;
+    terminal = true;
+    observe('groq-transport-terminal', {
+      attemptRef, outcome, durationMs: Math.max(0, performance.now() - started),
+    });
+  };
+  const abort = () => finish('transport-aborted-uncertain');
+  signal.addEventListener('abort', abort, {once: true});
+  observe('groq-dispatch-initiated', {attemptRef});
+  try {
+    const response = await transport(url, options);
+    finish(response.ok ? 'http-success' : 'http-failure');
+    return response;
+  } catch (error) {
+    finish('transport-rejected-uncertain');
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 class ProviderOutputError extends Error {
   constructor(category = 'provider-envelope') {
     super('Recipe provider unavailable');
@@ -74,7 +118,7 @@ function inventory(documents, cafeId) {
 // No live transport or secret source is provided by default. Nothing is initialized
 // or exported from index.js. Every dependency is trusted backend wiring, not data.
 function createSecureGroqHandler({store, getAccount, transport, getSecret,
-  now = Date.now, diagnose, isProviderLimited = () => false,
+  now = Date.now, diagnose, observeProvider, isProviderLimited = () => false,
   quota = createAiQuota({store, now, requirePayloadDigest: true}), timeoutMs = 15000, historyEnabled = false, workspaceAttemptQuota = false}) {
   if (typeof getAccount !== 'function' || typeof transport !== 'function' || typeof getSecret !== 'function' ||
       !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 15000) fail('failed-precondition');
@@ -289,7 +333,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
     });
   }
 
-  async function provider(items, maxRecipes, key, businessType, mark, recentTitles, locale, classified) {
+  async function provider(items, maxRecipes, key, businessType, mark, recentTitles, locale, classified, observe) {
     const controller = new AbortController(); let timer;
     const exposed = items.map((item, index) => ({id: `i${index + 1}`, name: item.name,
       quantity: Math.min(item.quantity, 1000000),
@@ -347,13 +391,13 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
         }, timeoutMs); }),
         (async () => {
           if (controller.signal.aborted) fail('deadline-exceeded');
-          const response = await transport(GROQ_COMPLETIONS_URL, {
+          const response = await observedProviderFetch(transport, GROQ_COMPLETIONS_URL, {
             method: 'POST',
             headers: {'Content-Type': 'application/json', Authorization: `Bearer ${key}`},
             body,
             redirect: 'error',
             signal: controller.signal,
-          });
+          }, observe);
           mark('primary-response', `http-${Math.floor(response.status / 100)}xx`);
           if (!response.ok) {
             const error = new SecureGroqError(response.status === 429 ? 'resource-exhausted' : 'unavailable');
@@ -625,7 +669,12 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
 
       const input = parse(request.data, historyEnabled);
       const bound = {expected: input.expected, payloadDigest: input.payloadDigest, ticketId: input.ticketId};
-      if (input.operation === 'status') return await recoverResult(auth, input, bound);
+      const observe = observeLifecycle(observeProvider, 'discover', bound);
+      if (input.operation === 'status') {
+        const result = await recoverResult(auth, input, bound);
+        observe?.('groq-status-only');
+        return result;
+      }
       let key;
       if (input.operation === 'generate') {
         try {
@@ -711,12 +760,13 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
             throw error;
           }
           mark('primary-dispatch');
-          recipes = await provider(selected, recipeLimit, key, before.businessType, mark, recentTitles, input.locale, input.classified);
+          recipes = await provider(selected, recipeLimit, key, before.businessType, mark, recentTitles, input.locale, input.classified, observe);
         } else {
           recipes = [];
         }
       }
       catch (error) {
+        if (error instanceof ProviderOutputError) observe?.('groq-output-rejected');
         let settled;
         try {
           settled = await quota.complete({...completionFence, outcome: historyEnabled && error instanceof ProviderOutputError ?
@@ -741,6 +791,7 @@ function createSecureGroqHandler({store, getAccount, transport, getSecret,
       mark('completion');
       const completed = await quota.complete({...completionFence, outcome: 'success'});
       if (completed.state !== 'completed') fail('unavailable');
+      observe?.('groq-success-committed');
       mark('completion-account');
       await account(auth);
       mark('response-validation');
@@ -1587,7 +1638,7 @@ function validateSmartMenuOutput(output, context) {
 }
 
 async function requestGroqSmartMenu({
-  context, transport, getSecret, timeoutMs = 15000
+  context, transport, getSecret, timeoutMs = 15000, observe
 }) {
   return requestGroqStructuredResult({
     context,
@@ -1595,6 +1646,7 @@ async function requestGroqSmartMenu({
     getSecret,
     timeoutMs,
     smartMenu: true,
+    observe,
   });
 }
 
@@ -1606,7 +1658,7 @@ async function requestGroqPromotion(input) {
 }
 
 async function requestGroqStructuredResult({
-  context, transport, getSecret, timeoutMs = 15000, smartMenu = false
+  context, transport, getSecret, timeoutMs = 15000, smartMenu = false, observe
 }) {
   if (!context ||
       typeof transport !== 'function' ||
@@ -1703,8 +1755,8 @@ async function requestGroqStructuredResult({
         }, timeoutMs);
       }),
       (async () => {
-        const response = await transport(
-          GROQ_COMPLETIONS_URL,
+        const response = await observedProviderFetch(
+          transport, GROQ_COMPLETIONS_URL,
           {
             method: 'POST',
             headers: {
@@ -1714,7 +1766,8 @@ async function requestGroqStructuredResult({
             body,
             redirect: 'error',
             signal: controller.signal,
-          }
+          },
+          observe,
         );
 
         if (controller.signal.aborted) {
@@ -1836,6 +1889,7 @@ function createPromotionLifecycle({
   readTrustedMonth,
   transport,
   getSecret,
+  observeProvider,
   isProviderLimited = () => false,
   timeoutMs = 15000,
 }) {
@@ -1995,11 +2049,13 @@ function createPromotionLifecycle({
   return async function promotionLifecycle(request) {
     const input = parse(request);
     const {bound, operation} = input;
+    const observe = observeLifecycle(observeProvider, input.resultVersion === 2 ? 'business-ai' : 'promotion', bound);
 
     await requireAccount(bound.auth);
 
     if (operation === 'status') {
       const recovered = await quota.inspectPromotion(bound);
+      observe?.('groq-status-only');
 
       await requireAccount(bound.auth);
 
@@ -2100,6 +2156,7 @@ function createPromotionLifecycle({
         transport,
         getSecret: () => secret,
         timeoutMs,
+        observe,
       });
     } catch (error) {
       const outcome =
@@ -2111,6 +2168,7 @@ function createPromotionLifecycle({
               ? 'timeout'
               : 'unknown';
 
+      if (outcome === 'invalid-output') observe?.('groq-output-rejected');
       await quota.complete({
         ...claimed,
         admittedCafeId: before.cafeId,
@@ -2141,6 +2199,7 @@ function createPromotionLifecycle({
       result,
       resultVersion: input.resultVersion,
     });
+    observe?.('groq-success-committed');
 
     await requireAccount(bound.auth);
 
@@ -2166,6 +2225,7 @@ function createSmartMenuLifecycle({
   readTrustedInventory,
   transport,
   getSecret,
+  observeProvider,
   isProviderLimited = () => false,
   timeoutMs = 15000,
 }) {
@@ -2280,11 +2340,13 @@ function createSmartMenuLifecycle({
   return async function smartMenuLifecycle(request) {
     const input = parse(request);
     const {bound, operation} = input;
+    const observe = observeLifecycle(observeProvider, 'smart-menu', bound);
 
     await requireAccount(bound.auth);
 
     if (operation === 'status') {
       const recovered = await quota.inspectSmartMenu({...bound, resumeIssued: request.data.resumeIssued === true});
+      observe?.('groq-status-only');
 
       await requireAccount(bound.auth);
 
@@ -2381,6 +2443,7 @@ function createSmartMenuLifecycle({
         transport,
         getSecret: () => secret,
         timeoutMs,
+        observe,
       });
     } catch (error) {
       const outcome =
@@ -2392,6 +2455,7 @@ function createSmartMenuLifecycle({
               ? 'timeout'
               : 'unknown';
 
+      if (outcome === 'invalid-output') observe?.('groq-output-rejected');
       await quota.complete({
         ...claimed,
         admittedCafeId: before.cafeId,
@@ -2422,6 +2486,7 @@ function createSmartMenuLifecycle({
       result,
       resultVersion: input.resultVersion,
     });
+    observe?.('groq-success-committed');
 
     await requireAccount(bound.auth);
 

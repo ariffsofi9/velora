@@ -482,3 +482,36 @@ Next approval gates are independent review, date-eligible scenario planning, and
 ## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
 
 Review the 11 cases independently, qualify provider observability and stop controls, approve the isolated workspace and revalidate live dates before a controlled pilot. Custom business-exclusive images remain pending approval only. Natural naming, developer-controlled images and direct unified XLSX remain future directions. Formal baseline device testing stays cancelled and final device acceptance remains mandatory.
+
+## AI Baseline Evaluation
+
+### Completed
+
+1. Core Application & Backend Development.
+2. Production Deployment & Baseline APK.
+3. Dataset Preparation & Offline Validation.
+4. Ground Truth & Evaluation Protocol, preparation scope.
+5. Live Evaluation Dataset Alignment & Documentation.
+
+### Current
+
+6. AI Baseline Evaluation, including offline results and pending runtime, controlled provider and human review.
+
+### Upcoming
+
+7. AI Optimization & Comparative Evaluation.
+8. Unified Dataset Import Refinement.
+9. Global Menu & Ingredient Image Catalog Refinement.
+10. Final System Qualification & Cleanup.
+11. Final APK & Physical Acceptance.
+12. Final FYP Handover.
+
+Keep fine-tuning optional, real-world rights gating in place, custom business-exclusive images pending approval, verified natural names and developer-controlled mapping, and direct XLSX as future. Formal baseline device testing stays cancelled and final smartphone/tablet acceptance is mandatory.
+
+### Remaining baseline qualification
+
+Milestone 6 remains current, including provider telemetry, isolated runtime import, the gated five-case pilot and independent review. The consolidated 12-milestone sequence remains in effect.
+
+### Minimal provider observability
+
+Milestone 6 remains in progress. Local telemetry implementation is complete. Production qualification and safe serialized execution are still within milestone 6. Preserve the remaining 12-milestone Master Plan.

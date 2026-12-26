@@ -530,3 +530,15 @@ Use verified canonical Owner and workspace episode for a separately approved iso
 ## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
 
 For the reference date 2026-12-26 Asia/Kuala_Lumpur, the derivative shifts all sale and calendar dates by 286 days and stock expiries by 293 days relative to their own source reference. The closed ledger ends 2026-12-25, preserving event identities, intervals and amounts. Forecast December snapshots and current-month Business AI candidate inputs were qualified offline, with actual runtime workspace identities, coverage and receipts still gated.
+
+## AI Baseline Evaluation
+
+Frozen production forecast selection ran in an external offline harness on 12 original splits. Independent calendar-window and elapsed-day regression arithmetic matched the selected outputs. Worker invocation logs and Discover failure stages lack a complete correlated provider-attempt record across the three generation paths. A future pilot must reconcile actual dispatch and receipts before the next generation.
+
+### Remaining baseline qualification
+
+The frozen Worker exposes invocation logs. Discover failure-stage diagnostics are partial, and admission, quota and receipt state do not prove an outbound Groq attempt. The observed preflight events expose request, ray and trace identifiers without a correlated provider lifecycle. The application transport path allows at most one explicit provider fetch per generation when reached. Production stop controls still require evidence of actual dispatch and terminal outcome.
+
+### Minimal provider observability
+
+The existing REAL HTTP composition supplies a structured console sink. At the two existing Groq transport sites, an attempt records a UUID, UTC time and digests of workspace and ticket references. Transport terminal means HTTP headers received, abort before response, or rejected transport. It is separate from output rejection, successful quota commit and status-only recovery. The structured provider helper serves Smart Menu and Business AI. The REAL Fetch adapter uses manual redirects and the generation paths make at most one explicit transport call. Client Smart Cache remains outside Worker logging.

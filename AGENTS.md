@@ -433,3 +433,15 @@ Ground truth and controlled baseline pilot preparation is complete. Preserve the
 ## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
 
 Preserve the aligned synthetic derivative and original held-out evidence. The 26 December 2026 Malaysian reference is valid only for the documented offline qualification. Revalidate dates and all approval gates before live activity. Synchronize both documentation milestones in one scoped native commit after approval.
+
+## AI Baseline Evaluation
+
+AI Baseline Evaluation is the current consolidated milestone. Preserve frozen source and evidence, keep live generation at zero until ordered authorization and stop-control gates pass, and keep independent human judgments separate from synthetic metrics. Preserve the FYP policy.
+
+### Remaining baseline qualification
+
+Keep milestone 6 open. The retained Cloudflare preflight logs provide invocation identifiers but do not establish attributed outbound attempts. Require telemetry qualification and explicit Owner/workspace/import confirmation before advancing to their dependent operations.
+
+### Minimal provider observability
+
+The telemetry-only backend candidate is locally qualified. Preserve the original nine frozen AI hashes and version 72. Production promotion, real provider correlation and pilot consumption require separate approval.

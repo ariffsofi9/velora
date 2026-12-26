@@ -2966,7 +2966,8 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
     assert.deepEqual(f.fake.snapshot(), before);
   });
 
-  test('Native Business AI V2: trusted menu and sales reach Groq and recover once', async () => {
+  test('Native Business AI V2: trusted menu and sales reach Groq and recover once', async context => {
+    const logs = context.mock.method(console, 'info', () => {});
     const f = nativeFixture();
     const ids = await seedBusiness(f);
 
@@ -3073,6 +3074,16 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
     assert.equal(f.providerCalls.length, 1);
     assert.deepEqual(f.fake.snapshot(), settled);
     assert.deepEqual(protectedBusinessRecords(f), before);
+    const events = logs.mock.calls.map(call => call.arguments[0])
+      .filter(event => event?.feature === 'business-ai');
+    assert.deepEqual(events.map(event => event.event), [
+      'groq-dispatch-initiated', 'groq-transport-terminal', 'groq-success-committed', 'groq-status-only',
+    ]);
+    assert.equal(events[0].attemptRef, events[1].attemptRef);
+    assert.equal(events[1].outcome, 'http-success');
+    assert.ok(events.every(event => event.workspaceRef === events[0].workspaceRef &&
+      event.lifecycleRef === events[0].lifecycleRef));
+    assert.doesNotMatch(JSON.stringify(events), new RegExp(issued.body.ticketId));
   });
 
   test('Native Business AI V2: outsider cannot access populated context', async () => {

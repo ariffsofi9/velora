@@ -392,3 +392,15 @@ All 11 original evaluation cases were reviewed against source and retained evide
 ## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
 
 Ground-truth preparation preserves all 11 assignments and pending independent scoring. The new alignment preserves 166 positive sales and 168 calendar cells. November has 66 events and December has 100. All five CSVs passed actual offline parser and plan checks, and both workbooks passed exact readback. Four 25-observation forecast inputs produced seven-day outputs. The Business AI candidate builder returned Prepare, Promote and Restock offline. No production, authenticated import or performance evaluation occurred.
+
+## AI Baseline Evaluation
+
+AI Baseline Evaluation remains in progress. The offline native test and independent metrics passed on 84 positive targets with zero exclusions. Pooled MAE/RMSE/MAPE were 1.8214/2.2861/35.0851% naive, 1.5228/1.9494/20.0186% Moving Average, 1.1662/1.3785/17.9520% Linear Regression and 1.3726/1.9058/15.9531% production-selected. These are original synthetic outcomes. No live provider results, runtime acceptance or human scores exist.
+
+### Remaining baseline qualification
+
+On 26 December 2026 (Malaysia), Cloudflare reported deployment 36bd8478-7bab-40aa-b33e-595060873f58 at 100% on f239ccef-5cea-40d3-a883-d336855ff8f6. Provider telemetry qualification is blocked. Four retained invocation events were preflights. No evaluation workspace was authorized or imported. This batch issued zero generations and committed zero successes. Remaining production quota and independent scores are unavailable.
+
+### Minimal provider observability
+
+The telemetry candidate passed 12 targeted mocked backend tests and the REAL dry run with all 14 reported binding rows matching the prior dry run. Worker version 72 remains at 100%. Production attribution, log completeness and independent baseline review remain unqualified. This batch consumed zero live attempts.

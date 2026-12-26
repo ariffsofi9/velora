@@ -429,3 +429,15 @@ Proposed ceilings are four successes per feature, 12 overall, eight reserved, an
 ## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
 
 Synchronize the eight reviewed documents together through the prepared PowerShell handoff after approval. D01, D02, D03, SM01 and BA01 remain a conditional five-success maximum. D03's expired-stock arm is offline only. BA02 stays a cold-start withholding case, BA03 separates Staff denial and Owner review, and REL01 stays offline. Current live allocation is zero. Keep the 20-success production allowance and proposed limits of 12 total and four per feature, with 16 total attempts and six per feature.
+
+## AI Baseline Evaluation
+
+Remaining ordered approval gates within AI Baseline Evaluation: authorize the isolated accounts/workspaces, supported CSV imports and authenticated acceptance; confirm provider-attempt observability and serialized stop controls; recheck Malaysia date, quota and snapshots; authorize the conditional D01, D02, D03, SM01, BA01 pilot; obtain blinded independent reviewer judgments. Maximum five cohort successes under proposed 12 overall/four per feature and 16 total/six per feature attempt ceilings. Authorized live allocation remains zero.
+
+### Remaining baseline qualification
+
+First qualify retained dispatch and terminal evidence in the existing Cloudflare Observability view. If that evidence is unavailable, seek separate approval for minimal correlated dispatch and terminal logging. Obtain the existing Owner account reference and explicit creation or reuse and CSV import authorization for the two synthetic workspaces. Accept receipts and verify quantities, counts and historical ledger-only behavior before considering the preapproved conditional D01, D02, D03, SM01 and BA01 pilot. Collect independent scores only after real outputs exist.
+
+### Minimal provider observability
+
+After separate release approval, verify the inactive module digest and complete remote runtime parity against version 72, verify active Rules and traffic, and only then consider promotion. Confirm retention, ingestion delay and required event correlation with a separately authorized in-budget pilot request. Keep one request outstanding and reconcile terminal, validation, quota and receipt. Retain the five-case, five-success initial cap and wider 12-success/16-attempt overall and four-success/six-attempt per-feature ceilings.

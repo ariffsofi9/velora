@@ -20,7 +20,9 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
   }
   const quota = quotaDomain.createAiQuota({store, now, requirePayloadDigest: true,
     recoverOnIssue: !!realWorker, workspaceAttemptQuota: !!realWorker});
+  const observeProvider = realWorker ? event => console.info(event) : undefined;
   const handler = groq.createSecureGroqHandler({store, quota, now, transport, getSecret, isProviderLimited, timeoutMs, historyEnabled: !!realWorker, workspaceAttemptQuota: !!realWorker,
+    observeProvider,
     diagnose: realWorker ? (stage, category) => console.info({event: 'recipe-generation-failure', stage, category}) : undefined,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
   const requireAccount = async auth => {
@@ -52,7 +54,7 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
       }
   };
   const smartMenu = realWorker ? groq.createSmartMenuLifecycle({
-    quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount,
+    quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount, observeProvider,
     readTrustedInventory: ({auth, expected}) => quota.inspectWorkspace({auth, expected,
       read: async (tx, current) => {
         if (current.uid !== current.ownerUid) throw new groq.SecureGroqError('permission-denied');
@@ -62,7 +64,7 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     }),
   }) : undefined;
   const promotion = realWorker ? groq.createPromotionLifecycle({
-    quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount,
+    quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount, observeProvider,
     readTrustedMonth: async ({
       auth, expected, month, resultVersion = 1
     }) => {
