@@ -443,3 +443,11 @@ An active import offers Cancel Import and Hide. Hide leaves the same session run
 ### Dataset Import production deployment
 
 Dataset Import session controls and request-local date validation are implemented and locally qualified. Worker 74 serves the backend optimization. The corrected Android APK and device acceptance are deferred, so baseline APK 1.0.0+44 does not provide the new controls.
+
+### Consolidated AI evaluation readiness
+
+AI Baseline Evaluation is the current priority. Existing synthetic forecast and deterministic matching evidence is retained. Live Groq qualification and independent human review remain open. The baseline APK remains 1.0.0+44.
+
+### Discover retirement and Insights consolidation
+
+The third navigation destination is Insights. Sales presents authorized performance and history, Forecast shows recorded and predicted quantities, and Business AI provides Owner advisory with shared quota and original-result recovery. Current navigation no longer exposes standalone Generate Recipe. Retained APKs are unchanged.

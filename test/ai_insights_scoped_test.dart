@@ -20,7 +20,19 @@ import 'package:velora/repositories/workspace_saved_recipe_repository.dart'
     as saved;
 import 'package:velora/screens/suggestions/suggestions_page.dart';
 import 'package:velora/services/workspace_session.dart';
+import 'package:velora/services/secure_ai_service.dart'
+    show SecureAiDailyQuota, SecureAiService;
 import 'package:velora/screens/suggestions/widgets_suggestions/recipe_suggestions_content.dart';
+
+class _InsightsQuota extends Fake implements SecureAiService {
+  int reads = 0;
+  @override
+  Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session) async {
+    expect(session.isOwner, isTrue);
+    reads++;
+    return (dailyLimit: 20, remaining: 17, resetAt: null);
+  }
+}
 
 class _InventorySource implements WorkspaceInventoryDataSource {
   final Stream<List<WorkspaceInventoryDocument>> stream;
@@ -100,6 +112,11 @@ void main() {
     (false, 'quota', 'shows quota rejection without automatic retry'),
     (
       false,
+      'incomplete',
+      'withholds Sales and Forecast with incomplete coverage',
+    ),
+    (
+      false,
       'replacement',
       'discards stale Owner response after workspace and role replacement',
     ),
@@ -121,6 +138,7 @@ void main() {
       );
       var active = workspace;
       var malformed = scenario == 'malformed';
+      final quota = _InsightsQuota();
       final engine = FakeTransactionalJournalEngine();
       final calls = <String>[];
       final ticket = List.filled(64, 'a').join();
@@ -206,18 +224,19 @@ void main() {
               expect(request.url.path, '/business-insights/read');
               response.addAll({
                 'coverage': {
-                  'salesComplete': true,
+                  'salesComplete': scenario != 'incomplete',
                   'movementsComplete': true,
                   'receiptsComplete': true,
                   'unmatchedRecipeMovements': 0,
                 },
-                'sales': {
-                  'totals': {},
-                  'daily': [],
-                  'bestSelling': [],
-                  'slowMoving': [],
-                },
-                'salesHistory': [],
+                if (scenario != 'incomplete')
+                  'sales': {
+                    'totals': {},
+                    'daily': [],
+                    'bestSelling': [],
+                    'slowMoving': [],
+                  },
+                if (scenario != 'incomplete') 'salesHistory': [],
                 'inventory': {'items': []},
               });
             }
@@ -260,6 +279,8 @@ void main() {
             home: BusinessInsightsPage(
               service: replacement?.service ?? service,
               coordinator: replacement ?? coordinator,
+              mainDestination: true,
+              quotaService: quota,
             ),
           );
       await tester.pumpWidget(page());
@@ -267,6 +288,54 @@ void main() {
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
+      expect(find.text(tablet ? 'Analisis' : 'Insights'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
+      expect(find.text('Generate Recipes'), findsNothing);
+      if (scenario == 'incomplete') {
+        expect(
+          find.textContaining('Sales coverage is incomplete'),
+          findsOneWidget,
+        );
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Forecast'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Sales coverage is incomplete. Forecasts are unavailable.'),
+          findsOneWidget,
+        );
+        expect(calls, isEmpty);
+        expect(quota.reads, 0);
+        return;
+      }
+      expect(
+        find.text(tablet ? 'Ringkasan bulanan' : 'Monthly overview'),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, tablet ? 'Ramalan' : 'Forecast'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(tablet ? 'Ramalan permintaan' : 'Demand forecast'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          tablet
+              ? 'Data jualan terkini tidak mencukupi'
+              : 'Insufficient recent sales data',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.widgetWithText(
+          ChoiceChip,
+          tablet ? 'AI Perniagaan' : 'Business AI',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(find.textContaining('17/20'), findsOneWidget);
+      expect(quota.reads, 1);
       final button = find.widgetWithText(
         FilledButton,
         tablet ? 'Jana cadangan' : 'Generate recommendation',
@@ -349,7 +418,11 @@ void main() {
           find.text('AI quota or provider capacity unavailable.'),
           findsOneWidget,
         );
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Sales'));
+        await tester.pumpAndSettle();
         expect(find.text('Monthly overview'), findsOneWidget);
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Business AI'));
+        await tester.pumpAndSettle();
         expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
         expect(calls, ['issue', 'generate']);
         await tester.tap(find.text('Check original result'));

@@ -31,7 +31,7 @@ import '../../repositories/workspace_saved_recipe_repository.dart';
 
 import '../dashboard/dashboard_page.dart';
 import '../inventory/inventory_page.dart';
-import '../suggestions/suggestions_page.dart';
+import '../suggestions/business_insights_page.dart';
 import '../settings/settings_page.dart';
 import '../notifications/notifications_page.dart';
 import '../notifications/notification_service.dart';
@@ -684,7 +684,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       DashboardPage(
         businessInsightsService: _businessInsightsService,
         businessSalesCoordinator: _businessSalesCoordinator,
-        addToMenu: _workspaceMenuCoordinator == null ? null : _addAiSuggestion,
         cookNow: _cookNow,
         notifications: _notifications,
         aiService: _recipeService,
@@ -723,43 +722,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         stockAdjuster: _realInventory ?? _inventoryMutations,
         lifecycleManager: _realInventory ?? _inventoryMutations,
       ),
-      SuggestionsPage.discover(
-        addToMenu: _workspaceMenuCoordinator == null ? null : _addAiSuggestion,
-        businessInsightsService: _businessInsightsService,
-        businessSalesCoordinator: _businessSalesCoordinator,
-        aiService: _recipeService,
-        cookNow: _cookNow,
-        workspaceSession: widget.workspaceSession,
-        repository: _inventoryRepository,
-        savedRecipesRepository:
-            widget.savedRecipesRepository ?? _realSavedRecipes,
-      ),
+      if (_businessInsightsService case final service?)
+        BusinessInsightsPage(
+          service: service,
+          coordinator: _businessSalesCoordinator,
+          savedRecipes: widget.savedRecipesRepository ?? _realSavedRecipes,
+          inventoryItems: _inventoryRepository.watchItems(),
+          quotaService: _recipeService,
+          mainDestination: true,
+        )
+      else
+        Builder(
+          builder: (context) {
+            final ms = Localizations.localeOf(context).languageCode == 'ms';
+            return Scaffold(
+              key: const ValueKey('insights-unavailable'),
+              appBar: AppBar(title: Text(ms ? 'Analisis' : 'Insights')),
+              body: Center(
+                child: Text(
+                  ms ? 'Analisis tidak tersedia.' : 'Insights unavailable.',
+                ),
+              ),
+            );
+          },
+        ),
       SettingsPage(workspaceSession: widget.workspaceSession),
     ];
-  }
-
-  Future<void> _addAiSuggestion(
-    BuildContext context,
-    SecureAiRecipe recipe,
-    bool Function() isCurrent,
-  ) async {
-    final coordinator = _workspaceMenuCoordinator;
-    if (!mounted || coordinator == null) return;
-    final created = await InventoryPage.addAiSuggestion(
-      context,
-      coordinator: coordinator,
-      repository: _inventoryRepository,
-      recipe: recipe,
-      isCurrent: () =>
-          mounted &&
-          isCurrent() &&
-          identical(_workspaceMenuCoordinator, coordinator),
-    );
-    if (created &&
-        mounted &&
-        identical(_workspaceMenuCoordinator, coordinator)) {
-      _menuCreated.value++;
-    }
   }
 
   void _changePage(int index) {

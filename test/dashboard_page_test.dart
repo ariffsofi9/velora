@@ -22,9 +22,28 @@ import 'package:velora/screens/home/widgets_home/bottom_bar.dart';
 import 'package:velora/screens/home/widgets_home/recent_activity_card.dart';
 import 'package:velora/screens/notifications/notification_service.dart';
 import 'package:velora/screens/notifications/notifications_page.dart';
+import 'package:velora/screens/suggestions/business_insights_page.dart';
 import 'package:velora/screens/suggestions/suggestions_page.dart';
 import 'dashboard_test_fakes.dart';
 import 'home_saved_recipes_injection_test.dart' show E8SavedFixture, e8Session;
+
+BusinessInsightsService _shortcutInsights(WorkspaceSession session) =>
+    BusinessInsightsService(
+      workspace: session,
+      currentWorkspace: () => session,
+      transport: BusinessInsightsTransport(
+        origin: Uri.parse('https://insights.example.test'),
+        freshToken: () async => 'fixture-token',
+        requireCurrent: () {},
+        client: MockClient(
+          (_) async => http.Response(
+            '{"error":"unavailable"}',
+            503,
+            headers: {'content-type': 'application/json'},
+          ),
+        ),
+      ),
+    );
 
 class _RouteObserver extends NavigatorObserver {
   Route<dynamic>? latest;
@@ -744,12 +763,13 @@ void main() {
 
   for (final replacement in ['repository', 'workspace']) {
     testWidgets(
-      'Discover subtree closes on $replacement replacement without popping unrelated routes',
+      'Insights route closes on $replacement replacement without popping unrelated routes',
       (tester) async {
         var session = e8Session();
         final first = E8SavedFixture(session);
         final next = E8SavedFixture(session);
         var saved = first.repository;
+        var insightsService = _shortcutInsights(session);
         final source = _DiscoverInventorySource();
         var inventory = WorkspaceInventoryRepository(
           session: session,
@@ -767,6 +787,7 @@ void main() {
                   workspaceSession: session,
                   inventoryRepository: inventory,
                   savedRecipesRepository: saved,
+                  businessInsightsService: insightsService,
                   firestore: db,
                 );
               },
@@ -786,8 +807,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           tester
-              .widget<SuggestionsPage>(find.byType(SuggestionsPage))
-              .savedRecipesRepository,
+              .widget<BusinessInsightsPage>(find.byType(BusinessInsightsPage))
+              .savedRecipes,
           same(first.repository),
         );
         expect(
@@ -808,6 +829,7 @@ void main() {
             saved = next.repository;
           } else {
             session = e8Session();
+            insightsService = _shortcutInsights(session);
             inventory = WorkspaceInventoryRepository(
               session: session,
               dataSource: _DiscoverInventorySource(),
@@ -1050,52 +1072,46 @@ void main() {
     },
   );
 
-  testWidgets(
-    'AI shortcut builds Discover with the original verified context',
-    (tester) async {
-      final source = _DiscoverInventorySource();
-      final repository = WorkspaceInventoryRepository(
-        session: dashboardSession,
-        dataSource: source,
-      );
-      final observer = _RouteObserver();
-      await tester.pumpWidget(
-        app(
-          DashboardPage(
-            workspaceSession: dashboardSession,
-            inventoryRepository: repository,
-            firestore: dashboardFirestore(),
-            onCheckNotifications: () {},
-          ),
-          observer: observer,
+  testWidgets('AI shortcut opens Insights with the original verified context', (
+    tester,
+  ) async {
+    final source = _DiscoverInventorySource();
+    final repository = WorkspaceInventoryRepository(
+      session: dashboardSession,
+      dataSource: source,
+    );
+    final observer = _RouteObserver();
+    await tester.pumpWidget(
+      app(
+        DashboardPage(
+          workspaceSession: dashboardSession,
+          businessInsightsService: _shortcutInsights(dashboardSession),
+          inventoryRepository: repository,
+          firestore: dashboardFirestore(),
+          onCheckNotifications: () {},
         ),
-      );
-      await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.widgetWithText(TextButton, 'View All'),
-        150,
-      );
-      await tester.ensureVisible(find.widgetWithText(TextButton, 'View All'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'View All'));
-      await tester.pumpAndSettle();
-      final destination = tester.widget<SuggestionsPage>(
-        find.byType(SuggestionsPage),
-      );
-      expect(destination.workspaceSession, same(dashboardSession));
-      expect(destination.repository, same(repository));
-      expect(destination.aiService, isNull);
-      expect(destination.savedRecipesRepository, isNull);
-      expect(repository.collectionPath, 'cafes/dashboard-cafe/inventory');
-      expect(source.paths, [
-        'cafes/dashboard-cafe/inventory',
-        'cafes/dashboard-cafe/inventory',
-      ]);
-      expect(find.text('Restock Suggestions'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
+        observer: observer,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextButton, 'View All'),
+      150,
+    );
+    await tester.ensureVisible(find.widgetWithText(TextButton, 'View All'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'View All'));
+    await tester.pumpAndSettle();
+    final destination = tester.widget<BusinessInsightsPage>(
+      find.byType(BusinessInsightsPage),
+    );
+    expect(destination.service.workspace, same(dashboardSession));
+    expect(destination.mainDestination, isTrue);
+    expect(find.byType(SuggestionsPage), findsNothing);
+    expect(find.text('Generate Recipes'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   for (final invalidated in [false, true]) {
     testWidgets(

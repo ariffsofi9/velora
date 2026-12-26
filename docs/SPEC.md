@@ -574,3 +574,11 @@ Cancel Import requires confirmation and prevents future mutation dispatch. It ne
 ### Dataset Import production deployment
 
 Dataset Import controls and canonical request validation retain the approved contracts. Local benchmarking measured approximately 49.9% preprocessing CPU reduction and 65.0% validation-phase wall-time reduction for the tested fixture. The measurement ends at transaction entry. Production CPU behavior and physical controls require separate qualification.
+
+### Consolidated AI evaluation readiness
+
+Preserve the original cases, split, locale, snapshot and review criteria. Near-expiry prioritization stays cancelled in Discover. Retain expiry safety. Keep one outstanding pilot generation, separate the application dispatch from committed quota, and stop on missing telemetry, receipt uncertainty, authority drift or exhausted budget.
+
+### Discover retirement and Insights consolidation
+
+Insights presents Sales, Forecast and Business AI with no standalone recipe generation action. Forecast shows eligible recorded observations and seven-day estimates without fabricating missing demand. Sales retains existing history, correction, period controls and unknown costs. Advisory remains Owner-only and explicit, with status-only recovery and shared quota. Legacy client routes are retained under existing protections.

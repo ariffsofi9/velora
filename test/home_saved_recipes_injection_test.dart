@@ -27,7 +27,6 @@ import 'package:velora/screens/dashboard/dashboard_page.dart';
 import 'package:velora/screens/notifications/notifications_page.dart';
 import 'package:velora/screens/inventory/add_item/add_item_page.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
-import 'package:velora/screens/suggestions/suggestions_page.dart';
 import 'package:velora/services/mutation_recovery_service.dart';
 import 'package:velora/services/workspace_inventory_create_service.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
@@ -572,7 +571,10 @@ void main() {
     );
     final home = find.byType(DashboardPage);
     final inventory = find.byType(InventoryPage);
-    final discover = find.byType(SuggestionsPage, skipOffstage: false);
+    final insights = find.byKey(
+      const ValueKey('insights-unavailable'),
+      skipOffstage: false,
+    );
     final bar = find.byType(VeloraBottomBar);
     final shell = find.ancestor(of: bar, matching: find.byType(Scaffold));
     expect(tester.widget<Scaffold>(shell).extendBody, isFalse);
@@ -583,7 +585,7 @@ void main() {
 
     final dashboardState = tester.state(home);
     final dashboardScroll = PrimaryScrollController.of(tester.element(home));
-    expect(discover, findsNothing);
+    expect(insights, findsNothing);
     await select('Inventory');
     final inventoryState = tester.state(inventory);
     expect(
@@ -605,15 +607,13 @@ void main() {
     );
 
     await select('Insights');
-    final discoverState = tester.state(discover);
+    final insightsState = tester.state(insights);
     workspace.value = e8Session(role: CafeRole.staff);
     await tester.pumpAndSettle();
     expect(inventoryState.mounted, isFalse);
-    expect(discoverState.mounted, isFalse);
-    expect(
-      tester.widget<SuggestionsPage>(discover).workspaceSession,
-      workspace.value,
-    );
+    expect(insightsState.mounted, isFalse);
+    expect(insights, findsOneWidget);
+    expect(find.text('Generate Recipes'), findsNothing);
     expect(tester.widget<VeloraBottomBar>(bar).currentIndex, 2);
   });
 
@@ -1273,11 +1273,11 @@ void main() {
       expect(replaced.activityRepository, same(activity));
       tester.widget<VeloraBottomBar>(find.byType(VeloraBottomBar)).onTap(2);
       await tester.pumpAndSettle();
-      final discover = tester.widget<SuggestionsPage>(
-        find.byType(SuggestionsPage),
+      expect(
+        find.byKey(const ValueKey('insights-unavailable')),
+        findsOneWidget,
       );
-      expect(discover.savedRecipesRepository, same(next.repository));
-      expect(discover.workspaceSession, same(session));
+      expect(find.text('Generate Recipes'), findsNothing);
       expect(
         find.byKey(const ValueKey('discover-saved-recipes')),
         findsNothing,

@@ -477,3 +477,11 @@ Dataset Import session ownership now belongs to the existing workspace coordinat
 ### Dataset Import production deployment
 
 The qualified Dataset Import release is synchronized and deployed on Worker 74. Keep application source and the frozen AI baseline locked. AI optimization must preserve the original baseline artifacts, configuration and evaluation evidence. Keep the APK, physical acceptance, historical recovery and production CPU verification deferred.
+
+### Consolidated AI evaluation readiness
+
+Prioritize AI feature qualification and the frozen baseline before unrelated refinements. Capture the baseline before optimization. Preserve the 12-milestone Master Plan, the initial pilot limits and serialized stop controls.
+
+### Discover retirement and Insights consolidation
+
+VELORA focuses on AI-powered F&B management and decision support. Standalone Discover generation is retired from current navigation. Keep compatibility routes and historical data for retained APKs and recovery. Preserve Smart Menu, Business AI, shared quota and forecast behavior.

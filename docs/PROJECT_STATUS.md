@@ -436,3 +436,11 @@ Worker 73 recorded exceededCpu on dataset status at 23:14:39.042 MYT on 26 Decem
 ### Dataset Import production deployment
 
 Dataset Import code synchronized at `16f9c60248e483559193eb082bb076c5326e886e`. Worker 74 serves 100% under deployment `b42ca5ce-7ce6-49fd-9f64-9090189b0f2f`. Native deployment qualification passed digest, runtime, Rules and four OPTIONS checks. Authenticated production CPU verification, the corrected APK, physical acceptance and historical recovery are deferred. The 139 remaining transaction outcomes are unverified.
+
+### Consolidated AI evaluation readiness
+
+Retained offline forecast and SM02 results are unchanged. The Android Existing Cafe stock and menu paths previously passed. D01/D03 can be evaluated independently of historical sales after snapshot qualification. D02/SM01 require their original New Cafe context. BA01 remains gated and the 139 historical outcomes remain unverified. No new live generations or reviewer results in this batch.
+
+### Discover retirement and Insights consolidation
+
+Discover retirement and the three Insights sections are implemented and locally qualified. The focused widget suite passed 17/17 and scoped Dart analysis reported zero issues. Backend and Worker 74 were unchanged. The historical D01 observation was an invalid response with quota displayed at 20/20. Provider attempt and rejection cause were not verified. The original screenshot was not available for inspection in this workspace. Updated Android physical acceptance is pending.

@@ -547,3 +547,11 @@ Keep AI Baseline Evaluation within the 12-milestone plan. Preserve deferred unif
 ### Dataset Import production deployment
 
 Keep the existing 12-milestone Master Plan. AI Baseline Evaluation remains milestone 6 and incomplete. Dataset Import release evidence is retained, and deferred production CPU verification, APK build, physical acceptance and historical recovery remain open. Later optimization must preserve the frozen baseline for comparison.
+
+### Consolidated AI evaluation readiness
+
+Milestone 6 AI Baseline Evaluation remains current. Prioritize its completion, then milestone 7 AI Optimization & Comparative Evaluation. Preserve the remaining 12-milestone sequence and defer the corrected Dataset Import APK, physical acceptance, production CPU verification, unified Excel import, period detection, incremental import, DD/MM/YYYY and global image catalog refinements.
+
+### Discover retirement and Insights consolidation
+
+Cancel future Discover-specific D01, D02 and D03 evaluation within existing milestone 6. Retain Smart Menu, Business AI, forecasting, and applicable quota, cache, timing and observability evaluation. Preserve the 12 milestones and keep optimization gated on retained baseline evidence.

@@ -9,6 +9,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../services/business_insights_service.dart';
+import '../../services/secure_ai_service.dart'
+    show SecureAiService, SecureAiDailyQuota;
 
 /// Compares the most recent pair of recorded, completed business dates.
 ({String prior, String latest, int deltaSen})? completedDayRevenueChange(
@@ -59,6 +61,8 @@ class BusinessInsightsPage extends StatefulWidget {
   final WorkspaceSavedRecipeRepository? savedRecipes;
   final Stream<List<InventoryItem>>? inventoryItems;
   final BusinessInsightsSection? initialSection;
+  final bool mainDestination;
+  final SecureAiService? quotaService;
 
   const BusinessInsightsPage({
     super.key,
@@ -67,6 +71,8 @@ class BusinessInsightsPage extends StatefulWidget {
     this.savedRecipes,
     this.inventoryItems,
     this.initialSection,
+    this.mainDestination = false,
+    this.quotaService,
   });
 
   @override
@@ -79,6 +85,9 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   late DateTime _month;
   final _initialSectionKey = GlobalKey();
   bool _positionedSection = false;
+  int _selectedSection = 0;
+  SecureAiDailyQuota? _quota;
+  int _quotaRequest = 0;
 
   bool _mutationBusy = false;
 
@@ -405,6 +414,8 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   String? _recommendationStatus;
 
   void _clearRecommendation() {
+    _quotaRequest++;
+    _quota = null;
     _recommendationRequest++;
     _recommendationBusy = false;
     _recommendationResult = null;
@@ -462,9 +473,53 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     } catch (_) {
       if (current()) setState(() => _recommendationStatus = 'failed');
     } finally {
-      if (current()) setState(() => _recommendationBusy = false);
+      if (current()) {
+        setState(() => _recommendationBusy = false);
+        if (widget.mainDestination) _loadQuota();
+      }
     }
   }
+
+  Future<void> _loadQuota() async {
+    final service = widget.quotaService;
+    final workspace = widget.service.workspace;
+    final request = ++_quotaRequest;
+    if (!workspace.isActive || !workspace.isOwner || service == null) return;
+    final revision = workspace.authorityRevision;
+    final quota = await service.readDailyQuota(workspace);
+    if (mounted &&
+        request == _quotaRequest &&
+        identical(service, widget.quotaService) &&
+        identical(workspace, widget.service.workspace) &&
+        workspace.isActive &&
+        workspace.isOwner &&
+        workspace.authorityRevision == revision) {
+      setState(() => _quota = quota);
+    }
+  }
+
+  Widget _sectionSelector() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        for (final (index, label) in [
+          (0, _label('Sales', 'Jualan')),
+          (1, _label('Forecast', 'Ramalan')),
+          (2, _label('Business AI', 'AI Perniagaan')),
+        ])
+          ChoiceChip(
+            label: Text(label),
+            selected: _selectedSection == index,
+            onSelected: (_) {
+              setState(() => _selectedSection = index);
+              if (index == 2) _loadQuota();
+            },
+          ),
+      ],
+    ),
+  );
 
   Widget _businessRecommendationSection() {
     final status = _recommendationStatus;
@@ -476,6 +531,13 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
           'Panduan sahaja. Menggunakan bukti jualan dan stok bulan semasa yang layak.',
         ),
       ),
+      if (widget.mainDestination && _quota != null)
+        Text(
+          _label(
+            'Workspace AI quota: ${_quota!.remaining}/${_quota!.dailyLimit} remaining',
+            'Kuota AI ruang kerja: Baki ${_quota!.remaining}/${_quota!.dailyLimit}',
+          ),
+        ),
       if (_recommendationBusy) const LinearProgressIndicator(),
       if (status != null && status != 'completed')
         Text(switch (status) {
@@ -1040,6 +1102,15 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       );
     }
 
+    if (widget.mainDestination &&
+        _map(data['coverage'])?['salesComplete'] != true) {
+      return _notice(
+        _label(
+          'Sales coverage is incomplete. Forecasts are unavailable.',
+          'Liputan jualan tidak lengkap. Ramalan tidak tersedia.',
+        ),
+      );
+    }
     final forecasts = businessDemandForecasts(
       data,
       previousMonth: _forecastPrior,
@@ -1096,6 +1167,25 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
+                if (widget.mainDestination && forecast.historical.isNotEmpty)
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: Text(
+                      _label(
+                        'Recorded daily quantities',
+                        'Kuantiti harian direkodkan',
+                      ),
+                    ),
+                    children: [
+                      for (final entry in forecast.historical.entries)
+                        Row(
+                          children: [
+                            Expanded(child: Text(entry.key)),
+                            Text(entry.value.toStringAsFixed(0)),
+                          ],
+                        ),
+                    ],
+                  ),
                 for (final entry in forecast.daily.entries)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
@@ -1233,16 +1323,18 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             : null,
         child: _section(_label('Sales history', 'Sejarah jualan'), [
           _salesHistory(_rows(data['salesHistory'])),
-          const SizedBox(height: 16),
-          Text(
-            _label('Demand forecast', 'Ramalan permintaan'),
-            key: widget.initialSection == BusinessInsightsSection.forecast
-                ? _initialSectionKey
-                : null,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          _demandForecastSection(data),
+          if (!widget.mainDestination) ...[
+            const SizedBox(height: 16),
+            Text(
+              _label('Demand forecast', 'Ramalan permintaan'),
+              key: widget.initialSection == BusinessInsightsSection.forecast
+                  ? _initialSectionKey
+                  : null,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            _demandForecastSection(data),
+          ],
         ]),
       ),
     ];
@@ -1345,7 +1437,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_label('Business Insights', 'Analisis Perniagaan')),
+        title: Text(
+          widget.mainDestination
+              ? _label('Insights', 'Analisis')
+              : _label('Business Insights', 'Analisis Perniagaan'),
+        ),
         actions: [
           IconButton(
             tooltip: _label('Refresh', 'Muat semula'),
@@ -1373,8 +1469,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                   constraints: const BoxConstraints(maxWidth: 1100),
                   child: Column(
                     children: [
-                      _monthSelector(),
-                      if (widget.coordinator != null)
+                      if (widget.mainDestination) _sectionSelector(),
+                      if (!widget.mainDestination || _selectedSection != 2)
+                        _monthSelector(),
+                      if (widget.coordinator != null &&
+                          (!widget.mainDestination || _selectedSection == 0))
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
@@ -1424,21 +1523,49 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                       const AlwaysScrollableScrollPhysics(),
                                   padding: const EdgeInsets.all(16),
                                   children: [
-                                    if (workspace.isOwner &&
-                                        widget.coordinator != null)
-                                      _businessRecommendationSection(),
-                                    if (widget.initialSection == null) ...[
-                                      ..._salesSections(data),
-                                      _inventorySection(data),
-                                    ] else
-                                      Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.stretch,
-                                        children: [
-                                          ..._salesSections(data),
-                                          _inventorySection(data),
-                                        ],
-                                      ),
+                                    if (widget.mainDestination) ...[
+                                      if (_selectedSection == 0) ...[
+                                        ..._salesSections(data),
+                                        _inventorySection(data),
+                                      ] else if (_selectedSection == 1)
+                                        _section(
+                                          _label(
+                                            'Demand forecast',
+                                            'Ramalan permintaan',
+                                          ),
+                                          [_demandForecastSection(data)],
+                                        )
+                                      else if (workspace.isOwner &&
+                                          widget.coordinator != null)
+                                        _businessRecommendationSection()
+                                      else
+                                        _notice(
+                                          _label(
+                                            workspace.isOwner
+                                                ? 'Business AI is unavailable.'
+                                                : 'Business AI is available to the workspace Owner.',
+                                            workspace.isOwner
+                                                ? 'AI Perniagaan tidak tersedia.'
+                                                : 'AI Perniagaan tersedia untuk Pemilik ruang kerja.',
+                                          ),
+                                        ),
+                                    ] else ...[
+                                      if (workspace.isOwner &&
+                                          widget.coordinator != null)
+                                        _businessRecommendationSection(),
+                                      if (widget.initialSection == null) ...[
+                                        ..._salesSections(data),
+                                        _inventorySection(data),
+                                      ] else
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            ..._salesSections(data),
+                                            _inventorySection(data),
+                                          ],
+                                        ),
+                                    ],
                                   ],
                                 ),
                               ),

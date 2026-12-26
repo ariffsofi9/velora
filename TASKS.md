@@ -473,3 +473,11 @@ After separate approval, qualify the corrected Worker under production CPU limit
 ### Dataset Import production deployment
 
 Keep production CPU verification, corrected APK build, physical acceptance and receipt-only reconciliation of 139 unresolved rows deferred. Live AI Baseline Evaluation remains incomplete. Preserve frozen inputs and model configuration before any optimization or comparison.
+
+### Consolidated AI evaluation readiness
+
+Recheck Malaysia date and the original snapshots, establish authority and cache/budget conditions, and qualify real telemetry with the first explicitly authorized in-budget pilot action. Keep BA01 gated on authoritative current-month coverage after receipt-only reconciliation. Obtain independent scoring before baseline closeout and matched optimization.
+
+### Discover retirement and Insights consolidation
+
+Retain SM01 and eligible Smart Menu cases and BA01 subject to authoritative sales evidence, plus relevant quota, cache, timing, receipt and observability checks. Preserve the original D01 screenshot where held and attach it if available. Keep Discover compatibility until older APK consumers and outstanding generation receipts are retired through a separately approved release. Android acceptance and guarded synchronization remain pending.

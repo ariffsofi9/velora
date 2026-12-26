@@ -18583,3 +18583,11 @@ Local Node benchmark used the qualified 166-row CSV with synthetic menu identiti
 ### Dataset Import production deployment
 
 Native deployment evidence is in `C:/Users/23000/AppData/Local/Temp/VELORA-Dataset-Release-Prep-20261226-233015-982/evidence/Deploy-20261226-234105-879`. Worker 74 `75b5f29c-eb12-4f5e-b83c-8c34f8b730ea` serves 100% under deployment `b42ca5ce-7ce6-49fd-9f64-9090189b0f2f`. Local and remote module SHA256 `534487E02CDAEB83BFECC24FA2ADA147C1672A3234F27A37316A8239884A0904` matched. All 18 runtime bindings matched Worker 73, which remains the rollback target. Three Rules exports matched the qualified digest `F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D`. Four route preflights returned HTTP 204. Retained local results are backend 6/6, Flutter 4/4 and zero Dart analysis issues.
+
+### Consolidated AI evaluation readiness
+
+Retained statistical evaluation covers 12 chronological splits and 84 positive targets per model. Model MAE/RMSE/MAPE remain 1.8214/2.2861/35.0851% naive, 1.5228/1.9494/20.0186% Moving Average, 1.1662/1.3785/17.9520% Linear Regression and 1.3726/1.9058/15.9531% production selected. A read-only query of 13:59–15:47:30 UTC on 26 December 2026 returned no matching Groq event records. No provider calls or independent scoring were performed.
+
+### Discover retirement and Insights consolidation
+
+Removed the current Home Discover mount, Dashboard nested Discover fallback, and Dashboard Explore cache rendering. The existing fourth recommendation slot links to Insights, with Prepare, Promote and Restock unchanged. Existing offline forecast metrics and ground truth remain intact. Future D01 to D03 are cancelled. D01 invalid response and reported displayed quota of 20/20 are historical observations, not a measured attempt or confirmed rejection category. Focused Flutter 17/17 and analysis passed.

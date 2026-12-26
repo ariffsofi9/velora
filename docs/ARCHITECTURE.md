@@ -574,3 +574,11 @@ The workspace coordinator owns progress, error, authority revision and terminal 
 ### Dataset Import production deployment
 
 The deployed Worker uses canonical per-request manifest validation with repeated date checks reused only within the request. Module, full binding metadata and runtime configuration matched the release gates. The locally qualified Android client owns import progress in the workspace coordinator and cooperatively stops future dispatch on cancellation. The corrected client has not been released.
+
+### Consolidated AI evaluation readiness
+
+Groq produces Discover recipes, Smart Menu requirements and advisory wording. Deterministic validators resolve ingredient identity, units and quantities, enforce stock and expiry, and map photos. Forecasting and exact sales, readiness, preparation and restock calculations remain deterministic or statistical. Provider-boundary telemetry is deployed, with real dispatch and terminal correlation still pending qualification.
+
+### Discover retirement and Insights consolidation
+
+Home now hosts BusinessInsightsPage in the existing Insights tab. The page reuses sales, forecasting and advisory services. Forecast exposes a read-only map of the observations already used by the statistical model. The former Home Discover route, Dashboard fallback route and Dashboard Discover cache preview are removed. Existing Dashboard forecast and sales deep links remain. Retain dormant SuggestionsPage and recipe widgets, secure AI transport and Worker issue/generate/status/history for older APKs and existing receipt compatibility. Shared Menu, Cook Now, recipe detail and photo consumers are preserved.

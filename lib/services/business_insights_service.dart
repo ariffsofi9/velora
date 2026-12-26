@@ -1833,6 +1833,7 @@ class BusinessDemandForecast {
   final double rmse;
   final double? mape;
   final Map<String, double> daily;
+  final Map<String, double> historical;
 
   BusinessDemandForecast({
     required this.menuId,
@@ -1844,7 +1845,9 @@ class BusinessDemandForecast {
     required this.rmse,
     required this.mape,
     required Map<String, double> daily,
-  }) : daily = Map.unmodifiable(daily);
+    Map<String, double> historical = const {},
+  }) : daily = Map.unmodifiable(daily),
+       historical = Map.unmodifiable(historical);
 
   double get total => daily.values.fold<double>(0, (sum, value) => sum + value);
 }
@@ -2195,6 +2198,9 @@ List<BusinessDemandForecast> businessDemandForecasts(
           rmse: evaluation.rmse,
           mape: evaluation.mape,
           daily: daily,
+          historical: {
+            for (final point in points) _demandDate(point.day): point.quantity,
+          },
         ),
       );
     }

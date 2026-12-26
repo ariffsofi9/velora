@@ -27,7 +27,6 @@ import '../../widgets/dashboard/inventory_health_card.dart';
 import '../home/widgets_home/notification_bell.dart';
 import '../notifications/notification_service.dart';
 import '../home/widgets_home/recent_activity_card.dart';
-import '../suggestions/suggestions_page.dart';
 
 class DashboardPage extends StatefulWidget {
   final SecureAiService? aiService;
@@ -87,12 +86,9 @@ class _DashboardPageState extends State<DashboardPage> {
   List<InventoryItem>? _lastActivityInventory;
 
   late WorkspaceActivityRepository _activityRepository;
-  MaterialPageRoute<void>? _discoverRoute;
   MaterialPageRoute<void>? _businessRoute;
   Future<List<BusinessJson>>? _menus;
   Future<BusinessJson>? _previousMonth;
-  Future<({SecureAiResult result, int requested})?>? _cached;
-  String? _cacheLocale;
   bool _lastSevenDays = true;
   Future<BusinessJson>? _month;
   int? _businessRevision;
@@ -129,7 +125,6 @@ class _DashboardPageState extends State<DashboardPage> {
       oldWidget.menuChanges?.removeListener(_refreshBusiness);
       widget.menuChanges?.addListener(_refreshBusiness);
     }
-    if (oldWidget.aiService != widget.aiService) _restoreCache();
     if (!identical(oldWidget.aiService, widget.aiService) ||
         oldWidget.businessInsightsService != widget.businessInsightsService ||
         oldWidget.businessSalesCoordinator != widget.businessSalesCoordinator ||
@@ -139,13 +134,10 @@ class _DashboardPageState extends State<DashboardPage> {
           oldWidget.savedRecipesRepository,
           widget.savedRecipesRepository,
         )) {
-      final routes = [_discoverRoute, _businessRoute];
-      _discoverRoute = null;
+      final route = _businessRoute;
       _businessRoute = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        for (final route in routes) {
-          if (route?.isActive == true) route!.navigator?.removeRoute(route);
-        }
+        if (route?.isActive == true) route!.navigator?.removeRoute(route);
       });
     }
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
@@ -154,26 +146,6 @@ class _DashboardPageState extends State<DashboardPage> {
         oldWidget.firestore != widget.firestore) {
       _configure();
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final locale = Localizations.localeOf(context).languageCode == 'ms'
-        ? 'ms'
-        : 'en';
-    if (locale == _cacheLocale) return;
-    _cacheLocale = locale;
-    _restoreCache();
-  }
-
-  void _restoreCache() {
-    _cached = _cacheLocale == null
-        ? null
-        : widget.aiService?.restoreCached(
-            widget.workspaceSession,
-            locale: _cacheLocale,
-          );
   }
 
   void _businessAuthorityChanged() {
@@ -226,7 +198,6 @@ class _DashboardPageState extends State<DashboardPage> {
     _month = service?.readMonth(_businessMonth!);
     _previousMonth = null;
     _readPreviousMonth();
-    _restoreCache();
     // These reads may finish while verified inventory is still loading.
     unawaited(_menus?.then<void>((_) {}, onError: (Object _) {}));
     unawaited(_month?.then<void>((_) {}, onError: (Object _) {}));
@@ -243,7 +214,7 @@ class _DashboardPageState extends State<DashboardPage> {
     unawaited(_previousMonth?.then<void>((_) {}, onError: (Object _) {}));
   }
 
-  void _openInsights(BusinessInsightsSection section) {
+  void _openInsights([BusinessInsightsSection? section]) {
     final service = _businessService;
     if (service == null || _businessRoute?.isActive == true) return;
     final route = MaterialPageRoute<void>(
@@ -253,6 +224,8 @@ class _DashboardPageState extends State<DashboardPage> {
         savedRecipes: widget.savedRecipesRepository,
         inventoryItems: _inventoryRepository.watchItems(),
         initialSection: section,
+        mainDestination: section == null,
+        quotaService: widget.aiService,
       ),
     );
     _businessRoute = route;
@@ -266,7 +239,20 @@ class _DashboardPageState extends State<DashboardPage> {
   void _showInsights() {
     final callback = widget.onInsightsTap;
     if (callback == null) {
-      _openSuggestions(context);
+      if (!widget.workspaceSession.isActive || !_hasVerifiedInventory) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _label(
+                'Workspace access could not be verified.',
+                'Akses ruang kerja tidak dapat disahkan.',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      _openInsights();
     } else if (widget.workspaceSession.isActive) {
       callback();
     }
@@ -474,7 +460,6 @@ class _DashboardPageState extends State<DashboardPage> {
     List<BusinessJson> menus,
     List<BusinessDemandForecast> forecasts,
     BusinessJson? analytics,
-    SecureAiResult? cached,
   ) {
     final stock = {for (final item in items) item.id: item};
     final now = DateTime.now();
@@ -645,14 +630,6 @@ class _DashboardPageState extends State<DashboardPage> {
                   LowStockPolicy.attention(item) == StockAttention.lowStock,
             )
             .firstOrNull;
-    final explore = cached?.recipes.where((recipe) {
-      try {
-        final content = SavedRecipeContent.parse(recipe.toRecipeJson());
-        return recipeStockOutPlan(content, stock, DateTime.now(), 1) != null;
-      } on FormatException {
-        return false;
-      }
-    }).firstOrNull;
     final recommendations = <Widget>[
       _recommendation(
         _label('PREPARE', 'SEDIAKAN'),
@@ -706,18 +683,13 @@ class _DashboardPageState extends State<DashboardPage> {
         predictedRestock != null ? widget.onInventoryTap : _lowStockTap,
       ),
       _recommendation(
-        _label('EXPLORE', 'TEROKA'),
-        Icons.auto_awesome_outlined,
-        explore?.title,
-        explore == null
-            ? _label(
-                'Open Insights to explore recipes.',
-                'Buka Analisis untuk meneroka resipi.',
-              )
-            : _label(
-                'Cached recipe with stock for one serving.',
-                'Resipi tersimpan dengan stok untuk satu hidangan.',
-              ),
+        _label('INSIGHTS', 'ANALISIS'),
+        Icons.insights_outlined,
+        null,
+        _label(
+          'View sales, forecasts and business advice.',
+          'Lihat jualan, ramalan dan panduan perniagaan.',
+        ),
         _showInsights,
       ),
     ];
@@ -1003,58 +975,6 @@ class _DashboardPageState extends State<DashboardPage> {
       widget.workspaceSession.canReadCached &&
       identical(_inventoryRepository.session, widget.workspaceSession);
 
-  void _openSuggestions(BuildContext context) {
-    if (_discoverRoute?.isActive == true) return;
-    final session = widget.workspaceSession;
-    if (!session.isActive ||
-        !identical(_inventoryRepository.session, session)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            Localizations.localeOf(context).languageCode == 'ms'
-                ? 'Akses ruang kerja tidak dapat disahkan.'
-                : 'Workspace access could not be verified.',
-          ),
-        ),
-      );
-      return;
-    }
-    final navigator = Navigator.of(context);
-    final inventory = _inventoryRepository;
-    final savedRecipes = widget.savedRecipesRepository;
-    final libraryNavigator = GlobalKey<NavigatorState>();
-    final route = MaterialPageRoute<void>(
-      builder: (_) => NavigatorPopHandler<void>(
-        onPopWithResult: (_) => libraryNavigator.currentState?.maybePop(),
-        child: Navigator(
-          key: libraryNavigator,
-          onGenerateRoute: (_) => _DiscoverRootRoute(
-            builder: (_) => PopScope<void>(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, _) {
-                if (!didPop && navigator.mounted) navigator.pop();
-              },
-              child: SuggestionsPage.discover(
-                aiService: widget.aiService,
-                businessInsightsService: widget.businessInsightsService,
-                businessSalesCoordinator: widget.businessSalesCoordinator,
-                addToMenu: widget.addToMenu,
-                cookNow: widget.cookNow,
-                workspaceSession: session,
-                repository: inventory,
-                savedRecipesRepository: savedRecipes,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    _discoverRoute = route;
-    navigator.push<void>(route).whenComplete(() {
-      if (identical(_discoverRoute, route)) _discoverRoute = null;
-    });
-  }
-
   Widget _buildNotificationBell() {
     final service = widget.notifications;
     if (service == null ||
@@ -1122,51 +1042,46 @@ class _DashboardPageState extends State<DashboardPage> {
                 builder: (context, month) => FutureBuilder<BusinessJson>(
                   key: ObjectKey(_previousMonth),
                   future: businessCurrent ? _previousMonth : null,
-                  builder: (context, previous) => FutureBuilder(
-                    key: ObjectKey(_cached),
-                    future: _cached,
-                    builder: (context, cached) {
-                      final forecasts = month.data == null
-                          ? <BusinessDemandForecast>[]
-                          : businessDemandForecasts(
-                              month.data!,
-                              previousMonth: previous.data,
-                            );
-                      return DashboardContent(
-                        firstName:
-                            user?.uid == widget.workspaceSession.uid &&
-                                user?.emailVerified == true
-                            ? user?.displayName
-                            : null,
-                        businessIdentity: widget.workspaceSession.businessName,
-                        onWorkspaceTap: widget.onWorkspaceTap,
-                        notificationBell: _buildNotificationBell(),
-                        totalItems: items.length,
-                        activeMenus: menus.data?.length.toString() ?? '\u2014',
-                        lowStock: low,
-                        onInventoryTap: widget.onInventoryTap,
-                        onMenuTap: widget.onMenuTap ?? widget.onInventoryTap,
-                        onLowStockTap: _lowStockTap,
-                        briefing: _briefing(month, forecasts),
-                        recommendations: _recommendations(
-                          items,
-                          menus.data ?? const [],
-                          forecasts,
-                          month.data,
-                          cached.data?.result,
-                        ),
-                        businessPerformance: _performance(month, previous),
-                        recentActivity: RecentActivityCard(
-                          workspaceSession: widget.workspaceSession,
-                          activityRepository: _activityRepository,
-                          refreshRevision: _activityRefreshRevision,
-                          previewLimit: 3,
-                          dashboardDensity: true,
-                          onViewAll: widget.onActivityTap,
-                        ),
-                      );
-                    },
-                  ),
+                  builder: (context, previous) {
+                    final forecasts = month.data == null
+                        ? <BusinessDemandForecast>[]
+                        : businessDemandForecasts(
+                            month.data!,
+                            previousMonth: previous.data,
+                          );
+                    return DashboardContent(
+                      firstName:
+                          user?.uid == widget.workspaceSession.uid &&
+                              user?.emailVerified == true
+                          ? user?.displayName
+                          : null,
+                      businessIdentity: widget.workspaceSession.businessName,
+                      onWorkspaceTap: widget.onWorkspaceTap,
+                      notificationBell: _buildNotificationBell(),
+                      totalItems: items.length,
+                      activeMenus: menus.data?.length.toString() ?? '\u2014',
+                      lowStock: low,
+                      onInventoryTap: widget.onInventoryTap,
+                      onMenuTap: widget.onMenuTap ?? widget.onInventoryTap,
+                      onLowStockTap: _lowStockTap,
+                      briefing: _briefing(month, forecasts),
+                      recommendations: _recommendations(
+                        items,
+                        menus.data ?? const [],
+                        forecasts,
+                        month.data,
+                      ),
+                      businessPerformance: _performance(month, previous),
+                      recentActivity: RecentActivityCard(
+                        workspaceSession: widget.workspaceSession,
+                        activityRepository: _activityRepository,
+                        refreshRevision: _activityRefreshRevision,
+                        previewLimit: 3,
+                        dashboardDensity: true,
+                        onViewAll: widget.onActivityTap,
+                      ),
+                    );
+                  },
                 ),
               ),
             );
@@ -1333,11 +1248,4 @@ class _DashboardSkeleton extends StatelessWidget {
       );
     },
   );
-}
-
-// The nested root still offers Back to the enclosing Dashboard route.
-class _DiscoverRootRoute extends MaterialPageRoute<void> {
-  _DiscoverRootRoute({required super.builder});
-  @override
-  bool get impliesAppBarDismissal => true;
 }
