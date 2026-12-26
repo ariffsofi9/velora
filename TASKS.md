@@ -381,3 +381,43 @@ The repair checkpoint handed off read-only post-promotion verification for versi
 ## Final Production Evidence Reconciliation
 
 Production release verification and configuration freeze are complete. Obtain approval for the exact eight-document synchronization. Next development milestone is Dataset Preparation & AI Baseline Evaluation. Retain pending authenticated positive-path checks and mandatory final Android smartphone and tablet acceptance.
+
+## Dataset Requirements and Preparation
+
+### Proposed evaluation protocol for approval
+
+1. For each authorized source retain a checksum, retrieval date, license or business consent, extraction window, timezone and currency evidence, source-to-field mapping and transformation/rejection ledger. Remove customer/Staff identifiers and credentials, pseudonymize workspace and transaction identities reproducibly, keep snapshots outside production, label synthetic material, and isolate dev cases from held-out evaluation. Check duplicates, missing links, exact MYR sen, unit families, reconciled revenues and chronology before qualifying inputs.
+2. Ground truth: freeze approved ingredient identities and bilingual/catalog equivalents, required per-serving amount and unit family, batch yield, expected unmatched/ambiguous entries, inventory and expiry snapshots, sales-day coverage and expected deterministic actions. Record scenario ID, feature, input and snapshot hashes, locale, expected behavior, actual output, metric, result, config and evidence location, run timestamp, cache state, failure category and reviewer scores. Use identical cases and conditions before and after optimization. Separate development and held-out cases by menu/recipe family or time where possible.
+3. Discover: report structural-valid outputs over attempted requests, recognizable names, ingredient availability and compatibility, exact units, yield, coherent instructions, locale and photo identity. Validate evidence and safety separately. Existing Discover policy preserves expiry exclusion; near-expiry preference is not a Discover scoring requirement. For Smart Menu measure precision TP/(TP+FP), recall TP/(TP+FN) and harmonic-mean F1 on resolvable links. Unsafe automatic assignments are FP, missed resolvable links are FN; genuinely missing or ambiguous cases score separately by correct abstention/review, never as successful links. Report exact unit conversion, per-serving correctness and batch scaling separately. Report quantity reviewer tolerance only after defining acceptable recipe ranges with the reviewers. Keep Owner review.
+4. Business AI: check deterministic evidence and current readiness, exact sales and finance provenance, insufficient-data withholding, stock usability and workspace isolation. Assess Groq advice for relevance, feasibility, fidelity and bilingual clarity, not for ownership of stock, forecast or monetary values. Expiry context applies only as implemented, including V46's exact preparation-demand tie within today through day three. Use two independent bilingual/culinary reviewers where feasible, blinded to configuration, with adjudication for disagreements. Proposed scale per criterion: 0 unsafe/unsupported, 1 substantial correction, 2 usable with minor correction, 3 correct and actionable. Suggest zero accepted authority/safety or unsupported monetary violations because these are hard contracts. Use pilot agreement and dispersion to propose quality/latency thresholds for Owner approval. No experimental threshold is approved yet.
+5. Forecasts: chronological rolling origins with unseen seven-day periods, same matched observed targets for naive last value, average and regression, no future data leakage, no random split. MAE = mean absolute error; RMSE = root mean squared error; MAPE = mean absolute percentage error ?100. Report production-compatible MAPE as unavailable if any actual is zero; any supplementary nonzero-only MAPE must state its denominator. Report n, excluded/missing dates and eligible menus per origin, model and calendar coverage. Aggregate micro MAE by target count, pooled RMSE from squared errors, and compare per-menu and macro results separately. Verified zero targets can be used in offline MAE/RMSE with the evaluation calendar. No new performance results are available.
+6. Efficiency: record end-to-end timings, provider latency only when observable, attempt/rejection/timeout/capacity categories, provider calls, committed successes and quota deltas. Report Discover hit rate as eligible cache hits over eligible reads, and avoided provider calls against matched cold cases. Keep cold and warm runs separate. Observe receipt recovery without replay; separate provider activity from committed success and account for provider safeguards. The 12-hour cache is Discover-specific.
+7. Proposed schedule: qualify inputs and run deterministic/replay cases offline first; after separate approval pilot up to 12 fresh successful calls per authorized workspace window (four each for Discover, Smart Menu and Business AI, balanced across locales), leaving eight under the shared limit of 20. Record server allowance before each slot and stop earlier on provider guards, depleted quota or evidence drift. Continue in separately approved 24-hour windows with repeated matched runs where feasible. A provider attempt may occur without charging a committed success. Preserve raw outputs and reviewer records securely. Freeze baseline results before any optimization. Prompt/context refinement, deterministic validator/matcher changes, statistical forecast evaluation and LLM weight fine-tuning remain distinct. Do not tune against held-out answers.
+
+Next approval: prepare the minimum permission-cleared cafe snapshot and labeled offline evaluation fixtures from reviewed materials. Approve any actual dataset acquisition/generation, independent review plan and controlled provider run separately.
+
+## Dataset Qualification, Transformation and Ground Truth Preparation
+
+Approve an offline pilot using the synthetic English/Malay cases and one locked forecast origin first. Verify actual preview acceptance in an offline harness when approved, then review exact and bilingual matches, missing/ambiguous links, readiness and evidence withholding. Assign independent human reviewers to named culinary and advisory criteria. Obtain original title and publisher, version/source URL, usage terms or business permission, geography, currency, transaction grain and business-date evidence before admitting any conditional external data. Keep live provider evaluation, production import and training out of this milestone.
+
+## Unified Dataset Preparation and Offline Validation
+
+Use the external ground-truth checklist to obtain independent culinary, locale and advisory review before an approved controlled AI baseline pilot. Preserve held-out assignments. Require separate approval for real-world data, workspace import, live provider usage, optimization and any future XLSX, naming or catalog implementation. No owner verification or production execution was performed by the offline pilot.
+
+
+### Business-exclusive menu images - pending approval
+
+Optional custom images for business-exclusive menus remain a
+proposal only. No implementation, storage architecture, API,
+dependency, gallery or camera addition is approved.
+
+Existing developer-controlled bundled image catalogs,
+automatic verified mappings and fallback behavior remain
+unchanged.
+
+Workspace isolation, storage authorization and cross-device
+availability require separate inspection and approval before
+implementation.
+
+This proposal does not supersede the frozen baseline or
+authorize any application source or image asset modification.

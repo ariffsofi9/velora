@@ -439,3 +439,86 @@ Each Rules readback must verify both active and rollback source hashes and prese
 ## Final Production Evidence Reconciliation
 
 The frozen baseline links APK 1.0.0+44, qualified source, deployed Worker module and active Rules with the existing Groq prompts, parameters, validators, stock matching, quantity conversion, shared quota, cache, receipt recovery and deterministic forecasting. CORS OPTIONS establishes route registration. Authenticated behavior and performance require separate evidence.
+
+## Dataset Requirements and Preparation
+
+### Dataset import contracts
+
+CSV headers below are accepted English spellings from `DatasetPreview._headers` and `readHistoricalSales` in `lib/logic/dataset_preview.dart`. The parsers also define Malay aliases. Tables use these source anchors: **P** = `DatasetPreview.read` and `_ImportDraft.identify`; **I** = `validateIngredient`, `InventoryQuantityCodec.parse/normalizeNewQuantity` and `functions/src/inventory-create.js:validateInput`; **M** = `validateMenu`, `DatasetPreview.read`, `_qualifyPlan` and `functions/src/sales.js:menuConfiguration`; **S** = `readHistoricalSales` and `functions/src/sales.js:historicalPeriod/validateHistoricalSale/importHistoricalSale`.
+
+Use UTF-8 comma-delimited CSV with optional BOM, up to 256 KiB, 500 data rows, 24 columns and 4096 characters per cell. The parser rejects malformed CSV, unsafe controls and formula-prefixed values. Historical CSV rejects unknown or duplicate mapped headers. Ingredient/Menu preview rejects duplicate mapped fields and needs a recognized identity header. Unknown Ingredient/Menu columns do not become write fields. Rows need a verified online canonical Owner and the active workspace episode. Preview and explicit confirmation precede transactional row submission. Worker encoded request limit is 64 KiB, including the manifest and envelope.
+
+| Ingredient CSV header | Type and requirement | Valid example and limits | Reject or dependency | Source |
+|---|---|---|---|---|
+| `ingredient` / `item name` / `name` | Text, required identity | `Milk`, 1?100 characters | Mixed identity, ambiguous, archived or conflicting record. Exact normalized name or unique bilingual canonical catalog identity. Broad aliases require review. | P, I |
+| `type` | Optional text | `ingredient` | Must agree with inferred kind. A generic name needs unambiguous kind evidence. | P |
+| `ingredient category` / `category` | Required text | `Dairy`, 1?60 characters | Blank or invalid text. Import category is bounded text. | I |
+| `quantity` / `stock quantity` | Required nonnegative decimal text | `1.250` kg ? 1250 g | Max exact base units 9007199254740991, numeric input ?32 characters. Up to three meaningful decimals in kg/L, integral g/ml/pcs. No silent rounding. | I |
+| `unit` | Required unit | `L` | Canonical kg, g, L, ml, pcs plus parser aliases. No mass/volume/piece interchange. | I |
+| `expiry date` / `expiry` | Required calendar date | `2027-01-31` | Require valid YYYY-MM-DD; preserve expiry for readiness and safety. | I |
+| `purchase cost`, `purchase quantity`, `purchase unit` | Optional all-or-none MYR decimal, positive exact quantity, compatible unit | `6.50`, `1`, `L` | At most two money decimals; partial, unsafe, zero purchase quantity or incompatible unit rejected. Omitted cost stays unknown. Private Owner read. | I |
+| Stock threshold | No CSV field | Configure or observe via existing workflows | A source threshold column cannot set an import threshold. | P, Worker validator |
+
+| Menu CSV header | Type and requirement | Valid example and limits | Reject or dependency | Source |
+|---|---|---|---|---|
+| `menu` / `menu name` / `name` | Required text | `Milk Tea`, 1?120 characters | Duplicate or existing Menu blocks registration. No overwrite. | P, M |
+| `type` | Optional text | `menu` | Conflict with other row evidence blocks. | P |
+| `ingredient requirements` / `ingredients` | Required list in one cell | `Milk:200:ml;Tea:2:g`, 1?10 distinct links | Format is name:quantity:unit per serving. Missing, ambiguous, archived, incompatible or repeated resolved link blocks. Existing scoped item or confirmed new ingredient receipt required. | M |
+| `serving yield` / `servings` | Required integer | `4`, 1?20 | Batch requirements are exact per-serving amounts ? yield, within base-unit limit. | M |
+| `selling price` | Required MYR decimal | `8.50` ? 850 sen | No more than two decimals; Worker bound 0?100000000 sen. | M |
+| `price basis` | Required for registration | `per serving` or `setiap hidangan` | Missing or unsupported basis leaves registration unconfirmed. | M |
+| `menu category` / `category` | Optional text | `beverage` | Food/makanan, beverage/minuman, or blank/unclassified/tiada kategori; other labels need review. | M |
+
+| Historical sales CSV header or input | Type and requirement | Valid example and limits | Reject or dependency | Source |
+|---|---|---|---|---|
+| `source transaction id` | Required stable text | `POS-00041` | 1?100 characters, alphanumeric start, then alphanumeric/dot/underscore/colon/hyphen. Duplicate or conflicting identity blocks. Preserve source grain and namespace. | S |
+| `business date` | Required Malaysia business date | `2026-11-10` | Valid YYYY-MM-DD, no future date and within the Owner-confirmed inclusive period. Convert genuine timestamps using Malaysia business-date policy before CSV. | S |
+| `menu id`, `menu name` | At least one identity | Exact registered workspace ID or `Milk Tea` | Name-only must resolve uniquely. If both supplied they must agree. | S |
+| `quantity` | Required positive integer | `3`, 1?100000 | Zero, negative and fractional transaction quantities rejected. | S |
+| `unit price`, `revenue` | At least one MYR decimal | `8.50`, `25.50` | Exact sen, no more than two decimals; revenue must equal unit sen ? quantity. Revenue-only input must divide exactly. Unit cap 100000000 sen. | S |
+| Historical cost | No CSV or historical row request field | `unitCostSen` and `grossProfitSen` are null in the stored event | Legacy cost evidence stays separate; no inferred zero. | S |
+| Period source, start, end | Required Owner confirmation outside CSV | `pos-a`, `2026-11-01` to `2026-11-30` | Source has 1?64 lowercase alphanumeric/dot/underscore/hyphen characters, alphanumeric start. Reject overlap and conflicting backdated ordinary sales. | S |
+
+### REST and storage boundaries
+
+`/dataset-import/row` uses the workspace episode, `manifest`, `row`, `datasetId` and `operationKey`. `/dataset-import/status` uses the workspace episode, `manifest` and `row`. The ingredient manifest uses `name, category, quantity, unit, expiryDate` and optional `purchaseCost` with `amountSen, quantity, unit`. Menu uses `menuName, servingYield, sellingPriceSen, sellingPriceBasis, categoryId, ingredientRequirements`; links use either `ingredientName` or `itemId/itemName/itemUnit` together with exact `quantity/unit`. Historical uses `historicalSales` and `period`; rows have `sourceId, menuId, businessDate, quantity, unitPriceSen`. These are request fields, not CSV headers. The Worker writes validated inventory/menu data, private purchase rates, or sales events and durable receipts under Owner authority. Historical import and historical correction are ledger-only. Partial reservations and committed rows survive uncertain outcomes. Use status recovery, not replay. No stock deduction is applied to historical rows.
+
+### Controlled evaluation requirements
+
+Existing-business cafe primary case: use linked inventory, normalized ingredient requirements, per-serving prices, batch yields, optional authorized costs and enough observed sales per menu. Cover seasonal/trending/stable/sparse demand as available, near-expiry, expired, usable and insufficient stock, and dates across month boundaries. Production eligibility starts at 14 observed days per menu and also requires recency and coverage. A one-origin seven-day evaluation needs at least 14 eligible training observations plus up to seven verified target days. Proposed practical starting cohort is 3?4 menus, 20?28 eligible training days and three chronological seven-day holdouts where feasible, plus roughly 25?50 ingredients. Keep actual snapshots complete under 120 events per month. Select smaller legitimate workspace/menu cohorts or use an offline methodology subset and label the distinction. Do not discard observed events just to pass production coverage. Keep actual zero-demand dates in a separately verified evaluation calendar because historical CSV cannot encode a zero transaction. Unobserved dates remain missing.
+
+New-business cafe: propose 8?15 ingredients and 3?5 menus, no historical sales. Compare manual and supported import flows offline, complete and unresolved links, stock thresholds and readiness, unknown costs, English/Malay, and withholding of unmet forecasts and advisory evidence. Optional restaurant, bakery and beverage cases use the same contracts and cover respectively shared ingredients, batch-yield conversions, and liquid/piece units. Cafe results do not establish equal performance in other domains.
+
+## Dataset Qualification, Transformation and Ground Truth Preparation
+
+The prepared CSVs satisfy source-grounded static header, duplicate, expiry, exact quantity, money, confirmed price basis and logical link checks. Monthly synthetic event totals are 110 for February and 56 for March 2026. Historical CSV excludes a synthetic observed-zero target and an unknown calendar cell. Maximum-envelope estimates are 5230, 2661 and 38609 bytes for existing cafe configuration, cold start and history. These estimates use conservative identity lengths and do not establish actual authenticated request or import acceptance.
+
+## Unified Dataset Preparation and Offline Validation
+
+### Current import and future unified design
+
+Current uploads use supported ingredient, menu and historical sales CSV. A single master workbook per scenario is an external preparation artifact. Direct XLSX parsing, one upload, dependency-aware processing and automatic verified catalog image resolution are future refinements. Existing Owner authority, confirmation, transactional validation, partial import, period guard and receipt recovery remain authoritative.
+
+### Natural naming and developer-controlled images
+
+Future naming preserves culinary identity in both language settings. Keep Nasi Lemak, Nasi Goreng Kampung, Char Kuey Teow, Roti Canai, Chicken Chop and Iced Latte recognizable. Do not translate Nasi Lemak to Coconut Rice or add that alias. Do not silently translate Owner menu names. Preserve bilingual ingredient support and locale-specific UI, explanations and cooking instructions. No baseline prompt or matcher changed.
+
+Keep existing auto-matching and shared assets. Refine only the developer-managed Global Menu & Ingredient Image Catalog in a separately approved change. Use verified name mappings and bilingual ingredient equivalents. Nasi Lemak and Nasi Lemak Ayam Goreng need independently verified mapping. Keep fallback when no suitable image exists. Replace an approved outdated asset after rights and consumer checks and outside backup, retaining its filename where appropriate. Remove obsolete assets only after dependency verification, retain actively shared assets and verify updated build presentation. Cancel proposed Change Image, alternative images, Restore Default, and gallery/camera additions for this refinement. Existing unrelated gallery and camera features remain in scope unchanged. Exclude external search, AI image generation, extra storage and Groq quota use for deterministic matching.
+
+
+### Business-exclusive menu images - pending approval
+
+Optional custom images for business-exclusive menus remain a
+proposal only. No implementation, storage architecture, API,
+dependency, gallery or camera addition is approved.
+
+Existing developer-controlled bundled image catalogs,
+automatic verified mappings and fallback behavior remain
+unchanged.
+
+Workspace isolation, storage authorization and cross-device
+availability require separate inspection and approval before
+implementation.
+
+This proposal does not supersede the frozen baseline or
+authorize any application source or image asset modification.

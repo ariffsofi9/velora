@@ -395,3 +395,33 @@ Version 72 is already at 100%. Use the read-only promoted release verification p
 ## Final Production Evidence Reconciliation
 
 Production Rules and Worker verification and the AI baseline configuration freeze are complete. Continue with Dataset Preparation & AI Baseline Evaluation. Preserve the production artifacts, FYP evidence policy, controlled usage and final smartphone and tablet acceptance. Git synchronization of the eight documents awaits explicit approval.
+
+## Dataset Requirements and Preparation
+
+Requirements and evaluation methodology are prepared. Preserve the frozen implementation, retained artifacts and qualified production configuration. Use cafe operations as the primary quantitative case for this general F&B application. Dataset acquisition, generation, transformation into new fixtures, live evaluation and fine-tuning require separate approval. Keep private data outside production and out of reports. Current specifications and verified evaluation evidence are FYP references. Internal change history stays in PROGRESS.
+
+## Dataset Qualification, Transformation and Ground Truth Preparation
+
+Use the separately stored original synthetic scenarios for any subsequently approved offline pilot. Exclude conditional external records from qualified inputs until provenance and use rights are documented. Preserve the frozen release and FYP evidence policy. Dataset preparation does not authorize provider traffic, training or production import.
+
+## Unified Dataset Preparation and Offline Validation
+
+Keep the frozen baseline unchanged. The synthetic Excel masters and targeted offline importer, forecast and deterministic matching validation are complete. Future unified import, natural naming and developer-controlled image refinement require separately authorized implementation. Keep the FYP documentation and qualified production evidence policies.
+
+
+### Business-exclusive menu images - pending approval
+
+Optional custom images for business-exclusive menus remain a
+proposal only. No implementation, storage architecture, API,
+dependency, gallery or camera addition is approved.
+
+Existing developer-controlled bundled image catalogs,
+automatic verified mappings and fallback behavior remain
+unchanged.
+
+Workspace isolation, storage authorization and cross-device
+availability require separate inspection and approval before
+implementation.
+
+This proposal does not supersede the frozen baseline or
+authorize any application source or image asset modification.

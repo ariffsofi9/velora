@@ -372,3 +372,15 @@ Cloudflare deployment `36bd8478-7bab-40aa-b33e-595060873f58` serves version `f23
 ## Final Production Evidence Reconciliation
 
 Final native production evidence confirms deployment `36bd8478-7bab-40aa-b33e-595060873f58` at 100% on `f239ccef-5cea-40d3-a883-d336855ff8f6` (72), remote module SHA256 `FC4E6B7B67D92F9AFA29EC5DD4FC70DD0F0D6D8F632A504D5B10B7B6C4A45E6F` and runtime binding parity. Active Ruleset `95e469e6-fe4e-46b2-b4f3-712fdf941fc2` matched SHA256 `F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D`. Four route preflights returned HTTP 204. Retained local qualification is 767/767. Baseline configuration freeze is complete across release and build evidence. Authenticated positive paths, comparative AI evaluation and final physical acceptance remain open.
+
+## Dataset Requirements and Preparation
+
+Dataset Requirements & Preparation is complete as a requirements and methodology milestone. Local archives and cafe materials were located and profiled without printing business records. Their availability does not establish provenance or usage permission. A permission-cleared, joined Malaysian cafe inventory/menu/sales snapshot with coverage and reliable dates is still needed for the primary quantitative case. Verified baseline remains Worker 72, qualified Rules, baseline APK 1.0.0+44 and 767/767 retained local passes. No dataset, production operation, performance result or LLM weights were changed.
+
+## Dataset Qualification, Transformation and Ground Truth Preparation
+
+Synthetic dataset preparation produced 28 ingredients, four menus, 16 links and 166 sales for the existing cafe, and ten ingredients, three menus and ten links for the new cafe. The calendar records one synthetic observed zero and one unknown day outside the holdouts. Twelve chronological menu-origin splits contain 84 positive holdout targets. Eleven AI and reliability fixtures are prepared, with human scoring pending. Real-world datasets remain unqualified and baseline performance is unmeasured.
+
+## Unified Dataset Preparation and Offline Validation
+
+Unified Dataset Preparation & Offline Validation completed two exact workbook readbacks, three targeted Flutter checks, four original Smart Menu matcher tests and four prepared bilingual overlay checks. The forecast smoke origin was 21 February 2026, with four eligible menus and 28 finite nonnegative forecasts for 22 to 28 February. Runtime workspace imports, real-world rights, human review and performance evaluation remain pending. Retained qualification is still 767/767.

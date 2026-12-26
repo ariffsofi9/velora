@@ -444,3 +444,33 @@ Worker promotion has completed. Finish read-only post-promotion qualification be
 ## Final Production Evidence Reconciliation
 
 Production verification and the pre-training configuration freeze are complete. Next is **Dataset Preparation & AI Baseline Evaluation**, including provenance, licensing, comparable inputs and controlled evaluation. Formal baseline smartphone and tablet testing remains cancelled. Informal APK review is permitted and final device acceptance remains mandatory.
+
+## Dataset Requirements and Preparation
+
+After approval, qualify provenance and usage rights, obtain or generate the minimum missing linked cafe snapshot, and validate transformations outside production. Freeze cohort, locale, dates, ground truth and held-out cases before controlled baseline evaluation. Evaluate deterministic forecasting and import behavior offline first, then obtain separate approval for any controlled provider usage. Compare against optimization only after recording the baseline. Prompt/context tuning, deterministic validation changes and model weight fine-tuning are separate tracks. Fine-tuning remains optional. Final smartphone and tablet acceptance remains mandatory.
+
+## Dataset Qualification, Transformation and Ground Truth Preparation
+
+Next is approval for a small offline synthetic baseline pilot, including actual importer preview qualification and independent culinary/localization review before any separate provider-use approval. Continue provenance clearance in parallel for real-business evaluation. Production import, training and optimization remain gated.
+
+## Unified Dataset Preparation and Offline Validation
+
+Preserve the offline-validated synthetic workbook and CSV package. Next is independent ground-truth review and approval for a controlled baseline pilot. Direct unified workbook import, Natural Menu & Recipe Naming Refinement and developer-controlled Global Menu & Ingredient Image Catalog refinement are future design directions. Keep current CSV workflows and the frozen AI configuration in place.
+
+
+### Business-exclusive menu images - pending approval
+
+Optional custom images for business-exclusive menus remain a
+proposal only. No implementation, storage architecture, API,
+dependency, gallery or camera addition is approved.
+
+Existing developer-controlled bundled image catalogs,
+automatic verified mappings and fallback behavior remain
+unchanged.
+
+Workspace isolation, storage authorization and cross-device
+availability require separate inspection and approval before
+implementation.
+
+This proposal does not supersede the frozen baseline or
+authorize any application source or image asset modification.

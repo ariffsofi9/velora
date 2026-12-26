@@ -379,3 +379,15 @@ The compatible Worker is deployed. Post-promotion verification resumes without a
 ## Final Production Evidence Reconciliation
 
 The qualified production Worker and Firestore Rules were verified against the pre-training baseline APK (1.0.0+44). The frozen configuration is ready for Dataset Preparation & AI Baseline Evaluation. Production route registration passed CORS preflight. Authenticated positive-path verification and final physical acceptance remain separate.
+
+## Dataset Requirements and Preparation
+
+The dataset preparation requirements are in [SPEC](docs/SPEC.md#dataset-requirements-and-preparation). The application imports bounded UTF-8 CSV for ingredients, registered menus and historical sales. Workbooks, pipe-delimited transaction exports and recipe corpora need offline preparation. Cafe is the primary evaluation case. Restaurant, bakery and beverage scenarios may extend coverage using the same contracts. Baseline performance has yet to be measured with the identified material.
+
+## Dataset Qualification, Transformation and Ground Truth Preparation
+
+Two original synthetic cafe scenarios are prepared outside the repository. The existing-cafe submission inputs cover 28 ingredients, four menus and 166 historical sales. The cold-start inputs cover ten ingredients and three menus with no sales. Source-grounded static validation passed. Application parser and workspace-dependent qualification remain pending.
+
+## Unified Dataset Preparation and Offline Validation
+
+Two synthetic master workbooks are available outside the repository. The existing cafe has Ingredients, Menus and Historical Sales. The new cafe has Ingredients and Menus. Use the qualified CSV companions with the current Owner import flow. Direct XLSX and single-upload processing are future refinements. All five source CSVs passed actual offline preview and plan validation with controlled identities.
