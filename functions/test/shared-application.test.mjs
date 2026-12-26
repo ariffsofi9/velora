@@ -2830,12 +2830,18 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
       ai: {
         getSecret: () => 'synthetic-native-business-ai-secret',
         transport: async (url, options) => {
-          assert.equal(new URL(url).hostname, 'api.groq.com');
-
-          const request = JSON.parse(options.body);
+          assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+          assert.equal(options.method, 'POST');
+          const {messages, ...parameters} = JSON.parse(options.body);
+          assert.deepEqual(parameters, {
+            model: 'openai/gpt-oss-20b', temperature: 0.2, reasoning_effort: 'low',
+            include_reasoning: false, max_completion_tokens: 1024,
+          });
+          assert.deepEqual(messages.map(message => message.role), ['system', 'user']);
+          assert.match(messages[0].content, /Return exactly/);
 
           const context = JSON.parse(
-            request.messages.find(row => row.role === 'user').content
+            messages[1].content
           );
 
           assert.ok(Array.isArray(context.candidates));

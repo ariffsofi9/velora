@@ -485,3 +485,15 @@ Prioritize AI feature qualification and the frozen baseline before unrelated ref
 ### Discover retirement and Insights consolidation
 
 VELORA focuses on AI-powered F&B management and decision support. Standalone Discover generation is retired from current navigation. Keep compatibility routes and historical data for retained APKs and recovery. Preserve Smart Menu, Business AI, shared quota and forecast behavior.
+
+### Smart Menu baseline HTTP failure
+
+Keep the Smart Menu baseline frozen and preserve Chicken Toast. Diagnose the observed upstream HTTP failure without a new generation or mutation replay. Any instrumentation change requires separate approval.
+
+### Groq request compatibility diagnosis
+
+Keep GPT-OSS 20B payloads frozen while the rejected parameter remains unknown. The approved local change adds transport diagnostics only. Preserve quota, receipts and retired Discover navigation.
+
+### Controlled Groq compatibility repair
+
+Smart Menu and Business AI V2 omit response_format under the approved compatibility repair. Keep the existing strict JSON validators, quota and receipts. Preserve the legacy recipe and promotion request contracts.

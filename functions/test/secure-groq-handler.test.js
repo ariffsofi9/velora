@@ -3500,8 +3500,16 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
         getSecret: () => 'synthetic-test-key',
         transport: async (url, options) => {
           calls++;
-          const body = JSON.parse(options.body);
-          assert.deepEqual(JSON.parse(body.messages[1].content), {menuName: 'Latte'});
+          assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+          assert.equal(options.method, 'POST');
+          const {messages, ...parameters} = JSON.parse(options.body);
+          assert.deepEqual(parameters, {
+            model: 'openai/gpt-oss-20b', temperature: 0.2, reasoning_effort: 'low',
+            include_reasoning: false, max_completion_tokens: 1024,
+          });
+          assert.deepEqual(messages.map(message => message.role), ['system', 'user']);
+          assert.match(messages[0].content, /Return exactly/);
+          assert.deepEqual(JSON.parse(messages[1].content), {menuName: 'Latte'});
           return new Response(JSON.stringify({
             choices: [{finish_reason: 'stop', message: {content: JSON.stringify(output)}}],
           }));
@@ -3528,6 +3536,8 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   const {createSmartMenuLifecycle} = require('../src/secure-groq-handler');
   const f = fixture({workspaceAttemptQuota: true});
   let calls = 0;
+  let rejectRequest = false;
+  let invalidContent;
   const events = [];
   let items = [{cafeId:'a',itemId:'item-1',name:'Ingredient',unit:'kg'}];
   let release;
@@ -3541,6 +3551,11 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
       calls++;
       started();
       await providerRelease;
+      if (rejectRequest) return new Response('private provider diagnostic', {status: 400});
+      if (invalidContent !== undefined) {
+        return new Response(JSON.stringify({choices: [{finish_reason: 'stop',
+          message: {content: invalidContent}}]}));
+      }
       return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({ingredients:[{name:'Ingredient',quantity:1001,unit:'g'}]})}}]}));
     }});
   const call = (operation, extra = {}, uid = 'owner-a') => run({auth:f.auth(uid),data:{operation,...expected,menuName:'Dish',...extra}});
@@ -3584,6 +3599,35 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   assert.deepEqual(terminals.map(event => event.attemptRef), dispatches.map(event => event.attemptRef));
   assert.ok(events.every(event => event.feature === 'smart-menu'));
   assert.ok(events.some(event => event.event === 'groq-status-only'));
+  rejectRequest = true;
+  const rejected = await call('issue', {menuName: 'Rejected Dish'});
+  const request = {menuName: 'Rejected Dish', ticketId: rejected.ticketId};
+  await assert.rejects(call('generate', request), code('unavailable'));
+  assert.equal((await call('status', request)).status, 'unavailable');
+  assert.equal(calls, 3);
+  assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 18);
+  const terminal = events.filter(event => event.event === 'groq-transport-terminal').at(-1);
+  assert.equal(terminal.httpStatus, 400);
+  assert.equal(terminal.errorCategory, 'bad-request');
+  assert.equal(terminal.outcome, 'http-failure');
+  const rejectedEvents = events.filter(event => event.lifecycleRef === terminal.lifecycleRef);
+  assert.deepEqual(rejectedEvents.map(event => event.event), [
+    'groq-dispatch-initiated', 'groq-transport-terminal', 'groq-status-only',
+  ]);
+  assert.equal(rejectedEvents[0].attemptRef, terminal.attemptRef);
+  assert.doesNotMatch(JSON.stringify(events), /private provider diagnostic|unit-test-secret|Rejected Dish/);
+
+  rejectRequest = false;
+  for (const [index, content] of ['not JSON', '{"ingredients":[{"name":"Ingredient","quantity":1.5,"unit":"g"}]}'].entries()) {
+    invalidContent = content;
+    const menuName = 'Invalid Dish ' + index;
+    const {ticketId} = await call('issue', {menuName});
+    await assert.rejects(call('generate', {menuName, ticketId}), code('failed-precondition'));
+    assert.equal((await call('status', {menuName, ticketId})).status, 'unavailable');
+    assert.equal((await f.q.inspectDailyQuota({auth: f.auth('owner-a'), expected})).remaining, 18);
+  }
+  assert.equal(calls, 5);
+  assert.equal(events.filter(event => event.event === 'groq-output-rejected').length, 2);
 });
 
 
@@ -3722,6 +3766,13 @@ test('Groq telemetry correlates transport, rejection, quota and status without e
   const result = await f.generate(ticketId);
   assert.equal(result.recipes.length, 1);
   assert.equal(request.redirect, 'error');
+  const {messages, ...parameters} = JSON.parse(request.body);
+  assert.deepEqual(parameters, {
+    model: 'openai/gpt-oss-20b', temperature: 0.2, reasoning_effort: 'low',
+    include_reasoning: false, max_completion_tokens: 4096,
+    response_format: {type: 'json_object'},
+  });
+  assert.deepEqual(messages.map(message => message.role), ['system', 'user']);
   const baseline = fixture({historyEnabled: true, workspaceAttemptQuota: true});
   baseline.provider(async (url, options) => {
     assert.deepEqual({url, body: options.body, redirect: options.redirect}, request);

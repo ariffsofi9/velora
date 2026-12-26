@@ -444,3 +444,15 @@ Retained offline forecast and SM02 results are unchanged. The Android Existing C
 ### Discover retirement and Insights consolidation
 
 Discover retirement and the three Insights sections are implemented and locally qualified. The focused widget suite passed 17/17 and scoped Dart analysis reported zero issues. Backend and Worker 74 were unchanged. The historical D01 observation was an invalid response with quota displayed at 20/20. Provider attempt and rejection cause were not verified. The original screenshot was not available for inspection in this workspace. Updated Android physical acceptance is pending.
+
+### Smart Menu baseline HTTP failure
+
+Worker 74 recorded two Smart Menu provider HTTP failures on 27 December 2026 at 00:22:50.704 and 00:27:44.609 MYT. Their Worker invocations returned 503 with outcome ok. Recovery was observed for both lifecycle references. No success-commit or validation-rejection event appeared in the retained window. The Owner reported the previous request ended, with no ingredients displayed.
+
+### Groq request compatibility diagnosis
+
+Owner-provided Groq Console evidence identifies HTTP 400 invalid_request_error at 00:22:50 and 00:27:44 MYT on 27 December 2026, with zero tokens and provider latency 17 and 9 ms. Worker 74 returned 503 for both. No successful quota commitment or recovered ingredients were observed. Exact rejected parameter remains unknown. Diagnostic changes passed 9/9 targeted mocked tests and remain local.
+
+### Controlled Groq compatibility repair
+
+The controlled Smart Menu request passed after the sole serialized change of omitting response_format. Backend qualification passed 42/42. Business AI V2 uses the same request adjustment and passed mocked qualification. Neither corrected feature has been verified through the live app. Worker 74 remains deployed.

@@ -481,3 +481,15 @@ Recheck Malaysia date and the original snapshots, establish authority and cache/
 ### Discover retirement and Insights consolidation
 
 Retain SM01 and eligible Smart Menu cases and BA01 subject to authoritative sales evidence, plus relevant quota, cache, timing, receipt and observability checks. Preserve the original D01 screenshot where held and attach it if available. Keep Discover compatibility until older APK consumers and outstanding generation receipts are retired through a separately approved release. Android acceptance and guarded synchronization remain pending.
+
+### Smart Menu baseline HTTP failure
+
+Preserve the original Smart Menu evidence and Chicken Toast. Check existing provider-side operational metadata for the two timestamps if available. Any future observability repair should record only upstream status and safe settlement/status categories. Keep live requests and baseline changes gated.
+
+### Groq request compatibility diagnosis
+
+Inspect the existing Groq request detail for the exact rejected field or safe parameter identifier and compare with a successful request for the same feature. Any synthetic provider comparison needs separate approval and one variable at a time. Keep deployment and live baseline pending.
+
+### Controlled Groq compatibility repair
+
+Keep live Smart Menu and Business AI acceptance and deployment separately gated. The direct Smart Menu test used synthetic data and did not exercise app authorization, quota or receipts. Preserve the original evaluation records and use authorized live app evidence for remaining baseline work.

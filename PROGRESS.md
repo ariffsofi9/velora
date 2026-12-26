@@ -18591,3 +18591,15 @@ Retained statistical evaluation covers 12 chronological splits and 84 positive t
 ### Discover retirement and Insights consolidation
 
 Removed the current Home Discover mount, Dashboard nested Discover fallback, and Dashboard Explore cache rendering. The existing fourth recommendation slot links to Insights, with Prepare, Promote and Restock unchanged. Existing offline forecast metrics and ground truth remain intact. Future D01 to D03 are cancelled. D01 invalid response and reported displayed quota of 20/20 are historical observations, not a measured attempt or confirmed rejection category. Focused Flutter 17/17 and analysis passed.
+
+### Smart Menu baseline HTTP failure
+
+Read-only Worker 74 events correlated two distinct Smart Menu lifecycles to one opaque workspace digest. Terminal header times were 128 and 120 ms. Recovery requests returned Worker HTTP 200, which does not reveal their application statuses. The Android terminal message corresponds to application unavailable. Upstream status, exact server ticket state and direct quota-counter readback remain unavailable.
+
+### Groq request compatibility diagnosis
+
+Compared serialized request envelopes against official Groq Reasoning, API Reference, Structured Outputs and GPT-OSS 20B documentation. No documented incompatible field was established. Mock qualification 9/9 included exact envelopes, upstream 400, no extra dispatch, preserved quota, success and status recovery, and telemetry privacy. HTTP bad-request is status-derived and does not assert Groq error type.
+
+### Controlled Groq compatibility repair
+
+Controlled Smart Menu attempt 1 at 2026-12-26T16:41:38.7143309Z returned HTTP 400 invalid_request_error with a response_format hint. Attempt 2 at 2026-12-26T16:45:23.3147748Z returned HTTP 200 with JsonValid and SmartMenuValid true. The only serialized difference was omission of response_format. The result demonstrates compatibility under the tested conditions. Groq's internal rejection mechanism remains unknown. The 42/42 targeted mock run verified schema, failure, quota and recovery behavior.

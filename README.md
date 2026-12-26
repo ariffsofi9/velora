@@ -451,3 +451,15 @@ AI Baseline Evaluation is the current priority. Existing synthetic forecast and 
 ### Discover retirement and Insights consolidation
 
 The third navigation destination is Insights. Sales presents authorized performance and history, Forecast shows recorded and predicted quantities, and Business AI provides Owner advisory with shared quota and original-result recovery. Current navigation no longer exposes standalone Generate Recipe. Retained APKs are unchanged.
+
+### Smart Menu baseline HTTP failure
+
+The New Cafe Chicken Toast baseline returned no generated ingredients. Recovery displayed that the previous request ended. The existing menu was preserved. Worker logs record provider HTTP failures in the corresponding window.
+
+### Groq request compatibility diagnosis
+
+The Smart Menu baseline encountered two provider HTTP 400 invalid_request_error responses. Request settings remain unchanged. Local diagnostics now add upstream HTTP status and a coarse failure category.
+
+### Controlled Groq compatibility repair
+
+A controlled Smart Menu diagnostic returned HTTP 400 with JSON Object Mode and HTTP 200 with valid ingredients after omitting response_format. The compatibility change is locally qualified. Live application qualification remains pending.

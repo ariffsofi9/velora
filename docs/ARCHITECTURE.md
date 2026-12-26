@@ -582,3 +582,15 @@ Groq produces Discover recipes, Smart Menu requirements and advisory wording. De
 ### Discover retirement and Insights consolidation
 
 Home now hosts BusinessInsightsPage in the existing Insights tab. The page reuses sales, forecasting and advisory services. Forecast exposes a read-only map of the observations already used by the statistical model. The former Home Discover route, Dashboard fallback route and Dashboard Discover cache preview are removed. Existing Dashboard forecast and sales deep links remain. Retain dormant SuggestionsPage and recipe widgets, secure AI transport and Worker issue/generate/status/history for older APKs and existing receipt compatibility. Shared Menu, Cook Now, recipe detail and photo consumers are preserved.
+
+### Smart Menu baseline HTTP failure
+
+Smart Menu uses an in-memory client ticket bound to the workspace, and a server-side ticket and receipt. Recovery observes the original ticket and may resume only a still-issued ticket through atomic admission. A successful result and shared success-quota increment commit atomically. The Android SQLite journals for sales and import are separate from the Smart Menu pending ticket.
+
+### Groq request compatibility diagnosis
+
+The shared Groq transport emits numeric upstream HTTP status for valid HTTP responses and a fixed status-derived category for failures. It does not read provider error bodies for telemetry. Smart Menu and Business AI share the structured builder. Retained recipe clients use the existing recipe builder.
+
+### Controlled Groq compatibility repair
+
+The shared structured Groq builder omits response_format for Smart Menu and Business AI V2. Legacy promotion and retained recipe generation continue using JSON Object Mode. Existing explicit JSON prompts, strict parsing, transport telemetry and atomic settlement remain in place.

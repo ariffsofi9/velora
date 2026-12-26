@@ -555,3 +555,15 @@ Milestone 6 AI Baseline Evaluation remains current. Prioritize its completion, t
 ### Discover retirement and Insights consolidation
 
 Cancel future Discover-specific D01, D02 and D03 evaluation within existing milestone 6. Retain Smart Menu, Business AI, forecasting, and applicable quota, cache, timing and observability evaluation. Preserve the 12 milestones and keep optimization gated on retained baseline evidence.
+
+### Smart Menu baseline HTTP failure
+
+Keep AI Baseline Evaluation at milestone 6 of 12. Smart Menu live quality remains unscored after the observed transport failure. Preserve the revised Insights scope and cancellation of future Discover evaluation.
+
+### Groq request compatibility diagnosis
+
+Keep AI Baseline Evaluation at milestone 6 of the 12-milestone Master Plan. Smart Menu live quality remains unscored. Keep Business AI and forecasting in scope and future Discover evaluation cancelled.
+
+### Controlled Groq compatibility repair
+
+Keep AI Baseline Evaluation at milestone 6 within the 12-milestone Master Plan. Preserve the original failure evidence and qualify the corrected request before comparative evaluation. Discover remains retired from current navigation.

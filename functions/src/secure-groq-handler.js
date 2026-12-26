@@ -33,11 +33,19 @@ async function observedProviderFetch(transport, url, options, observe) {
   const started = performance.now();
   const {signal} = options;
   let terminal = false;
-  const finish = outcome => {
+  const finish = (outcome, httpStatus) => {
     if (terminal) return;
     terminal = true;
     observe('groq-transport-terminal', {
       attemptRef, outcome, durationMs: Math.max(0, performance.now() - started),
+      ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
+        ? {httpStatus}
+        : {}),
+      ...(outcome === 'http-failure' ? {errorCategory:
+        httpStatus === 400 ? 'bad-request' :
+        httpStatus === 401 || httpStatus === 403 ? 'access-denied' :
+        httpStatus === 429 ? 'rate-limited' :
+        httpStatus >= 500 ? 'upstream-server-error' : 'other-http-error'} : {}),
     });
   };
   const abort = () => finish('transport-aborted-uncertain');
@@ -45,7 +53,7 @@ async function observedProviderFetch(transport, url, options, observe) {
   observe('groq-dispatch-initiated', {attemptRef});
   try {
     const response = await transport(url, options);
-    finish(response.ok ? 'http-success' : 'http-failure');
+    finish(response.ok ? 'http-success' : 'http-failure', response.status);
     return response;
   } catch (error) {
     finish('transport-rejected-uncertain');
@@ -1685,7 +1693,8 @@ async function requestGroqStructuredResult({
     reasoning_effort: 'low',
     include_reasoning: false,
     max_completion_tokens: 1024,
-    response_format: {type: 'json_object'},
+    // Smart Menu and Business AI rely on the strict output parser below.
+    ...(!smartMenu && !business ? {response_format: {type: 'json_object'}} : {}),
     messages: [
       {
         role: 'system',

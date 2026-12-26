@@ -582,3 +582,15 @@ Preserve the original cases, split, locale, snapshot and review criteria. Near-e
 ### Discover retirement and Insights consolidation
 
 Insights presents Sales, Forecast and Business AI with no standalone recipe generation action. Forecast shows eligible recorded observations and seven-day estimates without fabricating missing demand. Sales retains existing history, correction, period controls and unknown costs. Advisory remains Owner-only and explicit, with status-only recovery and shared quota. Legacy client routes are retained under existing protections.
+
+### Smart Menu baseline HTTP failure
+
+Smart Menu transport telemetry distinguishes upstream HTTP failure, application validation rejection and committed success. The existing log records the upstream outcome but omits the HTTP status and recovery result. Do not infer quota exhaustion or a specific provider cause from a Worker 503.
+
+### Groq request compatibility diagnosis
+
+Before and after diagnostic instrumentation, use Groq Chat Completions with GPT-OSS 20B, temperature 0.2, low reasoning effort, include_reasoning false and JSON object mode. Completion caps remain 1024 for Smart Menu and Business AI and 4096 for retained recipe generation. Omit reasoning_format. Preserve original permissions, strict validators, atomic success and status recovery.
+
+### Controlled Groq compatibility repair
+
+Smart Menu and Business AI V2 use GPT-OSS 20B at temperature 0.2, low reasoning effort, include_reasoning false and a 1024 completion cap. Their previous JSON Object Mode field is omitted. Strict JSON, ingredient and recommendation validation still apply. The retained recipe cap is 4096 and legacy JSON Object Mode remains.
