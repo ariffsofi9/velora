@@ -2003,7 +2003,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
-  Future<void> _previewDataset() async {
+  Future<void> _previewDataset({bool historical = false}) async {
     if (!_canPreviewDataset || _datasetOpening) return;
     final service = widget.service;
     final workspace = service.workspace;
@@ -2013,6 +2013,70 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         _current(revision) && _owner && identical(widget.service, service);
     setState(() => _datasetOpening = true);
     try {
+      HistoricalImportPeriod? period;
+      if (historical) {
+        var source = '', start = '', end = '';
+        period = await showDialog<HistoricalImportPeriod>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(
+              _text('Historical sales period', 'Tempoh jualan sejarah'),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _text(
+                      'Use the same source identifier for every file from this source. Dates are inclusive. Current inventory is unchanged.',
+                      'Gunakan pengecam sumber yang sama bagi semua fail daripada sumber ini. Kedua-dua tarikh disertakan. Inventori semasa tidak berubah.',
+                    ),
+                  ),
+                  TextField(
+                    decoration: InputDecoration(
+                      labelText: _text('Source identifier', 'Pengecam sumber'),
+                    ),
+                    onChanged: (value) => source = value.trim(),
+                  ),
+                  TextField(
+                    decoration: InputDecoration(
+                      labelText: _text(
+                        'Start (YYYY-MM-DD)',
+                        'Mula (YYYY-MM-DD)',
+                      ),
+                    ),
+                    onChanged: (value) => start = value.trim(),
+                  ),
+                  TextField(
+                    decoration: InputDecoration(
+                      labelText: _text(
+                        'End (YYYY-MM-DD)',
+                        'Akhir (YYYY-MM-DD)',
+                      ),
+                    ),
+                    onChanged: (value) => end = value.trim(),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(_text('Cancel', 'Batal')),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, (
+                  source: source,
+                  start: start,
+                  end: end,
+                )),
+                child: Text(_text('Choose CSV', 'Pilih CSV')),
+              ),
+            ],
+          ),
+        );
+        if (period == null || !current()) return;
+      }
       final bytes = await const MethodChannel(
         'velora/dataset_preview',
       ).invokeMethod<Uint8List>('openCsv');
@@ -2020,9 +2084,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       if (bytes.isEmpty || bytes.length > DatasetPreview.maxBytes) {
         throw const FormatException('size');
       }
-      final inventory = await widget.readDatasetInventory();
+      final inventory = historical
+          ? const <InventoryItem>[]
+          : await widget.readDatasetInventory();
       if (!current()) return;
       final menus = <({String name, int priceSen, String? priceBasis})>[];
+      final saleMenus = <({String id, String name})>[];
       for (final inactive in [false, true]) {
         BusinessJson? cursor;
         final seen = <String>{};
@@ -2037,6 +2104,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             final menu = businessObject(raw);
             if (!seen.add(menu['menuId'] as String) || seen.length > 1000) {
               throw const FormatException('workspace');
+            }
+            if (menu['configuration'] == 'registered') {
+              saleMenus.add((
+                id: menu['menuId'] as String,
+                name: menu['menuName'] as String,
+              ));
             }
             menus.add((
               name: menu['menuName'] as String,
@@ -2053,14 +2126,20 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           }
         } while (cursor != null);
       }
-      final catalog = await InventoryCatalog.load(bundle);
+      final catalog = historical ? null : await InventoryCatalog.load(bundle);
       if (!current()) return;
-      final preview = DatasetPreview.read(
-        bytes,
-        inventory: inventory,
-        menus: menus,
-        catalog: catalog,
-      );
+      final preview = period == null
+          ? DatasetPreview.read(
+              bytes,
+              inventory: inventory,
+              menus: menus,
+              catalog: catalog,
+            )
+          : DatasetPreview.readHistoricalSales(
+              bytes,
+              period: period,
+              menus: saleMenus,
+            );
       if (!mounted || !current()) return;
       final coordinator = widget.datasetImport;
       DatasetRegistrationPlan? plan;
@@ -2070,7 +2149,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       try {
         plan = preview.registrationPlan();
         if (coordinator != null &&
-            (plan.newIngredients.isNotEmpty || plan.newMenus.isNotEmpty)) {
+            (plan.newIngredients.isNotEmpty ||
+                plan.newMenus.isNotEmpty ||
+                plan.historicalSales.isNotEmpty)) {
           bound = coordinator.bind(plan);
         }
       } on DatasetPlanException catch (error) {
@@ -2101,6 +2182,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       }
       final confirmedPlan = bound;
       final counts = plan!;
+      final confirmedPeriod = period;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => ListenableBuilder(
@@ -2110,10 +2192,15 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
               _text('Confirm dataset import', 'Sahkan import dataset'),
             ),
             content: Text(
-              _text(
-                'Register ${counts.newIngredients.length} new ingredients and ${counts.newMenus.length} new menus? Each row commits separately. Committed rows remain if other rows fail.',
-                'Daftar ${counts.newIngredients.length} bahan baharu dan ${counts.newMenus.length} menu baharu? Setiap baris disimpan secara berasingan. Baris yang disimpan kekal jika baris lain gagal.',
-              ),
+              confirmedPeriod != null
+                  ? _text(
+                      'Reserve ${confirmedPeriod.start} through ${confirmedPeriod.end} for ${confirmedPeriod.source} and import ${counts.historicalSales.length} sales? Rows commit separately. Current inventory is unchanged.',
+                      'Tempah ${confirmedPeriod.start} hingga ${confirmedPeriod.end} untuk ${confirmedPeriod.source} dan import ${counts.historicalSales.length} jualan? Baris disimpan berasingan. Inventori semasa tidak berubah.',
+                    )
+                  : _text(
+                      'Register ${counts.newIngredients.length} new ingredients and ${counts.newMenus.length} new menus? Each row commits separately. Committed rows remain if other rows fail.',
+                      'Daftar ${counts.newIngredients.length} bahan baharu dan ${counts.newMenus.length} menu baharu? Setiap baris disimpan secara berasingan. Baris yang disimpan kekal jika baris lain gagal.',
+                    ),
             ),
             actions: [
               TextButton(
@@ -2235,6 +2322,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             onSelected: (value) {
               if (value == 'dataset') {
                 unawaited(_previewDataset());
+              } else if (value == 'historical-sales') {
+                unawaited(_previewDataset(historical: true));
               } else if (value == 'dataset-recover') {
                 unawaited(_recoverDataset());
               } else if (value == 'recover') {
@@ -2260,6 +2349,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                   enabled: !_datasetOpening,
                   child: Text(
                     _text('Preview CSV dataset', 'Pratonton dataset CSV'),
+                  ),
+                ),
+              if (_canPreviewDataset && widget.datasetImport != null)
+                PopupMenuItem(
+                  value: 'historical-sales',
+                  enabled: !_datasetOpening,
+                  child: Text(
+                    _text('Import historical sales', 'Import jualan sejarah'),
                   ),
                 ),
               if (_canPreviewDataset && widget.datasetImport != null)
@@ -2389,6 +2486,13 @@ class _DatasetPreviewDialog extends StatelessWidget {
       ImportField.yield => t('Serving yield', 'Jumlah hidangan'),
       ImportField.price => t('Selling price', 'Harga jualan'),
       ImportField.priceBasis => t('Price basis', 'Asas harga'),
+      ImportField.sourceTransaction => t(
+        'Source transaction ID',
+        'ID transaksi sumber',
+      ),
+      ImportField.businessDate => t('Business date', 'Tarikh perniagaan'),
+      ImportField.menuId => t('Menu ID', 'ID menu'),
+      ImportField.revenue => t('Revenue', 'Hasil jualan'),
     };
     String issue(ImportIssue value) => switch (value) {
       ImportIssue.missing => t('Missing information', 'Maklumat tidak lengkap'),
@@ -2434,6 +2538,11 @@ class _DatasetPreviewDialog extends StatelessWidget {
                     int count(bool Function(ImportPreviewRow) match) =>
                         data.rows.where(match).length;
                     final metrics = [
+                      if (data.rows.any((row) => row.kind == ImportKind.sale))
+                        (
+                          t('Historical sales', 'Jualan sejarah'),
+                          plan?.historicalSales.length ?? 0,
+                        ),
                       (
                         t('New ingredients', 'Bahan baharu'),
                         plan?.newIngredients.length ?? 0,
@@ -2550,6 +2659,8 @@ class _DatasetPreviewDialog extends StatelessWidget {
                             ImportField.ingredient,
                             ImportField.menu,
                             ImportField.name,
+                            ImportField.menuId,
+                            ImportField.sourceTransaction,
                           ]
                           .map((key) => row.values[key])
                           .nonNulls
@@ -2652,6 +2763,7 @@ class _DatasetRunDialogState extends State<_DatasetRunDialog> {
   DatasetImportResult? _progress;
   bool _running = true;
   bool _interrupted = false;
+  String? _historicalConflict;
 
   @override
   void initState() {
@@ -2665,6 +2777,18 @@ class _DatasetRunDialogState extends State<_DatasetRunDialog> {
         if (mounted) setState(() => _progress = progress);
       });
       if (mounted) setState(() => _progress = result);
+    } on BusinessInsightsFailure catch (failure) {
+      if (mounted) {
+        setState(() {
+          if (const {
+            'historical-period-conflict',
+            'historical-transaction-conflict',
+          }.contains(failure.code)) {
+            _historicalConflict = failure.code;
+          }
+          _interrupted = _historicalConflict == null;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _interrupted = true);
     } finally {
@@ -2700,6 +2824,21 @@ class _DatasetRunDialogState extends State<_DatasetRunDialog> {
                       t(
                         'Workspace access changed.',
                         'Akses ruang kerja berubah.',
+                      ),
+                    )
+                  else if (_historicalConflict ==
+                      'historical-transaction-conflict')
+                    Text(
+                      t(
+                        'The source transaction already has different recorded values.',
+                        'Transaksi sumber sudah mempunyai nilai rekod yang berbeza.',
+                      ),
+                    )
+                  else if (_historicalConflict != null)
+                    Text(
+                      t(
+                        'Existing sales or another reservation protect this period.',
+                        'Jualan sedia ada atau tempahan lain melindungi tempoh ini.',
                       ),
                     )
                   else if (_interrupted)

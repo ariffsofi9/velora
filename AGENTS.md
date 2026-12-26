@@ -336,6 +336,14 @@ V43F is locally qualified under the approved contract. Owners manage Food/Bevera
 
 ## V44 qualified local checkpoint
 
-V44A, V44B.1, V44B.2 and V44B.3 are locally complete, qualified and locked. Preserve approved CSV preview, Owner confirmation, shared admission, per-row transactions, private purchase rates, receipt-only recovery and partial completion. Automated V44B.2 qualification passed 226/226. Final V44B.3 widget qualification passed 52/52. Android smartphone and tablet physical acceptance and production verification remain pending. V45 Predictive Demand is locally qualified. Git staging, commit and push require explicit approval. Preserve the dataset collection pause and V47A/V47B sequence.
+V44A, V44B.1, V44B.2 and V44B.3 are locally complete, qualified and locked. Preserve approved CSV preview, Owner confirmation, shared admission, per-row transactions, private purchase rates, receipt-only recovery and partial completion. Automated V44B.2 qualification passed 226/226. Final V44B.3 widget qualification passed 52/52. Android smartphone and tablet physical acceptance and production verification remain pending. V45 Predictive Demand is locally qualified. Git staging, commit and push require explicit approval. Preserve the dataset collection pause and V47A through V47D sequence.
 
-V45 is locally qualified and locked. Preserve cross-month forecast coverage, Malaysia business dates, the existing Moving Average and Linear Regression models, and read-only Smart Prepare and Smart Restock. Naive Forecast is test-only. GitHub synchronization is pending explicit approval. V46 Business Decision Intelligence follows synchronization.
+V45 is locally qualified and locked. Preserve cross-month forecast coverage, Malaysia business dates, the existing Moving Average and Linear Regression models, and read-only Smart Prepare and Smart Restock. Naive Forecast is test-only. V45 is synchronized. V45A historical import precedes V46.
+
+## V45A historical sales import control
+
+FULL LOCK all unrelated UI/UX, functionality, architecture, security and approved implementations by default. Unlock only components explicitly approved for the current batch. Preserve V45 as qualified, locked and synchronized. V45A precedes V46. Option A authorizes the shared period guard in the canonical sales mutation transaction.
+
+V45A Option A is implemented, locally qualified and locked. Preserve Owner confirmation, the workspace period guard, durable source identity, exact amounts, ledger-only corrections and receipt-only recovery. GitHub synchronization requires approval. V46 Business Decision Intelligence follows synchronization.
+
+Follow V47A Dataset and Baseline Evaluation, V47B Lightweight LLM Optimization, optional V47C Fine-tuning subject to time, complexity, compatibility and resources, and V47D Comparative AI Evaluation with controlled API usage. Fine-tuning must not delay the final APK or FYP submission.

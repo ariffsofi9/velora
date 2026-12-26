@@ -46,6 +46,131 @@ DatasetPreview read(
 );
 
 void main() {
+  group('V45A historical CSV preview', () {
+    const period = (source: 'old-pos', start: '2025-12-20', end: '2026-01-09');
+    const header =
+        'source transaction id,business date,menu name,quantity,revenue\n';
+    final now = DateTime.utc(2026, 2);
+    DatasetPreview preview(String rows, {bool ambiguous = false}) =>
+        DatasetPreview.readHistoricalSales(
+          Uint8List.fromList(utf8.encode('$header$rows')),
+          period: period,
+          now: now,
+          menus: [
+            (id: 'menu-one', name: 'Latte'),
+            if (ambiguous) (id: 'menu-two', name: 'Latte'),
+          ],
+        );
+
+    test(
+      'preserves historical date, exact revenue and distinct source IDs',
+      () {
+        final result = preview(
+          'pos-1,2025-12-31,Latte,3,12.60\npos-2,2025-12-31,Latte,3,12.60',
+        ).registrationPlan();
+        expect(result.period, period);
+        expect(
+          result.historicalSales.map((row) => row.payload['unitPriceSen']),
+          [420, 420],
+        );
+        expect(result.historicalSales.map((row) => row.payload['sourceId']), [
+          'pos-1',
+          'pos-2',
+        ]);
+        expect(
+          result.historicalSales.first.payload['businessDate'],
+          '2025-12-31',
+        );
+      },
+    );
+
+    test(
+      'eligible imported observations can forecast across January without inventory',
+      () {
+        final rows = StringBuffer();
+        for (var day = 17; day <= 31; day++) {
+          rows.writeln('pos-$day,2025-12-$day,Latte,10,42.00');
+        }
+        final plan = DatasetPreview.readHistoricalSales(
+          Uint8List.fromList(utf8.encode('$header$rows')),
+          period: (source: 'old-pos', start: '2025-12-17', end: '2025-12-31'),
+          now: DateTime.utc(2026, 1, 2),
+          menus: [(id: 'menu-one', name: 'Latte')],
+        ).registrationPlan();
+        final prior = <String, Object?>{
+          'cafeId': 'new-cafe',
+          'month': '2025-12',
+          'coverage': {'salesComplete': true},
+          'salesHistory': [
+            for (final row in plan.historicalSales)
+              {
+                ...row.payload,
+                'eventId': row.row.toRadixString(16).padLeft(64, '0'),
+                'menuName': 'Latte',
+                'type': 'sale',
+                'originalEventId': null,
+                'revenueSen': 4200,
+              },
+          ],
+        };
+        expect(
+          businessDemandForecasts(
+            <String, Object?>{
+              'cafeId': 'new-cafe',
+              'month': '2026-01',
+              'coverage': {'salesComplete': true},
+              'salesHistory': <Object?>[],
+            },
+            previousMonth: prior,
+            now: DateTime.utc(2026, 1, 2),
+          ).single.daily.values,
+          everyElement(10),
+        );
+        final truncated = {
+          ...prior,
+          'coverage': {'salesComplete': false},
+        };
+        expect(
+          businessDemandForecasts(
+            <String, Object?>{
+              'cafeId': 'new-cafe',
+              'month': '2026-01',
+              'coverage': {'salesComplete': true},
+              'salesHistory': <Object?>[],
+            },
+            previousMonth: truncated,
+            now: DateTime.utc(2026, 1, 2),
+          ),
+          isEmpty,
+        );
+      },
+    );
+
+    test('blocks ambiguous, duplicate, malformed and inexact sales', () {
+      expect(
+        preview(
+          'pos-1,2025-12-31,Latte,3,12.60',
+          ambiguous: true,
+        ).rows.single.issues,
+        contains(ImportIssue.ambiguous),
+      );
+      final invalid = preview(
+        'pos-1,2025-12-31,Latte,3,12.61\n'
+        'pos-1,2025-12-31,Latte,3,12.60\n'
+        'pos-3,2025-12-32,Latte,0,12.60\n'
+        'pos-4,2026-03-01,Latte,1,12.60',
+      );
+      expect(
+        invalid.rows.first.issues,
+        containsAll([ImportIssue.duplicate, ImportIssue.invalid]),
+      );
+      expect(invalid.rows[1].issues, contains(ImportIssue.duplicate));
+      expect(invalid.rows[2].issues, contains(ImportIssue.invalid));
+      expect(invalid.rows[3].issues, contains(ImportIssue.invalid));
+      expect(invalid.registrationPlan, throwsA(isA<DatasetPlanException>()));
+    });
+  });
+
   group('V44B.2 dataset execution', () {
     const csv =
         'ingredient name,menu name,category,quantity,unit,expiry date,ingredients,servings,price,price basis\n'

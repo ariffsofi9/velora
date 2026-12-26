@@ -359,20 +359,27 @@ V44A deterministic CSV understanding, validation and read-only preview is locall
 | Locally verified and locked | V44B.1 Validated Dataset Import Plan |
 | Locally verified and locked | V44B.2 Dataset Import Execution |
 | Locally verified and locked | V44B.3 Owner confirmation and recovery UI |
-| Locally qualified and locked, GitHub synchronization pending | V45 Predictive Demand |
-| Next after V45 synchronization | V46 Business Decision Intelligence |
+| Qualified, locked and synchronized | V45 Predictive Demand |
+| Locally qualified and locked, synchronization pending | V45A Historical Sales Dataset Import |
+| Next after V45A GitHub synchronization | V46 Business Decision Intelligence |
 | Pending | V47 Final AI Integration |
-| Pending | V47A LLM Dataset and Baseline Evaluation |
-| Conditional on evaluation and Groq compatibility | V47B Conditional LLM Fine-tuning |
+| Pending | V47A Dataset and Baseline Evaluation |
+| Pending | V47B Lightweight LLM Optimization |
+| Optional, subject to time, complexity, compatibility and resources | V47C Optional LLM Fine-tuning |
+| Pending | V47D Comparative AI Evaluation with controlled API usage |
 | Pending | V43G Selective Firebase Cleanup |
 | Pending | V48 Security and Production Verification |
 | Pending | V49 Final APK and Acceptance |
 | Pending | FYP Report and Handover |
 
-Use Codex Light for implementation and pure PowerShell in VS Code Terminal for verification, tests, GitHub synchronization and Gradle APK builds. Chrome execution and preview and Antigravity have stopped. Android smartphone and tablet physical acceptance remains required. V44B.3 follows qualified V44B.2 execution. V47B model training and architecture changes require separate authorization. Defer APK builds until AI development and local qualification are complete. Release work requires separate authorization.
+Use Codex Light for implementation and pure PowerShell in VS Code Terminal for verification, tests, GitHub synchronization and Gradle APK builds. Chrome execution and preview and Antigravity have stopped. Android smartphone and tablet physical acceptance remains required. V44B.3 follows qualified V44B.2 execution. V47C model training and architecture changes require separate authorization. Defer APK builds until AI development and local qualification are complete. Release work requires separate authorization.
 
-V47A evaluates suitable existing Coffee Shop Sales, Restaurant Sales and Recipes datasets. Pause additional searches unless a material gap appears. Notebooks are methodology references. Licensing, cleaning and evaluation remain pending. V47B remains conditional before V43G.
+V47A evaluates suitable existing Coffee Shop Sales, Restaurant Sales and Recipes datasets. Pause additional searches unless a material gap appears. Notebooks are methodology references. Licensing, cleaning and evaluation remain pending. V47A through V47D precede V43G.
 
 V44B.3-FINAL-R1 closed automated qualification at 52/52. V45 Predictive Demand is locally qualified. Physical Android acceptance and production verification remain separate. Defer APK builds until AI development and local qualification are complete.
 
-V45 local qualification combines the previous 156 passing tests and the targeted 1/1 specialist fixture rerun. V46 Business Decision Intelligence follows approved V45 synchronization. V47, V47A, conditional V47B, V43G, V48 and V49 retain their approved sequence.
+V45 local qualification combines the previous 156 passing tests and the targeted 1/1 specialist fixture rerun. V45A precedes V46 Business Decision Intelligence. V47, V47A, V47B, optional V47C and V47D, V43G, V48 and V49 retain their approved sequence.
+
+V45A historical sales import precedes V46. Option A implements shared cross-channel sales overlap prevention. Preserve V47, V47A, V47B, optional V47C and V47D, V43G, V48 and V49 in their approved order.
+
+V45A historical sales and period boundaries are locally qualified and locked. V46 Business Decision Intelligence starts after approved GitHub synchronization. Retain V47A through V47D, V43G, V48 and V49, including final physical acceptance. For FYP evaluation, cafe is the primary quantitative case and restaurant is optional secondary coverage. Preserve the external dataset collection pause.

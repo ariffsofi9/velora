@@ -107,10 +107,26 @@ async function datasetOperation({auth, data}, {store, timestamp, now, observe}) 
   exactFields(payload, ['manifest', 'row'], observe ? [] : ['datasetId', 'operationKey']);
   if (!observe && (!Object.hasOwn(payload, 'datasetId') || !Object.hasOwn(payload, 'operationKey'))) importError();
   if (typeof payload.row !== 'string' || payload.row.length > 125) importError();
-  const rows = validatedImport(payload.manifest);
+  const historicalManifest = payload.manifest != null &&
+    Object.hasOwn(payload.manifest, 'historicalSales');
+  let period;
+  let rows;
+  if (historicalManifest) {
+    exactFields(payload.manifest, ['historicalSales', 'period']);
+    period = sales.historicalPeriod(payload.manifest.period, now());
+    const values = payload.manifest.historicalSales;
+    if (!Array.isArray(values) || !values.length || values.length > maxImportRows) importError();
+    rows = values.map(raw => {
+      const config = sales.validateHistoricalSale(raw, period, now());
+      return {key: 'sale:' + config.sourceId, config};
+    }).sort(byKey);
+    if (new Set(rows.map(row => row.key)).size !== rows.length) importError();
+  } else {
+    rows = validatedImport(payload.manifest);
+  }
   const selected = rows.find(row => row.key === payload.row);
   if (!selected) importError();
-  const datasetId = digest(['dataset-v1', rows]);
+  const datasetId = digest(period ? ['historical-dataset-v1', period, rows] : ['dataset-v1', rows]);
   const rowId = digest(['dataset-row-v1', datasetId, selected.key]);
   const payloadHash = digest(selected.config);
   const operationKey = digest(['dataset-operation-v1', rowId, episode, auth.uid]);
@@ -119,9 +135,16 @@ async function datasetOperation({auth, data}, {store, timestamp, now, observe}) 
   }
 
   return store.runTransaction(async tx => {
-    const {cafeId, generation} = await sales.authorizeSalesTransaction(
-      tx, auth.uid, episode, true,
-    );
+    const actor = await sales.authorizeSalesTransaction(tx, auth.uid, episode, true);
+    const {cafeId, generation} = actor;
+    if (period) {
+      const createdId = await sales.importHistoricalSale(tx, actor, period, selected.config, {
+        timestamp, observe,
+      });
+      const response = {schemaVersion: 1, datasetId, operationKey, kind: 'sale'};
+      return {...response, status: createdId ? 'committed' : 'unknown',
+        ...(createdId ? {createdId} : {})};
+    }
     const sessionPath = `cafes/${cafeId}/dataset_imports/${datasetId}`;
     const rowPath = `${sessionPath}/rows/${rowId}`;
     const [session, previous] = await tx.getMany([sessionPath, rowPath]);
@@ -504,6 +527,8 @@ export function createSalesHttp({
       ...DOMAIN_HTTP_STATUSES,
       aborted: 409,
       'data-loss': 503,
+      'historical-period-conflict': 409,
+      'historical-transaction-conflict': 409,
     },
   };
 

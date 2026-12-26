@@ -28,6 +28,10 @@ enum ImportField {
   yield,
   price,
   priceBasis,
+  sourceTransaction,
+  businessDate,
+  menuId,
+  revenue,
 }
 
 enum ImportIssue {
@@ -42,7 +46,9 @@ enum ImportIssue {
   unsafe,
 }
 
-enum ImportKind { ingredient, menu }
+enum ImportKind { ingredient, menu, sale }
+
+typedef HistoricalImportPeriod = ({String source, String start, String end});
 
 class ImportPreviewRow {
   const ImportPreviewRow(
@@ -429,6 +435,207 @@ class DatasetPreview {
     );
   }
 
+  static DatasetPreview readHistoricalSales(
+    Uint8List bytes, {
+    required HistoricalImportPeriod period,
+    required Iterable<({String id, String name})> menus,
+    DateTime? now,
+  }) {
+    final today = malaysiaBusinessDate(now ?? DateTime.now());
+    bool date(String value) {
+      final parsed = DateTime.tryParse('${value}T00:00:00Z');
+      return parsed != null &&
+          value.length == 10 &&
+          parsed.toIso8601String().substring(0, 10) == value &&
+          value.compareTo(today) <= 0;
+    }
+
+    if (!RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$').hasMatch(period.source) ||
+        !date(period.start) ||
+        !date(period.end) ||
+        period.start.compareTo(period.end) > 0) {
+      throw const FormatException('historical-period');
+    }
+    if (bytes.isEmpty || bytes.length > maxBytes) {
+      throw const FormatException('size');
+    }
+    final content = utf8.decode(bytes);
+    if (RegExp(
+      r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\u202A-\u202E\u2066-\u2069]',
+    ).hasMatch(content)) {
+      throw const FormatException('encoding');
+    }
+    final parsed = _parse(
+      content.startsWith('\uFEFF') ? content.substring(1) : content,
+    );
+    if (parsed.length < 2) throw const FormatException('empty');
+    final headers = parsed.first.$2;
+    const aliases = {
+      'source transaction id': ImportField.sourceTransaction,
+      'id transaksi sumber': ImportField.sourceTransaction,
+      'business date': ImportField.businessDate,
+      'tarikh perniagaan': ImportField.businessDate,
+      'menu id': ImportField.menuId,
+      'id menu': ImportField.menuId,
+      'menu name': ImportField.menu,
+      'nama menu': ImportField.menu,
+      'quantity': ImportField.quantity,
+      'kuantiti': ImportField.quantity,
+      'unit price': ImportField.price,
+      'harga seunit': ImportField.price,
+      'revenue': ImportField.revenue,
+      'hasil jualan': ImportField.revenue,
+    };
+    final mapping = headers.map((name) => aliases[_header(name)]).toList();
+    final mapped = mapping.nonNulls.toSet();
+    if (mapping.contains(null) ||
+        mapped.length != mapping.length ||
+        !mapped.containsAll({
+          ImportField.sourceTransaction,
+          ImportField.businessDate,
+          ImportField.quantity,
+        }) ||
+        (!mapped.contains(ImportField.menuId) &&
+            !mapped.contains(ImportField.menu)) ||
+        (!mapped.contains(ImportField.price) &&
+            !mapped.contains(ImportField.revenue))) {
+      throw const FormatException('headers');
+    }
+    final matchesByName = <String, List<String>>{};
+    final matchesById = <String, String>{};
+    for (final menu in menus) {
+      matchesById[menu.id] = _key(menu.name);
+      matchesByName.putIfAbsent(_key(menu.name), () => []).add(menu.id);
+    }
+    final rows = <ImportPreviewRow>[];
+    final valid = <({int row, BusinessJson payload})>[];
+    final seen = <String, int>{};
+    final duplicates = <int>{};
+    for (final (number, cells) in parsed.skip(1)) {
+      if (cells.length != mapping.length) {
+        throw const FormatException('columns');
+      }
+      final values = {
+        for (var i = 0; i < mapping.length; i++) mapping[i]!: cells[i].trim(),
+      };
+      final issues = <ImportIssue>{};
+      final sourceId = values[ImportField.sourceTransaction]!;
+      if (seen[sourceId] case final previous?) {
+        duplicates.addAll([previous, number]);
+      }
+      seen[sourceId] = number;
+      final menuName = values[ImportField.menu] ?? '';
+      final requestedId = values[ImportField.menuId] ?? '';
+      final names = matchesByName[_key(menuName)] ?? const [];
+      final String? menuId;
+      if (requestedId.isNotEmpty) {
+        menuId =
+            matchesById.containsKey(requestedId) &&
+                (menuName.isEmpty || matchesById[requestedId] == _key(menuName))
+            ? requestedId
+            : null;
+      } else {
+        menuId = names.length == 1 ? names.single : null;
+      }
+      if (menuId == null) {
+        issues.add(
+          requestedId.isEmpty && names.length > 1
+              ? ImportIssue.ambiguous
+              : ImportIssue.unresolved,
+        );
+      }
+      if (values.values.any(_unsafe)) issues.add(ImportIssue.unsafe);
+      try {
+        final day = values[ImportField.businessDate]!;
+        final amount = values[ImportField.quantity]!;
+        final quantity = int.tryParse(amount);
+        final price = values[ImportField.price] ?? '';
+        final revenue = values[ImportField.revenue] ?? '';
+        if (!date(day) ||
+            !RegExp(r'^[0-9]+$').hasMatch(amount) ||
+            quantity == null ||
+            quantity < 1 ||
+            quantity > 100000 ||
+            !RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$').hasMatch(sourceId) ||
+            day.compareTo(period.start) < 0 ||
+            day.compareTo(period.end) > 0 ||
+            (price.isEmpty && revenue.isEmpty)) {
+          throw const FormatException('historical-sale');
+        }
+
+        int totalSen(String value) {
+          if (!RegExp(r'^\d{1,14}(?:\.\d{1,2})?$').hasMatch(value)) {
+            throw const FormatException('historical-revenue');
+          }
+          final parts = value.split('.');
+          return int.parse(parts.first) * 100 +
+              (parts.length == 2 ? int.parse(parts.last.padRight(2, '0')) : 0);
+        }
+
+        final total = revenue.isEmpty ? null : totalSen(revenue);
+        final unit = price.isEmpty
+            ? total! ~/ quantity
+            : businessMoneySen(price);
+        if (unit > 100000000 || (total != null && total != unit * quantity)) {
+          throw const FormatException('historical-revenue');
+        }
+        if (issues.isEmpty && menuId != null) {
+          valid.add((
+            row: number,
+            payload: Map.unmodifiable({
+              'sourceId': sourceId,
+              'menuId': menuId,
+              'businessDate': day,
+              'quantity': quantity,
+              'unitPriceSen': unit,
+            }),
+          ));
+        }
+      } on FormatException {
+        issues.add(ImportIssue.invalid);
+      }
+      rows.add(
+        ImportPreviewRow(
+          number,
+          ImportKind.sale,
+          Map.unmodifiable(values),
+          Set.unmodifiable(issues),
+          false,
+        ),
+      );
+    }
+    final reviewed = [
+      for (final row in rows)
+        if (duplicates.contains(row.number))
+          ImportPreviewRow(
+            row.number,
+            row.kind,
+            row.values,
+            Set.unmodifiable({...row.issues, ImportIssue.duplicate}),
+            row.existing,
+          )
+        else
+          row,
+    ];
+    return DatasetPreview._(
+      List.unmodifiable(headers),
+      List.unmodifiable(mapping),
+      List.unmodifiable(reviewed),
+      DatasetRegistrationPlan._(
+        existingIngredients: const {},
+        newIngredients: const [],
+        newMenus: const [],
+        historicalSales: valid,
+        period: period,
+      ),
+      Map.unmodifiable({
+        for (final row in reviewed)
+          if (!row.valid)
+            row.number: row.issues.map((issue) => issue.name).join(', '),
+      }),
+    );
+  }
+
   static List<(int, List<String>)> _parse(String input) {
     final rows = <(int, List<String>)>[];
     var row = <String>[];
@@ -501,13 +708,18 @@ class DatasetRegistrationPlan {
     required Map<String, DatasetExistingIngredient> existingIngredients,
     required List<DatasetIngredientRegistration> newIngredients,
     required List<DatasetMenuRegistration> newMenus,
+    List<({int row, BusinessJson payload})> historicalSales = const [],
+    this.period,
   }) : existingIngredients = Map.unmodifiable(existingIngredients),
        newIngredients = List.unmodifiable(newIngredients),
-       newMenus = List.unmodifiable(newMenus);
+       newMenus = List.unmodifiable(newMenus),
+       historicalSales = List.unmodifiable(historicalSales);
 
   final Map<String, DatasetExistingIngredient> existingIngredients;
   final List<DatasetIngredientRegistration> newIngredients;
   final List<DatasetMenuRegistration> newMenus;
+  final List<({int row, BusinessJson payload})> historicalSales;
+  final HistoricalImportPeriod? period;
 }
 
 typedef DatasetExistingIngredient = ({String itemId, String name, String unit});
@@ -654,6 +866,28 @@ class _DatasetImportSnapshot {
   final List<_DatasetImportRow> rows;
 
   factory _DatasetImportSnapshot.fromPlan(DatasetRegistrationPlan plan) {
+    if (plan.period case final period?) {
+      return _DatasetImportSnapshot(
+        {
+          'period': {
+            'source': period.source,
+            'start': period.start,
+            'end': period.end,
+          },
+          'historicalSales': [
+            for (final row in plan.historicalSales) row.payload,
+          ],
+        },
+        [
+          for (final row in plan.historicalSales)
+            (
+              key: 'sale:${row.payload['sourceId']}',
+              number: row.row,
+              kind: 'sale',
+            ),
+        ],
+      );
+    }
     final names = <int, String>{};
     final ingredients = <BusinessJson>[];
     final menus = <BusinessJson>[];
@@ -724,7 +958,7 @@ class _DatasetImportSnapshot {
       final row = raw as List<Object?>;
       final key = row[0] as String;
       final kind = row[2] as String;
-      if (!const {'ingredient', 'menu'}.contains(kind) ||
+      if (!const {'ingredient', 'menu', 'sale'}.contains(kind) ||
           !key.startsWith('$kind:')) {
         throw const FormatException('Import row.');
       }
@@ -969,7 +1203,8 @@ class DatasetImportCoordinator {
             (id is! String ||
                 !_validDatasetItemId(id) ||
                 (row.kind == 'ingredient' &&
-                    !RegExp(r'^item_[a-f0-9]{64}$').hasMatch(id))))) {
+                    !RegExp(r'^item_[a-f0-9]{64}$').hasMatch(id)) ||
+                (row.kind == 'sale' && _importDigest.stringMatch(id) != id)))) {
       throw const FormatException('Invalid dataset receipt.');
     }
     return (
@@ -1003,7 +1238,8 @@ class DatasetImportCoordinator {
     onProgress?.call(result());
     final committedIngredients = <String>{};
     final menus = {
-      for (final raw in snapshot.manifest['menus'] as List<Object?>)
+      for (final raw
+          in (snapshot.manifest['menus'] as List<Object?>? ?? const []))
         'menu:${businessObject(raw)['menuName']}': businessObject(raw),
     };
     for (final row in snapshot.rows) {
@@ -1110,6 +1346,8 @@ class DatasetImportCoordinator {
                     'invalid-argument',
                     'permission-denied',
                     'failed-precondition',
+                    'historical-period-conflict',
+                    'historical-transaction-conflict',
                   }.contains(failure.code)
               ? DatasetRowState.definitivelyRejected
               : DatasetRowState.outcomeUnknown,

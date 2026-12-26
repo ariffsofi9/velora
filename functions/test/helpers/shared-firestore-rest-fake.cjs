@@ -148,7 +148,10 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
         const end = upper.value.stringValue;
 
         assert.ok(start <= end);
-        assert.equal(start.slice(0, 7), end.slice(0, 7));
+        // The write-transaction overlap probe deliberately spans months.
+        if (q.limit !== 1) {
+          assert.equal(start.slice(0, 7), end.slice(0, 7));
+        }
 
         const compare = (a, b) =>
           Buffer.compare(Buffer.from(a), Buffer.from(b));

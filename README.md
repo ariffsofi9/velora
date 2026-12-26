@@ -318,4 +318,14 @@ The existing mocked import fixture now exercises the English light smartphone an
 
 V44A and V44B.1 through V44B.3 are locally qualified. Final Flutter verification passed 52/52 after the tablet fixture was corrected to measure the preview card and content. Android device and production acceptance remain pending.
 
-V45 is locally qualified. Early-month forecasts use eligible adjacent-month sales, and stock recommendations use the exact Malaysia forecast date. The initial run passed 156 of 157 tests. The repaired decreasing-demand fixture passed its targeted rerun. See PROGRESS.md for the synthetic evaluation. External data evaluation and GitHub synchronization remain pending.
+V45 is locally qualified. Early-month forecasts use eligible adjacent-month sales, and stock recommendations use the exact Malaysia forecast date. The initial run passed 156 of 157 tests. The repaired decreasing-demand fixture passed its targeted rerun. See PROGRESS.md for the synthetic evaluation. External data evaluation remains pending. V45 is synchronized.
+
+## V45A historical sales import
+
+V45A is implemented and locally qualified. The historical period guard prevents overlapping import reservations and normal sales in reserved periods. V44 CSV import and qualified V45 forecasting remain available under their existing contracts.
+
+In Inventory > Menu options, verified Owners can choose Import historical sales, enter an authoritative source slug and inclusive YYYY-MM-DD dates, then preview and confirm. CSV columns include source transaction ID, business date, registered menu ID or unique menu name, quantity, and historical unit price or exact revenue in RM. Malay headers are supported. Continue a partial import with the original source and exact period. Current inventory is unaffected.
+
+Final qualification passed 315 backend and 174 Flutter tests, with the five historical sales cases included in the backend total. GitHub synchronization, production verification and Android device acceptance are separate gates.
+
+VELORA supports general F&B businesses with historical datasets and new businesses without sales history. Cafe is the primary quantitative FYP case. Restaurant is optional secondary presentation and validation coverage.

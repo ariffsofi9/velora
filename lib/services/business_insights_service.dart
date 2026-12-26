@@ -112,6 +112,8 @@ class BusinessInsightsTransport {
     'permission-denied': 403,
     'not-found': 404,
     'failed-precondition': 409,
+    'historical-period-conflict': 409,
+    'historical-transaction-conflict': 409,
     'resource-exhausted': 429,
   };
 

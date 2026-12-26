@@ -2019,7 +2019,10 @@ test('canonical REAL Sales records with exact MYR, recovers a lost acknowledgmen
   assert.equal(commits(f).length, commitsBeforeRead);
   assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], stock);
   const writes = commits(f).flatMap(row => row.body.writes);
-  assert.ok(writes.length > 0 && writes.every(write => write.update.name.includes('/sales_events/')));
+  const guardPath = '/dataset_imports/historical-periods-v1';
+  assert.equal(writes.filter(write => write.update.name.endsWith(guardPath)).length, 1);
+  assert.ok(writes.every(write => write.update.name.includes('/sales_events/') ||
+    write.update.name.endsWith(guardPath)));
 });
 
 test('canonical Sales and Insights deny stale or unauthorized context and reject invalid contracts', async () => {
@@ -2368,6 +2371,150 @@ test('dataset import cannot commit from a stale membership transaction', async (
   assert.ok([409, 503].includes(rejected.status));
   assert.equal(Object.keys(f.fake.snapshot()).filter(path => path.includes('/dataset_imports/')).length, 0);
   assert.equal((await f.status(row)).status, 409);
+});
+
+async function historicalFixture() {
+  const f = fixture({real: true, generation: 7});
+  const menu = await f.call('/workspace-menu/create', workspaceMenuRequest(f));
+  assert.equal(menu.status, 200);
+  const sale = {sourceId: 'original-1', businessDate: '2025-12-31',
+    menuId: menu.body.menuId, quantity: 3, unitPriceSen: 420};
+  const period = {source: 'old-pos', start: '2025-12-20', end: '2026-01-09'};
+  const request = (row = sale, options = period) => ({...f.context,
+    manifest: {period: options, historicalSales: [row]}, row: 'sale:' + row.sourceId});
+  const status = (data = request(), options) => f.call('/dataset-import/status', data, options);
+  const submit = async (data = request()) => {
+    const found = await status(data);
+    assert.equal(found.status, 200);
+    const {datasetId, operationKey} = found.body;
+    return f.call('/dataset-import/row', {...data, datasetId, operationKey});
+  };
+  return {...f, sale, period, request, status, submit};
+}
+
+test('historical sales import validates Owner scope, date, identity and money', async () => {
+  const f = await historicalFixture();
+  assert.equal((await f.status(f.request(), {uid: 'staff'})).status, 403);
+  assert.equal((await f.status({...f.request(), expectedCafeId: 'different'})).status, 403);
+  assert.equal((await f.status({...f.request(), expectedMembershipGeneration: 6})).status, 409);
+  for (const patch of [{unitPriceSen: 1.5}, {quantity: 0}, {businessDate: '2025-12-32'},
+    {businessDate: '2035-01-01'}, {sourceId: ''}]) {
+    assert.equal((await f.status(f.request({...f.sale, ...patch}))).status, 400);
+  }
+  assert.equal((await f.submit(f.request({...f.sale, menuId: 'missing'}))).status, 400);
+  assert.equal(f.fake.snapshot()['cafes/cafe/dataset_imports/historical-periods-v1'], undefined);
+});
+
+test('historical sales receipts deduplicate transactions and preserve ledger-only correction', async () => {
+  const f = await historicalFixture();
+  const stock = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await f.submit()).status, 503);
+  const recovered = await f.status();
+  assert.equal(recovered.body.status, 'committed');
+  assert.equal((await f.submit()).body.createdId, recovered.body.createdId);
+  assert.equal((await f.status(f.request({...f.sale, unitPriceSen: 421}))).status, 409);
+  const other = await f.submit(f.request({...f.sale, sourceId: 'original-2'}));
+  assert.equal(other.status, 200);
+  assert.notEqual(other.body.createdId, recovered.body.createdId);
+  assert.equal((await f.status(f.request(f.sale, {...f.period, source: 'another-pos'}))).status, 409);
+  const first = f.fake.snapshot()['cafes/cafe/sales_events/' + recovered.body.createdId];
+  assert.equal(first.businessDate, f.sale.businessDate);
+  assert.equal(first.revenueSen, 1260);
+  assert.equal(first.unitCostSen, null);
+  assert.equal((await f.call('/sales/record', {...f.context, ...saleInput,
+    businessDate: f.sale.businessDate})).status, 409);
+  assert.equal((await f.call('/sales/record', {...f.context, ...saleInput,
+    businessDate: '2025-12-19'})).status, 200);
+
+  enableMonthlyFixture(f);
+  const monthlyFixture = f.fake.hooks.runQuery;
+  f.fake.hooks.runQuery = call =>
+    call.body.structuredQuery.from[0].collectionId === 'sales_events' ? undefined : monthlyFixture(call);
+  const aggregate = async () => {
+    const response = await f.call(insightsPath, {...f.context, month: '2025-12'});
+    assert.equal(response.status, 200);
+    assert.equal(response.body.coverage.salesComplete, true);
+    return response;
+  };
+  assert.equal((await aggregate()).body.salesHistory.length, 3);
+  assert.equal((await f.call('/sales/correct', {...f.context,
+    idempotencyKey: 'historical-reversal-0001', originalEventId: recovered.body.createdId,
+    reason: 'Incorrect source entry'})).status, 200);
+  assert.equal((await aggregate()).body.salesHistory.length, 4);
+  assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], stock);
+  assert.equal((await f.status()).body.createdId, recovered.body.createdId);
+});
+
+test('historical sales cannot reserve a period containing a previously backdated sale', async () => {
+  const f = await historicalFixture();
+  const prior = await f.call('/sales/record', {...f.context, ...saleInput,
+    businessDate: f.sale.businessDate});
+  assert.equal(prior.status, 200);
+  const result = await f.status();
+  assert.equal(result.status, 409);
+  assert.equal(result.body.error, 'historical-period-conflict');
+  assert.deepEqual(f.fake.snapshot()['cafes/cafe/dataset_imports/historical-periods-v1'].periods, []);
+});
+
+test('historical sales duplicate requests converge and keep partial reservations', async () => {
+  const f = await historicalFixture();
+  const data = f.request();
+  const {datasetId, operationKey} = (await f.status(data)).body;
+  let entered, release, arrived = 0;
+  const simultaneous = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  f.fake.hooks.commit = async () => {
+    if (++arrived === 2) entered();
+    await gate;
+  };
+  const dispatch = () => f.call('/dataset-import/row', {...data, datasetId, operationKey});
+  const a = dispatch(), b = dispatch();
+  try {
+    await Promise.race([simultaneous,
+      a.then(() => { throw Error('First import finished before contention'); }),
+      b.then(() => { throw Error('Second import finished before contention'); })]);
+  } finally {
+    release();
+  }
+  assert.equal((await Promise.all([a, b])).filter(result => result.status === 200).length, 1);
+  delete f.fake.hooks.commit;
+  const committed = (await f.status()).body.createdId;
+  assert.match(committed, /^[a-f0-9]{64}$/);
+  assert.equal((await f.submit(f.request({...f.sale, sourceId: 'bad-row', menuId: 'missing'}))).status, 400);
+  assert.equal((await f.status()).body.createdId, committed);
+  assert.equal((await f.call('/sales/record', {...f.context, ...saleInput,
+    businessDate: '2026-01-02'})).status, 409);
+});
+
+test('historical sales and ordinary sale contend on the same transactional guard', async () => {
+  const f = await historicalFixture();
+  const data = f.request();
+  const {datasetId, operationKey} = (await f.status(data)).body;
+  let entered, release, arrived = 0;
+  const simultaneous = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  f.fake.hooks.commit = async call => {
+    assert.ok(call.body.writes.some(write =>
+      write.update.name.endsWith('/dataset_imports/historical-periods-v1')));
+    if (++arrived === 2) entered();
+    await gate;
+  };
+  const imported = f.call('/dataset-import/row', {...data, datasetId, operationKey});
+  const normal = f.call('/sales/record', {...f.context, ...saleInput,
+    businessDate: f.sale.businessDate});
+  try {
+    await Promise.race([simultaneous,
+      imported.then(() => { throw Error('Import finished before contention'); }),
+      normal.then(() => { throw Error('Normal sale finished before contention'); })]);
+  } finally {
+    release();
+  }
+  const results = await Promise.all([imported, normal]);
+  assert.equal(results.filter(result => result.status === 200).length, 1);
+  const snapshot = f.fake.snapshot();
+  assert.equal(Object.values(snapshot).filter(record =>
+    record.type === 'sale' && record.businessDate === f.sale.businessDate).length, 1);
 });
 
 function workspaceMenuRequest(f, patch = {}) {

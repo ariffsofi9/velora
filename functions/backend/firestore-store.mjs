@@ -565,6 +565,10 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               includeArchived: true, cursor: input.afterId, menuMode: input.mode,
             });
           },
+          historicalSalesOverlap: (cafeId, {start, end}) =>
+            query(cafeId, 'sales_events', 1, {
+              start, end, cursor: null, afterDate: null, includeArchived: true,
+            }),
           salesEvents: (cafeId, input) => {
             const fields = [
               'start', 'end', 'limit', 'afterDate', 'afterId',

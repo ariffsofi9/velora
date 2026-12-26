@@ -323,9 +323,13 @@ V43F implementation and local regression are complete. Keep Rules runtime checks
 ## V44 completion and next milestone
 
 - V44A, V44B.1, V44B.2 and V44B.3 are locally qualified and locked. Keep production verification and physical Android smartphone/tablet acceptance open.
-- Begin V46 Business Decision Intelligence after approved V45 synchronization. Keep V47A dataset preparation and evaluation and conditional V47B ahead of V43G.
+- V45 is synchronized. Begin V46 after V45A qualification. Keep V47A dataset preparation and evaluation and V47B, optional V47C and V47D ahead of V43G.
 - Pause searches for additional datasets unless there is a material gap. Qualify licensing, cleaning and evaluation before using candidate Coffee Shop Sales, Restaurant Sales and Recipes datasets. Notebook files are methodology references.
 - Keep XLSX and secure semantic mapping deferred. Preserve the V43F and AI Foundation release gates, persistent cache ingredient identity work and the accepted V43E-C baseline.
 - Synchronize the approved V44B checkpoint only after explicit authorization. Preserve the Wrangler cache edit and all retained APKs.
 
-V45 qualification is complete locally. Keep the 156 prior passes and one R1 targeted pass as combined evidence. Obtain explicit approval to synchronize the reviewed 14-file manifest. Defer external evaluation until suitable files and provenance are verified. No additional dataset searches are planned absent a material gap.
+V45 qualification is complete locally. Keep the 156 prior passes and one R1 targeted pass as combined evidence. Retain the synchronized 14-file V45 checkpoint. Defer external evaluation until suitable files and provenance are verified. No additional dataset searches are planned absent a material gap.
+
+V45A implementation and local qualification are complete. Obtain approval to commit and push the 18-file checkpoint, excluding the Wrangler cache. Begin V46 Business Decision Intelligence only after synchronization.
+
+Keep production verification and physical Android smartphone/tablet acceptance open. Prepare schema-validated datasets for established and new F&B workspaces. Cafe is the primary quantitative case, with optional restaurant secondary validation. Keep period cancellation and reopening deferred. Retain optional V47C and controlled V47D API usage, and preserve the roadmap through V49.

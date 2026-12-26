@@ -278,8 +278,24 @@ function ledgerFixture() {
         },
       });
 
+      const guardPath = 'cafes/cafe-a/dataset_imports/historical-periods-v1';
+      const paths = new Set();
       for (const [path, value] of writes) {
-        assert.ok(path.startsWith('cafes/cafe-a/sales_events/'));
+        assert.ok(!paths.has(path), 'Duplicate transaction write');
+        paths.add(path);
+        if (path === guardPath) {
+          assert.deepEqual(value, {
+            schemaVersion: 1,
+            cafeId: 'cafe-a',
+            periods: records.get(guardPath)?.periods ?? [],
+            updatedAt: new Date(now),
+          });
+        } else {
+          assert.match(path, /^cafes\/cafe-a\/sales_events\/[^/]+$/);
+        }
+      }
+
+      for (const [path, value] of writes) {
         records.set(path, value);
         writeCount++;
       }
@@ -329,9 +345,10 @@ test('transactional Staff sale records menu and event', async () => {
   const result = await f.service.recordSale('staff-a', saleInput());
 
   assert.equal(result.type, 'sale');
+  assert.deepEqual(f.records.get('cafes/cafe-a/dataset_imports/historical-periods-v1').periods, []);
   assert.equal(result.revenueSen, 2550);
   assert.equal(result.grossProfitSen, 1350);
-  assert.equal(f.writes(), 2);
+  assert.equal(f.writes(), 3);
   assert.equal(f.records.get('cafes/cafe-a/inventory/rice').quantity, 20);
 });
 
@@ -343,7 +360,7 @@ test('transactional replay never duplicates a sale', async () => {
   assert.equal(replay.eventId, first.eventId);
   assert.equal(replay.menuId, first.menuId);
   assert.equal(replay.replayed, true);
-  assert.equal(f.writes(), 2);
+  assert.equal(f.writes(), 3);
 });
 
 test('changed payload cannot reuse operation key', async () => {
@@ -355,7 +372,7 @@ test('changed payload cannot reuse operation key', async () => {
     {code: 'aborted'}
   );
 
-  assert.equal(f.writes(), 2);
+  assert.equal(f.writes(), 3);
 });
 
 test('menu photo changes preserve historical snapshots', async () => {
@@ -427,7 +444,7 @@ test('Staff cannot reverse a sale', async () => {
     {code: 'permission-denied'}
   );
 
-  assert.equal(f.writes(), 2);
+  assert.equal(f.writes(), 3);
 });
 
 test('Owner reversal preserves original event and negates totals', async () => {
@@ -445,7 +462,7 @@ test('Owner reversal preserves original event and negates totals', async () => {
   assert.equal(reversal.revenueSen, -first.revenueSen);
   assert.equal(reversal.grossProfitSen, -first.grossProfitSen);
   assert.deepEqual(f.records.get(originalPath), original);
-  assert.equal(f.writes(), 4);
+  assert.equal(f.writes(), 5);
 });
 
 test('double reversal is rejected without additional writes', async () => {
@@ -466,7 +483,7 @@ test('double reversal is rejected without additional writes', async () => {
     {code: 'aborted'}
   );
 
-  assert.equal(f.writes(), 4);
+  assert.equal(f.writes(), 5);
 });
 
 test('lost acknowledgement recovers original committed operation', async () => {
@@ -485,7 +502,7 @@ test('lost acknowledgement recovers original committed operation', async () => {
 
   assert.equal(observed.status, 'committed');
   assert.equal(observed.result.revenueSen, 2550);
-  assert.equal(f.writes(), 2);
+  assert.equal(f.writes(), 3);
 });
 
 test('status does not create a missing sale', async () => {
@@ -511,7 +528,7 @@ test('revoked membership blocks original-operation recovery', async () => {
     {code: 'permission-denied'}
   );
 
-  assert.equal(f.writes(), 2);
+  assert.equal(f.writes(), 3);
 });
 
 test('cross-workspace request cannot dispatch writes', async () => {

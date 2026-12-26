@@ -196,6 +196,104 @@ function hash(parts) {
     .digest('hex');
 }
 
+const historicalGuardPath = cafeId => `cafes/${cafeId}/dataset_imports/historical-periods-v1`;
+const within = (date, period) => date >= period.start && date <= period.end;
+
+async function historicalGuard(tx, cafeId) {
+  const path = historicalGuardPath(cafeId);
+  const previous = await tx.get(path);
+  if (previous && (previous.schemaVersion !== 1 || previous.cafeId !== cafeId ||
+      !Array.isArray(previous.periods) || previous.periods.length > 1000 ||
+      previous.periods.some(period => !record(period) ||
+        typeof period.source !== 'string' || typeof period.start !== 'string' ||
+        typeof period.end !== 'string' || period.start > period.end))) {
+    throw new SalesError('data-loss', 'Invalid historical admission record.');
+  }
+  return {path, previous, periods: previous?.periods ?? []};
+}
+
+function writeHistoricalGuard(tx, guard, cafeId, periods, timestamp) {
+  const data = {schemaVersion: 1, cafeId, periods, updatedAt: timestamp()};
+  if (guard.previous) tx.update(guard.path, data);
+  else tx.create(guard.path, data);
+}
+
+function historicalPeriod(value, now) {
+  if (!record(value) || Object.keys(value).length !== 3 ||
+      typeof value.source !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value.source)) {
+    fail('Invalid authoritative source.');
+  }
+  const start = businessDate(value.start, now);
+  const end = businessDate(value.end, now);
+  if (start > end) fail('Invalid historical period.');
+  return {source: value.source, start, end};
+}
+
+function validateHistoricalSale(raw, period, now) {
+  if (!record(raw) || Object.keys(raw).length !== 5 ||
+      !['sourceId', 'menuId', 'businessDate', 'quantity', 'unitPriceSen']
+        .every(key => Object.hasOwn(raw, key)) ||
+      typeof raw.sourceId !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(raw.sourceId)) {
+    fail('Invalid historical sale.');
+  }
+  const date = businessDate(raw.businessDate, now);
+  if (!within(date, period)) fail('Sale is outside its historical period.');
+  return {sourceId: raw.sourceId, menuId: menuKey(raw.menuId, 123),
+    businessDate: date, quantity: integer(raw.quantity, 1, 100000, 'quantity'),
+    unitPriceSen: integer(raw.unitPriceSen, 0, 100000000, 'unit price')};
+}
+
+// The dataset row handler owns the authenticated transaction and receipt read.
+async function importHistoricalSale(tx, actor, period, row, {timestamp, observe}) {
+  const {cafeId, uid, generation} = actor;
+  const path = id => `cafes/${cafeId}/sales_events/${id}`;
+  const eventId = hash(['historical-sale-v1', cafeId, period.source, row.sourceId]);
+  const payloadHash = hash([period.source, row]);
+  const guard = await historicalGuard(tx, cafeId);
+  const reserved = guard.periods.some(value =>
+    value.start === period.start && value.end === period.end && value.source === period.source);
+  if (!reserved && guard.periods.some(value => value.start <= period.end && period.start <= value.end)) {
+    throw new SalesError('historical-period-conflict', 'Historical period already reserved.');
+  }
+  const previous = await tx.get(path(eventId));
+  if (previous) {
+    if (!reserved || previous.type !== 'sale' || previous.cafeId !== cafeId ||
+        previous.schemaVersion !== 1 || previous.historicalSource !== period.source) {
+      throw new SalesError('historical-period-conflict', 'Historical transaction belongs to another reservation.');
+    }
+    if (previous.eventId !== eventId || previous.payloadHash !== payloadHash) {
+      throw new SalesError('historical-transaction-conflict', 'Source transaction values conflict.');
+    }
+    return eventId;
+  }
+  if (!reserved && (await tx.historicalSalesOverlap(cafeId, period)).length) {
+    throw new SalesError('historical-period-conflict', 'Sales already exist in this period.');
+  }
+  if (observe) return null;
+  const menu = await tx.get(path(`menu_${row.menuId}`));
+  if (!menu || menu.type !== 'menu_identity' || menu.schemaVersion !== 2 ||
+      menu.cafeId !== cafeId || menu.menuId !== row.menuId ||
+      typeof menu.menuName !== 'string' || !menu.menuName.trim()) {
+    fail('Registered menu required.');
+  }
+  if (!reserved) {
+    if (guard.periods.length >= 1000) {
+      throw new SalesError('resource-exhausted', 'Historical period capacity reached.');
+    }
+    writeHistoricalGuard(tx, guard, cafeId, [...guard.periods, period], timestamp);
+  }
+  tx.create(path(eventId), {
+    schemaVersion: 1, type: 'sale', eventId, payloadHash, cafeId, actorUid: uid,
+    membershipGeneration: generation, menuId: row.menuId, menuName: menu.menuName,
+    savedRecipeId: menu.savedRecipeId ?? null, photoId: menu.photoId ?? null,
+    quantity: row.quantity, unitPriceSen: row.unitPriceSen, unitCostSen: null,
+    revenueSen: row.quantity * row.unitPriceSen, grossProfitSen: null,
+    businessDate: row.businessDate, createdAt: timestamp(), historicalSource: period.source,
+  });
+  return eventId;
+}
+
 function operationIdentity(actor, validated) {
   const {payload} = validated;
 
@@ -536,6 +634,11 @@ function createSalesService({
         );
       }
 
+      const guard = await historicalGuard(tx, actor.cafeId);
+      if (guard.periods.some(period => within(p.businessDate, period))) {
+        throw new SalesError('historical-period-conflict', 'Sales date is reserved for historical import.');
+      }
+
       const menu = await tx.get(
         menuPath(actor.cafeId, proposedMenuId)
       );
@@ -624,6 +727,7 @@ function createSalesService({
         );
       }
 
+      writeHistoricalGuard(tx, guard, actor.cafeId, guard.periods, timestamp);
       tx.create(path, event);
 
       return publicEvent(event);
@@ -856,3 +960,6 @@ module.exports.authorizeSalesTransaction = authorizeSalesTransaction;
 module.exports.publicEvent = publicEvent;
 module.exports.publicMenu = publicMenu;
 module.exports.menuConfiguration = menuConfiguration;
+module.exports.historicalPeriod = historicalPeriod;
+module.exports.validateHistoricalSale = validateHistoricalSale;
+module.exports.importHistoricalSale = importHistoricalSale;
