@@ -346,6 +346,38 @@ V46 local qualification is complete. The approved V46 scope synchronized at ba9d
 
 ## Groq Business AI checkpoint follow-up
 
-- Local scoped qualification is complete. Preserve the verified Worker and Flutter evidence and obtain explicit approval for GitHub synchronization of the 15 approved modified paths. Exclude the Wrangler cache.
-- Prepare the separate native Gradle baseline APK and verify deployed Worker compatibility. Obtain separate approval for deployment if required. Capture smartphone and tablet baseline evidence before optimization or training.
+- Local scoped qualification and approved GitHub synchronization are complete. Preserve the verified Worker and Flutter evidence and the excluded Wrangler cache.
+- Preserve the verified separate native Gradle baseline APK and establish deployed Worker compatibility. Obtain separate approval for deployment if required. Capture controlled baseline evaluation evidence before optimization or training.
 - Keep direct Business Insights reconnect, production compatibility, culinary accuracy, dataset provenance and real-data evaluation as open evidence items. Follow the [approved master plan](docs/ROADMAP.md#approved-master-plan).
+
+## Pre-training baseline APK and Worker compatibility
+
+Baseline APK build and artifact verification are complete. Obtain approval for the compatible REAL Worker deployment scope covering shared dataset import, historical sales, monthly Insights and the qualified Owner-only Business AI lifecycle. Verify module provenance, runtime configuration, rollback readiness and existing Rules compatibility before any traffic change. Freeze server evidence before optimization and reserve mandatory smartphone and tablet acceptance for final release. No training, dataset import or production calls were performed in this reconciliation.
+
+## Qualified Real Cloud Worker preparation
+
+Firestore Rules readback verified the exact missing Owner-only purchase-rate match. Resolve the Rules compatibility gate before upload or promotion. After Rules qualification, verify the inactive remote candidate module and bindings, recheck active traffic and then qualify non-mutating production behavior. Formal baseline device testing is cancelled. Retain informal APK review, controlled AI evaluation and mandatory final device acceptance.
+
+## Firestore Rules readback and deployment readiness
+
+Authenticated readback confirmed the active Rules do not grant the qualified Owner purchase-rate get. Separate approval to publish the unchanged qualified Rules source is granted. Execute only through the gated native release run. Verify the active release and source digest after publication before preparing the Worker traffic-change command. Keep the existing candidate and baseline APK.
+
+## Qualified Firestore Rules and REAL Worker release preparation
+
+Run the consolidated release script through native VS Code PowerShell with approved Cloudflare credentials. Reconcile actual Rules and Worker identifiers, runtime parity and safe route observations only after reading the native output. Keep APK, source, cache, and retained qualification locked.
+
+## Release Integrity Guard Repair
+
+Resume the existing native release with `-ResumeAfterRules` after local integrity qualification. Require fresh pointer and digest readback for the already-published Rules, then qualify the inactive Worker before promotion. Review native evidence before updating Worker status.
+
+## Worker Upload Reconciliation
+
+Use the existing authorized Cloudflare workflow with version read and write access for `rest-api`, then run the existing native `-ResumeAfterRules` command. Keep inactive module and binding parity, traffic promotion and Rules guards. Do not publish Rules again.
+
+## Rules Readback Reliability Repair
+
+The repair checkpoint handed off read-only post-promotion verification for version 72. Preserve the verified V41 rollback target and the prior Rules export.
+
+## Final Production Evidence Reconciliation
+
+Production release verification and configuration freeze are complete. Obtain approval for the exact eight-document synchronization. Next development milestone is Dataset Preparation & AI Baseline Evaluation. Retain pending authenticated positive-path checks and mandatory final Android smartphone and tablet acceptance.

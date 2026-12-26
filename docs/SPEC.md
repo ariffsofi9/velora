@@ -407,3 +407,35 @@ An active verified Owner explicitly requests a recommendation online. The Worker
 Deterministic seven-day forecasting uses Moving Average and Linear Regression with chronological validation and insufficient-data handling. Missing observations remain missing. Prepare uses verified stock and exact demand ordering with near-expiry preference only for qualified exact ties. Keep expired-stock exclusion and expiry alerts. Restock distinguishes forecast shortage evidence from threshold reminders. Promotion uses recorded sales and current readiness. Unknown cost remains unknown. Preserve Owner-only purchase rates, confirmed per-serving prices, secure ingredient and menu CSV registration and ledger-only historical sales import under the shared period guard.
 
 Preserve English and Malay, smartphone and tablet layouts, Discover Smart Cache and read-only Limited Offline Mode. Pricing assistance, unpriced recommendation candidates and multi-menu allocation remain deferred. The integration is locally qualified and locked.
+
+## Pre-training baseline APK and Worker compatibility
+
+The APK artifact and the server evaluation baseline have separate acceptance criteria. Require the existing authenticated ingredient/Menu and ledger-only historical sales row/status routes, monthly Insights contract and Owner-only promotion issue/generate/status with bound receipts, validation and the fixed 20-success workspace window. Build signature and local tests establish artifact and local qualification. Production qualification requires the compatible deployed bundle. Final release requires separate device evidence.
+
+## Qualified Real Cloud Worker preparation
+
+Keep controlled evaluation and provenance requirements for the pre-training baseline. Baseline APK review is informal. Final smartphone and tablet acceptance remains mandatory. For the compatible Worker, preserve the Owner-only direct get for private purchase rates and the server-side transaction and receipt contracts.
+
+## Firestore Rules readback and deployment readiness
+
+The qualified private purchase-rate rule grants `get` only to the verified canonical Owner of the queried workspace. Staff, outsiders and cross-workspace users are denied. Deny list, create, update and delete from clients. The active release lacks this match and therefore denies the required Owner get. The remaining Rules, including membership generation and workspace isolation conditions, match the qualified source.
+
+## Qualified Firestore Rules and REAL Worker release preparation
+
+The Rules release gate requires byte-equivalent readback of the qualified canonical Owner purchase-rate get and client write denial. Worker promotion requires remote module equivalence and runtime parity. Non-mutating CORS preflights establish route registration only. Positive-path production behavior remains separate.
+
+## Release Integrity Guard Repair
+
+Keep the release guard fail-closed for both raw-byte integrity and committed configuration provenance. Resuming after the Rules stage requires a fresh authenticated read of the exact approved active ruleset and rollback source. All Worker digest, runtime parity and traffic gates still apply.
+
+## Worker Upload Reconciliation
+
+Worker release requires authorization to upload a version of the existing Worker, remote candidate digest and runtime parity, and a fresh production traffic guard. Keep the completed Rules release and its rollback checkpoint. A denied upload does not qualify a candidate.
+
+## Rules Readback Reliability Repair
+
+Each Rules readback must verify both active and rollback source hashes and preserve previous evidence. Post-promotion verification for the already-active version must exclude release mutations.
+
+## Final Production Evidence Reconciliation
+
+The frozen baseline links APK 1.0.0+44, qualified source, deployed Worker module and active Rules with the existing Groq prompts, parameters, validators, stock matching, quantity conversion, shared quota, cache, receipt recovery and deterministic forecasting. CORS OPTIONS establishes route registration. Authenticated behavior and performance require separate evidence.

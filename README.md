@@ -347,3 +347,35 @@ Owners with a verified online workspace can request advisory Business AI in Busi
 Business Insights combines deterministic demand and stock evidence with optional Groq advisory generation for a verified online Owner. The Worker builds trusted workspace context, validates its output, and supports receipt-only recovery. Staff retain authorized operational access. English and Malay presentation supports Android smartphones and tablets.
 
 The integration is locally qualified and locked with 767 scoped regression passes. See [Project status](docs/PROJECT_STATUS.md) for evidence and limitations, [Specification](docs/SPEC.md) for requirements and [Roadmap](docs/ROADMAP.md) for baseline and final release gates.
+
+## Pre-training baseline APK and Worker compatibility
+
+The pre-training reference is `VELORA-BASELINE.apk` (1.0.0+44), built with native Gradle Release from `cb85278c69455799b2dc1bf596f2d3cb334c913b`. It targets Firebase `velora-73222` and the existing REAL Worker origin. The artifact passed signature and integrity checks. Production compatibility and Android smartphone/tablet acceptance remain open.
+
+## Qualified Real Cloud Worker preparation
+
+The baseline APK is available for informal review. Controlled AI baseline evaluation remains planned. Formal baseline phone and tablet testing is cancelled, and final device acceptance remains mandatory. The compatible Worker candidate is packaged locally. Production promotion remains gated on Rules and remote candidate verification.
+
+## Firestore Rules readback and deployment readiness
+
+The REAL baseline APK and Worker candidate remain verified artifacts. Production Firestore Rules currently deny the APK's direct Owner purchase-rate read. Worker release remains gated on separate Rules approval. Informal baseline APK review may continue. Formal baseline device testing remains cancelled.
+
+## Qualified Firestore Rules and REAL Worker release preparation
+
+The release handoff is prepared for Rules publication followed by the compatible Worker. The baseline APK remains available for informal review. Deployment completion and live compatibility require evidence from the native run.
+
+## Release Integrity Guard Repair
+
+The qualified Rules are active. The Worker release paused at a local integrity guard before upload. The repaired external command supports a readback-gated resume without publishing Rules again.
+
+## Worker Upload Reconciliation
+
+The published Rules match the qualified source. The inactive Worker upload was denied by Cloudflare. No candidate version was created during the attempt and production traffic remains on V41.
+
+## Rules Readback Reliability Repair
+
+The compatible Worker is deployed. Post-promotion verification resumes without another upload. Final smartphone and tablet acceptance remains mandatory.
+
+## Final Production Evidence Reconciliation
+
+The qualified production Worker and Firestore Rules were verified against the pre-training baseline APK (1.0.0+44). The frozen configuration is ready for Dataset Preparation & AI Baseline Evaluation. Production route registration passed CORS preflight. Authenticated positive-path verification and final physical acceptance remain separate.

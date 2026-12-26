@@ -398,10 +398,10 @@ V46 is locally qualified, locked and synchronized at ba9de956. Retain V47 Final 
 
 **Current progress** Final Documentation Reconciliation. Groq Business AI integration (V47) is implemented, locally qualified and locked.
 
-1. Approved GitHub Synchronization.
-2. Pre-Training Baseline Gradle APK.
-3. Deployed Worker compatibility verification and separately approved deployment if required.
-4. Smartphone and Tablet Baseline Testing.
+1. Approved GitHub Synchronization (completed).
+2. Pre-Training Baseline Gradle APK (built and verified).
+3. Deployed Worker compatibility verification and deployment (completed for module, runtime and route preflight scope).
+4. Formal Smartphone and Tablet Baseline Testing (cancelled). Baseline APK review is informal.
 5. Dataset Preparation and Baseline Evaluation (V47A). Verify provenance and licensing. Preserve the dataset collection pause and the cafe-primary, restaurant-optional evaluation scope.
 6. LLM Optimization (V47B), covering prompt, context and validation refinement.
 7. Optional LLM Fine-tuning (V47C), subject to feasibility and compatibility. Fine-tuning changes model weights and must not delay final release or FYP submission.
@@ -412,3 +412,35 @@ V46 is locally qualified, locked and synchronized at ba9de956. Retain V47 Final 
 12. Physical Acceptance and FYP Handover.
 
 Keep the pre-training baseline APK separate from the final APK. Record the source commit, APK SHA256, package and version, build configuration, signing identity, Worker version and source provenance, Groq model identifier, prompt and validation configuration, controlled inputs and outputs, workspace and inventory snapshots, and smartphone and tablet evaluation evidence. The APK alone does not freeze server-side AI behavior. Reuse equivalent evaluation conditions for comparison and capture baseline evidence before optimization or training.
+
+## Pre-training baseline APK and Worker compatibility
+
+GitHub synchronization and the native Gradle baseline APK are complete. Next, obtain separate approval to qualify and deploy the compatible existing Worker bundle, then verify the deployed source, runtime configuration and rollback version. Record controlled baseline evaluation evidence before optimization. Keep training optional and the final native Gradle APK separate.
+
+## Qualified Real Cloud Worker preparation
+
+Formal Smartphone and Tablet Baseline Testing is cancelled. Baseline APK use is informal and does not gate continuation. Retain controlled AI baseline evaluation after the compatible Worker configuration is frozen. Final smartphone and tablet acceptance remains mandatory before release.
+
+## Firestore Rules readback and deployment readiness
+
+The active Rules readback is complete and identified the missing qualified Owner purchase-rate permission. The owner approved publication of the unchanged Rules. Verify the resulting active source before proceeding with the Worker release. Controlled AI baseline evaluation remains planned. Formal baseline device testing remains cancelled and final smartphone and tablet acceptance remains mandatory.
+
+## Qualified Firestore Rules and REAL Worker release preparation
+
+The approved release sequence covers Firestore Rules publication, inactive Worker qualification and production promotion. See the current repair checkpoint below. Hold controlled AI baseline evaluation until the deployed configuration is frozen. Formal baseline smartphone and tablet testing remains cancelled. Final device acceptance is mandatory.
+
+## Release Integrity Guard Repair
+
+Firestore Rules publication and byte-equivalent readback are complete. The next operation is the guarded native Worker resume. Retain controlled evaluation, informal baseline APK review and mandatory final smartphone and tablet acceptance. Formal baseline device testing remains cancelled.
+
+## Worker Upload Reconciliation
+
+The Worker resume paused on the Cloudflare credential's access to `rest-api` version upload. Correct the operator credential scope before resuming. Keep controlled AI evaluation, informal baseline APK review and mandatory final smartphone and tablet acceptance. Formal baseline physical testing remains cancelled.
+
+## Rules Readback Reliability Repair
+
+Worker promotion has completed. Finish read-only post-promotion qualification before controlled AI evaluation. Formal baseline physical testing remains cancelled and final device acceptance remains mandatory.
+
+## Final Production Evidence Reconciliation
+
+Production verification and the pre-training configuration freeze are complete. Next is **Dataset Preparation & AI Baseline Evaluation**, including provenance, licensing, comparable inputs and controlled evaluation. Formal baseline smartphone and tablet testing remains cancelled. Informal APK review is permitted and final device acceptance remains mandatory.

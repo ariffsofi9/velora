@@ -476,3 +476,35 @@ Flutter and Dart provide the Android interface with Kotlin-backed SQLite recover
 Business Insights reuses POST /ai/promotion with issue, generate and status, resultVersion 2, month and workspace episode. The Owner preflight validates only the workspace episode fields and preserves quota-domain denials as HTTP 403. The lifecycle validates the full request, assembles trusted current-month workspace evidence and constrains and validates the Groq response against eligible candidates before atomic settlement. Generate and status bind the original ticket. Flutter atomically claims dispatch with a separate journal key and observes status for receipt recovery. Its captured account, workspace, role and generation guards discard stale responses. The Discover Smart Cache retains its independent lifecycle. Limited Offline Mode is read-only and SQLite is a recovery journal.
 
 Deterministic analytics use chronological sales observations and seven-day Moving Average and Linear Regression forecasts with eligibility checks and error metrics. Groq supplies advisory selections grounded in trusted menu, sales and stock evidence. Exact calculations and durable state changes remain in deterministic application services. The integration is locally qualified and locked.
+
+## Pre-training baseline APK and Worker compatibility
+
+The baseline client uses `https://rest-api.velora-smart-inventory.workers.dev`. Cloudflare reports deployment `6826d86a-96da-4c00-9f21-17a254c8321f` on version `24a71769-9b3c-4db8-9f7f-87cd39b8f2ac` (71) at 100% traffic. The V41 release record links that version to source checkpoint `92a2909efefc347da25dcef2c0735353f763a452`. Read-only bundle inspection found the Business Insights and promotion handlers, the older Smart Menu-only issuance guard, and neither dataset import route. The locally qualified baseline adds shared transactional dataset import, historical-period handling and the canonical promotion Owner preflight and ticket checks. The deployed bundle therefore cannot qualify the full baseline contract.
+
+## Qualified Real Cloud Worker preparation
+
+The REAL Worker uses installed Wrangler 4.173.1, `functions/runtime/wrangler.jsonc`, environment `real`, and `worker-entry.mjs`. Runtime compatibility is configured for 2026-06-11 with nodejs_compat and enable_request_signal. Keep the existing ADMISSION Durable Object, token-source service, production variables and secret bindings. The release sequence separates inactive upload, byte-for-byte and binding verification, and traffic promotion. The candidate module derives from the qualified commit and its source map matches the qualified sales, import, authorization and AI modules.
+
+## Firestore Rules readback and deployment readiness
+
+The APK reads `cafes/{cafeId}/ingredient_cost_rates/{itemId}` directly through the Firestore SDK. The active default release points to ruleset `51da4051-3d8a-4b76-9f2c-04150f9751cc`. It lacks the qualified explicit match for this collection, so the catch-all denies the read even to a verified Owner. The qualified match permits only a single-document get by the canonical verified Owner and denies list and client writes. Worker server transactions do not supply the missing SDK permission.
+
+## Qualified Firestore Rules and REAL Worker release preparation
+
+The native release contract publishes only the existing default Firestore Rules in velora-73222, exports and hashes the active ruleset, uploads the exact Worker module without bundling, and checks the version-specific module API and runtime parity before promotion. Production route preflights return before request admission. Protected POST verification remains outside this release because the REAL HTTP policy acquires shared admission before handling those requests.
+
+## Release Integrity Guard Repair
+
+The release manifest pins the checkout configuration's raw bytes. The archived packaging configuration has its own raw digest and both files resolve to the same committed Git blob after the repository's line-ending filters. Apply both checks before invoking Wrangler from the archived checkout.
+
+## Worker Upload Reconciliation
+
+Cloudflare version metadata and byte-level module readback found no qualified candidate among the latest eight versions after the denied upload. The existing resume flow requires an identity authorized for the version upload endpoint, followed by remote digest and runtime verification.
+
+## Rules Readback Reliability Repair
+
+The Rules helper creates a unique evidence directory per invocation and retains exclusive writes. PowerShell verifies active and rollback SHA256 from the returned directory. The promoted release verification path checks the existing deployment and performs only read-only route preflights.
+
+## Final Production Evidence Reconciliation
+
+The production baseline fixes source `cb85278c69455799b2dc1bf596f2d3cb334c913b`, Worker version 72 and the qualified Rules. The evidence pins `secure-groq-handler.js` (recipe at line 306, Smart Menu at 1589, promotion at 1601) and its exact validators, matching and unit normalization, `ai-quota.js`, the HTTP and sales contracts, catalog data, `secure_ai_service.dart` and `business_insights_service.dart`. Groq uses `openai/gpt-oss-20b`, temperature 0.2, low reasoning effort, reasoning excluded and JSON object mode. Recipe generation caps output at 4096 completion tokens, and Smart Menu and promotion each at 1024. Deterministic seven-day forecasts use Moving Average and Linear Regression. Discover retains its 12-hour Smart Cache. Business Insights retains scoped pending ticket identity and status-only recovery. The shared allowance is 20 committed successes per workspace per fixed 24-hour window.

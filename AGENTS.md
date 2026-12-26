@@ -363,3 +363,35 @@ V46 is implemented, locally qualified, locked and synchronized at ba9de956. Keep
 V47 is implemented, locally qualified and locked. Preserve the Owner-only Business Insights lifecycle, deterministic Dashboard and Business Insights recommendations, workspace isolation, private cost data, shared quota and receipt-only recovery. GitHub staging, commit and push require explicit approval for this checkpoint. Preserve the excluded Wrangler cache.
 
 Use descriptive progress names and retain historical identifiers, test names, backups and commits for traceability. Use the approved specification, source and verified evidence as academic FYP references. Internal change decisions and operational history serve development traceability. Describe the final system, methodology, evaluation and limitations in academic prose.
+
+## Pre-training baseline APK and Worker compatibility
+
+The Real Cloud pre-training baseline APK is built and hash-verified at version 1.0.0+44. Production Worker compatibility and physical acceptance remain open. Before future APK builds, enumerate and hash immutable retained APKs and separately back up and hash both mutable Gradle release outputs. Preserve the FYP documentation policy and require explicit approval for production changes.
+
+## Qualified Real Cloud Worker preparation
+
+Qualified Real Cloud Worker preparation preserves the production traffic and the qualified application and backend. Promotion requires active Firestore Rules provenance, inactive candidate upload, remote module and configuration verification, and a final traffic guard. Formal baseline smartphone and tablet testing is cancelled. Baseline APK review is informal and physical acceptance is not a gate to continue. Final smartphone and tablet acceptance remains mandatory.
+
+## Firestore Rules readback and deployment readiness
+
+Firestore Rules readback confirmed a compatibility gap. The active release denies the qualified Owner ingredient purchase-rate read. Hold Worker upload and promotion until the approved Rules publication passes authenticated readback. Preserve Staff and cross-workspace denial and client write denial.
+
+## Qualified Firestore Rules and REAL Worker release preparation
+
+The existing qualified Firestore Rules publication and REAL Worker release are authorized for the gated native PowerShell run. Codex preparation only. Verify active Rules bytes before inactive upload, verify remote module and runtime parity before promotion, and preserve separate Rules and Worker rollback decisions.
+
+## Release Integrity Guard Repair
+
+Qualified Firestore Rules publication passed. Resume the native release at the Worker stage only after authenticated readback confirms the published Rules and the previous Worker still carries all traffic. Verify raw configuration bytes for each copy and Git-normalized provenance for both copies.
+
+## Worker Upload Reconciliation
+
+The inactive upload stopped on Cloudflare resource authorization. Resume only with an authorized credential scoped to version writes for the existing `rest-api` Worker. Preserve the completed Rules publication and all candidate, runtime and traffic gates.
+
+## Rules Readback Reliability Repair
+
+Version 72 is already at 100%. Use the read-only promoted release verification path. Preserve both Rules digests and unique readback evidence.
+
+## Final Production Evidence Reconciliation
+
+Production Rules and Worker verification and the AI baseline configuration freeze are complete. Continue with Dataset Preparation & AI Baseline Evaluation. Preserve the production artifacts, FYP evidence policy, controlled usage and final smartphone and tablet acceptance. Git synchronization of the eight documents awaits explicit approval.

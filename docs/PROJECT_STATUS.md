@@ -340,3 +340,35 @@ V46 final local qualification passed 206/206 Flutter tests. The targeted calenda
 V46 remains synchronized at ba9de956011eff4fd387390712979c4edb6ebc6e. Groq Business AI integration (V47) is implemented, locally qualified and locked. GitHub synchronization is pending explicit approval. The final automated record is 541/541 Worker and 226/226 Flutter, totaling 767/767 scoped tests. Worker failures, skips, cancellations and todo were zero. Scoped Dart analysis reported zero issues. All six Business AI widget cases passed. See [Progress](../PROGRESS.md) for the saved evidence and repair history.
 
 Live production compatibility and physical smartphone and tablet acceptance remain pending. Direct Business Insights network reconnect coverage has not been established. Dashboard independence has adjacent regression coverage. Journal tests cover authority suspension and resumption. Actual culinary accuracy and real-world AI performance require controlled evaluation. Dataset provenance and real-data evaluation remain pending. Fine-tuning, production deployment and APK builds have not occurred for this checkpoint. These evidence limits do not establish production defects.
+
+## Pre-training baseline APK and Worker compatibility
+
+The REAL pre-training baseline APK is verified at `C:/Users/23000/Downloads/VELORA-BASELINE.apk`. Package `com.example.velora`, version `1.0.0+44`, 75,463,829 bytes (71.97 MiB), native Gradle Release in 2m 40s. Source `cb85278c69455799b2dc1bf596f2d3cb334c913b`, Firebase `velora-73222`, ABIs `armeabi-v7a`, `arm64-v8a`, `x86_64`. APK SHA256 `65435DE5FAEC0428FF0C945B492A5C3DB3FE4D8904070CE407C6D2226434950F`. The verified v2 certificate matches the accepted build: `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. Retained qualification is Worker 541/541 and Flutter 226/226. Current production has confirmed contract gaps; controlled performance evaluation and final release device acceptance remain pending.
+
+## Qualified Real Cloud Worker preparation
+
+The qualified Worker candidate was packaged twice with identical module SHA256 `FC4E6B7B67D92F9AFA29EC5DD4FC70DD0F0D6D8F632A504D5B10B7B6C4A45E6F`. Cloudflare still reports production deployment `6826d86a-96da-4c00-9f21-17a254c8321f` at 100% on version `24a71769-9b3c-4db8-9f7f-87cd39b8f2ac`, also available for rollback. The earlier preparation left active Firestore Rules readback open. The result is recorded below. The qualified Rules include an Owner-only get on private ingredient cost rates. No candidate was uploaded or deployed during that preparation. Baseline APK physical acceptance was not performed and is not required to continue.
+
+## Firestore Rules readback and deployment readiness
+
+Authenticated Firestore Rules readback succeeded for `velora-73222`. Active ruleset `51da4051-3d8a-4b76-9f2c-04150f9751cc` has SHA256 `4CC2F341F92A404B4DE00E226525EA7F57DEF9A3489B9D71E5B1240F1A8F31FF`. Qualified source SHA256 is `F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D`. The only Rules difference is the missing Owner-only purchase-rate match. The preparation required native Rules publication and byte-equivalent readback before Worker promotion. Local qualification remains 767/767.
+
+## Qualified Firestore Rules and REAL Worker release preparation
+
+The owner approved Rules publication and Worker promotion through native execution. See the current repair checkpoint below. Read-only preparation reconfirmed the old Rules release and source, the V41 version metadata, and the qualified source and APK integrity. The consolidated release script stages no source changes and records actual deployment identifiers only after guarded native execution.
+
+## Release Integrity Guard Repair
+
+Firestore Rules publication passed and active readback matched the qualified SHA256 on ruleset `95e469e6-fe4e-46b2-b4f3-712fdf941fc2`. The Worker remained on V41 at 100% and upload did not run. The repaired local integrity checks passed; the native Worker stage remains pending.
+
+## Worker Upload Reconciliation
+
+Cloudflare denied the inactive upload with `No access to the specified resource`. Deployment `6826d86a-96da-4c00-9f21-17a254c8321f` still serves version `24a71769-9b3c-4db8-9f7f-87cd39b8f2ac` (71) at 100%. Active Firestore ruleset `95e469e6-fe4e-46b2-b4f3-712fdf941fc2` remains byte-equivalent to the qualified Rules. The next gate is authorized Worker version upload.
+
+## Rules Readback Reliability Repair
+
+Cloudflare deployment `36bd8478-7bab-40aa-b33e-595060873f58` serves version `f239ccef-5cea-40d3-a883-d336855ff8f6` (72) at 100%. Remote module SHA256 and runtime parity passed. Two authenticated Rules readbacks passed. Post-promotion route evidence and baseline freeze were pending at this repair checkpoint.
+
+## Final Production Evidence Reconciliation
+
+Final native production evidence confirms deployment `36bd8478-7bab-40aa-b33e-595060873f58` at 100% on `f239ccef-5cea-40d3-a883-d336855ff8f6` (72), remote module SHA256 `FC4E6B7B67D92F9AFA29EC5DD4FC70DD0F0D6D8F632A504D5B10B7B6C4A45E6F` and runtime binding parity. Active Ruleset `95e469e6-fe4e-46b2-b4f3-712fdf941fc2` matched SHA256 `F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D`. Four route preflights returned HTTP 204. Retained local qualification is 767/767. Baseline configuration freeze is complete across release and build evidence. Authenticated positive paths, comparative AI evaluation and final physical acceptance remain open.
