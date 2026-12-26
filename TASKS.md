@@ -320,13 +320,10 @@ Batch 09 local quota qualification is complete. Keep persistent cache ingredient
 
 V43F implementation and local regression are complete. Keep Rules runtime checks, coordinated Worker/Rules/client release, physical acceptance, Git synchronization and V43G cleanup open. Persistent cache ingredient identity remains pending.
 
-## V44A - Read-only dataset preview
+## V44 completion and next milestone
 
-V44A local preview is complete. Keep Android device verification, approved XLSX dependency selection, secure semantic mapping, V44B Owner-confirmed import and V43G cleanup pending. Preserve the distinct V43F and AI Foundation release gates.
-
-## Next after the through-V44A checkpoint
-
-- Obtain separate authorization for V44B execution. V43G cleanup is deferred until before authorized live import.
-- Resolve persistent cache ingredient identity. Approve an XLSX reader and a secure Groq mapping contract separately.
-- Qualify live Firestore Rules, coordinated Worker/client compatibility and the Android document picker on hardware before release.
-- Preserve the V43E-C accepted baseline. Keep production deployment, new physical acceptance and APK release as separate gates.
+- V44A, V44B.1, V44B.2 and V44B.3 are locally qualified and locked. Keep production verification and physical Android smartphone/tablet acceptance open.
+- Prepare V45 Predictive Demand as the next development milestone. Keep V47A dataset preparation and evaluation and conditional V47B ahead of V43G.
+- Pause searches for additional datasets unless there is a material gap. Qualify licensing, cleaning and evaluation before using candidate Coffee Shop Sales, Restaurant Sales and Recipes datasets. Notebook files are methodology references.
+- Keep XLSX and secure semantic mapping deferred. Preserve the V43F and AI Foundation release gates, persistent cache ingredient identity work and the accepted V43E-C baseline.
+- Synchronize the approved V44B checkpoint only after explicit authorization. Preserve the Wrangler cache edit and all retained APKs.

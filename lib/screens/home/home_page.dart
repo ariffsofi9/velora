@@ -16,6 +16,7 @@ import '../../logic/low_stock_policy.dart';
 import '../../services/android_pilot_policy.dart';
 import '../../services/mutation_recovery_service.dart';
 import '../../services/real_workspace_origin.dart';
+import '../../logic/dataset_preview.dart';
 import '../../services/real_inventory_journal.dart'
     if (dart.library.js_interop) '../../services/real_inventory_journal_web.dart';
 import '../../services/workspace_inventory_firebase_token_provider.dart';
@@ -145,6 +146,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   BusinessInsightsService? _businessInsightsService;
   BusinessSalesCoordinator? _businessSalesCoordinator;
   WorkspaceMenuCoordinator? _workspaceMenuCoordinator;
+  DatasetImportCoordinator? _datasetImportCoordinator;
   final _menuCreated = ValueNotifier(0);
   final _menuJump = ValueNotifier(0);
   final _dashboardRefresh = ValueNotifier(0);
@@ -362,6 +364,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _businessInsightsService = businessService;
 
       if (store != null) {
+        if (!kIsWeb &&
+            defaultTargetPlatform == TargetPlatform.android &&
+            workspace.isOwner) {
+          _datasetImportCoordinator = DatasetImportCoordinator(
+            service: businessService,
+            journal: store.engine,
+            projectId: project,
+          );
+        }
         _workspaceMenuCoordinator = WorkspaceMenuCoordinator(
           service: businessService,
           journal: WorkspaceMenuJournal(
@@ -535,6 +546,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _realSavedRecipes = null;
     _businessSalesCoordinator = null;
     _workspaceMenuCoordinator = null;
+    _datasetImportCoordinator = null;
     _businessInsightsService = null;
     _inventorySessionChanges.add(null);
     _realInventoryClient?.close();
@@ -696,6 +708,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       InventoryPage(
         menuService: _businessInsightsService,
         menuCoordinator: _workspaceMenuCoordinator,
+        datasetImport: _datasetImportCoordinator,
         menuCookNow: _cookNow,
         menuAi: _recipeService,
         menuCreated: _menuCreated,

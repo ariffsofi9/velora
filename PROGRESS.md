@@ -18335,8 +18335,32 @@ V44A ADD a deterministic CSV reader/validator in lib/logic/dataset_preview.dart 
 
 Integrity: 12 scoped backup copies, 982 protected tracked files and 23 retained APK paths matched SHA256. Two scoped files are new (parser and tests). The Git index stayed empty of staged changes and diff check passed. Kotlin class output was written only to the external evidence directory.
 
+## V44B.1 - Validated dataset import plan
+
+Modified lib/logic/dataset_preview.dart and test/dataset_preview_test.dart. The planner keeps original row numbers, verifies exact stock and menu quantities, preserves optional V43F rates and qualifies linked menu payloads after canonical creation receipts. The preview remains read-only. Scoped format and Flutter Analyze passed. All 17 focused Flutter tests passed, including eight planning tests with simulated receipts and zero HTTP dispatch. No full regression, live, device or release check was performed. V44B.2 execution and durable recovery remain pending. Scoped backup and hash manifests: C:/Users/23000/AppData/Local/Temp/VELORA-V44B1-20261226-112325-342.
+
+## V44B.2 - Shared transactional registration
+
+V44B.2 approval superseded the shared admission blocker. Modified functions/https/sales-http.mjs and functions/src/sales.js for shared atomic admission using existing inventory and Menu domain callbacks. Modified lib/logic/dataset_preview.dart and lib/services/business_insights_service.dart for headless confirmation, SQLite dispatch markers and receipt-only recovery. Added targeted cases in functions/test/shared-application.test.mjs, functions/test/firestore-rules-contract.test.js and test/dataset_preview_test.dart. Tests await VS Code PowerShell execution. Scoped backup and SHA256 manifests are at C:/Users/23000/AppData/Local/Temp/VELORA-V44B2-Admission-20261226-113648-167.
+
+Owner-reported verification passed Dart formatting and 188 of 193 shared backend tests. The five dataset tests received HTTP 503 before authorization or database access because the route factory rejected a 256 KiB limit above its 64 KiB ceiling. The scoped repair aligns functions/https/sales-http.mjs and lib/services/business_insights_service.dart to 64 KiB. All five assertions were preserved. The post-repair local verification passed. Backup and protected hashes are at C:/Users/23000/AppData/Local/Temp/VELORA-V44B2-Repair-20261226-120339-535.
+
 ## Through-V44A source synchronization
 
 The authorized source checkpoint covers the locally verified AI Batches 01–09, V43F and V44A implementation, tests and eight reconciled project documents. V01–V43E-C remains the accepted Core Development and UI/UX baseline. This batch reconciles documentation and publishes existing qualified source. Prior regression results are retained without a repeat run because the verified source did not drift.
 
 Fresh backup and staging manifest: C:/Users/23000/AppData/Local/Temp/VELORA-SYNC-V44A-20261226-021912-517. The historical Batch 09 protected hash manifest truncation remains recorded. The Wrangler cache edit, APKs and unrelated artifacts are excluded. Production, live Rules and Worker/client compatibility, and physical Android picker acceptance remain pending. V44B is next under separate authorization. Antigravity has stopped for ongoing development; pure PowerShell through VS Code Terminal is the default, with this authorized sync as the exception.
+
+Owner-supplied V44B.2 verification resolved the five HTTP failures after the 64 KiB alignment and the Dart syntax repair. The authorized lint change only adds braces around the lost-response exception. Integrity reconciled all 986 protected entries, 10 scoped backups and 23 retained APKs. See the prior V44B.2 repair backup to roll back only that batch.
+
+V44B.3 changed lib/screens/home/home_page.dart, lib/screens/inventory/inventory_page.dart, lib/logic/dataset_preview.dart and lib/services/business_insights_service.dart. Updated the existing dataset and inventory widget fixtures. Verification pending in VS Code PowerShell. Scoped baseline backup: C:/Users/23000/AppData/Local/Temp/VELORA-V44B3-20261226-122114-321.
+
+V44B.3 baseline: Owner-reported 52/52 Flutter passes, zero analysis issues and six formatted files. The earlier formatting failure was repaired. The earlier lint repair failed and was rolled back, with rollback verified per the supplied baseline. Compared all six files against VELORA-V44B3-FinalRepair-20261226-123857-194. Only formatting, formatter trailing commas and two braces in inventory_page.dart changed. The prior checks verified 982 protected hashes, 23 retained APKs, 14 original backups and six repair backups. V44B.3-FINAL extends only test/inventory_secure_edit_test.dart and eight project documents. New fixture checks are pending. Batch backup: C:/Users/23000/AppData/Local/Temp/VELORA-V44B3-Final-20261226-124238-852.
+
+Owner-reported V44B.3-FINAL run passed 51/52 Flutter tests, zero analysis issues, six-file formatting, 987 protected hashes, 23 APK hashes and nine backups. The pre-format fixture was restored with the extended coverage intact. At openMalayPreview, AlertDialog resolved to the 1024 logical pixel outer padded wrapper. R1 checks the Material card bounds and the existing preview width and height. No production UI changed. R1 backup: C:/Users/23000/AppData/Local/Temp/VELORA-V44B3-Final-R1-20261226-124805-350. Repaired fixture and remaining regression are pending.
+
+## V44 final local qualification
+
+The supplied V44B.3-FINAL-R1 evidence closes the 51/52 tablet failure. The pre-format fixture was restored after the failed run. The earlier lint attempt was rolled back and the final repair added two braces with formatting only. The R1 test-only repair measures the Material card and preview body instead of the 1024 logical pixel AlertDialog wrapper. The repaired Owner fixture passed 1/1 and the remainder passed 51/51, for 52/52 total. Six-file analysis had zero issues and formatting returned zero changes. Diff integrity, 987 protected hashes, 23 retained APK hashes, nine scoped backup copies and eight MD updates passed. V44B.2 remains 226/226. V44A through V44B.3 are locked locally. Physical Android and production verification remain pending.
+
+Latest verified R1 backup: C:/Users/23000/AppData/Local/Temp/VELORA-V44B3-Final-R1-20261226-124805-350. Final checkpoint documentation rollback: C:/Users/23000/AppData/Local/Temp/VELORA-V44-CheckpointDocs-20261226-125232-734. The 18-file V44B manifest excludes .wrangler/cache/cf.json. GitHub synchronization awaits approval.

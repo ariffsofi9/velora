@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:velora/logic/dataset_preview.dart';
 import 'package:http/http.dart' as http;
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
@@ -1486,6 +1487,11 @@ void main() {
 
         final routes = <String>[];
         final modes = <String>[];
+        final malayTablet = ValueNotifier(false);
+        addTearDown(malayTablet.dispose);
+        final receipts = <String>{};
+        var receiptVisible = false;
+        Completer<void>? holdImport;
 
         Future<void> advance(String stage) async {
           for (var turn = 0; turn < 12; turn++) {
@@ -1502,6 +1508,45 @@ void main() {
         final client = menu_mock.MockClient((request) async {
           routes.add(request.url.path);
 
+          if (request.url.path.startsWith('/dataset-import/')) {
+            expect(owner, isTrue);
+            final requestData =
+                jsonDecode(request.body) as Map<String, dynamic>;
+            final row = requestData['row'] as String;
+            final submitted = request.url.path == '/dataset-import/row';
+            final partial = row != 'ingredient:Oats';
+            final unknown = row == 'ingredient:Cocoa';
+            final datasetId = List.filled(64, partial ? 'd' : 'a').join();
+            final operationKey = List.filled(64, unknown ? 'e' : 'b').join();
+            if (submitted) {
+              expect(requestData['datasetId'], datasetId);
+              expect(requestData['operationKey'], operationKey);
+              await holdImport?.future;
+              if (unknown) {
+                return http.Response(
+                  '{"error":"unavailable","outcomeUnknown":true}',
+                  503,
+                  headers: {'content-type': 'application/json'},
+                );
+              }
+              receipts.add(row);
+            }
+            final committed =
+                receipts.contains(row) && (submitted || receiptVisible);
+            return http.Response(
+              jsonEncode({
+                'schemaVersion': 1,
+                'datasetId': datasetId,
+                'operationKey': operationKey,
+                'kind': 'ingredient',
+                'status': committed ? 'committed' : 'unknown',
+                if (committed)
+                  'createdId': 'item_${List.filled(64, 'c').join()}',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
           expect(request.url.path, '/workspace-menu/list');
 
           final body = jsonDecode(request.body) as Map<String, dynamic>;
@@ -1611,18 +1656,29 @@ void main() {
           await tester.pumpWidget(
             DefaultAssetBundle(
               bundle: _CatalogTestAssetBundle(),
-              child: MaterialApp(
-                debugShowCheckedModeBanner: false,
-                theme: AppTheme.light,
-                home: Scaffold(
-                  body: InventoryPage(
-                    workspaceSession: workspace,
-                    repository: repository,
-                    menuService: service,
-                    menuCoordinator: coordinator,
-                    stockAdjuster: _UnsubmittedStockAdjuster(),
-                    movementReader: EmptyHistoryMovementReader(),
-                    activityReader: EmptyHistoryActivityReader(),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: malayTablet,
+                builder: (context, tablet, _) => MaterialApp(
+                  locale: Locale(tablet ? 'ms' : 'en'),
+                  supportedLocales: const [Locale('en'), Locale('ms')],
+                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                  debugShowCheckedModeBanner: false,
+                  theme: tablet ? AppTheme.dark : AppTheme.light,
+                  home: Scaffold(
+                    body: InventoryPage(
+                      workspaceSession: workspace,
+                      repository: repository,
+                      menuService: service,
+                      menuCoordinator: coordinator,
+                      datasetImport: DatasetImportCoordinator(
+                        service: service,
+                        journal: engine,
+                        projectId: 'synthetic-project',
+                      ),
+                      stockAdjuster: _UnsubmittedStockAdjuster(),
+                      movementReader: EmptyHistoryMovementReader(),
+                      activityReader: EmptyHistoryActivityReader(),
+                    ),
                   ),
                 ),
               ),
@@ -1672,14 +1728,12 @@ void main() {
                 .instance
                 .defaultBinaryMessenger;
             var picks = 0;
+            const header = 'ingredient,category,quantity,unit,expiry date\n';
+            var csv = '${header}Milk,Dairy,4,L,2030-01-02\n';
             messenger.setMockMethodCallHandler(channel, (call) async {
               expect(call.method, 'openCsv');
               picks++;
-              return Uint8List.fromList(
-                utf8.encode(
-                  'ingredient,category,quantity,unit,expiry date\nMilk,Dairy,4,L,2030-01-02\n',
-                ),
-              );
+              return Uint8List.fromList(utf8.encode(csv));
             });
             addTearDown(
               () => messenger.setMockMethodCallHandler(channel, null),
@@ -1702,8 +1756,175 @@ void main() {
             expect(engine.commits, 0);
             await tester.tap(find.text('Close'));
             await advance('Dataset closed');
+            csv = '${header}Oats,Dry,2,kg,2030-01-02\n';
+            await tester.tap(options);
+            await advance('Menu options for registration');
+            await tester.tap(
+              find.widgetWithText(PopupMenuItem<String>, 'Preview CSV dataset'),
+            );
+            await advance('Valid import preview');
+            await tester.tap(find.text('Review registration'));
+            await advance('Explicit import confirmation');
+            expect(
+              routes.where((path) => path.startsWith('/dataset-import/')),
+              isEmpty,
+            );
+            await tester.tap(find.text('Cancel'));
+            await advance('Cancelled before registration');
+            expect(
+              routes.where((path) => path.startsWith('/dataset-import/')),
+              isEmpty,
+            );
+            expect(engine.commits, 0);
+
+            await tester.tap(options);
+            await advance('Reopen preview after cancellation');
+            await tester.tap(find.text('Preview CSV dataset'));
+            await advance('Reopened preview');
+            await tester.tap(find.text('Review registration'));
+            await advance('Reopened confirmation');
+            final subscriptions = source.subscriptions;
+            final menuReads = modes.length;
+            final importGate = Completer<void>();
+            holdImport = importGate;
+            await tester.tap(find.widgetWithText(FilledButton, 'Register'));
+            await advance('Registration in progress');
+            final dialog = find.byType(AlertDialog);
+            expect(
+              find.descendant(
+                of: dialog,
+                matching: find.byType(LinearProgressIndicator),
+              ),
+              findsOneWidget,
+            );
+            expect(find.widgetWithText(FilledButton, 'Register'), findsNothing);
+            final closeWhileRunning = tester.widget<TextButton>(
+              find.widgetWithText(TextButton, 'Close'),
+            );
+            expect(closeWhileRunning.onPressed, isNull);
+            importGate.complete();
+            holdImport = null;
+            await advance('Import receipt shown');
+            expect(find.text('Import complete'), findsOneWidget);
+            expect(
+              routes.where((path) => path == '/dataset-import/row'),
+              hasLength(1),
+            );
+            await tester.tap(find.text('Close'));
+            await advance('Inventory and Menu refreshed');
+            expect(source.subscriptions, greaterThan(subscriptions));
+            expect(modes.length, greaterThan(menuReads));
+
+            tester.view.physicalSize = const Size(1024, 768);
+            malayTablet.value = true;
+            await advance('Malay dark tablet ready');
+            final malayOptions = find.byTooltip('Pilihan menu');
+            Future<void> openMalayPreview() async {
+              await tester.tap(malayOptions);
+              await advance('Malay import options');
+              await tester.tap(find.text('Pratonton dataset CSV'));
+              await advance('Malay dataset preview');
+              final title = find.text('Pratonton dataset');
+              expect(title, findsOneWidget);
+              final preview = find.ancestor(
+                of: title,
+                matching: find.byType(AlertDialog),
+              );
+              final surface = find.ancestor(
+                of: title,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Material && widget.type == MaterialType.card,
+                ),
+              );
+              final content = find.descendant(
+                of: preview,
+                matching: find.byType(ListView),
+              );
+              expect(surface, findsOneWidget);
+              expect(content, findsOneWidget);
+              final context = tester.element(title);
+              expect(Theme.of(context).brightness, Brightness.dark);
+              final viewport = Offset.zero & MediaQuery.sizeOf(context);
+              final card = tester.getRect(surface);
+              final body = tester.getRect(content);
+              expect(body.width, 560);
+              expect(body.height, closeTo(viewport.height * .55, .01));
+              expect(card.width, greaterThan(body.width));
+              expect(card.left, greaterThan(viewport.left));
+              expect(card.right, lessThan(viewport.right));
+              expect(card.top, greaterThan(viewport.top));
+              expect(card.bottom, lessThan(viewport.bottom));
+            }
+
+            csv = '${header}Broken,Dry,no,kg,2030-01-02\n';
+            await openMalayPreview();
+            expect(find.text('Baris disekat: 1'), findsOneWidget);
+            expect(find.text('Semak pendaftaran'), findsNothing);
+            await tester.tap(find.text('Tutup'));
+            await advance('Invalid preview closed');
+
+            final name = List.filled(50, '\u00e9').join();
+            final category = List.filled(40, '\u00e9').join();
+            final large = StringBuffer(header);
+            for (var index = 0; index < 490; index++) {
+              large.writeln('$name$index,$category,1,g,2030-01-02');
+            }
+            csv = large.toString();
+            await openMalayPreview();
+            expect(
+              find.textContaining('Pendaftaran melebihi 64 KiB'),
+              findsOneWidget,
+            );
+            expect(find.text('Semak pendaftaran'), findsNothing);
+            await tester.tap(find.text('Tutup'));
+            await advance('Oversized preview closed');
+            expect(
+              routes.where((path) => path == '/dataset-import/row'),
+              hasLength(1),
+            );
+
+            csv =
+                '${header}Barley,Dry,2,kg,2030-01-02\nCocoa,Dry,1,kg,2030-01-02\n';
+            await openMalayPreview();
+            await tester.tap(find.text('Semak pendaftaran'));
+            await advance('Malay confirmation');
+            expect(find.text('Sahkan import dataset'), findsOneWidget);
+            await tester.tap(find.widgetWithText(FilledButton, 'Daftar'));
+            await advance('Partial result');
+            expect(find.text('Import selesai sebahagian'), findsOneWidget);
+            expect(find.text('1 daripada 2 baris disimpan'), findsOneWidget);
+            expect(find.text('Hasil belum diketahui'), findsOneWidget);
+            await tester.tap(find.text('Tutup'));
+            await advance('Partial result closed');
+
+            receiptVisible = true;
+            await tester.tap(malayOptions);
+            await advance('Saved import option');
+            await tester.tap(find.text('Semak import tersimpan'));
+            await advance('Saved imports listed');
+            final saved = List.filled(12, 'd').join();
+            final beforeRecovery = routes.length;
+            await tester.tap(find.text('Import $saved'));
+            await advance('Saved import observed');
+            expect(
+              find.text('Simpanan disahkan melalui resit'),
+              findsOneWidget,
+            );
+            expect(find.text('Hasil belum diketahui'), findsOneWidget);
+            expect(routes.skip(beforeRecovery), [
+              '/dataset-import/status',
+              '/dataset-import/status',
+            ]);
+            await tester.tap(find.text('Tutup'));
+            await advance('Recovery closed');
+
+            tester.view.physicalSize = const Size(393, 852);
+            malayTablet.value = false;
+            await advance('English phone restored');
           } else {
             expect(find.text('Preview CSV dataset'), findsNothing);
+            expect(find.text('Check saved imports'), findsNothing);
             await expectLater(
               repository.readItemsForDatasetPreview(),
               throwsA(isA<WorkspaceInventoryDataException>()),
@@ -1847,8 +2068,13 @@ void main() {
           expect(details, findsNothing);
 
           expect(routes, isNotEmpty);
-          expect(routes, everyElement('/workspace-menu/list'));
-          expect(engine.commits, 0);
+          expect(
+            routes.where((path) => !path.startsWith('/dataset-import/')),
+            everyElement('/workspace-menu/list'),
+          );
+          expect(engine.commits, owner ? 9 : 0);
+          expect(find.byTooltip('Menu options'), findsNothing);
+          expect(find.text('Check saved imports'), findsNothing);
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());

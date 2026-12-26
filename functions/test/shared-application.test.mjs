@@ -2231,6 +2231,145 @@ test('canonical Insights bounds monthly sales pagination and withholds truncated
   });
 }
 
+function datasetFixture() {
+  const f = fixture({real: true, generation: 7});
+  const manifest = {
+    ingredients: [{name: 'Milk', category: 'Dairy', quantity: 1250, unit: 'ml',
+      expiryDate: '2030-01-02T00:00:00.000Z'}],
+    menus: ['Latte', 'Milk Tea'].map(menuName => ({menuName, categoryId: 'beverage',
+      servingYield: 4, sellingPriceSen: 650, sellingPriceBasis: 'per_serving',
+      ingredientRequirements: [{ingredientName: 'Milk', quantity: '250', unit: 'ml'}]})),
+  };
+  const request = (row, patch) => ({...f.context, manifest, row, ...patch});
+  const status = (row, patch, options) => f.call('/dataset-import/status', request(row, patch), options);
+  const submit = (row, identity, patch) => f.call('/dataset-import/row', request(row, {
+    datasetId: identity.datasetId, operationKey: identity.operationKey, ...patch,
+  }));
+  return {...f, manifest, status, submit};
+}
+
+test('dataset import derives stable content identity and requires current canonical Owner', async () => {
+  const f = datasetFixture(), row = 'ingredient:Milk';
+  assert.equal((await f.status(row, {}, {uid: 'staff'})).status, 403);
+  assert.equal((await f.status(row, {}, {bearer: null})).status, 401);
+  assert.equal((await f.status(row, {expectedCafeId: 'other'})).status, 403);
+  assert.equal((await f.status(row, {expectedMembershipGeneration: 6})).status, 409);
+  assert.equal((await f.status(row, {ownerUid: 'owner'})).status, 400);
+  const first = await f.status(row);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.status, 'unknown');
+  const reordered = {...f.manifest, menus: [...f.manifest.menus].reverse()};
+  assert.deepEqual(await f.status(row, {manifest: reordered}), first);
+  const changed = structuredClone(f.manifest);
+  changed.ingredients[0].quantity++;
+  assert.equal((await f.submit(row, first.body, {manifest: changed})).status, 409);
+  assert.equal((await f.status(row, {manifest: {...f.manifest,
+    ingredients: Array(501).fill(f.manifest.ingredients[0])}})).status, 400);
+  assert.equal(commits(f).length, 0);
+});
+
+test('dataset import makes receipt and ingredient writes atomic under concurrent admission', async () => {
+  const f = datasetFixture(), row = 'ingredient:Milk';
+  const identity = (await f.status(row)).body;
+  let entered;
+  const bothEntered = new Promise(resolve => { entered = resolve; });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let inCommit = 0;
+  f.fake.hooks.commit = async () => {
+    if (++inCommit === 2) entered();
+    await gate;
+  };
+  const first = f.submit(row, identity);
+  const second = f.submit(row, identity);
+  try {
+    await Promise.race([bothEntered, first.then(() => { throw Error('First commit did not overlap'); }),
+      second.then(() => { throw Error('Second commit did not overlap'); })]);
+    assert.equal((await f.status(row)).body.status, 'unknown');
+  } finally {
+    release();
+  }
+  const results = await Promise.all([first, second]);
+  assert.equal(results.filter(result => result.status === 200).length, 1);
+  const observed = await f.status(row);
+  assert.equal(observed.body.status, 'committed');
+  const receipt = observed.body;
+  const snapshot = f.fake.snapshot();
+  assert.equal(Object.values(snapshot).filter(doc => doc.name === 'Milk').length, 1);
+  assert.equal(snapshot['cafes/cafe/inventory/' + receipt.createdId].quantity, 1250);
+  assert.equal(Object.keys(snapshot).filter(key => key.includes('/dataset_imports/')).length, 2);
+  const before = commits(f).length;
+  assert.deepEqual(await f.submit(row, identity), observed);
+  assert.equal(commits(f).slice(before).flatMap(call => call.body.writes).length, 0);
+});
+
+test('dataset import observes lost acknowledgement and preserves partial commits', async () => {
+  const f = datasetFixture(), ingredient = 'ingredient:Milk', menu = 'menu:Latte';
+  const ingredientKey = (await f.status(ingredient)).body;
+  const menuKey = (await f.status(menu)).body;
+  assert.equal((await f.submit(menu, menuKey)).body.status, 'blocked-dependency');
+  assert.equal(Object.keys(f.fake.snapshot()).filter(path => path.includes('/dataset_imports/')).length, 0);
+  f.fake.commitModes.push('lost');
+  assert.equal((await f.submit(ingredient, ingredientKey)).status, 503);
+  assert.equal((await f.status(ingredient)).body.status, 'unknown');
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await f.submit(ingredient, ingredientKey)).status, 503);
+  const before = commits(f).length;
+  const item = (await f.status(ingredient)).body.createdId;
+  assert.match(item, /^item_[0-9a-f]{64}$/);
+  assert.equal(commits(f).length, before);
+  for (const row of [menu, 'menu:Milk Tea']) {
+    const receipt = await f.submit(row, (await f.status(row)).body);
+    assert.equal(receipt.status, 200);
+    assert.equal(receipt.body.status, 'committed');
+  }
+  const latest = structuredClone(f.manifest);
+  latest.menus[0].menuName = 'Other Menu';
+  latest.menus[0].ingredientRequirements = [{itemId: 'item', itemUnit: 'kg',
+    itemName: 'Rice', quantity: '1', unit: 'kg'}];
+  const other = 'menu:Other Menu';
+  const otherStatus = (await f.status(other, {manifest: latest})).body;
+  const original = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  f.fake.replace('cafes/cafe/inventory/item', {...original, lifecycleState: 'archived'});
+  assert.equal((await f.submit(other, otherStatus, {manifest: latest})).status, 409);
+  assert.equal((await f.status(ingredient)).body.createdId, item);
+  for (const path of ['user_cafe_memberships/owner', 'cafes/cafe/members/owner']) {
+    f.fake.replace(path, {...f.fake.snapshot()[path], membershipGeneration: 8});
+  }
+  assert.equal((await f.status(ingredient)).status, 409);
+  assert.equal((await f.status(ingredient, {expectedMembershipGeneration: 8})).status, 409);
+});
+
+test('dataset import keeps purchase rates private and preserves ordinary menu routing', async () => {
+  const f = datasetFixture(), row = 'ingredient:Milk';
+  f.manifest.ingredients[0].purchaseCost = {amountSen: 700, quantity: '1', unit: 'L'};
+  const original = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  const identity = (await f.status(row)).body;
+  const submitted = await f.submit(row, identity);
+  assert.equal(submitted.status, 200);
+  const {createdId} = submitted.body, snapshot = f.fake.snapshot();
+  assert.deepEqual(snapshot['cafes/cafe/inventory/item'], original);
+  assert.equal(snapshot['cafes/cafe/inventory/' + createdId].purchaseCost, undefined);
+  assert.equal(snapshot['cafes/cafe/ingredient_cost_rates/' + createdId].rate.amountSen, 700);
+  assert.equal(submitted.body.purchaseCost, undefined);
+  assert.equal((await f.status(row, {}, {uid: 'staff'})).status, 403);
+  assert.equal((await f.call('/workspace-menu/create', workspaceMenuRequest(f))).status, 200);
+});
+
+test('dataset import cannot commit from a stale membership transaction', async () => {
+  const f = datasetFixture(), row = 'ingredient:Milk';
+  const identity = (await f.status(row)).body;
+  f.fake.hooks.commit = () => {
+    for (const path of ['user_cafe_memberships/owner', 'cafes/cafe/members/owner']) {
+      f.fake.replace(path, {...f.fake.snapshot()[path], membershipGeneration: 8});
+    }
+  };
+  const rejected = await f.submit(row, identity);
+  assert.ok([409, 503].includes(rejected.status));
+  assert.equal(Object.keys(f.fake.snapshot()).filter(path => path.includes('/dataset_imports/')).length, 0);
+  assert.equal((await f.status(row)).status, 409);
+});
+
 function workspaceMenuRequest(f, patch = {}) {
   return {...f.context, idempotencyKey: 'menu-create-000001', menuName: 'Rice Plate',
     ingredientRequirements: [{itemId: 'item', quantity: '6.001', unit: 'kg'}],

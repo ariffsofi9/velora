@@ -855,3 +855,4 @@ module.exports.createSalesService = createSalesService;
 module.exports.authorizeSalesTransaction = authorizeSalesTransaction;
 module.exports.publicEvent = publicEvent;
 module.exports.publicMenu = publicMenu;
+module.exports.menuConfiguration = menuConfiguration;

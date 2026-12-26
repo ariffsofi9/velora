@@ -315,4 +315,6 @@ V43F Menu categories and Owner-only costing are implemented and locally verified
 
 V44A desktop-hosted fixture qualification passed with 76 Flutter tests, zero targeted diagnostics and a standalone Kotlin compile against cached Android and Flutter dependencies. The Android file picker remains unverified on hardware. See Progress for scoped files and rollback. XLSX, semantic mapping and live import remain open.
 
-Persistent cache ingredient identity, live Rules behavior, and coordinated Worker/client compatibility remain unverified. V44B is next under separate authorization. V43G remains deferred until before authorized live import. The historical Batch 09 protected hash manifest was truncated; the fresh synchronization manifest is a new baseline.
+V44A and V44B.1 through V44B.3 are locally complete, qualified and locked. V44B.1 previously passed 17 focused Flutter tests. V44B.2 passed 226/226. Final V44B.3-FINAL-R1 passed the repaired Owner fixture (1/1) and remaining Flutter regression (51/51), for 52/52 total. Six Dart files formatted with zero changes and analysis returned zero issues. Diff integrity, 987 protected hashes, 23 APK hashes, nine backup copies and eight documentation updates passed according to the final verification supplied by the Owner.
+
+Physical Android smartphone/tablet acceptance, production Worker verification and live Rules behavior remain pending. No deployment or APK rebuild occurred. V45 Predictive Demand is the next development milestone.

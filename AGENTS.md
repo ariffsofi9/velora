@@ -36,7 +36,7 @@ V38 is physically accepted and FULL LOCKED. Preserve all approved UI/UX, functio
 Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local development began. See the current V41 checkpoint above.
 ## Development control
 
-- Use pure PowerShell through VS Code Terminal by default. Antigravity has stopped for ongoing development. The explicitly authorized through-V44A GitHub synchronization is a one-time workflow exception. Reuse verified evidence unless source drift or a confirmed defect warrants repeating a check.
+- Use Codex Light for implementation and pure PowerShell in VS Code Terminal for verification, tests, GitHub synchronization and Gradle APK builds. Chrome execution and preview and Antigravity have stopped. Android smartphone and tablet physical acceptance remains required. The explicitly authorized through-V44A GitHub synchronization is a one-time workflow exception. Reuse verified evidence unless source drift or a confirmed defect warrants repeating a check.
 - Inspect existing source and dependencies; reuse existing files, services and assets. No unrelated changes or unnecessary dependencies.
 - Preserve approved UI/UX, branding, typography, responsive layouts, themes, languages, functionality and security. Obtain approval for scope changes and physical acceptance.
 - Back up scoped files, verify hashes, run relevant tests and preserve unrelated working-tree changes. Roll back only the affected batch.
@@ -334,6 +334,6 @@ Keep the approved shared workspace allowance of 20 committed successful operatio
 
 V43F is locally qualified under the approved contract. Owners manage Food/Beverage categories, explicitly confirm per-serving prices and manage private purchase rates. Staff retain the existing menu and stock access. Observe cost-bearing receipts through the existing recovery route. Keep physical and production acceptance open.
 
-## V44A - Read-only dataset preview
+## V44 qualified local checkpoint
 
-V44A is locally verified. V44B is the next development batch and requires separate authorization. The Owner-only Android CSV preview is read-only. Preserve all V43F and AI Foundation changes. V44B mutation, registration, linking and recovery and V43G selective Firebase cleanup remain deferred.
+V44A, V44B.1, V44B.2 and V44B.3 are locally complete, qualified and locked. Preserve approved CSV preview, Owner confirmation, shared admission, per-row transactions, private purchase rates, receipt-only recovery and partial completion. Automated V44B.2 qualification passed 226/226. Final V44B.3 widget qualification passed 52/52. Android smartphone and tablet physical acceptance and production verification remain pending. V45 Predictive Demand is next. Git staging, commit and push require explicit approval. Preserve the dataset collection pause and V47A/V47B sequence.

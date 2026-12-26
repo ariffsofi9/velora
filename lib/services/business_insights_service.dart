@@ -102,6 +102,8 @@ class BusinessInsightsTransport {
     '/workspace-menu/archive',
     '/workspace-menu/restore',
     '/workspace-menu/status',
+    '/dataset-import/status',
+    '/dataset-import/row',
   };
 
   static const _definitiveRejections = {
@@ -113,6 +115,8 @@ class BusinessInsightsTransport {
     'resource-exhausted': 429,
   };
 
+  static const datasetRequestMaxBytes = 64 * 1024;
+
   Future<BusinessJson> post(
     String route,
     BusinessJson body, {
@@ -122,7 +126,9 @@ class BusinessInsightsTransport {
       throw const BusinessInsightsFailure('invalid-route');
     }
 
+    final datasetImport = route.startsWith('/dataset-import/');
     final mutation =
+        route == '/dataset-import/row' ||
         route == '/sales/record' ||
         route == '/sales/correct' ||
         route == '/workspace-menu/create' ||
@@ -131,7 +137,8 @@ class BusinessInsightsTransport {
         route == '/workspace-menu/restore';
     final encoded = jsonEncode(body);
 
-    if (utf8.encode(encoded).length > 8192) {
+    if (utf8.encode(encoded).length >
+        (datasetImport ? datasetRequestMaxBytes : 8192)) {
       throw const BusinessInsightsFailure('too-large');
     }
 

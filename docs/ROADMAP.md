@@ -244,7 +244,7 @@ where a conflict exists. Historical implementation records are retained.
 8. Early AI feature improvement using Antigravity - NEXT.
 9. V43F Menu category and ingredient costing - LOCALLY VERIFIED.
 10. V43G selective Firebase cleanup and workspace preparation - PLANNED.
-11. V44A Dataset Preview - LOCALLY VERIFIED. V44B Database Import - DEFERRED.
+11. V44A Dataset Preview and V44B.1 Registration Plan - LOCALLY VERIFIED. V44B.2 Execution and V44B.3 Import UI - LOCALLY VERIFIED AND LOCKED.
 12. V45 Predictive Demand - PLANNED.
 13. V46 Business Decision Intelligence - PLANNED.
 14. V47 Final AI Integration - PLANNED.
@@ -346,7 +346,7 @@ V43F category and costing is locally verified. Qualify the coordinated Worker/Ru
 
 ## V44A - Read-only dataset preview
 
-V44A deterministic CSV understanding, validation and read-only preview is locally complete. V43G selective cleanup remains deferred until before an authorized live import. V44B Owner confirmation, registration, linking, mutations, idempotency and recovery require a separate batch.
+V44A deterministic CSV understanding, validation and read-only preview is locally complete. V43G selective cleanup remains deferred until before an authorized live import. V44B.1 qualifies registration and ingredient links locally. Owner confirmation, mutations, durable idempotency and recovery require V44B.2.
 
 ## Current Master Plan through V44A
 
@@ -355,14 +355,22 @@ V44A deterministic CSV understanding, validation and read-only preview is locall
 | Completed and accepted | V01–V43E-C Core Development and UI/UX |
 | Locally verified | AI Batches 01–09, with documented limitations |
 | Locally verified | V43F Menu Category and Costing |
-| Locally verified | V44A Dataset Import Foundation |
-| Next, separate authorization | V44B Dataset Import Execution |
-| Pending before authorized live import | V43G Selective Firebase Cleanup |
-| Pending | V45 Predictive Demand Forecasting |
+| Locally verified and locked | V44A Dataset Import Foundation |
+| Locally verified and locked | V44B.1 Validated Dataset Import Plan |
+| Locally verified and locked | V44B.2 Dataset Import Execution |
+| Locally verified and locked | V44B.3 Owner confirmation and recovery UI |
+| Next | V45 Predictive Demand |
 | Pending | V46 Business Decision Intelligence |
 | Pending | V47 Final AI Integration |
+| Pending | V47A LLM Dataset and Baseline Evaluation |
+| Conditional on evaluation and Groq compatibility | V47B Conditional LLM Fine-tuning |
+| Pending | V43G Selective Firebase Cleanup |
 | Pending | V48 Security and Production Verification |
-| Pending | V49 Final APK and Release |
+| Pending | V49 Final APK and Acceptance |
 | Pending | FYP Report and Handover |
 
-Ongoing development uses pure PowerShell through VS Code Terminal. Antigravity has stopped. V44B and release work require separate authorization.
+Use Codex Light for implementation and pure PowerShell in VS Code Terminal for verification, tests, GitHub synchronization and Gradle APK builds. Chrome execution and preview and Antigravity have stopped. Android smartphone and tablet physical acceptance remains required. V44B.3 follows qualified V44B.2 execution. V47B model training and architecture changes require separate authorization. Defer APK builds until AI development and local qualification are complete. Release work requires separate authorization.
+
+V47A evaluates suitable existing Coffee Shop Sales, Restaurant Sales and Recipes datasets. Pause additional searches unless a material gap appears. Notebooks are methodology references. Licensing, cleaning and evaluation remain pending. V47B remains conditional before V43G.
+
+V44B.3-FINAL-R1 closed automated qualification at 52/52. V45 Predictive Demand is next. Physical Android acceptance and production verification remain separate. Defer APK builds until AI development and local qualification are complete.

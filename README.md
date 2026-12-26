@@ -12,7 +12,7 @@ Use **Recover Ingredients** when a request remains pending. Manual setup and Dis
 
 ## Development controls
 
-Use pure PowerShell through VS Code Terminal for ongoing development. Antigravity has stopped. The through-V44A synchronization is a specifically authorized exception. See [AGENTS.md](AGENTS.md) for the development policy and [TASKS.md](TASKS.md) for release gates.
+Use Codex Light for implementation and pure PowerShell in VS Code Terminal for verification, tests, GitHub synchronization and Gradle APK builds. Chrome execution and preview and Antigravity have stopped. Android smartphone and tablet physical acceptance remains required. The through-V44A synchronization is a specifically authorized exception. See [AGENTS.md](AGENTS.md) for the development policy and [TASKS.md](TASKS.md) for release gates.
 
 <!-- VELORA-V38-ACCEPTED BEGIN -->
 ## V38 accepted checkpoint
@@ -308,4 +308,12 @@ ingredient,Milk,Dairy,1,L,2030-01-02,,,,
 menu,Latte,beverage,,,,Milk:200:ml,1,6.50,per serving
 ```
 
-Optional purchase cost, purchase quantity and purchase unit go in separate columns. XLSX and actual import are deferred.
+Optional purchase cost, purchase quantity and purchase unit go in separate columns. V44B.1 locally verifies the registration plan behind the preview, including exact quantities and ingredient dependencies. The Android preview reads the dataset and offers registration only after separate Owner confirmation. XLSX remains deferred. The headless V44B.2 registration service limits encoded requests to 64 KiB. The initial backend verification failed five import tests because the routes configured the shared handler above its limit. The repair passed local verification. V44B.3 adds Owner confirmation, progress and receipt recovery.
+
+V44B.2 registration is locally qualified. CSV preview supports up to 256 KiB. Registration requests are limited to 64 KiB.
+
+Open Inventory > Menu > Menu options > Preview CSV dataset. Qualified plans can be reviewed and confirmed explicitly. Check saved imports observes receipts for the current workspace membership. Requests exceeding 64 KiB require smaller valid files that keep ingredient dependencies together.
+
+The existing mocked import fixture now exercises the English light smartphone and Malay dark tablet dialogs, including cancellation and saved imports. The 52/52 regression baseline precedes these additions. Run the extended suite before marking import UI qualified.
+
+V44A and V44B.1 through V44B.3 are locally qualified. Final Flutter verification passed 52/52 after the tablet fixture was corrected to measure the preview card and content. Android device and production acceptance remain pending.

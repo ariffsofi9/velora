@@ -54,6 +54,7 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
   final BusinessInsightsService? menuService;
   final WorkspaceMenuCoordinator? menuCoordinator;
+  final DatasetImportCoordinator? datasetImport;
   final WorkspaceInventoryTransport? menuCookNow;
   final SecureAiService? menuAi;
   final Listenable? menuCreated;
@@ -75,6 +76,7 @@ class InventoryPage extends StatefulWidget {
     this.lifecycleManager,
     this.menuService,
     this.menuCoordinator,
+    this.datasetImport,
     this.menuCookNow,
     this.menuAi,
     this.menuCreated,
@@ -886,6 +888,8 @@ class _InventoryPageState extends State<InventoryPage> {
                     ),
                     service: service,
                     watchIngredients: _watchVerifiedItems,
+                    datasetImport: widget.datasetImport,
+                    refreshInventory: _retry,
                     readDatasetInventory:
                         _repository.readItemsForDatasetPreview,
                     readPurchaseCosts: _repository.readPurchaseCosts,
@@ -1304,6 +1308,8 @@ Widget _catalogAddButton(
 
 class _WorkspaceMenuContent extends StatefulWidget {
   final BusinessInsightsService service;
+  final DatasetImportCoordinator? datasetImport;
+  final VoidCallback refreshInventory;
   final WorkspaceMenuCoordinator? coordinator;
   final WorkspaceInventoryTransport? cookNow;
   final bool reserveBottomInset;
@@ -1335,6 +1341,8 @@ class _WorkspaceMenuContent extends StatefulWidget {
     required this.stock,
     required this.watchIngredients,
     required this.readDatasetInventory,
+    required this.datasetImport,
+    required this.refreshInventory,
     required this.readPurchaseCosts,
     this.ai,
     this.registerIngredient,
@@ -1907,6 +1915,94 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   bool get _canPreviewDataset =>
       _owner && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  Future<void> _showDatasetRun(
+    bool Function() current,
+    Future<DatasetImportResult> Function(void Function(DatasetImportResult))
+    run,
+  ) async {
+    if (!mounted || !current()) return;
+    var committed = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DatasetRunDialog(
+        authority: widget.service.workspace,
+        current: current,
+        run: (progress) => run((result) {
+          if (current()) {
+            committed =
+                committed ||
+                result.rows.values.any(
+                  (row) => row.state == DatasetRowState.committed,
+                );
+            progress(result);
+          }
+        }),
+      ),
+    );
+    if (committed && mounted && current()) {
+      widget.refreshInventory();
+      await _load(reset: true, supersede: true);
+    }
+  }
+
+  Future<void> _recoverDataset() async {
+    final coordinator = widget.datasetImport;
+    if (!_canPreviewDataset || _datasetOpening || coordinator == null) return;
+    final revision = widget.service.workspace.authorityRevision;
+    bool current() =>
+        _current(revision) &&
+        _owner &&
+        identical(widget.datasetImport, coordinator);
+    setState(() => _datasetOpening = true);
+    try {
+      final saved = await coordinator.savedImports();
+      if (!mounted || !current()) return;
+      if (saved.isEmpty) {
+        _notice('No saved imports.', 'Tiada import tersimpan.');
+        return;
+      }
+      final selection = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => ListenableBuilder(
+          listenable: widget.service.workspace,
+          builder: (_, _) => SimpleDialog(
+            title: Text(_text('Check saved imports', 'Semak import tersimpan')),
+            children: [
+              if (current())
+                for (final id in saved)
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(dialogContext, id),
+                    child: Text(
+                      '${_text('Import', 'Import')} ${id.substring(0, 12)}',
+                    ),
+                  ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(_text('Close', 'Tutup')),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (selection != null && current()) {
+        await _showDatasetRun(
+          current,
+          (progress) => coordinator.recover(selection, onProgress: progress),
+        );
+      }
+    } catch (_) {
+      if (current()) {
+        _notice(
+          'Saved imports unavailable.',
+          'Import tersimpan tidak tersedia.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _datasetOpening = false);
+    }
+  }
+
   Future<void> _previewDataset() async {
     if (!_canPreviewDataset || _datasetOpening) return;
     final service = widget.service;
@@ -1966,14 +2062,86 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         catalog: catalog,
       );
       if (!mounted || !current()) return;
-      await showDialog<void>(
+      final coordinator = widget.datasetImport;
+      DatasetRegistrationPlan? plan;
+      ConfirmableDatasetImport? bound;
+      Map<int, String> blockers = const {};
+      var oversized = false;
+      try {
+        plan = preview.registrationPlan();
+        if (coordinator != null &&
+            (plan.newIngredients.isNotEmpty || plan.newMenus.isNotEmpty)) {
+          bound = coordinator.bind(plan);
+        }
+      } on DatasetPlanException catch (error) {
+        blockers = error.rows;
+      } on BusinessInsightsFailure catch (error) {
+        oversized = error.code == 'too-large';
+      }
+      final review = await showDialog<bool>(
         context: context,
         builder: (context) => ListenableBuilder(
           listenable: workspace,
-          builder: (context, _) =>
-              _DatasetPreviewDialog(preview: current() ? preview : null),
+          builder: (context, _) => _DatasetPreviewDialog(
+            preview: current() ? preview : null,
+            plan: plan,
+            blockers: blockers,
+            oversized: oversized,
+            canRegister: current() && bound != null,
+          ),
         ),
       );
+      if (!mounted ||
+          review != true ||
+          !current() ||
+          coordinator == null ||
+          bound == null ||
+          !identical(widget.datasetImport, coordinator)) {
+        return;
+      }
+      final confirmedPlan = bound;
+      final counts = plan!;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => ListenableBuilder(
+          listenable: workspace,
+          builder: (_, _) => AlertDialog(
+            title: Text(
+              _text('Confirm dataset import', 'Sahkan import dataset'),
+            ),
+            content: Text(
+              _text(
+                'Register ${counts.newIngredients.length} new ingredients and ${counts.newMenus.length} new menus? Each row commits separately. Committed rows remain if other rows fail.',
+                'Daftar ${counts.newIngredients.length} bahan baharu dan ${counts.newMenus.length} menu baharu? Setiap baris disimpan secara berasingan. Baris yang disimpan kekal jika baris lain gagal.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(_text('Cancel', 'Batal')),
+              ),
+              FilledButton(
+                onPressed: current()
+                    ? () => Navigator.pop(dialogContext, true)
+                    : null,
+                child: Text(_text('Register', 'Daftar')),
+              ),
+            ],
+          ),
+        ),
+      );
+      bool canRun() =>
+          current() && identical(widget.datasetImport, coordinator);
+      if (confirmed == true && canRun()) {
+        await _showDatasetRun(
+          canRun,
+          (progress) => coordinator.confirm(
+            confirmedPlan,
+            ownerConfirmed: true,
+            onProgress: progress,
+          ),
+        );
+      }
     } on PlatformException catch (error) {
       if (current()) {
         if (error.code == 'type') {
@@ -2067,6 +2235,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             onSelected: (value) {
               if (value == 'dataset') {
                 unawaited(_previewDataset());
+              } else if (value == 'dataset-recover') {
+                unawaited(_recoverDataset());
               } else if (value == 'recover') {
                 unawaited(_recover());
               } else {
@@ -2090,6 +2260,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                   enabled: !_datasetOpening,
                   child: Text(
                     _text('Preview CSV dataset', 'Pratonton dataset CSV'),
+                  ),
+                ),
+              if (_canPreviewDataset && widget.datasetImport != null)
+                PopupMenuItem(
+                  value: 'dataset-recover',
+                  enabled: !_datasetOpening,
+                  child: Text(
+                    _text('Check saved imports', 'Semak import tersimpan'),
                   ),
                 ),
               if (_manage)
@@ -2169,7 +2347,17 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 }
 
 class _DatasetPreviewDialog extends StatelessWidget {
-  const _DatasetPreviewDialog({required this.preview});
+  const _DatasetPreviewDialog({
+    required this.preview,
+    required this.plan,
+    required this.blockers,
+    required this.oversized,
+    required this.canRegister,
+  });
+
+  final DatasetRegistrationPlan? plan;
+  final Map<int, String> blockers;
+  final bool oversized, canRegister;
 
   final DatasetPreview? preview;
 
@@ -2246,6 +2434,27 @@ class _DatasetPreviewDialog extends StatelessWidget {
                     int count(bool Function(ImportPreviewRow) match) =>
                         data.rows.where(match).length;
                     final metrics = [
+                      (
+                        t('New ingredients', 'Bahan baharu'),
+                        plan?.newIngredients.length ?? 0,
+                      ),
+                      (
+                        t('New menus', 'Menu baharu'),
+                        plan?.newMenus.length ?? 0,
+                      ),
+                      (t('Blocked rows', 'Baris disekat'), blockers.length),
+                      (
+                        t(
+                          'Optional costs unavailable',
+                          'Kos pilihan tidak tersedia',
+                        ),
+                        count(
+                          (row) =>
+                              row.kind == ImportKind.ingredient &&
+                              row.purchaseRate == null,
+                        ),
+                      ),
+
                       (t('Rows', 'Baris'), data.rows.length),
                       (
                         t('Valid ingredients', 'Bahan sah'),
@@ -2289,10 +2498,20 @@ class _DatasetPreviewDialog extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          t(
-                            'Read-only preview. No records will be imported.',
-                            'Pratonton baca sahaja. Tiada rekod akan diimport.',
-                          ),
+                          oversized
+                              ? t(
+                                  'Registration exceeds 64 KiB. Prepare smaller CSV files and keep new ingredients with their dependent menus.',
+                                  'Pendaftaran melebihi 64 KiB. Sediakan fail CSV lebih kecil dan kekalkan bahan baharu bersama menu yang bergantung padanya.',
+                                )
+                              : canRegister
+                              ? t(
+                                  'Review the rows before confirming registration.',
+                                  'Semak baris sebelum mengesahkan pendaftaran.',
+                                )
+                              : t(
+                                  'Read-only preview. No records will be imported.',
+                                  'Pratonton baca sahaja. Tiada rekod akan diimport.',
+                                ),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Wrap(
@@ -2340,7 +2559,10 @@ class _DatasetPreviewDialog extends StatelessWidget {
                   final status = [
                     if (row.existing) t('Existing match', 'Padanan sedia ada'),
                     ...row.issues.map(issue),
-                    if (!row.review) t('Valid', 'Sah'),
+                    if (blockers.containsKey(row.number) && !row.review)
+                      t('Registration blocked', 'Pendaftaran disekat'),
+                    if (!row.review && !blockers.containsKey(row.number))
+                      t('Valid', 'Sah'),
                   ].join(' ? ');
                   return ExpansionTile(
                     tilePadding: EdgeInsets.zero,
@@ -2400,7 +2622,149 @@ class _DatasetPreviewDialog extends StatelessWidget {
           onPressed: () => Navigator.pop(context),
           child: Text(t('Close', 'Tutup')),
         ),
+        if (canRegister)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(t('Review registration', 'Semak pendaftaran')),
+          ),
       ],
+    );
+  }
+}
+
+class _DatasetRunDialog extends StatefulWidget {
+  const _DatasetRunDialog({
+    required this.authority,
+    required this.current,
+    required this.run,
+  });
+
+  final Listenable authority;
+  final bool Function() current;
+  final Future<DatasetImportResult> Function(void Function(DatasetImportResult))
+  run;
+
+  @override
+  State<_DatasetRunDialog> createState() => _DatasetRunDialogState();
+}
+
+class _DatasetRunDialogState extends State<_DatasetRunDialog> {
+  DatasetImportResult? _progress;
+  bool _running = true;
+  bool _interrupted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_execute());
+  }
+
+  Future<void> _execute() async {
+    try {
+      final result = await widget.run((progress) {
+        if (mounted) setState(() => _progress = progress);
+      });
+      if (mounted) setState(() => _progress = result);
+    } catch (_) {
+      if (mounted) setState(() => _interrupted = true);
+    } finally {
+      if (mounted) setState(() => _running = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ms = Localizations.localeOf(context).languageCode == 'ms';
+    String t(String en, String my) => ms ? my : en;
+    return ListenableBuilder(
+      listenable: widget.authority,
+      builder: (context, _) {
+        final result = widget.current() ? _progress : null;
+        final committed =
+            result?.rows.values
+                .where((row) => row.state == DatasetRowState.committed)
+                .length ??
+            0;
+        return PopScope(
+          canPop: !_running,
+          child: AlertDialog(
+            title: Text(t('Dataset import', 'Import dataset')),
+            content: SizedBox(
+              width: 460,
+              height: MediaQuery.sizeOf(context).height * .45,
+              child: ListView(
+                children: [
+                  if (_running) const LinearProgressIndicator(),
+                  if (!widget.current())
+                    Text(
+                      t(
+                        'Workspace access changed.',
+                        'Akses ruang kerja berubah.',
+                      ),
+                    )
+                  else if (_interrupted)
+                    Text(
+                      t(
+                        'Import check interrupted. Check saved imports for receipts.',
+                        'Semakan import terhenti. Semak import tersimpan untuk resit.',
+                      ),
+                    )
+                  else if (result?.completed == true)
+                    Text(t('Import complete', 'Import selesai'))
+                  else if (!_running && result?.partiallyCompleted == true)
+                    Text(
+                      t(
+                        'Import partially complete',
+                        'Import selesai sebahagian',
+                      ),
+                    ),
+                  if (result != null) ...[
+                    Text(
+                      t(
+                        '$committed of ${result.rows.length} rows committed',
+                        '$committed daripada ${result.rows.length} baris disimpan',
+                      ),
+                    ),
+                    for (final entry in result.rows.entries)
+                      ListTile(
+                        dense: true,
+                        title: Text('${t('Row', 'Baris')} ${entry.key}'),
+                        subtitle: Text(switch (entry.value.state) {
+                          DatasetRowState.committed =>
+                            result.observedRows.contains(entry.key)
+                                ? t(
+                                    'Commit verified by receipt',
+                                    'Simpanan disahkan melalui resit',
+                                  )
+                                : t('Committed', 'Disimpan'),
+                          DatasetRowState.pending => t('Pending', 'Menunggu'),
+                          DatasetRowState.definitivelyRejected => t(
+                            'Rejected',
+                            'Ditolak',
+                          ),
+                          DatasetRowState.blockedDependency => t(
+                            'Waiting for ingredient receipt',
+                            'Menunggu resit bahan',
+                          ),
+                          DatasetRowState.outcomeUnknown => t(
+                            'Outcome unknown',
+                            'Hasil belum diketahui',
+                          ),
+                        }),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: _running ? null : () => Navigator.pop(context),
+                child: Text(t('Close', 'Tutup')),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

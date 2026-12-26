@@ -5,6 +5,9 @@ import '../models/inventory_item.dart';
 import '../screens/inventory/add_item/widgets_add/add_item_text_field.dart'
     show InventoryCatalog, InventoryCatalogItem;
 import '../services/business_insights_service.dart';
+import '../services/platform_journal_store.dart';
+import '../services/workspace_session.dart';
+import '../services/workspace_inventory_create_service.dart';
 import 'inventory_quantity_codec.dart';
 
 enum ImportField {
@@ -80,7 +83,22 @@ class ImportPreviewRow {
 }
 
 class DatasetPreview {
-  const DatasetPreview(this.headers, this.mapping, this.rows);
+  const DatasetPreview._(
+    this.headers,
+    this.mapping,
+    this.rows,
+    this._plan,
+    this._blockedRows,
+  );
+
+  final DatasetRegistrationPlan _plan;
+  final Map<int, String> _blockedRows;
+
+  /// Qualifies the whole dataset. A rejected row never disappears from a plan.
+  DatasetRegistrationPlan registrationPlan() {
+    if (_blockedRows.isNotEmpty) throw DatasetPlanException._(_blockedRows);
+    return _plan;
+  }
 
   static const maxBytes = 256 * 1024;
   static const maxRows = 500;
@@ -277,6 +295,7 @@ class DatasetPreview {
         if (matches.length > 1) draft.issues.add(ImportIssue.ambiguous);
         if (matches.length == 1) {
           final item = matches.single;
+          draft.existingItem = item;
           if (item.isArchived) draft.issues.add(ImportIssue.unconfirmed);
           if (draft.unit != null) {
             try {
@@ -372,6 +391,13 @@ class DatasetPreview {
             menu.issues.add(ImportIssue.incompatible);
           } else if (row != null && row.issues.isNotEmpty) {
             menu.issues.add(ImportIssue.unconfirmed);
+          } else {
+            menu.links.add((
+              item: item,
+              newRow: item == null ? row?.number : null,
+              unit: unit,
+              quantity: parts[1],
+            ));
           }
         } on FormatException {
           menu.issues.add(ImportIssue.invalid);
@@ -379,7 +405,8 @@ class DatasetPreview {
       }
     }
 
-    return DatasetPreview(
+    final (plan, blocked) = _qualifyPlan(drafts);
+    return DatasetPreview._(
       List.unmodifiable(headers),
       List.unmodifiable(mapping),
       List.unmodifiable(
@@ -397,6 +424,8 @@ class DatasetPreview {
           ),
         ),
       ),
+      plan,
+      blocked,
     );
   }
 
@@ -461,6 +490,802 @@ class DatasetPreview {
   }
 }
 
+class DatasetPlanException implements Exception {
+  DatasetPlanException._(Map<int, String> rows) : rows = Map.unmodifiable(rows);
+
+  final Map<int, String> rows;
+}
+
+class DatasetRegistrationPlan {
+  DatasetRegistrationPlan._({
+    required Map<String, DatasetExistingIngredient> existingIngredients,
+    required List<DatasetIngredientRegistration> newIngredients,
+    required List<DatasetMenuRegistration> newMenus,
+  }) : existingIngredients = Map.unmodifiable(existingIngredients),
+       newIngredients = List.unmodifiable(newIngredients),
+       newMenus = List.unmodifiable(newMenus);
+
+  final Map<String, DatasetExistingIngredient> existingIngredients;
+  final List<DatasetIngredientRegistration> newIngredients;
+  final List<DatasetMenuRegistration> newMenus;
+}
+
+typedef DatasetExistingIngredient = ({String itemId, String name, String unit});
+typedef DatasetIngredientLink = ({
+  String? existingItemId,
+  int? newIngredientRow,
+  String unit,
+  String quantity,
+});
+
+class DatasetIngredientRegistration {
+  const DatasetIngredientRegistration._(this.rowNumber, this._configuration);
+
+  /// Stable local dependency reference within this plan.
+  final int rowNumber;
+  final ({
+    String name,
+    String category,
+    int quantity,
+    String unit,
+    DateTime expiryDate,
+    Map<String, Object>? purchaseCost,
+  })
+  _configuration;
+
+  WorkspaceInventoryCreateRequest createRequest(String operationKey) {
+    if (!RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(operationKey)) {
+      throw DatasetPlanException._({rowNumber: 'invalid-operation-key'});
+    }
+    final config = _configuration;
+    return WorkspaceInventoryCreateRequest(
+      idempotencyKey: operationKey,
+      name: config.name,
+      category: config.category,
+      quantity: config.quantity,
+      unit: config.unit,
+      expiryDate: config.expiryDate,
+      purchaseCost: config.purchaseCost,
+    );
+  }
+}
+
+class DatasetMenuRegistration {
+  DatasetMenuRegistration._(
+    this.rowNumber,
+    this._configuration,
+    List<DatasetIngredientLink> links,
+  ) : ingredients = List.unmodifiable(links);
+
+  final int rowNumber;
+  final BusinessJson _configuration;
+  final List<DatasetIngredientLink> ingredients;
+
+  /// V44B.2 must supply authenticated, plan-bound committed receipts. An
+  /// idempotent replay can legitimately return created=false for the same item.
+  BusinessJson configurationWithReceipts(
+    Map<int, WorkspaceInventoryCreateResult> receipts,
+  ) {
+    final ids = <String>{};
+    final requirements = <BusinessJson>[];
+    for (final ingredient in ingredients) {
+      var id = ingredient.existingItemId;
+      if (id == null) {
+        final receipt = receipts[ingredient.newIngredientRow];
+        if (receipt == null ||
+            !RegExp(r'^item_[a-f0-9]{64}$').hasMatch(receipt.itemId)) {
+          throw DatasetPlanException._({
+            rowNumber: 'missing-or-invalid-ingredient-receipt',
+          });
+        }
+        id = receipt.itemId;
+      }
+      if (!ids.add(id)) {
+        throw DatasetPlanException._({
+          rowNumber: 'duplicate-resolved-ingredient',
+        });
+      }
+      requirements.add(
+        Map.unmodifiable({
+          'itemId': id,
+          'quantity': ingredient.quantity,
+          'unit': ingredient.unit,
+        }),
+      );
+    }
+    return Map.unmodifiable({
+      ..._configuration,
+      'ingredientRequirements': List.unmodifiable(requirements),
+    });
+  }
+}
+
+enum DatasetRowState {
+  pending,
+  committed,
+  definitivelyRejected,
+  outcomeUnknown,
+  blockedDependency,
+}
+
+typedef DatasetRowOutcome = ({DatasetRowState state, String? createdId});
+
+class DatasetImportResult {
+  DatasetImportResult(
+    this.datasetId,
+    Map<int, DatasetRowOutcome> rows, {
+    Set<int> observedRows = const {},
+  }) : rows = Map.unmodifiable(rows),
+       observedRows = Set.unmodifiable(observedRows);
+
+  final Set<int> observedRows;
+
+  final String datasetId;
+  final Map<int, DatasetRowOutcome> rows;
+
+  bool get completed =>
+      rows.values.every((row) => row.state == DatasetRowState.committed);
+  bool get partiallyCompleted =>
+      !completed &&
+      rows.values.any((row) => row.state == DatasetRowState.committed);
+}
+
+class ConfirmableDatasetImport {
+  ConfirmableDatasetImport._(this._coordinator, this._revision, this._snapshot);
+
+  final DatasetImportCoordinator _coordinator;
+  final int _revision;
+  final _DatasetImportSnapshot _snapshot;
+}
+
+typedef _DatasetImportRow = ({String key, int number, String kind});
+typedef _DatasetImportReceipt = ({
+  String datasetId,
+  String operationKey,
+  String status,
+  String? createdId,
+});
+
+final _importDigest = RegExp(r'^[a-f0-9]{64}$');
+
+class _DatasetImportSnapshot {
+  _DatasetImportSnapshot(this.manifest, this.rows);
+  final BusinessJson manifest;
+  final List<_DatasetImportRow> rows;
+
+  factory _DatasetImportSnapshot.fromPlan(DatasetRegistrationPlan plan) {
+    final names = <int, String>{};
+    final ingredients = <BusinessJson>[];
+    final menus = <BusinessJson>[];
+    final rows = <_DatasetImportRow>[];
+
+    for (final ingredient in plan.newIngredients) {
+      final config = ingredient.createRequest('dataset-validation-v1');
+      names[ingredient.rowNumber] = config.name;
+      ingredients.add({
+        'name': config.name,
+        'category': config.category,
+        'quantity': config.quantity,
+        'unit': config.unit,
+        'expiryDate': WorkspaceInventoryCreateRequest.canonicalUtcDate(
+          config.expiryDate,
+        ),
+        'purchaseCost': ?config.purchaseCost,
+      });
+      rows.add((
+        key: 'ingredient:${config.name}',
+        number: ingredient.rowNumber,
+        kind: 'ingredient',
+      ));
+    }
+    for (final menu in plan.newMenus) {
+      final configuration = Map<String, Object?>.of(menu._configuration)
+        ..remove('photoId')
+        ..remove('savedRecipeId');
+      menus.add({
+        ...configuration,
+        'ingredientRequirements': [
+          for (final link in menu.ingredients)
+            {
+              if (link.existingItemId case final id?) ...{
+                'itemId': id,
+                'itemName': plan.existingIngredients[id]!.name,
+                'itemUnit': plan.existingIngredients[id]!.unit,
+              } else
+                'ingredientName': names[link.newIngredientRow]!,
+              'quantity': link.quantity,
+              'unit': link.unit,
+            },
+        ],
+      });
+      rows.add((
+        key: 'menu:${configuration['menuName']}',
+        number: menu.rowNumber,
+        kind: 'menu',
+      ));
+    }
+    if (rows.isEmpty) throw const BusinessInsightsFailure('empty-import');
+    return _DatasetImportSnapshot({
+      'ingredients': ingredients,
+      'menus': menus,
+    }, rows);
+  }
+
+  String encode() => jsonEncode({
+    'manifest': manifest,
+    'rows': [
+      for (final row in rows) [row.key, row.number, row.kind],
+    ],
+  });
+
+  factory _DatasetImportSnapshot.decode(String encoded) {
+    final stored = businessObject(jsonDecode(encoded));
+    final rows = (stored['rows'] as List<Object?>).map((raw) {
+      final row = raw as List<Object?>;
+      final key = row[0] as String;
+      final kind = row[2] as String;
+      if (!const {'ingredient', 'menu'}.contains(kind) ||
+          !key.startsWith('$kind:')) {
+        throw const FormatException('Import row.');
+      }
+      return (key: key, number: row[1] as int, kind: kind);
+    }).toList();
+    if (rows.isEmpty || rows.length > DatasetPreview.maxRows) {
+      throw const FormatException('Import rows.');
+    }
+    return _DatasetImportSnapshot(businessObject(stored['manifest']), rows);
+  }
+}
+
+/// Headless Owner coordinator. Bind at preview time while the validated
+/// workspace snapshot is current. Explicit confirmation enables new rows.
+/// Restart recovery loads the original snapshot and observes receipts only.
+class DatasetImportCoordinator {
+  DatasetImportCoordinator({
+    required this.service,
+    required this.journal,
+    required this.projectId,
+  });
+
+  final BusinessInsightsService service;
+  final TransactionalJournalEngine journal;
+  final String projectId;
+  bool _busy = false;
+
+  WorkspaceSession get _workspace => service.workspace;
+
+  void _check(int revision) {
+    service.requireCurrent();
+    if (!_workspace.isOwner || _workspace.authorityRevision != revision) {
+      throw const BusinessInsightsFailure('session');
+    }
+  }
+
+  ConfirmableDatasetImport bind(DatasetRegistrationPlan plan) {
+    final revision = _workspace.authorityRevision;
+    _check(revision);
+    final snapshot = _DatasetImportSnapshot.fromPlan(plan);
+    _requireRequestSize(snapshot);
+    return ConfirmableDatasetImport._(this, revision, snapshot);
+  }
+
+  void _requireRequestSize(_DatasetImportSnapshot snapshot) {
+    final identifier = List.filled(64, '0').join();
+    for (final row in snapshot.rows) {
+      final body = {
+        ..._request(snapshot, row),
+        'datasetId': identifier,
+        'operationKey': identifier,
+      };
+      if (utf8.encode(jsonEncode(body)).length >
+          BusinessInsightsTransport.datasetRequestMaxBytes) {
+        throw const BusinessInsightsFailure('too-large');
+      }
+    }
+  }
+
+  Future<DatasetImportResult> confirm(
+    ConfirmableDatasetImport plan, {
+    required bool ownerConfirmed,
+    void Function(DatasetImportResult)? onProgress,
+  }) async {
+    if (!ownerConfirmed || !identical(plan._coordinator, this)) {
+      throw const BusinessInsightsFailure('permission-denied');
+    }
+    if (_busy) throw const BusinessInsightsFailure('busy');
+    _busy = true;
+    try {
+      final revision = plan._revision;
+      _check(revision);
+      final snapshot = plan._snapshot;
+      final identity = await _observe(snapshot, snapshot.rows.first, revision);
+      final root = _address(identity.datasetId);
+      await _persistSnapshot(root, snapshot, revision);
+      return await _run(
+        snapshot,
+        identity.datasetId,
+        revision,
+        execute: true,
+        onProgress: onProgress,
+      );
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<List<String>> savedImports() async {
+    final revision = _workspace.authorityRevision;
+    _check(revision);
+    final prefix = _journalPrefix;
+    final found = await journal.transaction((tx) async {
+      final datasets = <String>[];
+      String? cursor;
+      while (true) {
+        final page = await tx.scan(prefix, after: cursor, limit: 100);
+        for (final address in page) {
+          final suffix = address.substring(prefix.length).split('/');
+          if (suffix.length == 2 &&
+              suffix.last == 'snapshot' &&
+              _importDigest.stringMatch(suffix.first) == suffix.first) {
+            datasets.add(suffix.first);
+          }
+        }
+        if (page.length < 100) break;
+        cursor = page.last;
+      }
+      return List<String>.unmodifiable(datasets);
+    });
+    _check(revision);
+    return found;
+  }
+
+  Future<DatasetImportResult> recover(
+    String datasetId, {
+    void Function(DatasetImportResult)? onProgress,
+  }) async {
+    if (_busy) throw const BusinessInsightsFailure('busy');
+    _busy = true;
+    try {
+      final revision = _workspace.authorityRevision;
+      _check(revision);
+      final root = _address(datasetId);
+      final snapshot = await journal.transaction((tx) async {
+        final count = int.tryParse(
+          (await tx.read('$root/snapshot') ?? '').toString(),
+        );
+        if (count == null || count < 1 || count > 100) {
+          throw const BusinessInsightsFailure('import-snapshot-unavailable');
+        }
+        final encoded = StringBuffer();
+        for (var index = 0; index < count; index++) {
+          final part = await tx.read('$root/snapshot/$index');
+          if (part is! String) throw const FormatException('Import snapshot.');
+          encoded.write(part);
+        }
+        return _DatasetImportSnapshot.decode(encoded.toString());
+      });
+      _check(revision);
+      return await _run(
+        snapshot,
+        datasetId,
+        revision,
+        execute: false,
+        onProgress: onProgress,
+      );
+    } finally {
+      _busy = false;
+    }
+  }
+
+  String _address(String datasetId) {
+    if (_importDigest.stringMatch(datasetId) != datasetId) {
+      throw const FormatException('Import identity.');
+    }
+    return '$_journalPrefix$datasetId';
+  }
+
+  String get _journalPrefix {
+    String segment(String value) =>
+        base64Url.encode(utf8.encode(value)).replaceAll('=', '');
+    return 'journal/1/${segment(projectId)}/${segment(_workspace.uid)}/'
+        'dataset/${segment(_workspace.cafeId)}/${_workspace.membershipGeneration}/';
+  }
+
+  Future<void> _persistSnapshot(
+    String root,
+    _DatasetImportSnapshot snapshot,
+    int revision,
+  ) async {
+    // Split at rune boundaries under the SQLite per-record bound.
+    final parts = <String>[];
+    var part = StringBuffer();
+    var count = 0;
+    for (final rune in snapshot.encode().runes) {
+      part.writeCharCode(rune);
+      if (++count == 3500) {
+        parts.add(part.toString());
+        part = StringBuffer();
+        count = 0;
+      }
+    }
+    if (count != 0) parts.add(part.toString());
+    if (parts.length > 100) throw const BusinessInsightsFailure('too-large');
+    await journal.transaction((tx) async {
+      if (await tx.read('$root/snapshot') != null) return;
+      for (var index = 0; index < parts.length; index++) {
+        await tx.put('$root/snapshot/$index', parts[index]);
+      }
+      await tx.put('$root/snapshot', parts.length.toString());
+      _check(revision);
+    });
+    _check(revision);
+  }
+
+  BusinessJson _request(
+    _DatasetImportSnapshot snapshot,
+    _DatasetImportRow row,
+  ) => {
+    ..._workspace.mutationData,
+    'manifest': snapshot.manifest,
+    'row': row.key,
+  };
+
+  Future<_DatasetImportReceipt> _observe(
+    _DatasetImportSnapshot snapshot,
+    _DatasetImportRow row,
+    int revision,
+  ) async {
+    final response = await service.transport.post(
+      '/dataset-import/status',
+      _request(snapshot, row),
+      requireEpisode: () => _check(revision),
+    );
+    _check(revision);
+    return _receipt(response, row, observation: true);
+  }
+
+  _DatasetImportReceipt _receipt(
+    BusinessJson response,
+    _DatasetImportRow row, {
+    required bool observation,
+  }) {
+    final datasetId = response['datasetId'];
+    final key = response['operationKey'];
+    final status = response['status'];
+    final id = response['createdId'];
+    if (response['schemaVersion'] != 1 ||
+        response['kind'] != row.kind ||
+        datasetId is! String ||
+        _importDigest.stringMatch(datasetId) != datasetId ||
+        key is! String ||
+        _importDigest.stringMatch(key) != key ||
+        status is! String ||
+        !(observation
+                ? const {'unknown', 'committed'}
+                : const {'blocked-dependency', 'committed'})
+            .contains(status) ||
+        response.length != (status == 'committed' ? 6 : 5) ||
+        (status == 'committed' &&
+            (id is! String ||
+                !_validDatasetItemId(id) ||
+                (row.kind == 'ingredient' &&
+                    !RegExp(r'^item_[a-f0-9]{64}$').hasMatch(id))))) {
+      throw const FormatException('Invalid dataset receipt.');
+    }
+    return (
+      datasetId: datasetId,
+      operationKey: key,
+      status: status,
+      createdId: id as String?,
+    );
+  }
+
+  Future<DatasetImportResult> _run(
+    _DatasetImportSnapshot snapshot,
+    String datasetId,
+    int revision, {
+    required bool execute,
+    void Function(DatasetImportResult)? onProgress,
+  }) async {
+    final outcomes = <int, DatasetRowOutcome>{
+      for (final row in snapshot.rows)
+        row.number: (state: DatasetRowState.pending, createdId: null),
+    };
+    final root = _address(datasetId);
+    final observedRows = <int>{};
+    DatasetImportResult result() =>
+        DatasetImportResult(datasetId, outcomes, observedRows: observedRows);
+    void publish(int row, DatasetRowOutcome outcome) {
+      outcomes[row] = outcome;
+      onProgress?.call(result());
+    }
+
+    onProgress?.call(result());
+    final committedIngredients = <String>{};
+    final menus = {
+      for (final raw in snapshot.manifest['menus'] as List<Object?>)
+        'menu:${businessObject(raw)['menuName']}': businessObject(raw),
+    };
+    for (final row in snapshot.rows) {
+      _check(revision);
+      final observed = await _observe(snapshot, row, revision);
+      if (observed.datasetId != datasetId) {
+        throw const BusinessInsightsFailure('stale-import');
+      }
+      final key = observed.operationKey;
+      final address = '$root/row/${key.substring(0, 2)}';
+      if (observed.status == 'committed') {
+        final outcome = (
+          state: DatasetRowState.committed,
+          createdId: observed.createdId,
+        );
+        await _saveOutcome(address, key, outcome, revision);
+        observedRows.add(row.number);
+        publish(row.number, outcome);
+        if (row.kind == 'ingredient') committedIngredients.add(row.key);
+        continue;
+      }
+
+      final menu = menus[row.key];
+      if (menu != null) {
+        final requirements = menu['ingredientRequirements'] as List<Object?>;
+        if (requirements.any((raw) {
+          final ingredient = businessObject(raw)['ingredientName'];
+          return ingredient != null &&
+              !committedIngredients.contains('ingredient:$ingredient');
+        })) {
+          publish(row.number, (
+            state: DatasetRowState.blockedDependency,
+            createdId: null,
+          ));
+          continue;
+        }
+      }
+
+      final prior = await journal.transaction(
+        (tx) async => (await _rowBucket(tx, address))[key],
+      );
+      _check(revision);
+      final name = prior == null ? null : businessObject(prior)['state'];
+      if ((prior != null && name != 'blockedDependency') || !execute) {
+        // Even a locally committed row requires the authoritative receipt.
+        publish(row.number, (
+          state: switch (name) {
+            'definitivelyRejected' => DatasetRowState.definitivelyRejected,
+            'blockedDependency' => DatasetRowState.blockedDependency,
+            null => DatasetRowState.pending,
+            _ => DatasetRowState.outcomeUnknown,
+          },
+          createdId: null,
+        ));
+        continue;
+      }
+      // CAS commit precedes dispatch. Another local coordinator that loses
+      // the CAS cannot dispatch; on restart this marker only permits reads.
+      final claimed = await journal.transaction((tx) async {
+        final bucket = await _rowBucket(tx, address);
+        final previous = bucket[key];
+        if (previous != null &&
+            businessObject(previous)['state'] != 'blockedDependency') {
+          return false;
+        }
+        bucket[key] = {'state': 'dispatched'};
+        await tx.put(address, jsonEncode(bucket));
+        _check(revision);
+        return true;
+      });
+      _check(revision);
+      if (!claimed) {
+        publish(row.number, (
+          state: DatasetRowState.outcomeUnknown,
+          createdId: null,
+        ));
+        continue;
+      }
+      DatasetRowOutcome outcome;
+      try {
+        final response = await service.transport.post('/dataset-import/row', {
+          ..._request(snapshot, row),
+          'datasetId': datasetId,
+          'operationKey': observed.operationKey,
+        }, requireEpisode: () => _check(revision));
+        _check(revision);
+        final receipt = _receipt(response, row, observation: false);
+        if (receipt.datasetId != datasetId ||
+            receipt.operationKey != observed.operationKey) {
+          throw const FormatException('Dataset operation mismatch.');
+        }
+        outcome = (
+          state: receipt.status == 'committed'
+              ? DatasetRowState.committed
+              : DatasetRowState.blockedDependency,
+          createdId: receipt.createdId,
+        );
+      } on BusinessInsightsFailure catch (failure) {
+        _check(revision);
+        outcome = (
+          state:
+              !failure.outcomeUnknown &&
+                  const {
+                    'invalid-argument',
+                    'permission-denied',
+                    'failed-precondition',
+                  }.contains(failure.code)
+              ? DatasetRowState.definitivelyRejected
+              : DatasetRowState.outcomeUnknown,
+          createdId: null,
+        );
+      } on FormatException {
+        _check(revision);
+        outcome = (state: DatasetRowState.outcomeUnknown, createdId: null);
+      }
+      await _saveOutcome(address, key, outcome, revision);
+      publish(row.number, outcome);
+      if (row.kind == 'ingredient' &&
+          outcome.state == DatasetRowState.committed) {
+        committedIngredients.add(row.key);
+      }
+    }
+    return result();
+  }
+
+  Future<Map<String, Object?>> _rowBucket(
+    JournalStorageTransaction tx,
+    String address,
+  ) async {
+    final raw = await tx.read(address);
+    return raw == null ? {} : Map.of(businessObject(jsonDecode(raw as String)));
+  }
+
+  Future<void> _saveOutcome(
+    String address,
+    String key,
+    DatasetRowOutcome outcome,
+    int revision,
+  ) async {
+    _check(revision);
+    await journal.transaction((tx) async {
+      final bucket = await _rowBucket(tx, address);
+      final previous = bucket[key];
+      if (previous != null &&
+          outcome.state != DatasetRowState.committed &&
+          businessObject(previous)['state'] == 'committed') {
+        return;
+      }
+      bucket[key] = {
+        'state': outcome.state.name,
+        'createdId': ?outcome.createdId,
+      };
+      await tx.put(address, jsonEncode(bucket));
+      _check(revision);
+    });
+    _check(revision);
+  }
+}
+
+bool _validDatasetItemId(String id) =>
+    id.isNotEmpty &&
+    id.length <= 128 &&
+    id == id.trim() &&
+    id != '.' &&
+    id != '..' &&
+    !RegExp(r'[/\\%\x00-\x1f\x7f-\x9f]|^__.*__$').hasMatch(id) &&
+    utf8.decode(utf8.encode(id)) == id;
+
+(DatasetRegistrationPlan, Map<int, String>) _qualifyPlan(
+  List<_ImportDraft> drafts,
+) {
+  final existing = <String, DatasetExistingIngredient>{};
+  final ingredients = <DatasetIngredientRegistration>[];
+  final menus = <DatasetMenuRegistration>[];
+  final blocked = <int, String>{};
+  void keepExisting(InventoryItem item) {
+    if (item.isArchived || !_validDatasetItemId(item.id)) {
+      throw const FormatException('invalid-existing-ingredient');
+    }
+    existing[item.id] = (itemId: item.id, name: item.name, unit: item.unit);
+  }
+
+  for (final row in drafts) {
+    if (row.issues.isNotEmpty || row.kind == null) {
+      blocked[row.number] = row.issues.map((issue) => issue.name).join(', ');
+      continue;
+    }
+    try {
+      if (RegExp(r'[\x7f-\x9f]').hasMatch(row.name) ||
+          (row.kind == ImportKind.ingredient &&
+              RegExp(r'[\x7f-\x9f]').hasMatch(row.ingredientCategory))) {
+        throw const FormatException('invalid-registration-text');
+      }
+      if (row.kind == ImportKind.ingredient) {
+        if (row.existingItem case final item?) {
+          keepExisting(item);
+          continue;
+        }
+        final normalized = InventoryQuantityCodec.normalizeNewQuantity(
+          row.value(ImportField.quantity),
+          row.unit!,
+        );
+        final cost = row.purchaseRate;
+        ingredients.add(
+          DatasetIngredientRegistration._(row.number, (
+            name: row.name.replaceAll(RegExp(r'\s+'), ' '),
+            category: row.ingredientCategory.replaceAll(RegExp(r'\s+'), ' '),
+            quantity: normalized.quantity,
+            unit: normalized.unit,
+            expiryDate: DateTime.parse(
+              '${row.value(ImportField.expiry)}T00:00:00Z',
+            ),
+            purchaseCost: cost == null ? null : Map.unmodifiable(cost.toJson()),
+          )),
+        );
+        continue;
+      }
+      if (row.existing) throw const FormatException('existing-menu');
+      if (!row.confirmedPerServing) {
+        throw const FormatException('unconfirmed-price-basis');
+      }
+      if (row.links.isEmpty || row.links.length > 10) {
+        throw const FormatException('invalid-menu-ingredients');
+      }
+      final ids = <String>{};
+      final links = <DatasetIngredientLink>[];
+      for (final requirement in row.links) {
+        final item = requirement.item;
+        if (item != null) {
+          keepExisting(item);
+          if (!ids.add(item.id)) {
+            throw const FormatException('duplicate-resolved-ingredient');
+          }
+        } else if (requirement.newRow == null) {
+          throw const FormatException('unresolved-ingredient');
+        }
+        InventoryQuantityCodec.recipeRequirementBase(
+          requirement.quantity,
+          requirement.unit,
+          20,
+        );
+        final parts = requirement.quantity.split('.');
+        final fraction = parts.length == 2
+            ? parts.last.replaceFirst(RegExp(r'0+$'), '')
+            : '';
+        final whole = int.parse(parts.first).toString();
+        links.add((
+          existingItemId: item?.id,
+          newIngredientRow: requirement.newRow,
+          unit: requirement.unit,
+          quantity: fraction.isEmpty ? whole : '$whole.$fraction',
+        ));
+      }
+      menus.add(
+        DatasetMenuRegistration._(
+          row.number,
+          Map.unmodifiable({
+            'menuName': row.name,
+            'servingYield': row.servings!,
+            'sellingPriceSen': row.priceSen!,
+            'categoryId': row.menuCategoryId,
+            'sellingPriceBasis': 'per_serving',
+            'photoId': null,
+            'savedRecipeId': null,
+          }),
+          links,
+        ),
+      );
+    } on FormatException catch (error) {
+      blocked[row.number] = error.message.toString();
+    }
+  }
+  return (
+    DatasetRegistrationPlan._(
+      existingIngredients: existing,
+      newIngredients: ingredients,
+      newMenus: menus,
+    ),
+    Map.unmodifiable(blocked),
+  );
+}
+
 class _ImportDraft {
   _ImportDraft(this.number, this.values);
 
@@ -477,6 +1302,9 @@ class _ImportDraft {
   bool confirmedPerServing = false;
   IngredientPurchaseCost? purchaseRate;
   bool existing = false;
+  InventoryItem? existingItem;
+  final links =
+      <({InventoryItem? item, int? newRow, String unit, String quantity})>[];
 
   String value(ImportField field) => values[field] ?? '';
 
@@ -569,6 +1397,11 @@ class _ImportDraft {
       issues.add(ImportIssue.missing);
     }
   }
+
+  String get ingredientCategory =>
+      value(ImportField.ingredientCategory).isNotEmpty
+      ? value(ImportField.ingredientCategory)
+      : value(ImportField.category);
 
   void validateIngredient() {
     require([ImportField.quantity, ImportField.unit, ImportField.expiry]);

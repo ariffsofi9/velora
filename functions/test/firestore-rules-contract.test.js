@@ -109,3 +109,8 @@ test('private ingredient rates are direct-get only for verified workspace Owners
   assert.ok(compact(between('    function isMember(', '    function isOwner('))
     .includes('request.auth.token.email_verified == true'));
 });
+
+test('Rules leave dataset admission and row receipts behind the default client deny', () => {
+  assert.doesNotMatch(rules, /match\s+[^\n]*dataset_imports/);
+  assert.match(rules, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
+});

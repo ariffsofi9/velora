@@ -1,21 +1,39 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:velora/models/cafe_workspace.dart';
+import 'package:velora/services/business_insights_service.dart';
+import 'package:velora/services/workspace_session.dart';
 import 'package:velora/logic/dataset_preview.dart';
 import 'package:velora/models/inventory_item.dart';
+import 'package:velora/services/workspace_inventory_create_service.dart';
 
-InventoryItem stock(String id, String name, String unit, int quantity) =>
-    InventoryItem(
-      id: id,
-      name: name,
-      category: 'Dairy',
-      quantity: quantity,
-      unit: unit,
-      expiryDate: DateTime.utc(2030, 1, 1),
-      createdAt: DateTime.utc(2026),
-      imageUrl: '',
-    );
+import 'platform_journal_store_test.dart' show FakeTransactionalJournalEngine;
+
+InventoryItem stock(
+  String id,
+  String name,
+  String unit,
+  int quantity, {
+  bool archived = false,
+}) => InventoryItem(
+  id: id,
+  name: name,
+  category: 'Dairy',
+  quantity: quantity,
+  unit: unit,
+  expiryDate: DateTime.utc(2030, 1, 1),
+  createdAt: DateTime.utc(2026),
+  imageUrl: '',
+  lifecycleState: archived
+      ? InventoryLifecycleState.archived
+      : InventoryLifecycleState.active,
+);
 
 DatasetPreview read(
   String data, {
@@ -28,6 +46,498 @@ DatasetPreview read(
 );
 
 void main() {
+  group('V44B.2 dataset execution', () {
+    const csv =
+        'ingredient name,menu name,category,quantity,unit,expiry date,ingredients,servings,price,price basis\n'
+        'Milk,,Dairy,1.25,L,2030-01-01,,,,\n'
+        ',Latte,beverage,,,,Milk:250:ml,4,6.50,per serving\n'
+        ',Tea,beverage,,,,Milk:100:ml,2,5.00,per serving\n';
+
+    test('oversized UTF-8 registration is rejected during bind', () {
+      final f = _ImportFixture();
+      final name = List.filled(50, '\u00e9').join();
+      final category = List.filled(40, '\u00e9').join();
+      final source = StringBuffer(
+        'ingredient,category,quantity,unit,expiry date\n',
+      );
+      for (var index = 0; index < 490; index++) {
+        source.writeln('$name$index,$category,1,g,2030-01-01');
+      }
+      final plan = read(source.toString()).registrationPlan();
+      expect(plan.newIngredients, hasLength(490));
+      expect(
+        () => f.coordinator.bind(plan),
+        throwsA(
+          isA<BusinessInsightsFailure>().having(
+            (error) => error.code,
+            'code',
+            'too-large',
+          ),
+        ),
+      );
+      expect(f.mutations, isEmpty);
+      expect(f.journal.commits, 0);
+    });
+
+    test(
+      'Owner confirmation persists ingredient and menus in dependency order',
+      () async {
+        final f = _ImportFixture();
+        final plan = f.coordinator.bind(read(csv).registrationPlan());
+        await expectLater(
+          f.coordinator.confirm(plan, ownerConfirmed: false),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        expect(f.mutations, isEmpty);
+        final progress = <DatasetImportResult>[];
+        final complete = await f.coordinator.confirm(
+          plan,
+          ownerConfirmed: true,
+          onProgress: progress.add,
+        );
+        expect(
+          progress.first.rows.values.every(
+            (row) => row.state == DatasetRowState.pending,
+          ),
+          isTrue,
+        );
+        expect(progress[1].partiallyCompleted, isTrue);
+        expect(progress.last.completed, isTrue);
+        expect(complete.completed, isTrue);
+        expect(f.mutations, ['ingredient:Milk', 'menu:Latte', 'menu:Tea']);
+        expect(complete.rows[2]!.createdId, f.itemId);
+        expect(
+          f.journal.values.values.any((value) => value.contains(f.itemId)),
+          isTrue,
+        );
+        expect(
+          (await f.coordinator.confirm(plan, ownerConfirmed: true)).completed,
+          isTrue,
+        );
+        expect(f.mutations, hasLength(3));
+      },
+    );
+
+    test(
+      'lost acknowledgements recover by receipt only with a fresh coordinator',
+      () async {
+        final f = _ImportFixture()..loseIngredientAck = true;
+        final plan = f.coordinator.bind(read(csv).registrationPlan());
+        final first = await f.coordinator.confirm(plan, ownerConfirmed: true);
+        expect(first.rows[2]!.state, DatasetRowState.outcomeUnknown);
+        expect(first.rows[3]!.state, DatasetRowState.blockedDependency);
+        expect(f.mutations, ['ingredient:Milk']);
+        final restarted = f.newCoordinator();
+        final recovered = await restarted.recover(first.datasetId);
+        expect(recovered.partiallyCompleted, isTrue);
+        expect(recovered.rows[2]!.createdId, f.itemId);
+        expect(f.mutations, ['ingredient:Milk']);
+        final resumed = await restarted.confirm(
+          restarted.bind(read(csv).registrationPlan()),
+          ownerConfirmed: true,
+        );
+        expect(resumed.completed, isTrue);
+        expect(f.mutations, ['ingredient:Milk', 'menu:Latte', 'menu:Tea']);
+      },
+    );
+
+    test(
+      'missing receipt stays unknown and confirmation never replays it',
+      () async {
+        final f = _ImportFixture()
+          ..loseIngredientAck = true
+          ..commitBeforeLoss = false;
+        final plan = f.coordinator.bind(read(csv).registrationPlan());
+        final first = await f.coordinator.confirm(plan, ownerConfirmed: true);
+        final recovered = await f.newCoordinator().recover(first.datasetId);
+        expect(recovered.rows[2]!.state, DatasetRowState.outcomeUnknown);
+        expect(recovered.rows[4]!.state, DatasetRowState.blockedDependency);
+        await f.coordinator.confirm(plan, ownerConfirmed: true);
+        expect(f.mutations, ['ingredient:Milk']);
+      },
+    );
+
+    test(
+      'rejects Staff, stale confirmation, switched workspace and Limited Offline Mode',
+      () async {
+        final plan = read(csv).registrationPlan();
+        final staff = _ImportFixture(role: CafeRole.staff);
+        expect(
+          () => staff.coordinator.bind(plan),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        final offline = _ImportFixture();
+        offline.session.suspendAuthority();
+        expect(
+          () => offline.coordinator.bind(plan),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        final stale = _ImportFixture();
+        final bound = stale.coordinator.bind(plan);
+        stale.session.suspendAuthority();
+        stale.session.resumeAuthority();
+        await expectLater(
+          stale.coordinator.confirm(bound, ownerConfirmed: true),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        final switched = _ImportFixture();
+        final earlier = switched.coordinator.bind(plan);
+        switched.current = _ImportFixture(cafe: 'other').session;
+        await expectLater(
+          switched.coordinator.confirm(earlier, ownerConfirmed: true),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        expect(
+          [
+            staff,
+            offline,
+            stale,
+            switched,
+          ].expand((fixture) => fixture.mutations),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'journal failure prevents dispatch and authority loss stops further rows',
+      () async {
+        final failed = _ImportFixture();
+        failed.journal.failCommit = true;
+        await expectLater(
+          failed.coordinator.confirm(
+            failed.coordinator.bind(read(csv).registrationPlan()),
+            ownerConfirmed: true,
+          ),
+          throwsStateError,
+        );
+        expect(failed.mutations, isEmpty);
+
+        final interrupted = _ImportFixture();
+        interrupted.onMutation = () => interrupted.session.suspendAuthority();
+        await expectLater(
+          interrupted.coordinator.confirm(
+            interrupted.coordinator.bind(read(csv).registrationPlan()),
+            ownerConfirmed: true,
+          ),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        expect(interrupted.mutations, ['ingredient:Milk']);
+        interrupted.session.resumeAuthority();
+        final restarted = interrupted.newCoordinator();
+        final saved = await restarted.savedImports();
+        expect(saved, [interrupted.datasetId]);
+        final recovered = await restarted.recover(saved.single);
+        expect(recovered.rows[2]!.state, DatasetRowState.committed);
+        expect(interrupted.mutations, ['ingredient:Milk']);
+      },
+    );
+
+    test(
+      'two local coordinators share a durable per-row dispatch marker',
+      () async {
+        final f = _ImportFixture();
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        f.beforeMutation = () async {
+          if (!entered.isCompleted) {
+            entered.complete();
+            await release.future;
+          }
+        };
+        final one = f.coordinator;
+        final two = f.newCoordinator();
+        final plan = read(csv).registrationPlan();
+        final pending = one.confirm(one.bind(plan), ownerConfirmed: true);
+        try {
+          await Future.any([
+            entered.future,
+            pending.then((_) {
+              throw StateError('Dispatch did not reach transport.');
+            }),
+          ]);
+          final result = await two.confirm(
+            two.bind(plan),
+            ownerConfirmed: true,
+          );
+          expect(result.rows[2]!.state, DatasetRowState.outcomeUnknown);
+          expect(f.mutations, ['ingredient:Milk']);
+        } finally {
+          release.complete();
+        }
+        expect((await pending).completed, isTrue);
+        expect(f.mutations, ['ingredient:Milk', 'menu:Latte', 'menu:Tea']);
+      },
+    );
+  });
+
+  group('V44B.1 registration plan', () {
+    const ingredientCsv =
+        'ingredient,category,quantity,unit,expiry date,purchase cost,purchase quantity,purchase unit\n';
+    const menuCsv =
+        'menu name,menu category,ingredients,servings,price,price basis\n';
+    const mixedCsv =
+        'ingredient name,menu name,category,quantity,unit,expiry date,ingredients,servings,price,price basis\n';
+    const operation = 'ingredient-operation-01';
+    String receiptId(String digit) => 'item_${List.filled(64, digit).join()}';
+
+    test(
+      'ingredient-only plan preserves source rows, stock basis and optional cost',
+      () {
+        final plan = read(
+          '${ingredientCsv}Milk,Dairy,0.125,L,2030-01-01,7.00,1,L\nFlour,Other,1.250,kg,2030-04-01,,,\nRice,Other,2,kg,2030-04-01,,,\n',
+        ).registrationPlan();
+        expect(plan.newMenus, isEmpty);
+        expect(plan.newIngredients.map((row) => row.rowNumber), [2, 3, 4]);
+        final milk = plan.newIngredients.first.createRequest(operation);
+        expect(milk.toCallableData(), {
+          'idempotencyKey': operation,
+          'name': 'Milk',
+          'category': 'Dairy',
+          'quantity': 125,
+          'unit': 'ml',
+          'expiryDate': '2030-01-01T00:00:00.000Z',
+          'imageUrl': '',
+          'purchaseCost': {'amountSen': 700, 'quantity': '1', 'unit': 'L'},
+        });
+        expect(plan.newIngredients[1].createRequest(operation).quantity, 1250);
+        expect(plan.newIngredients[1].createRequest(operation).unit, 'g');
+        expect(plan.newIngredients[2].createRequest(operation).unit, 'kg');
+        expect(
+          plan.newIngredients[1].createRequest(operation).purchaseCost,
+          isNull,
+        );
+        expect(
+          () => plan.newIngredients.first.createRequest('short'),
+          throwsA(isA<DatasetPlanException>()),
+        );
+        expect(
+          () => read(
+            '${ingredientCsv}Milk,Dairy,0.0001,L,2030-01-01,,,\n',
+          ).registrationPlan(),
+          throwsA(isA<DatasetPlanException>()),
+        );
+      },
+    );
+
+    test(
+      'menu-only rows share existing identity and preserve confirmed menu payload',
+      () {
+        final inventory = [stock('verified-milk', 'Milk', 'L', 1)];
+        final plan = read(
+          '${menuCsv}Latte,Beverage,Milk:200:ml,2,6.50,per serving\nWhite Coffee,Minuman,Milk:0.1250:L,3,7.00,setiap hidangan\n',
+          inventory: inventory,
+        ).registrationPlan();
+        expect(plan.existingIngredients.keys, ['verified-milk']);
+        expect(plan.newIngredients, isEmpty);
+        expect(plan.newMenus.first.configurationWithReceipts({}), {
+          'menuName': 'Latte',
+          'categoryId': 'beverage',
+          'servingYield': 2,
+          'sellingPriceSen': 650,
+          'sellingPriceBasis': 'per_serving',
+          'photoId': null,
+          'savedRecipeId': null,
+          'ingredientRequirements': [
+            {'itemId': 'verified-milk', 'quantity': '200', 'unit': 'ml'},
+          ],
+        });
+        expect(
+          plan.newMenus.last.configurationWithReceipts(
+            {},
+          )['ingredientRequirements'],
+          [
+            {'itemId': 'verified-milk', 'quantity': '0.125', 'unit': 'L'},
+          ],
+        );
+      },
+    );
+
+    test(
+      'mixed plans use local row references and require committed receipts',
+      () {
+        final plan = read(
+          '${mixedCsv}Milk,,Dairy,1,L,2030-01-01,,,,\n,Latte,Beverage,,,,Milk:200:ml,2,6.50,per serving\n,White Coffee,Beverage,,,,Milk:100:ml,1,7.00,per serving\n',
+        ).registrationPlan();
+        expect(plan.existingIngredients, isEmpty);
+        expect(
+          plan.newMenus.map((row) => row.ingredients.single.newIngredientRow),
+          [2, 2],
+        );
+        final menu = plan.newMenus.first;
+        expect(
+          () => menu.configurationWithReceipts({}),
+          throwsA(
+            isA<DatasetPlanException>().having(
+              (error) => error.rows.keys,
+              'source rows',
+              [3],
+            ),
+          ),
+        );
+        expect(
+          () => menu.configurationWithReceipts({
+            2: const WorkspaceInventoryCreateResult(
+              itemId: 'local-2',
+              created: true,
+            ),
+          }),
+          throwsA(isA<DatasetPlanException>()),
+        );
+        final id = receiptId('a');
+        for (final entry in plan.newMenus) {
+          expect(
+            (entry.configurationWithReceipts({
+                      2: WorkspaceInventoryCreateResult(
+                        itemId: id,
+                        created: false,
+                      ),
+                    })['ingredientRequirements']
+                    as List)
+                .single['itemId'],
+            id,
+          );
+        }
+      },
+    );
+
+    test(
+      'ambiguous, archived, invalid IDs and incompatible units block all planning',
+      () {
+        for (final inventory in [
+          [stock('a', 'Milk', 'L', 1), stock('b', 'milk', 'L', 1)],
+          [stock('archived', 'Milk', 'L', 0, archived: true)],
+          [stock('../outside', 'Milk', 'L', 1)],
+          [stock('flour-unit', 'Milk', 'kg', 1)],
+        ]) {
+          final preview = read(
+            '${menuCsv}Latte,Beverage,Milk:200:ml,1,5,per serving\n',
+            inventory: inventory,
+          );
+          expect(
+            () => preview.registrationPlan(),
+            throwsA(isA<DatasetPlanException>()),
+          );
+        }
+      },
+    );
+
+    test(
+      'duplicate and conflicted rows are reported with original row numbers',
+      () {
+        final preview = read(
+          '${ingredientCsv}Milk,Dairy,1,L,2030-01-01,,,\n\nmilk,Dairy,2,L,2030-01-01,,,\n',
+        );
+        expect(
+          () => preview.registrationPlan(),
+          throwsA(
+            isA<DatasetPlanException>().having(
+              (error) => error.rows.keys,
+              'source rows',
+              [2, 4],
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'existing menus and unconfirmed price basis never produce registrations',
+      () {
+        final inventory = [stock('milk', 'Milk', 'L', 1)];
+        final unknown = read(
+          '${menuCsv}Latte,Beverage,Milk:200:ml,1,5,\n',
+          inventory: inventory,
+        );
+        expect(unknown.rows.single.valid, isTrue);
+        expect(
+          () => unknown.registrationPlan(),
+          throwsA(isA<DatasetPlanException>()),
+        );
+        final existing = read(
+          '${menuCsv}Latte,Beverage,Milk:200:ml,1,5,per serving\n',
+          inventory: inventory,
+          menus: [(name: 'Latte', priceSen: 500, priceBasis: 'per_serving')],
+        );
+        expect(
+          () => existing.registrationPlan(),
+          throwsA(isA<DatasetPlanException>()),
+        );
+      },
+    );
+
+    test('menu refuses different local rows resolving to the same item ID', () {
+      final plan = read(
+        '${mixedCsv}Milk,,Dairy,1,L,2030-01-01,,,,\nCream,,Dairy,1,L,2030-01-01,,,,\n,Latte,Beverage,,,,Milk:200:ml;Cream:20:ml,1,6.50,per serving\n',
+      ).registrationPlan();
+      final duplicate = WorkspaceInventoryCreateResult(
+        itemId: receiptId('b'),
+        created: true,
+      );
+      expect(
+        () => plan.newMenus.single.configurationWithReceipts({
+          2: duplicate,
+          3: duplicate,
+        }),
+        throwsA(
+          isA<DatasetPlanException>().having(
+            (error) => error.rows[4],
+            'reason',
+            'duplicate-resolved-ingredient',
+          ),
+        ),
+      );
+    });
+
+    test(
+      'planning and payload construction detach data without HTTP dispatch',
+      () {
+        var clients = 0;
+        HttpOverrides.runZoned(
+          () {
+            final rows = [stock('milk', 'Milk', 'L', 1)];
+            final bytes = Uint8List.fromList(
+              utf8.encode(
+                '${menuCsv}Latte,Beverage,Milk:200:ml,1,5,per serving\n',
+              ),
+            );
+            final preview = DatasetPreview.read(
+              bytes,
+              inventory: rows,
+              menus: [],
+            );
+            bytes.fillRange(0, bytes.length, 0);
+            rows.clear();
+            final plan = preview.registrationPlan();
+            expect(plan.existingIngredients.keys, ['milk']);
+            expect(
+              () => plan.existingIngredients.clear(),
+              throwsUnsupportedError,
+            );
+            expect(() => plan.newMenus.clear(), throwsUnsupportedError);
+            expect(
+              () => plan.newMenus.single.ingredients.clear(),
+              throwsUnsupportedError,
+            );
+            final payload = plan.newMenus.single.configurationWithReceipts({});
+            expect(() => payload.clear(), throwsUnsupportedError);
+            final ingredients = payload['ingredientRequirements'] as List;
+            expect(() => ingredients.clear(), throwsUnsupportedError);
+            expect(
+              () => (ingredients.single as Map).clear(),
+              throwsUnsupportedError,
+            );
+          },
+          createHttpClient: (_) {
+            clients++;
+            throw StateError('Planning must not create an HTTP client.');
+          },
+        );
+        expect(clients, 0);
+      },
+    );
+  });
+
   test(
     'equivalent stock quantities are duplicates without a quantity conflict',
     () {
@@ -202,4 +712,98 @@ void main() {
       expect(result.rows.every((row) => !row.valid), isTrue);
     },
   );
+}
+
+class _ImportFixture {
+  _ImportFixture({CafeRole role = CafeRole.owner, String cafe = 'cafe'}) {
+    session = WorkspaceSession.fromVerified(
+      CafeWorkspace(
+        cafeId: cafe,
+        uid: role.name,
+        ownerUid: 'owner',
+        role: role,
+      ),
+    );
+    current = session;
+    coordinator = newCoordinator();
+  }
+
+  late final WorkspaceSession session;
+  late WorkspaceSession current;
+  late final DatasetImportCoordinator coordinator;
+  final journal = FakeTransactionalJournalEngine();
+  final mutations = <String>[];
+  final committed = <String, String>{};
+  final datasetId = List.filled(64, 'a').join();
+  final itemId = 'item_${List.filled(64, 'b').join()}';
+  bool loseIngredientAck = false;
+  bool commitBeforeLoss = true;
+  void Function()? onMutation;
+  Future<void> Function()? beforeMutation;
+
+  DatasetImportCoordinator newCoordinator() {
+    final transport = BusinessInsightsTransport(
+      client: MockClient(_request),
+      origin: Uri.parse('https://dataset.example.test'),
+      freshToken: () async => 'fixture',
+      requireCurrent: () {},
+    );
+    return DatasetImportCoordinator(
+      service: BusinessInsightsService(
+        workspace: session,
+        currentWorkspace: () => current,
+        transport: transport,
+      ),
+      journal: journal,
+      projectId: 'fixture',
+    );
+  }
+
+  Future<http.Response> _request(http.Request request) async {
+    final data = businessObject(jsonDecode(request.body));
+    expect(data['expectedCafeId'], session.cafeId);
+    expect(data['expectedMembershipGeneration'], session.membershipGeneration);
+    final row = data['row'] as String;
+    final ingredient = row.startsWith('ingredient:');
+    final key = List.filled(
+      64,
+      ingredient
+          ? '1'
+          : row == 'menu:Tea'
+          ? '2'
+          : '3',
+    ).join();
+    if (request.url.path == '/dataset-import/row') {
+      expect(data['datasetId'], datasetId);
+      expect(data['operationKey'], key);
+      expect(
+        journal.values.values.any((value) => value.contains('"$key"')),
+        isTrue,
+      );
+      mutations.add(row);
+      await beforeMutation?.call();
+      onMutation?.call();
+      if (!ingredient) expect(committed['ingredient:Milk'], itemId);
+      if (!ingredient || !loseIngredientAck || commitBeforeLoss) {
+        committed[row] = ingredient ? itemId : 'menu_$key';
+      }
+      if (ingredient && loseIngredientAck) {
+        throw http.ClientException('lost response');
+      }
+    } else {
+      expect(request.url.path, '/dataset-import/status');
+    }
+    return http.Response(
+      jsonEncode({
+        'schemaVersion': 1,
+        'datasetId': datasetId,
+        'operationKey': key,
+        'kind': ingredient ? 'ingredient' : 'menu',
+        'status': committed.containsKey(row) ? 'committed' : 'unknown',
+        'createdId': ?committed[row],
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
 }

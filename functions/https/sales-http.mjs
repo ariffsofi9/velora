@@ -1,9 +1,203 @@
+import {createHash} from 'node:crypto';
 import sales from '../src/sales.js';
+import inventoryCreate from '../src/inventory-create.js';
+import inventoryStock from '../src/inventory-stock.js';
 import insights from '../src/insights.js';
 import episodes from '../src/mutation-episode.js';
 
 export const insightsRoute = '/business-insights/read';
 const maxMonthlyPages = 4;
+const importRow = '/dataset-import/row';
+const importStatus = '/dataset-import/status';
+// Match the shared authenticated JSON request ceiling.
+const maxImportBytes = 64 * 1024;
+const maxImportRows = 500;
+const validationKey = 'dataset-validation-v1';
+
+function importError(code = 'invalid-argument') {
+  throw new sales.SalesError(code, 'Dataset registration unavailable.');
+}
+
+function exactFields(value, required, optional = []) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      required.some(key => !Object.hasOwn(value, key)) ||
+      Object.keys(value).some(key => !required.includes(key) && !optional.includes(key))) importError();
+}
+
+function importText(name, max) {
+  if (typeof name !== 'string' || !name || name.length > max ||
+      /[\p{Cc}\p{Cs}]/u.test(name)) importError();
+  const normalized = name.trim().replace(/\s+/g, ' ');
+  if (!normalized) importError();
+  return normalized;
+}
+
+function importItemId(id) {
+  if (typeof id !== 'string' || !id || id.length > 128 || id !== id.trim() ||
+      ['.', '..'].includes(id) || /[/\\%\p{Cc}\p{Cs}]|^__.*__$/u.test(id)) importError();
+  return id;
+}
+
+function digest(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+function byKey(a, b) {
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+}
+
+function validatedImport(manifest) {
+  exactFields(manifest, ['ingredients', 'menus']);
+  const {ingredients, menus} = manifest;
+  if (!Array.isArray(ingredients) || !Array.isArray(menus) ||
+      ingredients.length + menus.length < 1 ||
+      ingredients.length + menus.length > maxImportRows) importError();
+
+  const names = new Map();
+  const rows = ingredients.map(raw => {
+    exactFields(raw, ['name', 'category', 'quantity', 'unit', 'expiryDate'], ['purchaseCost']);
+    const {idempotencyKey, expiryDate, purchaseCost, ...config} = inventoryCreate.validateInput({
+      ...raw, idempotencyKey: validationKey,
+    });
+    const key = 'ingredient:' + importText(config.name, 100);
+    if (names.has(key.toLowerCase())) importError();
+    const row = {key, config: {...config, expiryDate: expiryDate.toISOString(),
+      ...(purchaseCost === undefined ? {} : {purchaseCost})}};
+    names.set(key.toLowerCase(), row);
+    return row;
+  });
+  const menuNames = new Set();
+  for (const raw of menus) {
+    exactFields(raw, ['menuName', 'servingYield', 'sellingPriceSen', 'sellingPriceBasis',
+      'categoryId', 'ingredientRequirements']);
+    if (raw.sellingPriceBasis !== 'per_serving' || !Array.isArray(raw.ingredientRequirements) ||
+        raw.ingredientRequirements.length < 1 || raw.ingredientRequirements.length > 10) importError();
+    const links = raw.ingredientRequirements.map((link, index) => {
+      exactFields(link, ['quantity', 'unit'], ['ingredientName', 'itemId', 'itemName', 'itemUnit']);
+      if (Object.hasOwn(link, 'ingredientName')) {
+        exactFields(link, ['quantity', 'unit', 'ingredientName']);
+        const ingredient = names.get(('ingredient:' + importText(link.ingredientName, 100)).toLowerCase());
+        if (!ingredient || !inventoryStock.sameRecipeStockUnit(ingredient.config.unit, link.unit)) importError();
+        return {key: ingredient.key, placeholder: 'dataset_' + index};
+      }
+      exactFields(link, ['quantity', 'unit', 'itemId', 'itemName', 'itemUnit']);
+      const itemId = importItemId(link.itemId);
+      if (!inventoryStock.sameRecipeStockUnit(link.itemUnit, link.unit)) importError();
+      return {key: 'existing:' + itemId, itemId, itemName: importText(link.itemName, 100),
+        itemUnit: link.itemUnit, placeholder: 'dataset_' + index};
+    });
+    const config = sales.menuConfiguration({...raw, ingredientRequirements:
+      raw.ingredientRequirements.map(({quantity, unit}, index) =>
+        ({quantity, unit, itemId: links[index].placeholder}))});
+    const normalizedLinks = links.map(({placeholder, ...link}, index) => ({
+      ...link, unit: config.ingredientRequirements[index].unit,
+      quantity: config.ingredientRequirements[index].quantity,
+    })).sort(byKey);
+    if (new Set(normalizedLinks.map(link => link.key)).size !== normalizedLinks.length) importError();
+    const key = 'menu:' + config.menuName;
+    if (menuNames.has(key.toLowerCase())) importError();
+    menuNames.add(key.toLowerCase());
+    rows.push({key, config: {...config, ingredientRequirements: normalizedLinks}});
+  }
+  return rows.sort(byKey);
+}
+
+async function datasetOperation({auth, data}, {store, timestamp, now, observe}) {
+  const {episode, payload} = episodes.mutationEpisode(data, sales.SalesError);
+  exactFields(payload, ['manifest', 'row'], observe ? [] : ['datasetId', 'operationKey']);
+  if (!observe && (!Object.hasOwn(payload, 'datasetId') || !Object.hasOwn(payload, 'operationKey'))) importError();
+  if (typeof payload.row !== 'string' || payload.row.length > 125) importError();
+  const rows = validatedImport(payload.manifest);
+  const selected = rows.find(row => row.key === payload.row);
+  if (!selected) importError();
+  const datasetId = digest(['dataset-v1', rows]);
+  const rowId = digest(['dataset-row-v1', datasetId, selected.key]);
+  const payloadHash = digest(selected.config);
+  const operationKey = digest(['dataset-operation-v1', rowId, episode, auth.uid]);
+  if (!observe && (payload.datasetId !== datasetId || payload.operationKey !== operationKey)) {
+    importError('failed-precondition');
+  }
+
+  return store.runTransaction(async tx => {
+    const {cafeId, generation} = await sales.authorizeSalesTransaction(
+      tx, auth.uid, episode, true,
+    );
+    const sessionPath = `cafes/${cafeId}/dataset_imports/${datasetId}`;
+    const rowPath = `${sessionPath}/rows/${rowId}`;
+    const [session, previous] = await tx.getMany([sessionPath, rowPath]);
+    const binding = {schemaVersion: 1, cafeId, ownerUid: auth.uid, generation, datasetId};
+    if (session && Object.entries(binding).some(([key, value]) => session[key] !== value)) {
+      importError('failed-precondition');
+    }
+    const kind = selected.key.startsWith('ingredient:') ? 'ingredient' : 'menu';
+    const response = {schemaVersion: 1, datasetId, operationKey, kind};
+    const committed = record => ({...response, status: 'committed', createdId: record.createdId});
+    if (previous) {
+      if (!session || previous.row !== selected.key || previous.kind !== kind ||
+          previous.operationKey !== operationKey || previous.payloadHash !== payloadHash ||
+          previous.originalPayload !== JSON.stringify(selected.config) ||
+          typeof previous.createdId !== 'string' ||
+          (kind === 'ingredient' && !/^item_[a-f0-9]{64}$/.test(previous.createdId))) importError('data-loss');
+      return committed(previous);
+    }
+    if (observe) return {...response, status: 'unknown'};
+
+    // The domain callbacks join the enclosing transaction. No durable claim
+    // exists without the corresponding domain writes and committed outcome.
+    const atomicStore = {...store, runTransaction: callback => callback(tx)};
+    let config = selected.config;
+    let createdId;
+    if (kind === 'ingredient') {
+      const receipt = await inventoryCreate.createInventoryItem({auth,
+        data: {...episode, ...config, idempotencyKey: operationKey},
+        store: atomicStore, timestamp, toTimestamp: store.toTimestamp});
+      if (!receipt.created) importError('data-loss');
+      createdId = receipt.itemId;
+    } else {
+      const links = config.ingredientRequirements;
+      const dependencyRows = links.filter(link => !link.itemId);
+      const deps = dependencyRows.length ? await tx.getMany(dependencyRows.map(link =>
+        `${sessionPath}/rows/${digest(['dataset-row-v1', datasetId, link.key])}`)) : [];
+      const existing = links.filter(link => link.itemId);
+      const items = existing.length ? await tx.getMany(existing.map(link =>
+        `cafes/${cafeId}/inventory/${link.itemId}`)) : [];
+      for (const [index, link] of existing.entries()) {
+        const item = items[index];
+        if (!item || (item.cafeId !== undefined && item.cafeId !== cafeId) || (item.lifecycleState ?? 'active') !== 'active' ||
+            typeof item.name !== 'string' || item.name.trim().replace(/\s+/g, ' ') !== link.itemName ||
+            !inventoryStock.sameRecipeStockUnit(item.unit, link.itemUnit)) importError('failed-precondition');
+      }
+      const ids = new Map();
+      for (const [index, link] of dependencyRows.entries()) {
+        const dep = deps[index];
+        const dependency = rows.find(row => row.key === link.key);
+        const dependencyId = digest(['dataset-row-v1', datasetId, link.key]);
+        if (!dep || dep.row !== link.key || dep.kind !== 'ingredient' ||
+            dep.payloadHash !== digest(dependency.config) ||
+            dep.operationKey !== digest(['dataset-operation-v1', dependencyId, episode, auth.uid]) ||
+            !/^item_[a-f0-9]{64}$/.test(dep.createdId)) {
+          return {...response, status: 'blocked-dependency'};
+        }
+        ids.set(link.key, dep.createdId);
+      }
+      config = {...config, ingredientRequirements: links.map(link =>
+        ({itemId: link.itemId ?? ids.get(link.key), unit: link.unit, quantity: link.quantity}))};
+      const domain = sales.createSalesService({
+        store: atomicStore, timestamp, now, validatePhoto: id => photoIds.has(id),
+      });
+      const receipt = await domain.mutateMenu(auth.uid, 'create',
+        {...episode, ...config, idempotencyKey: operationKey});
+      if (receipt.replayed) importError('data-loss');
+      createdId = receipt.menuId;
+    }
+    if (!session) tx.create(sessionPath, {...binding, rowCount: rows.length, createdAt: timestamp()});
+    const outcome = {row: selected.key, kind, operationKey, payloadHash,
+      originalPayload: JSON.stringify(selected.config),
+      resolvedPayload: JSON.stringify(config), createdId, committedAt: timestamp()};
+    tx.create(rowPath, outcome);
+    return committed(outcome);
+  });
+}
 
 // Use a lookahead row so an exact page boundary never implies completeness.
 async function monthlyPages(query, limit, nextCursor, guard) {
@@ -264,8 +458,8 @@ const photoIds = new Set(["americano","apple_crumble","ayam_goreng","ayam_goreng
 const menuReads = ['get', 'list'];
 const menuWrites = ['create', 'update', 'archive', 'restore'];
 const menuRoute = operation => `/workspace-menu/${operation}`;
-export const menuReadRoutes = Object.freeze([...menuReads, 'status'].map(menuRoute));
-export const menuRoutes = Object.freeze([...menuReadRoutes, ...menuWrites.map(menuRoute)]);
+export const menuReadRoutes = Object.freeze([...menuReads.map(menuRoute), menuRoute('status'), importStatus]);
+export const menuRoutes = Object.freeze([...menuReadRoutes, ...menuWrites.map(menuRoute), importRow]);
 
 export const salesRoutes = Object.freeze([
   '/sales/record',
@@ -395,6 +589,17 @@ export function createSalesHttp({
       }],
     ]);
 
+    let path;
+    try { path = new URL(request.url).pathname; } catch { /* Existing boundary handles invalid URLs. */ }
+    if (realWorker && (path === importRow || path === importStatus)) {
+      return createAuthenticatedJsonHttp({
+        ...common, verifyIdentity, maxRequestBytes: maxImportBytes,
+        domainErrorTypes: [...common.domainErrorTypes, inventoryCreate.InventoryCreationError],
+        routes: new Map([[path, input => datasetOperation(input, {
+          store: guardedStore, timestamp, now, observe: path === importStatus,
+        })]]),
+      })(request);
+    }
     return createAuthenticatedJsonHttp({
       ...common,
       verifyIdentity,
