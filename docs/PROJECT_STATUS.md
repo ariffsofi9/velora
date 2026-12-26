@@ -323,4 +323,14 @@ V45 and V45-R1 are locally qualified and locked. The initial Flutter run passed 
 
 V45 is qualified, locked and synchronized at 31a0687aa56af5cc348ba789cf3b6fd1d912504d. V45A Option A is implemented, locally qualified and locked. R1 formatting and analysis passed. R2 historical sales passed 5/5. After R3, standalone Sales passed 107/107, scoped backend passed 315/315 and Flutter passed 174/174. The scoped total is 489 passes, with the standalone Sales suite already included in the backend total. No backend failures, cancellations or skips were reported.
 
-GitHub synchronization awaits approval. Production verification and physical Android smartphone and tablet acceptance remain open. V46 Business Decision Intelligence follows synchronization.
+V45A GitHub synchronization is complete. Production verification and physical Android smartphone and tablet acceptance remain open.
+
+V45A is synchronized at 7cb172050b8d47b4bea4b15dd6a27a3b3861ef6c. V46 deterministic decision evidence is implemented locally. Scoped analysis and regression passed. Device acceptance is pending.
+
+Earlier V46 baseline evidence recorded 158/158 Flutter passes. Reported formatting passed and analysis had zero issues. Original backup and hash manifests verified. The calendar-date repair and revised fixtures passed local qualification. Production verification and physical Android acceptance remain open.
+
+V46-R1 calendar-date repair and new fixtures are implemented locally. The earlier 158/158 Flutter baseline is historical. Scoped analysis and native regression for the repaired tree passed.
+
+R1 formatting passed. Static analysis stopped on three curly_braces_in_flow_control_structures findings before runtime regression. R1.1 encloses those bodies and adds four Dashboard scenarios. Post-repair local qualification passed.
+
+V46 final local qualification passed 206/206 Flutter tests. The targeted calendar (7/7) and Malay tablet (1/1) reruns resolve earlier reporter attribution and are included in the consolidated scope. Reported five-file analysis found zero issues. GitHub synchronization, physical Android acceptance and production verification remain pending.

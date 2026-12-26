@@ -1,3 +1,5 @@
+import '../../logic/inventory_expiry_policy.dart';
+import '../../logic/inventory_business_date.dart';
 import 'package:velora/logic/inventory_quantity_codec.dart';
 import 'dart:async';
 
@@ -491,12 +493,18 @@ class _DashboardPageState extends State<DashboardPage> {
     ];
     BusinessJson? prepare;
     int? preparationCapacity;
+    String? nearExpiryIngredient;
+    final readyToday = <Object?>{};
     for (final menu in prioritized) {
       try {
         final recipe = SavedRecipeContent.menuPreparation(
           menu['menuName'] as String,
           menu['ingredientRequirements'] as List,
         );
+        final batchYield = menu['servingYield'] as int;
+        if (recipeStockOutPlan(recipe, stock, now, batchYield) != null) {
+          readyToday.add(menu['menuId']);
+        }
         final projection = forecastByMenu[menu['menuId']];
         final demand = projection?.daily[target];
         if (projection != null &&
@@ -504,19 +512,43 @@ class _DashboardPageState extends State<DashboardPage> {
           continue;
         }
         final stockDate = projection == null ? now : targetDate;
-        if (recipeStockOutPlan(
-              recipe,
-              stock,
-              stockDate,
-              menu['servingYield'] as int,
-            ) !=
-            null) {
-          final capacity = recipeServingCapacity(recipe, stock, stockDate);
-          if (capacity == null) continue;
-          preparationCapacity = capacity;
-          prepare = menu;
-          break;
+        if (recipeStockOutPlan(recipe, stock, stockDate, batchYield) == null) {
+          continue;
         }
+        final capacity = recipeServingCapacity(recipe, stock, stockDate);
+        if (capacity == null) continue;
+        final nearExpiry = projection == null
+            ? null
+            : recipe.ingredients
+                  .map((ingredient) => stock[ingredient.itemId]!)
+                  .where((item) {
+                    final days = InventoryBusinessDate.daysUntil(
+                      item.expiryDate,
+                      now,
+                    );
+                    return days >= 0 &&
+                        days <= InventoryExpiryPolicy.nearExpiryDays;
+                  })
+                  .firstOrNull
+                  ?.name;
+        if (prepare != null) {
+          final selected = forecastByMenu[prepare['menuId']];
+          if (projection == null ||
+              (selected != null &&
+                  comparePreparationEvidence(
+                        projection,
+                        selected,
+                        target,
+                        aNearExpiry: nearExpiry != null,
+                        bNearExpiry: nearExpiryIngredient != null,
+                      ) >=
+                      0)) {
+            continue;
+          }
+        }
+        preparationCapacity = capacity;
+        nearExpiryIngredient = nearExpiry;
+        prepare = menu;
       } on FormatException {
         // Older menu records can be unsuitable for preparation.
       }
@@ -530,13 +562,14 @@ class _DashboardPageState extends State<DashboardPage> {
     final promotion = _rows(sales?['bestSelling'])
         .where(
           (row) =>
-              menuById.containsKey(row['menuId']) &&
+              readyToday.contains(row['menuId']) &&
               (row['quantity'] as num? ?? 0) > 0,
         )
         .firstOrNull;
     final restockPlans = <({SavedRecipeContent recipe, double demand})>[];
     final restockMenuIds = <Object?>{};
     var validRestockForecast = true;
+    var missingLink = false;
 
     try {
       for (final forecast in forecasts) {
@@ -562,18 +595,42 @@ class _DashboardPageState extends State<DashboardPage> {
           break;
         }
 
-        restockPlans.add((
-          recipe: SavedRecipeContent.menuPreparation(name, requirements),
-          demand: demand,
-        ));
+        final recipe = SavedRecipeContent.menuPreparation(name, requirements);
+        if (demand > 0 &&
+            recipe.ingredients.any((row) => !stock.containsKey(row.itemId))) {
+          missingLink = true;
+          validRestockForecast = false;
+          break;
+        }
+        restockPlans.add((recipe: recipe, demand: demand));
       }
     } on FormatException {
       validRestockForecast = false;
     }
 
-    final predictedRestock = validRestockForecast
-        ? forecastRestockShortages(restockPlans, stock, targetDate)?.firstOrNull
+    final shortages = validRestockForecast && restockPlans.isNotEmpty
+        ? forecastRestockShortages(restockPlans, stock, targetDate)
         : null;
+    final predictedRestock = shortages?.firstOrNull;
+    final restockEvidence = analytics != null && sales == null
+        ? _label('Sales coverage incomplete.', 'Liputan jualan tidak lengkap.')
+        : missingLink
+        ? _label('Missing ingredient link.', 'Pautan bahan tiada.')
+        : !validRestockForecast ||
+              (restockPlans.isNotEmpty && shortages == null)
+        ? _label(
+            'Forecast or usable stock unavailable.',
+            'Ramalan atau stok boleh guna tidak tersedia.',
+          )
+        : restockPlans.isEmpty
+        ? _label(
+            'Insufficient qualified demand history.',
+            'Sejarah permintaan layak tidak mencukupi.',
+          )
+        : _label(
+            'No forecast shortage.',
+            'Tiada kekurangan berdasarkan ramalan.',
+          );
 
     final restock =
         items
@@ -608,12 +665,14 @@ class _DashboardPageState extends State<DashboardPage> {
               )
             : tomorrow == null || preparation == null
             ? _label(
-                'Stock covers the configured batch.',
-                'Stok mencukupi untuk kelompok ini.',
+                'Stock covers the batch. Qualified forecast unavailable.',
+                'Stok mencukupi untuk kelompok ini. Ramalan layak tidak tersedia.',
               )
             : _label(
-                'Prepare $preparation servings. Forecast: ${tomorrow.toStringAsFixed(1)}.',
-                'Sediakan $preparation hidangan. Ramalan: ${tomorrow.toStringAsFixed(1)}.',
+                'Prepare $preparation servings for $target. Forecast: ${tomorrow.toStringAsFixed(1)}. Stock capacity: $preparationCapacity servings.'
+                    '${nearExpiryIngredient == null ? '' : ' Review $nearExpiryIngredient condition (near expiry).'}',
+                'Sediakan $preparation hidangan untuk $target. Ramalan: ${tomorrow.toStringAsFixed(1)}. Kapasiti stok: $preparationCapacity hidangan.'
+                    '${nearExpiryIngredient == null ? '' : ' Semak keadaan $nearExpiryIngredient (hampir luput).'}',
               ),
         widget.onMenuTap ?? widget.onInventoryTap,
       ),
@@ -623,12 +682,12 @@ class _DashboardPageState extends State<DashboardPage> {
         menuById[promotion?['menuId']]?['menuName'] as String?,
         promotion == null
             ? _label(
-                'No eligible sales signal.',
-                'Tiada isyarat jualan yang layak.',
+                'No sales-backed, batch-ready menu.',
+                'Tiada menu sedia kelompok dengan bukti jualan.',
               )
             : _label(
-                '${promotion['quantity']} net servings sold this month.',
-                '${promotion['quantity']} hidangan jualan bersih bulan ini.',
+                '${promotion['quantity']} net servings sold this month. Stock covers the batch.',
+                '${promotion['quantity']} hidangan jualan bersih bulan ini. Stok mencukupi untuk kelompok.',
               ),
         _showInsights,
       ),
@@ -638,17 +697,12 @@ class _DashboardPageState extends State<DashboardPage> {
         predictedRestock?.item.name ?? restock?.name,
         predictedRestock != null
             ? _label(
-                "Restock ${InventoryQuantityCodec.format(predictedRestock.shortageBase, predictedRestock.item.unit)} ${predictedRestock.item.unit} for tomorrow's demand.",
-                'Tambah ${InventoryQuantityCodec.format(predictedRestock.shortageBase, predictedRestock.item.unit)} ${predictedRestock.item.unit} untuk permintaan esok.',
+                "Restock ${InventoryQuantityCodec.format(predictedRestock.shortageBase, predictedRestock.item.unit)} ${predictedRestock.item.unit} for $target forecast demand.",
+                'Tambah ${InventoryQuantityCodec.format(predictedRestock.shortageBase, predictedRestock.item.unit)} ${predictedRestock.item.unit} untuk ramalan $target.',
               )
             : restock == null
-            ? _label(
-                'No low-stock ingredients.',
-                'Tiada bahan dengan stok rendah.',
-              )
-            : restock.quantity == 0
-            ? _label('Out of stock.', 'Kehabisan stok.')
-            : _label('Below the stock threshold.', 'Di bawah ambang stok.'),
+            ? restockEvidence
+            : '${_label('Stock threshold reminder.', 'Peringatan ambang stok.')} $restockEvidence',
         predictedRestock != null ? widget.onInventoryTap : _lowStockTap,
       ),
       _recommendation(

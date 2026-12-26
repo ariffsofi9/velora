@@ -344,6 +344,16 @@ V45 is locally qualified and locked. Preserve cross-month forecast coverage, Mal
 
 FULL LOCK all unrelated UI/UX, functionality, architecture, security and approved implementations by default. Unlock only components explicitly approved for the current batch. Preserve V45 as qualified, locked and synchronized. V45A precedes V46. Option A authorizes the shared period guard in the canonical sales mutation transaction.
 
-V45A Option A is implemented, locally qualified and locked. Preserve Owner confirmation, the workspace period guard, durable source identity, exact amounts, ledger-only corrections and receipt-only recovery. GitHub synchronization requires approval. V46 Business Decision Intelligence follows synchronization.
+V45A Option A is implemented, locally qualified and locked. Preserve Owner confirmation, the workspace period guard, durable source identity, exact amounts, ledger-only corrections and receipt-only recovery. V45A is synchronized at 7cb172050b8d47b4bea4b15dd6a27a3b3861ef6c.
 
 Follow V47A Dataset and Baseline Evaluation, V47B Lightweight LLM Optimization, optional V47C Fine-tuning subject to time, complexity, compatibility and resources, and V47D Comparative AI Evaluation with controlled API usage. Fine-tuning must not delay the final APK or FYP submission.
+
+V46 deterministic decision evidence is approved and locally qualified. Earlier expiry ranking cancellation is superseded only for exact demand ties among eligible batch-ready Dashboard Prepare candidates. Keep Explore ordering, financial policy and Groq activation locked.
+
+The earlier V46 baseline passed 158/158 local Flutter tests. Synchronization awaits explicit approval. Do not change production during the documentation checkpoint.
+
+V46-R1 is implemented within the approved Insights calendar comparison scope. Keep Dashboard production, forecasting, bounded expiry ranking, financial evidence-only policy and unrelated code locked. Native qualification passed.
+
+V46-R1.1 authorizes only the three lint braces and existing Dashboard fixture coverage. Keep all other implementation locked. The eight Markdown documents are authoritative factual references for FYP writing. Keep internal change and approval history separate from academic claims.
+
+V46 is implemented, locally qualified and locked. Synchronization requires explicit approval. Keep financial evidence-only scope locked. The eight documents are authoritative factual FYP references. Keep internal change, approval and rollback records separate from academic report prose.

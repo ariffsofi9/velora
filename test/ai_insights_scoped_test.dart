@@ -1,3 +1,4 @@
+import 'package:velora/screens/suggestions/business_insights_page.dart';
 import 'dart:math' as evaluation03_math;
 import 'package:velora/services/business_insights_service.dart' as forecast02b;
 import 'package:velora/services/android_pilot_policy.dart';
@@ -75,6 +76,61 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  group('V46-R1 completed calendar revenue comparison', () {
+    for (final (prior, latest, today) in [
+      ('2026-03-08', '2026-03-09', '2026-03-10'),
+      ('2026-04-30', '2026-05-01', '2026-05-02'),
+      ('2026-12-31', '2027-01-01', '2027-01-02'),
+      ('2028-02-28', '2028-02-29', '2028-03-01'),
+      ('2028-02-29', '2028-03-01', '2028-03-02'),
+    ]) {
+      test('exact consecutive calendar dates $prior and $latest', () {
+        expect(
+          completedDayRevenueChange([
+            {'date': today, 'revenueSen': 9999},
+            {'date': latest, 'revenueSen': 0},
+            {'date': prior, 'revenueSen': 120},
+          ], today: today),
+          (prior: prior, latest: latest, deltaSen: -120),
+        );
+      });
+    }
+
+    test('a missing observation, gap or invalid date withholds comparison', () {
+      for (final rows in <List<forecast02b.BusinessJson>>[
+        [
+          {'date': '2026-03-09', 'revenueSen': null},
+          {'date': '2026-03-08', 'revenueSen': 10},
+        ],
+        [
+          {'date': '2026-03-09', 'revenueSen': 10},
+          {'date': '2026-03-07', 'revenueSen': 10},
+        ],
+        [
+          {'date': '2026-02-29', 'revenueSen': 10},
+          {'date': '2026-02-28', 'revenueSen': 10},
+        ],
+      ]) {
+        expect(completedDayRevenueChange(rows, today: '2026-03-10'), isNull);
+      }
+    });
+
+    test('Malaysia midnight excludes the current business day', () {
+      final today = forecast02b.malaysiaBusinessDate(
+        DateTime.utc(2026, 3, 8, 16),
+      );
+      expect(today, '2026-03-09');
+      expect(
+        completedDayRevenueChange([
+          {'date': '2026-03-09', 'revenueSen': 999},
+          {'date': '2026-03-08', 'revenueSen': 10},
+          {'date': '2026-03-07', 'revenueSen': 20},
+        ], today: today)?.deltaSen,
+        -10,
+      );
+    });
+  });
+
   _registerForecast02BTests();
   _registerForecast03Tests();
   setUp(() => SharedPreferences.setMockInitialValues({}));

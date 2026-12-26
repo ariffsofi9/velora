@@ -329,3 +329,13 @@ In Inventory > Menu options, verified Owners can choose Import historical sales,
 Final qualification passed 315 backend and 174 Flutter tests, with the five historical sales cases included in the backend total. GitHub synchronization, production verification and Android device acceptance are separate gates.
 
 VELORA supports general F&B businesses with historical datasets and new businesses without sales history. Cafe is the primary quantitative FYP case. Restaurant is optional secondary presentation and validation coverage.
+
+Dashboard Prepare gives target date, forecast and stock capacity. Restock separates forecast shortages from threshold reminders. Promote requires recorded sales and current batch readiness. Insights compares consecutive completed recorded days when available. The saved V46 regression passed. Final scoped qualification passed.
+
+The saved native V46 run passed 158/158 tests. The existing run directly qualifies demand tie ordering and forecast eligibility. Recommendation presentation and the consecutive-day revenue comparison have coverage gaps.
+
+V46-R1 compares consecutive Malaysia business-date labels using UTC calendar arithmetic. Missing observations remain unavailable, while recorded zero revenue stays valid. The prior 158/158 result precedes this repair.
+
+V46-R1.1 fixes three block-lint findings and adds Dashboard scenarios for forecast shortages, stock thresholds, missing or incompatible links, and archived stock. Native qualification passed.
+
+V46 provides workspace-scoped forecasts, advisory Prepare, Restock and stock-aware Promote. Financial evidence distinguishes recorded revenue and historical profit from current ingredient-cost estimates. Missing costs remain unknown and private purchase rates are Owner-only. Local English/Malay phone and tablet widget qualification passed; physical acceptance remains open.

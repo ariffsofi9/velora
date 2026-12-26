@@ -361,7 +361,7 @@ V44A deterministic CSV understanding, validation and read-only preview is locall
 | Locally verified and locked | V44B.3 Owner confirmation and recovery UI |
 | Qualified, locked and synchronized | V45 Predictive Demand |
 | Locally qualified and locked, synchronization pending | V45A Historical Sales Dataset Import |
-| Next after V45A GitHub synchronization | V46 Business Decision Intelligence |
+| Locally qualified and locked, synchronization pending | V46 Business Decision Intelligence |
 | Pending | V47 Final AI Integration |
 | Pending | V47A Dataset and Baseline Evaluation |
 | Pending | V47B Lightweight LLM Optimization |
@@ -383,3 +383,13 @@ V45 local qualification combines the previous 156 passing tests and the targeted
 V45A historical sales import precedes V46. Option A implements shared cross-channel sales overlap prevention. Preserve V47, V47A, V47B, optional V47C and V47D, V43G, V48 and V49 in their approved order.
 
 V45A historical sales and period boundaries are locally qualified and locked. V46 Business Decision Intelligence starts after approved GitHub synchronization. Retain V47A through V47D, V43G, V48 and V49, including final physical acceptance. For FYP evaluation, cafe is the primary quantitative case and restaurant is optional secondary coverage. Preserve the external dataset collection pause.
+
+V46 local regression passed. Final scoped qualification passed. Defer Groq Business AI UI activation to V47 and keep multi-menu allocation deferred. Preserve the sequence through V49.
+
+V46 passed its scoped local regression. Final qualification passed; synchronization remains pending. Preserve V47 Groq UI activation deferral, multi-menu allocation deferral and milestones through V49.
+
+V46-R1 passed local qualification. Preserve V47 through V49, deferred Groq UI activation, deferred multi-menu allocation and cafe-focused quantitative evaluation.
+
+V46-R1.1 addresses the analysis interruption and prepares remaining recommendation coverage. Keep synchronization and subsequent milestones gated on qualification. Preserve the roadmap through V49.
+
+V46 is locally qualified and locked, awaiting GitHub synchronization approval. Retain V47 Final Groq Business AI Integration, V47A Dataset and Baseline Evaluation, V47B Lightweight LLM Optimization, optional V47C, controlled V47D, V43G, V48, V49 Consolidated Gradle APK, Android physical acceptance and FYP handover. Menu Pricing Assistance is an unapproved proposal.

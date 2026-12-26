@@ -1,3 +1,4 @@
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
@@ -73,7 +74,318 @@ Widget app(Widget child, {double scale = 1, NavigatorObserver? observer}) =>
     );
 
 void main() {
+  test(
+    'V46 preparation preference uses expiry only after exact demand ties',
+    () {
+      BusinessDemandForecast forecast(
+        String id,
+        double tomorrow,
+        double later,
+      ) => BusinessDemandForecast(
+        menuId: id,
+        menuName: id,
+        model: 'moving-average',
+        observations: 14,
+        validationObservations: 3,
+        mae: 0,
+        rmse: 0,
+        mape: null,
+        daily: {'2027-01-01': tomorrow, '2027-01-02': later},
+      );
+      const target = '2027-01-01';
+      int compare(
+        BusinessDemandForecast a,
+        BusinessDemandForecast b, {
+        bool near = true,
+      }) => comparePreparationEvidence(
+        a,
+        b,
+        target,
+        aNearExpiry: near,
+        bNearExpiry: false,
+      );
+      final ordinary = forecast('a', 10, 10);
+      expect(compare(forecast('z', 9, 10), ordinary), greaterThan(0));
+      expect(compare(forecast('z', 9, 11), ordinary), greaterThan(0));
+      expect(compare(forecast('z', 10, 10), ordinary), lessThan(0));
+      expect(
+        compare(forecast('z', 10, 10), ordinary, near: false),
+        greaterThan(0),
+      );
+    },
+  );
+
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final tablet in [false, true]) {
+    testWidgets(
+      'V46-R1 evidence and stock-backed promotion on ${tablet ? 'Malay tablet' : 'English phone'}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = tablet
+            ? const Size(1024, 900)
+            : const Size(393, 852);
+        addTearDown(tester.view.reset);
+        final session = e8Session(
+          role: tablet ? CafeRole.staff : CafeRole.owner,
+        );
+        final today = DateTime.parse(
+          '${malaysiaBusinessDate(DateTime.now())}T00:00:00Z',
+        );
+        final target = today
+            .add(const Duration(days: 1))
+            .toIso8601String()
+            .substring(0, 10);
+        final firestore = dashboardFirestore();
+        Future<void> mount({
+          required bool withSales,
+          bool complete = true,
+          String forecastCase = '',
+        }) async {
+          final inventory = WorkspaceInventoryRepository(
+            session: session,
+            dataSource: DashboardInventorySource(
+              Stream.value([
+                for (final (id, name, quantity) in [
+                  ('ready-stock', 'Rice', 2000),
+                  ('low-stock', 'Flour', 0),
+                  if (forecastCase == 'archived')
+                    ('archived-stock', 'Archived rice', 9000),
+                ])
+                  WorkspaceInventoryDocument(
+                    id: id,
+                    data: {
+                      'name': name,
+                      'category': 'Dry',
+                      'quantity': quantity,
+                      'unit': 'g',
+                      'expiryDate': DateTime.utc(2099),
+                      'imageUrl': '',
+                      'createdAt': DateTime.utc(2026),
+                      if (id == 'archived-stock') ...{
+                        'lifecycleState': 'archived',
+                        'archivedAt': DateTime.utc(2026),
+                        'archivedBy': session.ownerUid,
+                      },
+                    },
+                  ),
+              ]),
+            ),
+          );
+
+          final service = BusinessInsightsService(
+            workspace: session,
+            currentWorkspace: () => session,
+            transport: BusinessInsightsTransport(
+              origin: Uri.https('dashboard.invalid', ''),
+              freshToken: () async => 'fixture',
+              requireCurrent: () {},
+              client: MockClient((request) async {
+                final body = jsonDecode(request.body) as Map<String, dynamic>;
+                final menuRead = request.url.path == '/workspace-menu/list';
+                expect(body['expectedCafeId'], session.cafeId);
+                expect(
+                  body['expectedMembershipGeneration'],
+                  session.membershipGeneration,
+                );
+                if (!menuRead) {
+                  expect(request.url.path, '/business-insights/read');
+                }
+                final history = <Map<String, Object?>>[];
+                if (!menuRead && forecastCase.isNotEmpty) {
+                  for (var offset = 1; offset <= 14; offset++) {
+                    final date = today
+                        .subtract(Duration(days: offset))
+                        .toIso8601String()
+                        .substring(0, 10);
+                    if (!date.startsWith('${body['month']}-')) continue;
+                    for (final (id, name, quantity, series) in [
+                      ('ready', 'Ready Menu', 30, 0),
+                      if (forecastCase == 'archived')
+                        ('archived', 'Archived Menu', 45, 1),
+                    ]) {
+                      history.add({
+                        'eventId': (offset + series * 100)
+                            .toRadixString(16)
+                            .padLeft(64, '0'),
+                        'menuId': id,
+                        'menuName': name,
+                        'quantity': quantity,
+                        'businessDate': date,
+                        'revenueSen': quantity * 500,
+                        'type': 'sale',
+                        'originalEventId': null,
+                      });
+                    }
+                  }
+                }
+                return http.Response(
+                  jsonEncode({
+                    'schemaVersion': 1,
+                    'cafeId': session.cafeId,
+                    if (menuRead)
+                      'menus': [
+                        for (final (id, name, item) in [
+                          ('unready', 'Top Menu', 'low-stock'),
+                          (
+                            'ready',
+                            'Ready Menu',
+                            forecastCase == 'missing'
+                                ? 'missing-stock'
+                                : 'ready-stock',
+                          ),
+                          if (forecastCase == 'archived')
+                            ('archived', 'Archived Menu', 'archived-stock'),
+                        ])
+                          {
+                            'menuId': id,
+                            'menuName': name,
+                            'cafeId': session.cafeId,
+                            'configuration': 'registered',
+                            'state': 'active',
+                            'servingYield': 2,
+                            'version': 1,
+                            'sellingPriceSen': 500,
+                            'ingredientRequirements': [
+                              {
+                                'itemId': item,
+                                'unit':
+                                    forecastCase == 'unusable' && id == 'ready'
+                                    ? 'ml'
+                                    : 'g',
+                                'quantity': '100',
+                              },
+                            ],
+                          },
+                      ]
+                    else ...{
+                      'month': body['month'],
+                      'coverage': {
+                        'salesComplete': complete,
+                        'movementsComplete': true,
+                        'receiptsComplete': true,
+                        'unmatchedRecipeMovements': 0,
+                      },
+                      'inventory': {'items': []},
+                      if (complete) ...{
+                        'salesHistory': history,
+                        'sales': {
+                          'totals': {'quantity': 0, 'revenueSen': 0},
+                          'daily': [],
+                          'slowMoving': [],
+                          'bestSelling': [
+                            if (withSales) ...[
+                              {'menuId': 'unready', 'quantity': 20},
+                              {'menuId': 'ready', 'quantity': 5},
+                            ],
+                          ],
+                        },
+                      },
+                    },
+                  }),
+                  200,
+                  headers: {'content-type': 'application/json'},
+                );
+              }),
+            ),
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(tablet ? 'ms' : 'en'),
+              supportedLocales: const [Locale('en'), Locale('ms')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              theme: tablet ? AppTheme.dark : AppTheme.light,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(1.2)),
+                child: child!,
+              ),
+              home: DashboardPage(
+                key: ValueKey((withSales, complete, forecastCase)),
+                workspaceSession: session,
+                firestore: firestore,
+                inventoryRepository: inventory,
+                businessInsightsService: service,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> visible(String text) async {
+          final label = find.textContaining(text);
+          await tester.scrollUntilVisible(label, 120);
+          expect(label, findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+
+        await mount(withSales: false);
+        await visible(
+          tablet
+              ? 'Stok mencukupi untuk kelompok ini. Ramalan layak tidak tersedia.'
+              : 'Stock covers the batch. Qualified forecast unavailable.',
+        );
+        await visible(
+          tablet
+              ? 'Tiada menu sedia kelompok dengan bukti jualan.'
+              : 'No sales-backed, batch-ready menu.',
+        );
+        await visible(
+          tablet ? 'Peringatan ambang stok.' : 'Stock threshold reminder.',
+        );
+
+        await mount(withSales: true);
+        await visible(
+          tablet
+              ? '5 hidangan jualan bersih'
+              : '5 net servings sold this month',
+        );
+        expect(find.text('Top Menu'), findsNothing);
+        expect(
+          find.textContaining(
+            tablet ? '20 hidangan jualan bersih' : '20 net servings sold',
+          ),
+          findsNothing,
+        );
+        expect(
+          find.textContaining(
+            RegExp(r'discount|diskaun', caseSensitive: false),
+          ),
+          findsNothing,
+        );
+
+        if (!tablet) {
+          await mount(withSales: true, forecastCase: 'shortage');
+          await visible('Restock 1000 g for $target forecast demand.');
+          expect(
+            find.textContaining('Stock threshold reminder.'),
+            findsNothing,
+          );
+
+          await mount(withSales: true, forecastCase: 'missing');
+          await visible('Stock threshold reminder. Missing ingredient link.');
+
+          await mount(withSales: true, forecastCase: 'unusable');
+          await visible(
+            'Stock threshold reminder. Forecast or usable stock unavailable.',
+          );
+
+          await mount(withSales: true, forecastCase: 'archived');
+          await visible('Prepare 20 servings for $target. Forecast: 30.0.');
+          expect(find.text('Ready Menu'), findsWidgets);
+          expect(find.text('Archived Menu'), findsNothing);
+        }
+
+        await mount(withSales: false, complete: false);
+        await visible(
+          tablet
+              ? 'Liputan jualan tidak lengkap.'
+              : 'Sales coverage incomplete.',
+        );
+      },
+    );
+  }
 
   testWidgets(
     'Dashboard reads scoped business data once and discards stale workspace results',

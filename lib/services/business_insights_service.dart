@@ -1657,6 +1657,22 @@ class BusinessDemandForecast {
   double get total => daily.values.fold<double>(0, (sum, value) => sum + value);
 }
 
+/// Compare already batch-ready forecast candidates without changing V45 demand.
+int comparePreparationEvidence(
+  BusinessDemandForecast a,
+  BusinessDemandForecast b,
+  String target, {
+  required bool aNearExpiry,
+  required bool bNearExpiry,
+}) {
+  final primary = b.total.compareTo(a.total);
+  if (primary != 0) return primary;
+  final targetDemand = b.daily[target]!.compareTo(a.daily[target]!);
+  if (targetDemand != 0) return targetDemand;
+  if (aNearExpiry != bNearExpiry) return aNearExpiry ? -1 : 1;
+  return a.menuId.compareTo(b.menuId);
+}
+
 typedef _DemandPoint = ({int day, double quantity});
 
 typedef _DemandPredictor =

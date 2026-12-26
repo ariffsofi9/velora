@@ -10,6 +10,47 @@ import 'package:flutter/material.dart';
 
 import '../../services/business_insights_service.dart';
 
+/// Compares the most recent pair of recorded, completed business dates.
+({String prior, String latest, int deltaSen})? completedDayRevenueChange(
+  Iterable<BusinessJson> daily, {
+  required String today,
+}) {
+  final recorded =
+      daily.where((row) {
+          final date = row['date'];
+          return date is String &&
+              date.compareTo(today) < 0 &&
+              row['revenueSen'] is int;
+        }).toList()
+        ..sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
+  if (recorded.length < 2) return null;
+  final latest = recorded[0]['date'] as String;
+  final prior = recorded[1]['date'] as String;
+  DateTime? calendarDate(String value) {
+    final parsed = DateTime.tryParse('${value}T00:00:00Z');
+    if (value.length != 10 ||
+        parsed == null ||
+        !parsed.toIso8601String().startsWith('${value}T')) {
+      return null;
+    }
+    return parsed;
+  }
+
+  final latestDay = calendarDate(latest);
+  final priorDay = calendarDate(prior);
+  if (latestDay == null ||
+      priorDay == null ||
+      latestDay.difference(priorDay) != const Duration(days: 1)) {
+    return null;
+  }
+  return (
+    prior: prior,
+    latest: latest,
+    deltaSen:
+        (recorded[0]['revenueSen'] as int) - (recorded[1]['revenueSen'] as int),
+  );
+}
+
 enum BusinessInsightsSection { forecast, salesHistory }
 
 class BusinessInsightsPage extends StatefulWidget {
@@ -948,9 +989,20 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     final profit = totals['grossProfitSen'];
 
     final cost = revenue is int && profit is int ? revenue - profit : null;
+    final change = completedDayRevenueChange(
+      _rows(sales['daily']),
+      today: malaysiaBusinessDate(DateTime.now()),
+    );
+    final comparison = change == null
+        ? null
+        : _label(
+            'Recorded revenue change, ${change.prior} to ${change.latest}: ${businessMoneyLabel(change.deltaSen)}.',
+            'Perubahan hasil direkodkan, ${change.prior} hingga ${change.latest}: ${businessMoneyLabel(change.deltaSen)}.',
+          );
 
     return [
       _section(_label('Monthly overview', 'Ringkasan bulanan'), [
+        if (comparison != null) Text(comparison),
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;

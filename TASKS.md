@@ -330,6 +330,16 @@ V43F implementation and local regression are complete. Keep Rules runtime checks
 
 V45 qualification is complete locally. Keep the 156 prior passes and one R1 targeted pass as combined evidence. Retain the synchronized 14-file V45 checkpoint. Defer external evaluation until suitable files and provenance are verified. No additional dataset searches are planned absent a material gap.
 
-V45A implementation and local qualification are complete. Obtain approval to commit and push the 18-file checkpoint, excluding the Wrangler cache. Begin V46 Business Decision Intelligence only after synchronization.
+V45A implementation and local qualification are complete. The V45A checkpoint is synchronized. V46 qualification is pending.
 
 Keep production verification and physical Android smartphone/tablet acceptance open. Prepare schema-validated datasets for established and new F&B workspaces. Cafe is the primary quantitative case, with optional restaurant secondary validation. Keep period cancellation and reopening deferred. Retain optional V47C and controlled V47D API usage, and preserve the roadmap through V49.
+
+Qualify V46 in VS Code PowerShell using Dashboard, scoped Insights and Cook Now stock fixtures. Check general F&B cold start and English/Malay physical presentation. Cafe remains the primary quantitative FYP case, with optional restaurant secondary validation. Keep Groq UI activation and multi-menu allocation deferred.
+
+Qualify the approved UTC calendar-date comparison repair before V46 coverage closure. Add focused revenue, stock-aware promotion, fallback and bilingual phone/tablet recommendation assertions in existing fixtures. Keep GitHub synchronization, production verification and physical acceptance pending.
+
+Run native V46-R1 formatting, analysis and targeted Flutter qualification. Include the existing Menu costing visibility and expiry threshold fixtures. Preserve the previous backend evidence and keep production, synchronization and device acceptance separate.
+
+Native formatting, scoped analysis and Dashboard, Insights, Cook Now, costing visibility and expiry regressions are complete. Final local execution evidence is recorded. Use verified descriptions for FYP writing and retain internal traceability separately.
+
+V46 local qualification is complete. Obtain approval to commit and push the 13-file scope excluding the Wrangler cache. Keep production verification and physical smartphone/tablet acceptance open. Defer Groq Business AI UI activation to V47 and keep multi-menu shared-stock allocation deferred. Menu Pricing Assistance requires separate approval.
