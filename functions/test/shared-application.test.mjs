@@ -2417,6 +2417,40 @@ test('historical sales import validates Owner scope, date, identity and money', 
   assert.equal(f.fake.snapshot()['cafes/cafe/dataset_imports/historical-periods-v1'], undefined);
 });
 
+test('historical sales status validates full and maximum manifests without changing receipt identity', async () => {
+  const f = await historicalFixture();
+  const data = f.request();
+  const rows = Array.from({length: 166}, (_, i) => ({
+    ...f.sale, sourceId: 'sale-' + i,
+    businessDate: i % 2 ? '2025-12-30' : '2025-12-31',
+  }));
+  data.manifest.historicalSales = rows;
+  data.row = 'sale:' + rows[165].sourceId;
+  const initial = await f.status(data);
+  assert.equal(initial.status, 200);
+  assert.equal(initial.body.status, 'unknown');
+  assert.equal((await f.status(data, {uid: 'staff'})).status, 403);
+  assert.equal((await f.status({...data, expectedCafeId: 'different'})).status, 403);
+  const reversed = {...data, manifest: {...data.manifest, historicalSales: [...rows].reverse()}};
+  assert.deepEqual((await f.status(reversed)).body, initial.body);
+  const before = f.fake.snapshot()['cafes/cafe/inventory/item'];
+  const committed = await f.submit(data);
+  assert.equal(committed.status, 200);
+  assert.equal((await f.status(reversed)).body.createdId, committed.body.createdId);
+  assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/item'], before);
+  const tampered = {...data, manifest: {...data.manifest, historicalSales: rows.map((row, i) =>
+    i === 165 ? {...row, unitPriceSen: row.unitPriceSen + 1} : row)}};
+  assert.equal((await f.status(tampered)).status, 409);
+  for (const bad of [{...rows[0], quantity: 0}, {...rows[0], businessDate: '2025-12-32'}, rows[1]]) {
+    const invalid = {...data, manifest: {...data.manifest, historicalSales: [bad, ...rows.slice(1)]}};
+    assert.equal((await f.status(invalid)).status, 400);
+  }
+  const maxRows = Array.from({length: 501}, (_, i) => ({...f.sale, menuId: 'm', sourceId: 'r' + i}));
+  const max = {...data, row: 'sale:r0', manifest: {...data.manifest, historicalSales: maxRows.slice(0, 500)}};
+  assert.equal((await f.status(max)).status, 200);
+  assert.equal((await f.status({...max, manifest: {...max.manifest, historicalSales: maxRows}})).status, 400);
+});
+
 test('historical sales receipts deduplicate transactions and preserve ledger-only correction', async () => {
   const f = await historicalFixture();
   const stock = f.fake.snapshot()['cafes/cafe/inventory/item'];

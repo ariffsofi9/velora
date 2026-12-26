@@ -449,3 +449,27 @@ The telemetry-only backend candidate is locally qualified. Preserve the original
 ### Qualified production telemetry release
 
 Preserve the verified telemetry release. Production provider qualification and pilot authorization remain separate gates.
+
+### Historical sales Android acceptance
+
+Keep the historical CSV validation and accepted baseline locked. Investigate the selected Android file and entered period before authorizing an application fix. Use saved-import status only for both displayed identifiers.
+
+### Historical sales partial import
+
+Preserve committed Existing Cafe sales and the baseline APK. Investigate receipt state without replay. Production continuation requires a verified row classification and separate authorization.
+
+### Historical sales recovery readiness
+
+Historical sales recovery remains receipt-only until the Owner identifies the original journal entry and completes status reconciliation. Keep the accepted workspace and committed sales locked.
+
+### Interrupted import dismissal
+
+Keep the shared Dataset Import dialog and coordinator locked until an interruption dismissal defect can be reproduced. Preserve the device journal and use receipt-only recovery.
+
+### Dataset import reliability investigation
+
+Preserve journal and transaction safeguards. The December 26 import window contains a production Worker CPU termination on the status route. Require scoped profiling before changing the Worker. Cancel, Hide and Reopen require an approved session ownership and cancellation boundary.
+
+### Dataset import session and status optimization
+
+Dataset Import session ownership now belongs to the existing workspace coordinator. Preserve explicit cooperative cancellation, receipt-only recovery and the historical period guard. Production promotion and Android acceptance remain gated.

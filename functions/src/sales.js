@@ -229,7 +229,7 @@ function historicalPeriod(value, now) {
   return {source: value.source, start, end};
 }
 
-function validateHistoricalSale(raw, period, now) {
+function validateHistoricalSale(raw, period, now, checkedDates) {
   if (!record(raw) || Object.keys(raw).length !== 5 ||
       !['sourceId', 'menuId', 'businessDate', 'quantity', 'unitPriceSen']
         .every(key => Object.hasOwn(raw, key)) ||
@@ -237,8 +237,12 @@ function validateHistoricalSale(raw, period, now) {
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(raw.sourceId)) {
     fail('Invalid historical sale.');
   }
-  const date = businessDate(raw.businessDate, now);
-  if (!within(date, period)) fail('Sale is outside its historical period.');
+  const date = raw.businessDate;
+  if (!checkedDates?.has(date)) {
+    businessDate(date, now);
+    if (!within(date, period)) fail('Sale is outside its historical period.');
+    checkedDates?.add(date);
+  }
   return {sourceId: raw.sourceId, menuId: menuKey(raw.menuId, 123),
     businessDate: date, quantity: integer(raw.quantity, 1, 100000, 'quantity'),
     unitPriceSen: integer(raw.unitPriceSen, 0, 100000000, 'unit price')};

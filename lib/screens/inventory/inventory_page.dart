@@ -870,6 +870,42 @@ class _InventoryPageState extends State<InventoryPage> {
                             );
                           },
                         ),
+                        if (widget.datasetImport case final coordinator?)
+                          ListenableBuilder(
+                            listenable: coordinator,
+                            builder: (context, _) {
+                              if (!coordinator.hasSession) {
+                                return const SizedBox.shrink();
+                              }
+                              final committed =
+                                  coordinator.progress?.rows.values
+                                      .where(
+                                        (row) =>
+                                            row.state ==
+                                            DatasetRowState.committed,
+                                      )
+                                      .length ??
+                                  0;
+                              final total = coordinator.progress?.rows.length;
+                              final label = malay
+                                  ? 'Import dataset'
+                                  : 'Dataset import';
+                              return TextButton(
+                                onPressed: () => showDialog<void>(
+                                  context: context,
+                                  barrierDismissible: false,
+                                  builder: (_) => _DatasetRunDialog(
+                                    coordinator: coordinator,
+                                  ),
+                                ),
+                                child: Text(
+                                  total == null
+                                      ? label
+                                      : '$label ($committed/$total)',
+                                ),
+                              );
+                            },
+                          ),
                         Expanded(
                           child: TabBarView(
                             physics: const NeverScrollableScrollPhysics(),
@@ -1916,31 +1952,26 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       _owner && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   Future<void> _showDatasetRun(
-    bool Function() current,
-    Future<DatasetImportResult> Function(void Function(DatasetImportResult))
-    run,
+    DatasetImportCoordinator coordinator,
+    Future<DatasetImportResult?> Function() start,
   ) async {
-    if (!mounted || !current()) return;
-    var committed = false;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => _DatasetRunDialog(
-        authority: widget.service.workspace,
-        current: current,
-        run: (progress) => run((result) {
-          if (current()) {
-            committed =
-                committed ||
-                result.rows.values.any(
-                  (row) => row.state == DatasetRowState.committed,
-                );
-            progress(result);
-          }
-        }),
+    final revision = widget.service.workspace.authorityRevision;
+    final operation = start();
+    final results = await Future.wait([
+      operation,
+      showDialog<DatasetImportResult?>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _DatasetRunDialog(coordinator: coordinator),
       ),
-    );
-    if (committed && mounted && current()) {
+    ]);
+    final result = results.first;
+    if (result?.rows.values.any(
+              (row) => row.state == DatasetRowState.committed,
+            ) ==
+            true &&
+        _current(revision) &&
+        identical(widget.datasetImport, coordinator)) {
       widget.refreshInventory();
       await _load(reset: true, supersede: true);
     }
@@ -1948,7 +1979,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
   Future<void> _recoverDataset() async {
     final coordinator = widget.datasetImport;
-    if (!_canPreviewDataset || _datasetOpening || coordinator == null) return;
+    if (!_canPreviewDataset ||
+        _datasetOpening ||
+        widget.datasetImport?.hasSession == true ||
+        coordinator == null) {
+      return;
+    }
     final revision = widget.service.workspace.authorityRevision;
     bool current() =>
         _current(revision) &&
@@ -1987,8 +2023,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       );
       if (selection != null && current()) {
         await _showDatasetRun(
-          current,
-          (progress) => coordinator.recover(selection, onProgress: progress),
+          coordinator,
+          () => coordinator.startRecovery(selection),
         );
       }
     } catch (_) {
@@ -2004,7 +2040,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   }
 
   Future<void> _previewDataset({bool historical = false}) async {
-    if (!_canPreviewDataset || _datasetOpening) return;
+    if (!_canPreviewDataset ||
+        _datasetOpening ||
+        widget.datasetImport?.hasSession == true) {
+      return;
+    }
     final service = widget.service;
     final workspace = service.workspace;
     final revision = workspace.authorityRevision;
@@ -2221,12 +2261,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           current() && identical(widget.datasetImport, coordinator);
       if (confirmed == true && canRun()) {
         await _showDatasetRun(
-          canRun,
-          (progress) => coordinator.confirm(
-            confirmedPlan,
-            ownerConfirmed: true,
-            onProgress: progress,
-          ),
+          coordinator,
+          () => coordinator.startRegistration(confirmedPlan),
         );
       }
     } on PlatformException catch (error) {
@@ -2743,74 +2779,39 @@ class _DatasetPreviewDialog extends StatelessWidget {
   }
 }
 
-class _DatasetRunDialog extends StatefulWidget {
-  const _DatasetRunDialog({
-    required this.authority,
-    required this.current,
-    required this.run,
-  });
+class _DatasetRunDialog extends StatelessWidget {
+  const _DatasetRunDialog({required this.coordinator});
 
-  final Listenable authority;
-  final bool Function() current;
-  final Future<DatasetImportResult> Function(void Function(DatasetImportResult))
-  run;
-
-  @override
-  State<_DatasetRunDialog> createState() => _DatasetRunDialogState();
-}
-
-class _DatasetRunDialogState extends State<_DatasetRunDialog> {
-  DatasetImportResult? _progress;
-  bool _running = true;
-  bool _interrupted = false;
-  String? _historicalConflict;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_execute());
-  }
-
-  Future<void> _execute() async {
-    try {
-      final result = await widget.run((progress) {
-        if (mounted) setState(() => _progress = progress);
-      });
-      if (mounted) setState(() => _progress = result);
-    } on BusinessInsightsFailure catch (failure) {
-      if (mounted) {
-        setState(() {
-          if (const {
-            'historical-period-conflict',
-            'historical-transaction-conflict',
-          }.contains(failure.code)) {
-            _historicalConflict = failure.code;
-          }
-          _interrupted = _historicalConflict == null;
-        });
-      }
-    } catch (_) {
-      if (mounted) setState(() => _interrupted = true);
-    } finally {
-      if (mounted) setState(() => _running = false);
-    }
-  }
+  final DatasetImportCoordinator coordinator;
 
   @override
   Widget build(BuildContext context) {
     final ms = Localizations.localeOf(context).languageCode == 'ms';
     String t(String en, String my) => ms ? my : en;
     return ListenableBuilder(
-      listenable: widget.authority,
+      listenable: Listenable.merge([
+        coordinator,
+        coordinator.service.workspace,
+      ]),
       builder: (context, _) {
-        final result = widget.current() ? _progress : null;
+        final result = coordinator.progress;
+        final running = coordinator.running;
+        final failure = coordinator.error;
+        final conflict =
+            failure is BusinessInsightsFailure &&
+                const {
+                  'historical-period-conflict',
+                  'historical-transaction-conflict',
+                }.contains(failure.code)
+            ? failure.code
+            : null;
         final committed =
             result?.rows.values
                 .where((row) => row.state == DatasetRowState.committed)
                 .length ??
             0;
         return PopScope(
-          canPop: !_running,
+          canPop: !running,
           child: AlertDialog(
             title: Text(t('Dataset import', 'Import dataset')),
             content: SizedBox(
@@ -2818,30 +2819,31 @@ class _DatasetRunDialogState extends State<_DatasetRunDialog> {
               height: MediaQuery.sizeOf(context).height * .45,
               child: ListView(
                 children: [
-                  if (_running) const LinearProgressIndicator(),
-                  if (!widget.current())
+                  if (running) const LinearProgressIndicator(),
+                  if (!coordinator.hasSession)
                     Text(
                       t(
                         'Workspace access changed.',
                         'Akses ruang kerja berubah.',
                       ),
                     )
-                  else if (_historicalConflict ==
-                      'historical-transaction-conflict')
+                  else if (conflict == 'historical-transaction-conflict')
                     Text(
                       t(
                         'The source transaction already has different recorded values.',
                         'Transaksi sumber sudah mempunyai nilai rekod yang berbeza.',
                       ),
                     )
-                  else if (_historicalConflict != null)
+                  else if (conflict != null)
                     Text(
                       t(
                         'Existing sales or another reservation protect this period.',
                         'Jualan sedia ada atau tempahan lain melindungi tempoh ini.',
                       ),
                     )
-                  else if (_interrupted)
+                  else if (coordinator.cancelled)
+                    Text(t('Import cancelled', 'Import dibatalkan'))
+                  else if (failure != null)
                     Text(
                       t(
                         'Import check interrupted. Check saved imports for receipts.',
@@ -2850,7 +2852,7 @@ class _DatasetRunDialogState extends State<_DatasetRunDialog> {
                     )
                   else if (result?.completed == true)
                     Text(t('Import complete', 'Import selesai'))
-                  else if (!_running && result?.partiallyCompleted == true)
+                  else if (!running && result?.partiallyCompleted == true)
                     Text(
                       t(
                         'Import partially complete',
@@ -2896,10 +2898,56 @@ class _DatasetRunDialogState extends State<_DatasetRunDialog> {
               ),
             ),
             actions: [
-              TextButton(
-                onPressed: _running ? null : () => Navigator.pop(context),
-                child: Text(t('Close', 'Tutup')),
-              ),
+              if (running) ...[
+                if (coordinator.canCancel)
+                  TextButton(
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (confirmation) => AlertDialog(
+                          title: Text(t('Cancel import?', 'Batalkan import?')),
+                          content: Text(
+                            t(
+                              'Committed rows are kept. Check saved imports for uncertain outcomes.',
+                              'Baris yang disimpan dikekalkan. Semak import tersimpan untuk hasil yang belum diketahui.',
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(confirmation, false),
+                              child: Text(
+                                t('Keep importing', 'Teruskan import'),
+                              ),
+                            ),
+                            FilledButton(
+                              onPressed: () =>
+                                  Navigator.pop(confirmation, true),
+                              child: Text(
+                                t('Cancel Import', 'Batalkan Import'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true && context.mounted) {
+                        coordinator.requestCancel();
+                      }
+                    },
+                    child: Text(t('Cancel Import', 'Batalkan Import')),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(t('Hide', 'Sembunyi')),
+                ),
+              ] else
+                TextButton(
+                  onPressed: () {
+                    coordinator.acknowledge();
+                    Navigator.pop(context);
+                  },
+                  child: Text(t('Close', 'Tutup')),
+                ),
             ],
           ),
         );

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+
 import '../models/inventory_item.dart';
 import '../screens/inventory/add_item/widgets_add/add_item_text_field.dart'
     show InventoryCatalog, InventoryCatalogItem;
@@ -974,7 +976,7 @@ class _DatasetImportSnapshot {
 /// Headless Owner coordinator. Bind at preview time while the validated
 /// workspace snapshot is current. Explicit confirmation enables new rows.
 /// Restart recovery loads the original snapshot and observes receipts only.
-class DatasetImportCoordinator {
+class DatasetImportCoordinator extends ChangeNotifier {
   DatasetImportCoordinator({
     required this.service,
     required this.journal,
@@ -985,6 +987,86 @@ class DatasetImportCoordinator {
   final TransactionalJournalEngine journal;
   final String projectId;
   bool _busy = false;
+  int? _sessionRevision;
+  bool _running = false;
+  bool _registration = false;
+  bool _cancelRequested = false;
+  DatasetImportResult? _progress;
+  Object? _error;
+
+  bool get hasSession {
+    final revision = _sessionRevision;
+    if (revision == null) return false;
+    try {
+      _check(revision);
+      return true;
+    } on BusinessInsightsFailure {
+      return false;
+    }
+  }
+
+  bool get running => hasSession && _running;
+  bool get canCancel => running && _registration && !_cancelRequested;
+  bool get cancelled => hasSession && !_running && _cancelRequested;
+  DatasetImportResult? get progress => hasSession ? _progress : null;
+  Object? get error => hasSession ? _error : null;
+
+  Future<DatasetImportResult?> startRegistration(
+    ConfirmableDatasetImport plan,
+  ) => _start(
+    (progress) => confirm(plan, ownerConfirmed: true, onProgress: progress),
+    registration: true,
+  );
+
+  Future<DatasetImportResult?> startRecovery(String datasetId) =>
+      _start((progress) => recover(datasetId, onProgress: progress));
+
+  Future<DatasetImportResult?> _start(
+    Future<DatasetImportResult> Function(void Function(DatasetImportResult))
+    run, {
+    bool registration = false,
+  }) async {
+    final revision = _workspace.authorityRevision;
+    _check(revision);
+    if (_busy || hasSession) throw const BusinessInsightsFailure('busy');
+    _sessionRevision = revision;
+    _running = true;
+    _registration = registration;
+    _cancelRequested = false;
+    _progress = null;
+    _error = null;
+    notifyListeners();
+    try {
+      _progress = await run((result) {
+        _progress = result;
+        notifyListeners();
+      });
+    } catch (error) {
+      _error = error;
+    } finally {
+      _running = false;
+      notifyListeners();
+    }
+    return _progress;
+  }
+
+  void requestCancel() {
+    if (!canCancel) return;
+    _check(_sessionRevision!);
+    _cancelRequested = true;
+    notifyListeners();
+  }
+
+  void acknowledge() {
+    if (!hasSession || _running) return;
+    _sessionRevision = null;
+    _progress = null;
+    _error = null;
+    _cancelRequested = false;
+    notifyListeners();
+  }
+
+  bool get _stopDispatch => _running && _registration && _cancelRequested;
 
   WorkspaceSession get _workspace => service.workspace;
 
@@ -1244,6 +1326,7 @@ class DatasetImportCoordinator {
     };
     for (final row in snapshot.rows) {
       _check(revision);
+      if (execute && _stopDispatch) break;
       final observed = await _observe(snapshot, row, revision);
       if (observed.datasetId != datasetId) {
         throw const BusinessInsightsFailure('stale-import');
@@ -1300,6 +1383,7 @@ class DatasetImportCoordinator {
       // the CAS cannot dispatch; on restart this marker only permits reads.
       final claimed = await journal.transaction((tx) async {
         final bucket = await _rowBucket(tx, address);
+        if (_stopDispatch) return false;
         final previous = bucket[key];
         if (previous != null &&
             businessObject(previous)['state'] != 'blockedDependency') {
@@ -1312,6 +1396,7 @@ class DatasetImportCoordinator {
       });
       _check(revision);
       if (!claimed) {
+        if (_stopDispatch) break;
         publish(row.number, (
           state: DatasetRowState.outcomeUnknown,
           createdId: null,
@@ -1320,11 +1405,18 @@ class DatasetImportCoordinator {
       }
       DatasetRowOutcome outcome;
       try {
-        final response = await service.transport.post('/dataset-import/row', {
-          ..._request(snapshot, row),
-          'datasetId': datasetId,
-          'operationKey': observed.operationKey,
-        }, requireEpisode: () => _check(revision));
+        final response = await service.transport.post(
+          '/dataset-import/row',
+          {
+            ..._request(snapshot, row),
+            'datasetId': datasetId,
+            'operationKey': observed.operationKey,
+          },
+          requireEpisode: () => _check(revision),
+          beforeDispatch: () {
+            if (_stopDispatch) throw const BusinessInsightsFailure('cancelled');
+          },
+        );
         _check(revision);
         final receipt = _receipt(response, row, observation: false);
         if (receipt.datasetId != datasetId ||

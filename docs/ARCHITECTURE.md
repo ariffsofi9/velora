@@ -546,3 +546,27 @@ The existing REAL HTTP composition supplies a structured console sink. At the tw
 ### Qualified production telemetry release
 
 The production Worker now emits the approved transport observability events. Route preflights verified routing. End-to-end provider correlation remains pending.
+
+### Historical sales Android acceptance
+
+Android streams the selected content URI as bounded bytes into the Dart preview. The preview checks the period before decoding, then resolves registered workspace menus. `historical-period` currently uses the generic encoding notice. Confirmation and shared transactional admission are downstream. Saved imports recover from the local journal using status-only requests.
+
+### Historical sales partial import
+
+The coordinator serializes status then optional mutation per row. SQLite compare-and-set records dispatch before the mutation. A failed status request can interrupt progress before the next dispatch. Recovery reads receipts and local state, leaving rows with no receipt or local marker pending. Rows with a dispatch marker and no authoritative receipt remain uncertain. The historical guard and receipt commit with the ledger row.
+
+### Historical sales recovery readiness
+
+Saved import snapshots are scoped to the project, Owner UID, workspace and membership generation. The status-only run uses the saved manifest and operation identities. Explicit reconfirmation of an identical plan can submit rows without a dispatch marker. A changed manifest can select a different journal and is outside this recovery procedure.
+
+### Interrupted import dismissal
+
+The Dataset Import dialog disables Close and blocks back navigation while running. Its asynchronous execution clears the running state in finally when mounted. A completed, interrupted or rejected run enables Close, which pops the dialog route. Ingredient, menu and historical import share this implementation.
+
+### Dataset import reliability investigation
+
+At 23:14:39.042 Malaysia time, Worker 73 terminated a dataset status request with exceededCpu and HTTP 503. The status handler validates and sorts the entire manifest and derives identities before receipt observation. Per-stage CPU attribution is unavailable. The existing dialog owns the execution future and visible progress. Navigation-safe hide and reopen require a workspace-scoped session owner and cancellation checks before new admission and mutation dispatch.
+
+### Dataset import session and status optimization
+
+The workspace coordinator owns progress, error, authority revision and terminal acknowledgement. The dialog observes it. Cancellation gates the next mutation before send, leaves an in-flight request to settle and preserves uncertain markers. The historical status and row routes reuse strictly checked dates within one request, pin one business clock reading, and retain canonical sorting, digests, authorization and transaction checks.

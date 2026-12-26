@@ -113,11 +113,14 @@ async function datasetOperation({auth, data}, {store, timestamp, now, observe}) 
   let rows;
   if (historicalManifest) {
     exactFields(payload.manifest, ['historicalSales', 'period']);
-    period = sales.historicalPeriod(payload.manifest.period, now());
+    const requestTime = now();
+    period = sales.historicalPeriod(payload.manifest.period, requestTime);
     const values = payload.manifest.historicalSales;
     if (!Array.isArray(values) || !values.length || values.length > maxImportRows) importError();
+    // Dates repeat across menu rows. Reuse only checks from this request.
+    const checkedDates = new Set();
     rows = values.map(raw => {
-      const config = sales.validateHistoricalSale(raw, period, now());
+      const config = sales.validateHistoricalSale(raw, period, requestTime, checkedDates);
       return {key: 'sale:' + config.sourceId, config};
     }).sort(byKey);
     if (new Set(rows.map(row => row.key)).size !== rows.length) importError();

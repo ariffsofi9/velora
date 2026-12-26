@@ -519,3 +519,27 @@ Milestone 6 remains in progress. Local telemetry implementation is complete. Pro
 ### Qualified production telemetry release
 
 AI Baseline Evaluation remains milestone 6 in the existing 12-milestone Master Plan. Runtime import, live provider qualification and independent review remain gated.
+
+### Historical sales Android acceptance
+
+Keep the 12-milestone Master Plan. Under Unified Dataset Import Refinement, retain the proposed historical popup simplification, period detection, stable source identity handling, incremental import and duplicate conflict handling. These proposals remain deferred.
+
+### Historical sales partial import
+
+Retain Unified Excel import, incremental import and duplicate conflict handling, and simplified historical period confirmation under Unified Dataset Import Refinement. Defer DD/MM/YYYY display and input standardization while preserving canonical ISO technical dates. Keep the existing 12 milestones.
+
+### Historical sales recovery readiness
+
+Under Unified Dataset Import Refinement, defer single Excel upload, automatic dataset detection, incremental import, duplicate prevention and conflict handling, removal of the manual Historical Sales Period popup, automatic period detection with stable source identity, DD/MM/YYYY display and input with canonical ISO contracts, and simplified preview and confirmation. Keep the 12 approved milestones.
+
+### Interrupted import dismissal
+
+Keep interruption and dismissal qualification within AI Baseline Evaluation. Retain the existing 12 milestones and all deferred Unified Dataset Import Refinement decisions.
+
+### Dataset import reliability investigation
+
+Keep Dataset Import reliability within the existing 12-milestone plan. Defer unified Excel upload, automatic historical period detection, incremental import refinement and DD/MM/YYYY standardization.
+
+### Dataset import session and status optimization
+
+Keep AI Baseline Evaluation within the 12-milestone plan. Preserve deferred unified Excel upload, automatic historical period detection, incremental import refinement and DD/MM/YYYY presentation.

@@ -47,6 +47,108 @@ DatasetPreview read(
 
 void main() {
   group('V45A historical CSV preview', () {
+    final qualifiedPath = Platform.environment['VELORA_HISTORICAL_CSV'];
+    if (qualifiedPath != null) {
+      test('qualified Android historical CSV reaches a 166-row plan', () async {
+        final bytes = File(qualifiedPath).readAsBytesSync();
+        const period = (
+          source: 'synthetic-cafe-a-aligned',
+          start: '2026-11-14',
+          end: '2026-12-25',
+        );
+        const menus = [
+          (id: 'latte', name: 'House Latte'),
+          (id: 'tea', name: 'Iced Milk Tea'),
+          (id: 'toast', name: 'Egg Salad Toast'),
+          (id: 'pancakes', name: 'Banana Pancakes'),
+        ];
+        DatasetPreview parse(HistoricalImportPeriod input, Uint8List data) =>
+            DatasetPreview.readHistoricalSales(
+              data,
+              period: input,
+              menus: menus,
+              now: DateTime.utc(2026, 12, 26),
+            );
+        final sales = parse(period, bytes).registrationPlan().historicalSales;
+        expect(sales, hasLength(166));
+        expect(
+          sales.map((row) => row.payload['sourceId']).toSet(),
+          hasLength(166),
+        );
+        for (final (month, count, expectedSen) in [
+          ('2026-11', 66, 538400),
+          ('2026-12', 100, 930250),
+        ]) {
+          final rows = sales.where(
+            (row) => (row.payload['businessDate'] as String).startsWith(month),
+          );
+          expect(rows, hasLength(count));
+          expect(
+            rows.fold<int>(
+              0,
+              (total, row) =>
+                  total +
+                  (row.payload['quantity'] as int) *
+                      (row.payload['unitPriceSen'] as int),
+            ),
+            expectedSen,
+          );
+        }
+        expect(
+          () => parse((
+            source: 'Existing Cafe',
+            start: period.start,
+            end: period.end,
+          ), bytes),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              'historical-period',
+            ),
+          ),
+        );
+        expect(
+          () => parse(period, Uint8List.fromList([...bytes, 0x22])),
+          throwsA(
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              'quotes',
+            ),
+          ),
+        );
+        final fixture = _ImportFixture()..interruptSaleStatusAfter = 27;
+        final coordinator = fixture.coordinator;
+        final plan = parse(period, bytes).registrationPlan();
+        final progress = <DatasetImportResult>[];
+        await expectLater(
+          coordinator.confirm(
+            coordinator.bind(plan),
+            ownerConfirmed: true,
+            onProgress: progress.add,
+          ),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        expect(fixture.mutations, hasLength(27));
+        expect(progress.last.rows[28]!.state, DatasetRowState.committed);
+        expect(progress.last.rows[29]!.state, DatasetRowState.pending);
+        fixture.interruptSaleStatusAfter = null;
+        final reopened = fixture.newCoordinator();
+        final recovered = await reopened.recover(progress.last.datasetId);
+        expect(recovered.observedRows, hasLength(27));
+        expect(recovered.rows[29]!.state, DatasetRowState.pending);
+        expect(fixture.mutations, hasLength(27));
+        final complete = await reopened.confirm(
+          reopened.bind(plan),
+          ownerConfirmed: true,
+        );
+        expect(complete.completed, isTrue);
+        expect(fixture.mutations, hasLength(166));
+        expect(fixture.mutations.toSet(), hasLength(166));
+      });
+    }
+
     const period = (source: 'old-pos', start: '2025-12-20', end: '2026-01-09');
     const header =
         'source transaction id,business date,menu name,quantity,revenue\n';
@@ -263,6 +365,92 @@ void main() {
         );
         expect(resumed.completed, isTrue);
         expect(f.mutations, ['ingredient:Milk', 'menu:Latte', 'menu:Tea']);
+      },
+    );
+
+    test(
+      'cooperative cancellation preserves an uncertain in-flight row',
+      () async {
+        final fixture = _ImportFixture()
+          ..loseIngredientAck = true
+          ..commitBeforeLoss = false;
+        final started = Completer<void>();
+        final release = Completer<void>();
+        fixture.beforeMutation = () {
+          started.complete();
+          return release.future;
+        };
+        final coordinator = fixture.coordinator;
+        final plan = coordinator.bind(read(csv).registrationPlan());
+        final operation = coordinator.startRegistration(plan);
+        await started.future;
+        await expectLater(
+          coordinator.startRegistration(plan),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        coordinator.requestCancel();
+        release.complete();
+        final result = (await operation)!;
+        expect(coordinator.cancelled, isTrue);
+        expect(result.rows[2]!.state, DatasetRowState.outcomeUnknown);
+        expect(result.rows[3]!.state, DatasetRowState.pending);
+        expect(fixture.mutations, ['ingredient:Milk']);
+        coordinator.acknowledge();
+        expect(coordinator.hasSession, isFalse);
+        final recovered = (await coordinator.startRecovery(result.datasetId))!;
+        expect(recovered.rows[2]!.state, DatasetRowState.outcomeUnknown);
+        expect(fixture.mutations, ['ingredient:Milk']);
+      },
+    );
+
+    test(
+      'cooperative cancellation before first dispatch does not mutate',
+      () async {
+        final fixture = _ImportFixture();
+        final coordinator = fixture.coordinator;
+        coordinator.addListener(() {
+          if (coordinator.canCancel) coordinator.requestCancel();
+        });
+        final plan = coordinator.bind(read(csv).registrationPlan());
+        final result = (await coordinator.startRegistration(plan))!;
+        expect(coordinator.cancelled, isTrue);
+        expect(
+          result.rows.values.every(
+            (row) => row.state == DatasetRowState.pending,
+          ),
+          isTrue,
+        );
+        expect(fixture.mutations, isEmpty);
+      },
+    );
+
+    test(
+      'workspace authority loss hides session and blocks further dispatch',
+      () async {
+        for (final switchWorkspace in [false, true]) {
+          final fixture = _ImportFixture();
+          final started = Completer<void>();
+          final release = Completer<void>();
+          fixture.beforeMutation = () {
+            started.complete();
+            return release.future;
+          };
+          final coordinator = fixture.coordinator;
+          final operation = coordinator.startRegistration(
+            coordinator.bind(read(csv).registrationPlan()),
+          );
+          await started.future;
+          if (switchWorkspace) {
+            fixture.current = _ImportFixture(cafe: 'other').session;
+          } else {
+            fixture.session.suspendAuthority();
+          }
+          expect(coordinator.hasSession, isFalse);
+          expect(coordinator.progress, isNull);
+          release.complete();
+          await operation;
+          expect(fixture.mutations, ['ingredient:Milk']);
+        }
       },
     );
 
@@ -861,6 +1049,7 @@ class _ImportFixture {
   final committed = <String, String>{};
   final datasetId = List.filled(64, 'a').join();
   final itemId = 'item_${List.filled(64, 'b').join()}';
+  int? interruptSaleStatusAfter;
   bool loseIngredientAck = false;
   bool commitBeforeLoss = true;
   void Function()? onMutation;
@@ -889,6 +1078,7 @@ class _ImportFixture {
     expect(data['expectedCafeId'], session.cafeId);
     expect(data['expectedMembershipGeneration'], session.membershipGeneration);
     final row = data['row'] as String;
+    if (row.startsWith('sale:')) return _historicalResponse(request, data, row);
     final ingredient = row.startsWith('ingredient:');
     final key = List.filled(
       64,
@@ -924,6 +1114,43 @@ class _ImportFixture {
         'datasetId': datasetId,
         'operationKey': key,
         'kind': ingredient ? 'ingredient' : 'menu',
+        'status': committed.containsKey(row) ? 'committed' : 'unknown',
+        'createdId': ?committed[row],
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    );
+  }
+
+  http.Response _historicalResponse(
+    http.Request request,
+    BusinessJson data,
+    String row,
+  ) {
+    final sales = businessObject(data['manifest'])['historicalSales'] as List;
+    final index = sales.indexWhere(
+      (sale) => row == 'sale:${businessObject(sale)['sourceId']}',
+    );
+    expect(index, greaterThanOrEqualTo(0));
+    final key = (index + 1).toRadixString(16).padLeft(64, '0');
+    if (request.url.path == '/dataset-import/row') {
+      expect(data['datasetId'], datasetId);
+      expect(data['operationKey'], key);
+      expect(committed.containsKey(row), isFalse);
+      mutations.add(row);
+      committed[row] = key;
+    } else {
+      expect(request.url.path, '/dataset-import/status');
+      if (mutations.length == interruptSaleStatusAfter) {
+        throw http.ClientException('fixture status interruption');
+      }
+    }
+    return http.Response(
+      jsonEncode({
+        'schemaVersion': 1,
+        'datasetId': datasetId,
+        'operationKey': key,
+        'kind': 'sale',
         'status': committed.containsKey(row) ? 'committed' : 'unknown',
         'createdId': ?committed[row],
       }),

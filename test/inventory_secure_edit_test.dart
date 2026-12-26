@@ -1491,6 +1491,7 @@ void main() {
         addTearDown(malayTablet.dispose);
         final receipts = <String>{};
         var receiptVisible = false;
+        var interruptRecovery = false;
         Completer<void>? holdImport;
 
         Future<void> advance(String stage) async {
@@ -1514,6 +1515,9 @@ void main() {
                 jsonDecode(request.body) as Map<String, dynamic>;
             final row = requestData['row'] as String;
             final submitted = request.url.path == '/dataset-import/row';
+            if (!submitted && interruptRecovery && row == 'ingredient:Cocoa') {
+              throw http.ClientException('fixture interrupted status request');
+            }
             final partial = row != 'ingredient:Oats';
             final unknown = row == 'ingredient:Cocoa';
             final datasetId = List.filled(64, partial ? 'd' : 'a').join();
@@ -1798,10 +1802,26 @@ void main() {
               findsOneWidget,
             );
             expect(find.widgetWithText(FilledButton, 'Register'), findsNothing);
-            final closeWhileRunning = tester.widget<TextButton>(
-              find.widgetWithText(TextButton, 'Close'),
+            expect(
+              find.widgetWithText(TextButton, 'Cancel Import'),
+              findsOneWidget,
             );
-            expect(closeWhileRunning.onPressed, isNull);
+            await tester.tap(find.widgetWithText(TextButton, 'Hide'));
+            await advance('Active import hidden');
+            expect(dialog, findsNothing);
+            expect(
+              routes.where((path) => path == '/dataset-import/row'),
+              hasLength(1),
+            );
+            await tester.tap(
+              find.widgetWithText(TextButton, 'Dataset import (0/1)'),
+            );
+            await advance('Active import reopened without restart');
+            expect(dialog, findsOneWidget);
+            expect(
+              routes.where((path) => path == '/dataset-import/row'),
+              hasLength(1),
+            );
             importGate.complete();
             holdImport = null;
             await advance('Import receipt shown');
@@ -1904,7 +1924,36 @@ void main() {
             await tester.tap(find.text('Semak import tersimpan'));
             await advance('Saved imports listed');
             final saved = List.filled(12, 'd').join();
+            interruptRecovery = true;
             final beforeRecovery = routes.length;
+            await tester.tap(find.text('Import $saved'));
+            await advance('Saved import interrupted');
+            expect(
+              find.text(
+                'Semakan import terhenti. Semak import tersimpan untuk resit.',
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.text('Simpanan disahkan melalui resit'),
+              findsOneWidget,
+            );
+            await tester.tap(find.widgetWithText(TextButton, 'Tutup'));
+            await advance('Interrupted recovery dismissed');
+            expect(find.byType(AlertDialog), findsNothing);
+            expect(
+              routes
+                  .skip(beforeRecovery)
+                  .where((path) => path.startsWith('/dataset-import/')),
+              ['/dataset-import/status', '/dataset-import/status'],
+            );
+
+            interruptRecovery = false;
+            await tester.tap(malayOptions);
+            await advance('Reopen options after interrupted recovery');
+            await tester.tap(find.text('Semak import tersimpan'));
+            await advance('Reopen saved imports');
+            final beforeSuccessfulRecovery = routes.length;
             await tester.tap(find.text('Import $saved'));
             await advance('Saved import observed');
             expect(
@@ -1912,7 +1961,7 @@ void main() {
               findsOneWidget,
             );
             expect(find.text('Hasil belum diketahui'), findsOneWidget);
-            expect(routes.skip(beforeRecovery), [
+            expect(routes.skip(beforeSuccessfulRecovery), [
               '/dataset-import/status',
               '/dataset-import/status',
             ]);
@@ -2072,7 +2121,7 @@ void main() {
             routes.where((path) => !path.startsWith('/dataset-import/')),
             everyElement('/workspace-menu/list'),
           );
-          expect(engine.commits, owner ? 9 : 0);
+          expect(engine.commits, owner ? 10 : 0);
           expect(find.byTooltip('Menu options'), findsNothing);
           expect(find.text('Check saved imports'), findsNothing);
           expect(tester.takeException(), isNull);

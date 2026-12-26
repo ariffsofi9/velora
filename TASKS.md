@@ -445,3 +445,27 @@ After separate release approval, verify the inactive module digest and complete 
 ### Qualified production telemetry release
 
 Qualify provider-event completeness with a separately authorized in-budget cohort request after workspace and runtime import gates pass. Continue independent review after pilot outputs exist.
+
+### Historical sales Android acceptance
+
+Capture the Android-selected CSV hash, entered source and dates and local business date. Inspect saved import status using the signed-in Owner and existing Check saved imports workflow. Keep historical physical acceptance and baseline evaluation gated. No repeat New Cafe ingredient/menu acceptance is required under the Owner equivalence decision.
+
+### Historical sales partial import
+
+Use the authenticated Owner's Check saved imports and capture the final committed, unknown, rejected and pending counts with timestamp and progress state. Reconcile both monthly ledgers. Preserve committed transactions, abstain from replay and obtain approval if a new continuation contract becomes necessary.
+
+### Historical sales recovery readiness
+
+Record the original historical import prefix, complete a status-only check, and capture the committed, pending, rejected and unknown tallies before authorization for continuation. Verify both monthly ledgers, unchanged stock and the four retained menus before marking baseline evaluation readiness.
+
+### Interrupted import dismissal
+
+Capture a device recording of the interrupted dialog, enabled Close tap and resulting behavior, plus timestamp and redacted import status or admission evidence. Preserve the local journal. Reconcile the remaining receipts before any continuation.
+
+### Dataset import reliability investigation
+
+Profile the authorized full-size status path offline, retaining workspace authorization, historical validation and receipt identities. Obtain approval to move execution ownership to the existing workspace coordinator and introduce a cooperative stop-dispatch boundary before implementing Cancel, Hide and Reopen. Keep Android acceptance and final receipts pending.
+
+### Dataset import session and status optimization
+
+After separate approval, qualify the corrected Worker under production CPU limits and perform Android acceptance of Cancel, Hide, Reopen and Close. Reconcile the 139 historical outcomes by receipt only before considering production continuation.

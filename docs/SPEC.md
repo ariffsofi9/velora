@@ -546,3 +546,27 @@ Never log credentials, raw prompts or output, user identity, or financial and st
 ### Qualified production telemetry release
 
 Keep one pilot request outstanding, reconcile actual dispatch and terminal observations with receipts and quota, and stop on uncertain or missing evidence.
+
+### Historical sales Android acceptance
+
+Historical preview requires a stable lowercase source identifier and ISO dates within the Malaysia business-date boundary. Retain registered-menu resolution, exact historical revenue, unknown costs, explicit confirmation, atomic period protection and ledger-only recovery without stock deduction.
+
+### Historical sales partial import
+
+Pending can describe a row awaiting processing in the active run or a row without a receipt or local dispatch marker on recovery. Treat dispatched rows without receipts as uncertain. Keep Owner and workspace checks, receipt-only recovery, exact revenue, stable identity, atomic period protection and ledger-only effects.
+
+### Historical sales recovery readiness
+
+Historical acceptance requires 166 receipt-backed transactions in the original reservation, with 66 November sales at RM5,384.00, 100 December sales at RM9,302.50 and RM14,686.50 combined. Verify original stock quantities and four retained menus. Stop continuation on an unidentified entry, incomplete status read, unknown outcome, rejected row or identity drift.
+
+### Interrupted import dismissal
+
+Preserve active import navigation guards and receipt-only recovery. An interrupted display does not classify every remaining row as never dispatched.
+
+### Dataset import reliability investigation
+
+Proposed import controls require an explicit Cancel confirmation, no new mutation dispatch after cancellation, receipt-only observation for an uncertain in-flight row, and no reversal of committed sales. Hide and Reopen must share the same workspace session and retain the import lock. Existing behavior remains in place pending approval of session ownership.
+
+### Dataset import session and status optimization
+
+Cancel Import requires confirmation and prevents future mutation dispatch. It neither reverses committed transactions nor retries uncertain ones. Hide dismisses the UI only. Inventory can reopen the same authorized session and retains the terminal result until Close. App process termination requires existing receipt-only recovery.

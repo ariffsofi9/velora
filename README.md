@@ -415,3 +415,27 @@ The isolated REAL Worker dry run passed. The observability candidate adds best-e
 ### Qualified production telemetry release
 
 The telemetry Worker passed production release readback and route preflights. Live AI qualification and final acceptance remain pending.
+
+### Historical sales Android acceptance
+
+The Android baseline accepted 28 Existing Cafe ingredients and four menus. Historical sales acceptance failed at preview. Use the aligned fixture with source identifier `synthetic-cafe-a-aligned` and inclusive dates `2026-11-14` through `2026-12-25`.
+
+### Historical sales partial import
+
+Existing Cafe historical preview accepted all 166 rows and registration committed a partial observed result on Android. Full ledger acceptance remains open. Use Check saved imports to observe receipts.
+
+### Historical sales recovery readiness
+
+On the original Android device, open Inventory, Menu, Menu options, and Check saved imports. Review receipt-backed row statuses in Dataset import. The saved-import picker displays shortened IDs only.
+
+### Interrupted import dismissal
+
+The Android Owner reported an interrupted historical import with 27 of 166 rows committed and an unresponsive Close button. The existing widget fixture dismissed the interrupted dialog and reopened saved imports. Physical verification remains pending.
+
+### Dataset import reliability investigation
+
+The observed Android import progressed from 13 to 27 committed rows before interruption. Production readback found a status-route CPU termination during that window. Preserve the original Android journal for receipt-only checks.
+
+### Dataset import session and status optimization
+
+An active import offers Cancel Import and Hide. Hide leaves the same session running while the app stays open. Inventory shows its progress and can reopen it. Close acknowledges the terminal result. Existing saved imports provide receipt-only recovery after a process restart.

@@ -408,3 +408,27 @@ The telemetry candidate passed 12 targeted mocked backend tests and the REAL dry
 ### Qualified production telemetry release
 
 The qualified telemetry Worker is serving production traffic. Retained targeted qualification remains 12/12.
+
+### Historical sales Android acceptance
+
+Owner-reported Android acceptance passed for 28 ingredients and four Existing Cafe menus. Historical sales failed, and November Business Insights displayed zero revenue, zero quantity and no data. The qualified desktop CSV passed the production parser. The Android failure remains unresolved. Repeated New Cafe ingredient/menu acceptance is cancelled by equivalence. No New Cafe runtime verification was performed.
+
+### Historical sales partial import
+
+Owner reported 166 valid historical rows and successful confirmation. Rows 26–28 showed Committed and 29–31 Pending. November Insights showed RM2,304.00, 256 units and House Latte only. Expected November is 66 sales and RM5,384.00, December 100 sales and RM9,302.50. The Owner reported unchanged stock for 28 ingredients and four retained menus. The terminal import state remains unverified.
+
+### Historical sales recovery readiness
+
+Historical sales commitment remains partially observed. The retained evidence is 28/28 parser, 1/1 partial coordinator simulation and 5/5 backend. Existing Cafe ingredients and menus passed Android acceptance, with 28 unchanged stocks and four retained menus. The historical entry identity and final receipt counts are pending.
+
+### Interrupted import dismissal
+
+Android displayed Import check interrupted, 27/166 committed, and receipt confirmation for rows 2–6. The reported enabled Close did not respond. The focused mocked interrupted-dialog fixture passed. The remaining 139 outcomes and the device-only dismissal cause remain unverified.
+
+### Dataset import reliability investigation
+
+Owner reported 13/166 active at 23:13 and 27/166 interrupted by 23:15, with an earlier observation also stopping at 27. Remaining 139 outcomes are unverified. All 28 stocks and four menus were retained. One timestamp-correlated Worker CPU failure was verified. No implementation changes were made.
+
+### Dataset import session and status optimization
+
+Worker 73 recorded exceededCpu on dataset status at 23:14:39.042 MYT on 26 December. The scoped candidate passed four Flutter widget/coordinator cases, six backend Historical Sales cases and Dart analysis. The on-device history remains 27 observed of 166 and 139 unresolved. No production repair or Android acceptance is claimed.

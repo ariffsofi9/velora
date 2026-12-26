@@ -124,6 +124,7 @@ class BusinessInsightsTransport {
     String route,
     BusinessJson body, {
     void Function()? requireEpisode,
+    void Function()? beforeDispatch,
   }) async {
     if (!routes.contains(route)) {
       throw const BusinessInsightsFailure('invalid-route');
@@ -181,6 +182,7 @@ class BusinessInsightsTransport {
             })
             ..body = encoded;
 
+      beforeDispatch?.call();
       dispatched = true;
       final response = await client.send(request);
       final bytes = <int>[];

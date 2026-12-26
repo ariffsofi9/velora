@@ -18555,3 +18555,27 @@ Candidate and source overlay manifests are at `C:\Users\23000\AppData\Local\Temp
 ### Qualified production telemetry release
 
 Worker 73 (540efebd-2a9a-4a76-926f-25915d710520) is at 100% under deployment fcc9fda2-1e03-405e-85e6-469ab44057ee. Module SHA256 09EE229785AC0769A9901D323B46F15B2AA1FC1F0A3FB9713870C7F2AA0742B9. Remote binding parity passed, Firestore Ruleset projects/velora-73222/rulesets/95e469e6-fe4e-46b2-b4f3-712fdf941fc2 retained SHA256 F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D, and four OPTIONS checks returned 204. Rollback Worker is f239ccef-5cea-40d3-a883-d336855ff8f6. Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-Telemetry-Deployment-Handoff-20261226\execution\20261226-215758-901. Live Groq requests: zero.
+
+### Historical sales Android acceptance
+
+The qualified historical CSV SHA256 is `7F886BEA1F39A343F3E61C795DD77DA693528D126D2BBA1151AA3FAB0DA5A567`. The 8,770-byte strict UTF-8 file has 167 CRLF line endings, no BOM or quotes, and five columns. The focused suite passed 28/28, including 166 distinct sales, 66 November rows (538400 sen), 100 December rows (930250 sen), invalid period and malformed quotes. The previous offline harness called the parser with supplied menu identities, a valid period and a fixed clock. Native picker bytes and entered values remain unverified. Saved import prefixes `93f38b9b25ae` and `d7a0a9fc56fa` have unknown operations and statuses.
+
+### Historical sales partial import
+
+The focused exact-file Flutter coordinator test passed after injecting a status interruption following 27 mocked commits. It reproduced the committed/pending boundary, recovered 27 receipts with zero writes, then explicitly reconfirmed the identical mock plan and finished with 166 unique mutations. Five targeted backend Historical Sales tests passed. This injected interruption is one possible mechanism. The actual Android cause and final receipts remain unconfirmed. Retained Worker configuration uses active permits 8 project, 2 pre-auth and 2 per UID, plus a rolling record cap. A clean serialized import ordinarily uses up to 332 row requests and has no 27-row cutoff.
+
+### Historical sales recovery readiness
+
+Read-only source inspection confirmed the picker shows an ID prefix, the recovery result shows committed total and per-row classifications, and saved imports do not offer a continuation action. Existing reselect and explicitly confirm can continue unmarked rows of the same plan. No new Android evidence or test rerun was obtained.
+
+### Interrupted import dismissal
+
+The Owner Menu interaction fixture passed 1/1 with an injected status transport failure after one verified receipt. Close dismissed the dialog, the subsequent saved-import check used only status endpoints, and the unresolved row remained unknown. Production dismissal and interruption causes were not reproduced. No application repair was made.
+
+### Dataset import reliability investigation
+
+Read-only Cloudflare query for 23:12–23:17 Malaysia returned 104 successful dataset status invocations and one status 503 with exceededCpu at 23:14:39.042 on Worker 73. The failed event reported 10 ms CPU and 308 ms wall time. There was no row invocation in the returned window. The logs do not identify the Android journal entry, earlier incident or internal CPU hotspot. No regression was repeated.
+
+### Dataset import session and status optimization
+
+Local Node benchmark used the qualified 166-row CSV with synthetic menu identities, 2,000 requests per sample. Median preprocessing CPU fell from 1,062 to 532 ms. Instrumented aggregate wall time over 10,300 requests showed validation 4,270 to 1,494 ms, sorting 292 to 280 ms, and selection plus digests 889 to 846 ms. Benchmark stops at fake transaction entry, excluding production admission, authorization lookup and receipt I/O. Backend fixtures cover 166 and 500 rows, 501 rejection, malformed data, stable receipt identity, authority and unchanged inventory.
