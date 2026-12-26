@@ -474,3 +474,11 @@ implementation.
 
 This proposal does not supersede the frozen baseline or
 authorize any application source or image asset modification.
+
+## Ground Truth Review and Controlled Baseline Pilot Preparation
+
+Next approval gates are independent review, date-eligible scenario planning, and an observable provider-attempt budget before a separately approved controlled baseline pilot. Preserve formal baseline device testing cancellation and mandatory final device acceptance. Optimization and optional model-weight fine-tuning follow recorded baseline evidence.
+
+## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+
+Review the 11 cases independently, qualify provider observability and stop controls, approve the isolated workspace and revalidate live dates before a controlled pilot. Custom business-exclusive images remain pending approval only. Natural naming, developer-controlled images and direct unified XLSX remain future directions. Formal baseline device testing stays cancelled and final device acceptance remains mandatory.

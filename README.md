@@ -386,8 +386,16 @@ The dataset preparation requirements are in [SPEC](docs/SPEC.md#dataset-requirem
 
 ## Dataset Qualification, Transformation and Ground Truth Preparation
 
-Two original synthetic cafe scenarios are prepared outside the repository. The existing-cafe submission inputs cover 28 ingredients, four menus and 166 historical sales. The cold-start inputs cover ten ingredients and three menus with no sales. Source-grounded static validation passed. Application parser and workspace-dependent qualification remain pending.
+Two original synthetic cafe scenarios are prepared outside the repository. The existing-cafe submission inputs cover 28 ingredients, four menus and 166 historical sales. The cold-start inputs cover ten ingredients and three menus with no sales. Source-grounded static validation passed. Actual offline application parser preview passed in the later unified dataset checkpoint. Workspace-dependent qualification remains pending.
 
 ## Unified Dataset Preparation and Offline Validation
 
 Two synthetic master workbooks are available outside the repository. The existing cafe has Ingredients, Menus and Historical Sales. The new cafe has Ingredients and Menus. Use the qualified CSV companions with the current Owner import flow. Direct XLSX and single-upload processing are future refinements. All five source CSVs passed actual offline preview and plan validation with controlled identities.
+
+## Ground Truth Review and Controlled Baseline Pilot Preparation
+
+The 11-case external reviewer pack and matched comparison protocol are prepared. The five CSVs already passed actual offline importer preview with controlled identities. Independent quality scoring, workspace-dependent import and live evaluation remain pending.
+
+## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+
+Date-aligned synthetic cafe workbooks and CSV companions are prepared externally. Actual offline preview passed all five inputs. The alignment does not establish authenticated import, human review or live AI performance. Direct XLSX import remains a future refinement.

@@ -425,3 +425,11 @@ implementation.
 
 This proposal does not supersede the frozen baseline or
 authorize any application source or image asset modification.
+
+## Ground Truth Review and Controlled Baseline Pilot Preparation
+
+Ground truth and controlled baseline pilot preparation is complete. Preserve the frozen source and existing splits. Keep independent review, isolated workspace creation, live provider work and Git synchronization gated. Synthetic evidence supports FYP methodology without establishing real-world performance.
+
+## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+
+Preserve the aligned synthetic derivative and original held-out evidence. The 26 December 2026 Malaysian reference is valid only for the documented offline qualification. Revalidate dates and all approval gates before live activity. Synchronize both documentation milestones in one scoped native commit after approval.

@@ -384,3 +384,11 @@ Synthetic dataset preparation produced 28 ingredients, four menus, 16 links and 
 ## Unified Dataset Preparation and Offline Validation
 
 Unified Dataset Preparation & Offline Validation completed two exact workbook readbacks, three targeted Flutter checks, four original Smart Menu matcher tests and four prepared bilingual overlay checks. The forecast smoke origin was 21 February 2026, with four eligible menus and 28 finite nonnegative forecasts for 22 to 28 February. Runtime workspace imports, real-world rights, human review and performance evaluation remain pending. Retained qualification is still 767/767.
+
+## Ground Truth Review and Controlled Baseline Pilot Preparation
+
+All 11 original evaluation cases were reviewed against source and retained evidence. Reviewer materials are ready with blank scores. Actual offline preparation remains verified across five CSVs, the single forecast origin and deterministic matcher checks. Authenticated runtime acceptance and external real-world rights remain open. Source checkpoint fe00d2c048f341e9855c3a957ecfb438bead8be3 is the synchronized documentation baseline.
+
+## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+
+Ground-truth preparation preserves all 11 assignments and pending independent scoring. The new alignment preserves 166 positive sales and 168 calendar cells. November has 66 events and December has 100. All five CSVs passed actual offline parser and plan checks, and both workbooks passed exact readback. Four 25-observation forecast inputs produced seven-day outputs. The Business AI candidate builder returned Prepare, Promote and Restock offline. No production, authenticated import or performance evaluation occurred.

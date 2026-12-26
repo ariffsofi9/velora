@@ -522,3 +522,11 @@ The external package separates supported CSV write inputs from observation calen
 ## Unified Dataset Preparation and Offline Validation
 
 Existing Owner-only CSV imports retain preview, explicit confirmation, workspace-scoped row transactions, ingredient dependencies, partial import, the historical period guard and receipt-only recovery. The future unified workbook flow should reuse these contracts and process Ingredients, Menus and optional Historical Sales in dependency order. Catalog images are bundled developer-controlled assets resolved through verified name mappings and existing fallbacks. Users need no images in dataset uploads. Bundled image replacements become available through an updated build.
+
+## Ground Truth Review and Controlled Baseline Pilot Preparation
+
+Use verified canonical Owner and workspace episode for a separately approved isolated synthetic workspace. Register ingredients before dependent Menus and confirm the inclusive historical period only for the existing-business scenario. Keep receipt-only recovery and verify partial results. Worker current Malaysia-month business context and usable stock gates make the original February/March 2026 sales and dated expiry snapshots unsuitable as a later live snapshot without approved synthetic derivation. Preserve original dates and splits for offline statistics.
+
+## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+
+For the reference date 2026-12-26 Asia/Kuala_Lumpur, the derivative shifts all sale and calendar dates by 286 days and stock expiries by 293 days relative to their own source reference. The closed ledger ends 2026-12-25, preserving event identities, intervals and amounts. Forecast December snapshots and current-month Business AI candidate inputs were qualified offline, with actual runtime workspace identities, coverage and receipts still gated.

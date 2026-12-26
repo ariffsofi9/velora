@@ -522,3 +522,11 @@ implementation.
 
 This proposal does not supersede the frozen baseline or
 authorize any application source or image asset modification.
+
+## Ground Truth Review and Controlled Baseline Pilot Preparation
+
+Retain recognizable culinary identity regardless of UI locale, unchanged Owner-defined Menu names, reviewed bilingual ingredient equivalents and verified developer-controlled image fallback. Naming examples are reviewer guidance and not new held-out cases. Keep deterministic validation separate from human reviewer ratings and authenticated runtime acceptance. Undefined metric denominators and zero-sensitive production MAPE remain unavailable.
+
+## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+
+The aligned derivative retains 28 ingredients, four Menus and 16 links for the existing cafe, and ten ingredients, three Menus and ten links for cold start. Preserve stock and financial fields exactly. The zero and unknown cells remain calendar-only. Seven and three rows respectively remain near expiry. No baseline stock row was expired, so expiry rejection is tested with an isolated boundary case. Date-qualified inputs do not confer authorization.

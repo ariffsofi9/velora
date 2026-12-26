@@ -421,3 +421,11 @@ implementation.
 
 This proposal does not supersede the frozen baseline or
 authorize any application source or image asset modification.
+
+## Ground Truth Review and Controlled Baseline Pilot Preparation
+
+Proposed ceilings are four successes per feature, 12 overall, eight reserved, and 16 total provider attempts with six per feature. Actual case availability gives a conditional maximum of five fresh successes (D01?D03, SM01 and BA01). No live run is currently authorized. Admission counters and client request counts do not establish measured provider attempts per feature or experimental window. Approve observability and a serialized, authorized execution plan before any live pilot. Obtain independent reviewer scores, qualify current-date stock and business context, and approve isolated synthetic workspaces separately. Preserve original case inputs, assignments and frozen dates.
+
+## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+
+Synchronize the eight reviewed documents together through the prepared PowerShell handoff after approval. D01, D02, D03, SM01 and BA01 remain a conditional five-success maximum. D03's expired-stock arm is offline only. BA02 stays a cold-start withholding case, BA03 separates Staff denial and Owner review, and REL01 stays offline. Current live allocation is zero. Keep the 20-success production allowance and proposed limits of 12 total and four per feature, with 16 total attempts and six per feature.
