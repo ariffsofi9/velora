@@ -432,3 +432,7 @@ Owner reported 13/166 active at 23:13 and 27/166 interrupted by 23:15, with an e
 ### Dataset import session and status optimization
 
 Worker 73 recorded exceededCpu on dataset status at 23:14:39.042 MYT on 26 December. The scoped candidate passed four Flutter widget/coordinator cases, six backend Historical Sales cases and Dart analysis. The on-device history remains 27 observed of 166 and 139 unresolved. No production repair or Android acceptance is claimed.
+
+### Dataset Import production deployment
+
+Dataset Import code synchronized at `16f9c60248e483559193eb082bb076c5326e886e`. Worker 74 serves 100% under deployment `b42ca5ce-7ce6-49fd-9f64-9090189b0f2f`. Native deployment qualification passed digest, runtime, Rules and four OPTIONS checks. Authenticated production CPU verification, the corrected APK, physical acceptance and historical recovery are deferred. The 139 remaining transaction outcomes are unverified.

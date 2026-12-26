@@ -439,3 +439,7 @@ The observed Android import progressed from 13 to 27 committed rows before inter
 ### Dataset import session and status optimization
 
 An active import offers Cancel Import and Hide. Hide leaves the same session running while the app stays open. Inventory shows its progress and can reopen it. Close acknowledges the terminal result. Existing saved imports provide receipt-only recovery after a process restart.
+
+### Dataset Import production deployment
+
+Dataset Import session controls and request-local date validation are implemented and locally qualified. Worker 74 serves the backend optimization. The corrected Android APK and device acceptance are deferred, so baseline APK 1.0.0+44 does not provide the new controls.

@@ -543,3 +543,7 @@ Keep Dataset Import reliability within the existing 12-milestone plan. Defer uni
 ### Dataset import session and status optimization
 
 Keep AI Baseline Evaluation within the 12-milestone plan. Preserve deferred unified Excel upload, automatic historical period detection, incremental import refinement and DD/MM/YYYY presentation.
+
+### Dataset Import production deployment
+
+Keep the existing 12-milestone Master Plan. AI Baseline Evaluation remains milestone 6 and incomplete. Dataset Import release evidence is retained, and deferred production CPU verification, APK build, physical acceptance and historical recovery remain open. Later optimization must preserve the frozen baseline for comparison.

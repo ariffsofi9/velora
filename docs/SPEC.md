@@ -570,3 +570,7 @@ Proposed import controls require an explicit Cancel confirmation, no new mutatio
 ### Dataset import session and status optimization
 
 Cancel Import requires confirmation and prevents future mutation dispatch. It neither reverses committed transactions nor retries uncertain ones. Hide dismisses the UI only. Inventory can reopen the same authorized session and retains the terminal result until Close. App process termination requires existing receipt-only recovery.
+
+### Dataset Import production deployment
+
+Dataset Import controls and canonical request validation retain the approved contracts. Local benchmarking measured approximately 49.9% preprocessing CPU reduction and 65.0% validation-phase wall-time reduction for the tested fixture. The measurement ends at transaction entry. Production CPU behavior and physical controls require separate qualification.

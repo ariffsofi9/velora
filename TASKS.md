@@ -469,3 +469,7 @@ Profile the authorized full-size status path offline, retaining workspace author
 ### Dataset import session and status optimization
 
 After separate approval, qualify the corrected Worker under production CPU limits and perform Android acceptance of Cancel, Hide, Reopen and Close. Reconcile the 139 historical outcomes by receipt only before considering production continuation.
+
+### Dataset Import production deployment
+
+Keep production CPU verification, corrected APK build, physical acceptance and receipt-only reconciliation of 139 unresolved rows deferred. Live AI Baseline Evaluation remains incomplete. Preserve frozen inputs and model configuration before any optimization or comparison.

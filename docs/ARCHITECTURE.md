@@ -570,3 +570,7 @@ At 23:14:39.042 Malaysia time, Worker 73 terminated a dataset status request wit
 ### Dataset import session and status optimization
 
 The workspace coordinator owns progress, error, authority revision and terminal acknowledgement. The dialog observes it. Cancellation gates the next mutation before send, leaves an in-flight request to settle and preserves uncertain markers. The historical status and row routes reuse strictly checked dates within one request, pin one business clock reading, and retain canonical sorting, digests, authorization and transaction checks.
+
+### Dataset Import production deployment
+
+The deployed Worker uses canonical per-request manifest validation with repeated date checks reused only within the request. Module, full binding metadata and runtime configuration matched the release gates. The locally qualified Android client owns import progress in the workspace coordinator and cooperatively stops future dispatch on cancellation. The corrected client has not been released.

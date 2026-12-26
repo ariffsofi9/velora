@@ -473,3 +473,7 @@ Preserve journal and transaction safeguards. The December 26 import window conta
 ### Dataset import session and status optimization
 
 Dataset Import session ownership now belongs to the existing workspace coordinator. Preserve explicit cooperative cancellation, receipt-only recovery and the historical period guard. Production promotion and Android acceptance remain gated.
+
+### Dataset Import production deployment
+
+The qualified Dataset Import release is synchronized and deployed on Worker 74. Keep application source and the frozen AI baseline locked. AI optimization must preserve the original baseline artifacts, configuration and evaluation evidence. Keep the APK, physical acceptance, historical recovery and production CPU verification deferred.

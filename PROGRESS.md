@@ -18579,3 +18579,7 @@ Read-only Cloudflare query for 23:12–23:17 Malaysia returned 104 successful da
 ### Dataset import session and status optimization
 
 Local Node benchmark used the qualified 166-row CSV with synthetic menu identities, 2,000 requests per sample. Median preprocessing CPU fell from 1,062 to 532 ms. Instrumented aggregate wall time over 10,300 requests showed validation 4,270 to 1,494 ms, sorting 292 to 280 ms, and selection plus digests 889 to 846 ms. Benchmark stops at fake transaction entry, excluding production admission, authorization lookup and receipt I/O. Backend fixtures cover 166 and 500 rows, 501 rejection, malformed data, stable receipt identity, authority and unchanged inventory.
+
+### Dataset Import production deployment
+
+Native deployment evidence is in `C:/Users/23000/AppData/Local/Temp/VELORA-Dataset-Release-Prep-20261226-233015-982/evidence/Deploy-20261226-234105-879`. Worker 74 `75b5f29c-eb12-4f5e-b83c-8c34f8b730ea` serves 100% under deployment `b42ca5ce-7ce6-49fd-9f64-9090189b0f2f`. Local and remote module SHA256 `534487E02CDAEB83BFECC24FA2ADA147C1672A3234F27A37316A8239884A0904` matched. All 18 runtime bindings matched Worker 73, which remains the rollback target. Three Rules exports matched the qualified digest `F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D`. Four route preflights returned HTTP 204. Retained local results are backend 6/6, Flutter 4/4 and zero Dart analysis issues.
