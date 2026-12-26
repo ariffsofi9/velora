@@ -18708,4 +18708,8 @@ ROLLBACK:
 
 GitHub main matches `27a5c0806ffd3730c0d966615dd6e67025554d50`. Wrangler 4.173.1 REAL dry-run produced `worker-entry.js` (668436 bytes, SHA256 `D8086B3A1DBBBFCBF7D973817871F85FFF7940E539C33A68426B7C4B5D6891C9`). Read-only production verification confirmed Worker 75 at 100%, module SHA256 `11C9C41AC97319B1C5A7B77177520004ADBD37E27405F9F6D2DF4CD5922AD900`. Evidence is in `%TEMP%/VELORA-Worker-Candidate-Qualification-20261227-013245-791`. Remote parity of the candidate remains an upload gate.
 
+The first Android release produced version code 43 because the isolated Flutter properties retained 43. The failed APK and build log were preserved. Canonical and isolated version metadata were aligned to 45 for one corrected build. Worker 76 was verified by read-only traffic, module digest and binding parity checks. The 884 earlier regression passes were retained. The corrected APK passed technical qualification in a fresh isolated build directory. Windows Restart Manager identified java.exe PID 27544 holding the original classes.dex with sharing violation 0x80070020. The original directory and process were left intact.
+
+Corrected APK: C:\Users\23000/Downloads/VELORA-V45-SMART-MENU-RECOVERY.apk. SHA256: 69183E544F2179A8AB80118D4CE6AFBCD3FE40DC408D34E367DCF6DC21A62B34. Signer: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D. Evidence: C:\Users\23000\AppData\Local\Temp/VELORA-Release-Execution-20261227-013834-860/ApkRecovery-20261227-015427-132.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

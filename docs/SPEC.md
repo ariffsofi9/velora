@@ -700,4 +700,6 @@ ROLLBACK:
 
 For the qualified release candidate, authenticated status-only recovery uses the original ticket and does not dispatch generation or settle additional quota. Final account authorization, workspace isolation and receipt ownership continue to apply. Live verification remains pending.
 
+Required release artifact metadata is `com.example.velora` version `1.0.0+45`, built with the existing production endpoint configuration and signer. Technical artifact checks and physical acceptance are separate. The latter is deferred.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

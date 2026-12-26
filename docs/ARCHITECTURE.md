@@ -701,4 +701,6 @@ ROLLBACK:
 
 Static candidate inspection confirmed post-commit account verification and outcome reporting (`lookup-failed`, `lookup-deadline`, `account-rejected`, `token-rejected`, `verified`). The client ticket retention change belongs to the Android source. The original incident's account-check outcome and discarded-ticket recoverability remain unknown.
 
+Android Gradle obtains release metadata from Flutter. The failed isolated build retained `flutter.versionCode=43` in `android/local.properties` despite the requested code 45. The corrected build aligns canonical `pubspec.yaml`, isolated Flutter properties and release arguments to code 45. Worker 76 serves the recovery backend.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

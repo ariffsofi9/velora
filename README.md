@@ -569,4 +569,6 @@ ROLLBACK:
 
 The synchronized Smart Menu recovery changes have a locally qualified REAL Worker bundle. Production still serves Worker 75. An Android build containing ticket retention and physical acceptance of the recovery flow remain pending.
 
+The Android recovery release targets `com.example.velora` version `1.0.0+45`. The retained baseline remains `1.0.0+44`. Device acceptance is deferred.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

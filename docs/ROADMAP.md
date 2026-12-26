@@ -678,4 +678,6 @@ ROLLBACK:
 
 The existing 12-milestone plan now records the Worker bundle qualification step as complete. Separate approval gates remain for upload, promotion and Android build, followed by live recovery and device acceptance.
 
+Keep the existing 12-milestone Master Plan. Smartphone and tablet physical acceptance is deferred. The next development focus, in order, is Smart Menu AI, Business AI, AI Accuracy & Intelligence, AI Performance & Reliability, and Final AI Qualification.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
