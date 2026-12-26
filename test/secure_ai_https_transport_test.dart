@@ -286,6 +286,41 @@ void main() {
     });
 
     test(
+      'Smart Menu post-dispatch 401 retains the original ticket for status only',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+        var authorized = false;
+        f.client.handle = (request) async {
+          final body = payload(request);
+          final action = body['action'] as String;
+          actions.add(action);
+          if (action == 'issue') return response(envelope('issued'));
+          expect(body['ticketId'], ticketId);
+          if (action == 'generate')
+            return response({'error': 'unauthenticated'}, status: 401);
+          expect(action, 'status');
+          expect(body.containsKey('resumeIssued'), isFalse);
+          if (!authorized)
+            return response({'error': 'unauthenticated'}, status: 401);
+          return response(envelope('completed', result: result()));
+        };
+        for (var i = 0; i < 2; i++) {
+          await expectLater(
+            f.transport.matchMenu(f.w, 'Omelette'),
+            throwsA(failure(code: 'unauthenticated', unknown: true)),
+          );
+          expect(f.transport.pendingMenuName(f.w), 'Omelette');
+        }
+        authorized = true;
+        final recovered = await f.transport.matchMenu(f.w, 'Omelette');
+        expect(recovered.ingredients.single.itemId, 'milk');
+        expect(f.transport.pendingMenuName(f.w), isNull);
+        expect(actions, ['issue', 'generate', 'status', 'status']);
+      },
+    );
+
+    test(
       'resumes only the same ticket after authenticated issued status',
       () async {
         final f = _Fixture(real: true);

@@ -25,33 +25,39 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     observeProvider,
     diagnose: realWorker ? (stage, category) => console.info({event: 'recipe-generation-failure', stage, category}) : undefined,
     getAccount: uid => bounded(() => getAccount(uid), accountTimeoutMs, 'account')});
-  const requireAccount = async auth => {
-      const reject = () => {
+  const requireAccount = async (auth, report) => {
+      const reject = category => {
+        report?.(category);
         throw new groq.SecureGroqError('unauthenticated');
       };
       if (typeof auth?.uid !== 'string' ||
           !/^[A-Za-z0-9_-]{1,128}$/.test(auth.uid) ||
           auth.token?.email_verified !== true ||
           !Number.isSafeInteger(auth.token?.auth_time) ||
-          auth.token.auth_time < 0) reject();
+          auth.token.auth_time < 0) reject('token-rejected');
 
+      const lookupFailed = Symbol();
       let user;
       try {
-        user = await bounded(
-          () => getAccount(auth.uid), accountTimeoutMs, 'account');
+        user = await bounded(async () => {
+          try { return await getAccount(auth.uid); }
+          catch (_) { return lookupFailed; }
+        }, accountTimeoutMs, 'account');
       } catch (_) {
-        reject();
+        reject('lookup-deadline');
       }
+      if (user === lookupFailed) reject('lookup-failed');
 
       if (!user || user.uid !== auth.uid ||
           user.disabled !== false ||
-          user.emailVerified !== true) reject();
+          user.emailVerified !== true) reject('account-rejected');
 
       if (user.tokensValidAfterTime != null) {
         const validAfter = Date.parse(user.tokensValidAfterTime);
         if (!Number.isFinite(validAfter) ||
-            auth.token.auth_time * 1000 < validAfter) reject();
+            auth.token.auth_time * 1000 < validAfter) reject('token-rejected');
       }
+      report?.('verified');
   };
   const smartMenu = realWorker ? groq.createSmartMenuLifecycle({
     quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount, observeProvider,

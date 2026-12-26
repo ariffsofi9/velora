@@ -76,7 +76,8 @@ class _Scope {
   bool busy = false, uncertain = false;
   final recoveryClock = Stopwatch();
   String? uncertainTicket;
-  ({String id, String name, SecureAiHttpsSession session})? pendingMenu;
+  ({String id, String name, SecureAiHttpsSession session, bool statusOnly})?
+  pendingMenu;
 }
 
 final _scopes = Expando<_Scope>('secure AI transport evidence');
@@ -236,7 +237,8 @@ class SecureAiHttpsTransport
           'action': action,
           'menuName': name,
           'ticketId': ?id,
-          if (action == 'status') 'resumeIssued': true,
+          if (action == 'status' && pending?.statusOnly != true)
+            'resumeIssued': true,
         },
         session,
         onDispatch: () {
@@ -263,13 +265,20 @@ class SecureAiHttpsTransport
         if (issued.length != 5 || issued['status'] != 'issued' || !_nonce(id)) {
           throw const FormatException();
         }
-        state.pendingMenu = (id: id as String, name: name, session: session);
+        state.pendingMenu = (
+          id: id as String,
+          name: name,
+          session: session,
+          statusOnly: false,
+        );
         raw = await request('generate', id: id);
       } else {
         // A fresh, authenticated status read can follow a temporary authority
         // suspension in the same session. The in-flight response stays fenced.
         raw = await request('status', id: pending.id);
-        if (raw.length == 4 && raw['status'] == 'issued') {
+        if (!pending.statusOnly &&
+            raw.length == 4 &&
+            raw['status'] == 'issued') {
           // Admission atomically grants dispatch to at most one caller.
           raw = await request('generate', id: pending.id);
         }
@@ -363,6 +372,18 @@ class SecureAiHttpsTransport
             ),
       );
     } on SecureAiHttpsException catch (error) {
+      if (generationDispatched && error.code == 'unauthenticated') {
+        final ticket = state.pendingMenu;
+        if (ticket != null) {
+          state.pendingMenu = (
+            id: ticket.id,
+            name: ticket.name,
+            session: ticket.session,
+            statusOnly: true,
+          );
+        }
+        throw _error(error.code, unknown: true);
+      }
       if (generationDispatched &&
           !error.outcomeUnknown &&
           error.code != 'already-exists' &&

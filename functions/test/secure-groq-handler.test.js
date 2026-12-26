@@ -3536,6 +3536,8 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   const {createSmartMenuLifecycle} = require('../src/secure-groq-handler');
   const f = fixture({workspaceAttemptQuota: true});
   let calls = 0;
+  let accountAllowed = true;
+  let rejectAfterCommit = true;
   let rejectRequest = false;
   let invalidContent;
   const events = [];
@@ -3544,7 +3546,13 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   let started;
   const providerStarted = new Promise(resolve => { started = resolve; });
   const providerRelease = new Promise(resolve => { release = resolve; });
-  const run = createSmartMenuLifecycle({quota: f.q, requireAccount: async () => {},
+  const run = createSmartMenuLifecycle({quota: f.q, requireAccount: async (_, report) => {
+      if (!accountAllowed || (report && rejectAfterCommit)) {
+        report?.('account-rejected');
+        throw new SecureGroqError('unauthenticated');
+      }
+      report?.('verified');
+    },
     readTrustedInventory: async () => items,
     observeProvider: event => events.push(event),
     getSecret: () => 'unit-test-secret-placeholder', transport: async () => {
@@ -3566,6 +3574,7 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   assert.equal((await call('status',{ticketId:issued.ticketId,resumeIssued:true})).status,'issued');
   assert.equal(calls,0);
   const inFlight = call('generate',{ticketId:issued.ticketId});
+  const delivery = assert.rejects(inFlight, code('unauthenticated'));
   await providerStarted;
   try {
     assert.equal((await call('status',{ticketId:issued.ticketId,resumeIssued:true})).status,'pending');
@@ -3573,7 +3582,16 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
   } finally {
     release();
   }
-  const generated = await inFlight;
+  await delivery;
+  assert.equal((await f.q.inspectDailyQuota({auth:f.auth('owner-a'),expected})).remaining,19);
+  accountAllowed = false;
+  await assert.rejects(call('status',{ticketId:issued.ticketId}), code('unauthenticated'));
+  accountAllowed = true;
+  rejectAfterCommit = false;
+  await assert.rejects(call('status',{ticketId:issued.ticketId}, 'owner-b'));
+  const generated = await call('status',{ticketId:issued.ticketId});
+  assert.ok(events.some(event => event.event === 'groq-account-check' &&
+    event.stage === 'post-commit' && event.outcome === 'account-rejected'));
   assert.equal(generated.status,'completed');
   assert.deepEqual(generated.result.ingredients, [{itemId:'item-1',quantity:1.001,unit:'kg'}]);
   assert.deepEqual(await call('status',{ticketId:issued.ticketId}),generated);

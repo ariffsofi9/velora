@@ -1999,7 +1999,7 @@ void main() {
             await advance('Menu preparation opened');
             expect(find.text('Maximum servings: 4'), findsOneWidget);
             await _evidence(tester, 'menu-preparation');
-            final cook = find.text('Cook Now');
+            final cook = find.text('Prepare');
             if (cook.evaluate().isEmpty) {
               await tester.scrollUntilVisible(
                 cook,
@@ -2010,7 +2010,7 @@ void main() {
             await tester.ensureVisible(cook);
             await tester.tap(cook);
             await advance('Cook Now review opened');
-            expect(find.text('Confirm & Cook'), findsOneWidget);
+            expect(find.text('Confirm & Prepare'), findsOneWidget);
             await _evidence(tester, 'cook-now-review');
             await closeModal();
             await closeModal();

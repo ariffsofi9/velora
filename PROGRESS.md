@@ -18603,3 +18603,107 @@ Compared serialized request envelopes against official Groq Reasoning, API Refer
 ### Controlled Groq compatibility repair
 
 Controlled Smart Menu attempt 1 at 2026-12-26T16:41:38.7143309Z returned HTTP 400 invalid_request_error with a response_format hint. Attempt 2 at 2026-12-26T16:45:23.3147748Z returned HTTP 200 with JsonValid and SmartMenuValid true. The only serialized difference was omission of response_format. The result demonstrates compatibility under the tested conditions. Groq's internal rejection mechanism remains unknown. The 42/42 targeted mock run verified schema, failure, quota and recovery behavior.
+
+### Groq compatibility production release
+
+Worker 75 (9696384f-2344-4981-a3d8-d8282741463c) serves 100% under deployment ccc5a841-25fe-468a-acf6-db204c4bcdf9. Source checkpoint is 05fcc665f7f1f79b1729d5480a0560eecef380c3 and module SHA256 is 11C9C41AC97319B1C5A7B77177520004ADBD37E27405F9F6D2DF4CD5922AD900. Runtime parity, Firestore Rules readbacks and route preflights passed. Smart Menu and Business AI V2 omit response_format and retain strict output validation. Targeted backend qualification remains 42/42. Live application qualification remains pending within milestone 6 of the existing 12-milestone Master Plan. Release evidence: C:\Users\23000\AppData\Local\Temp\VELORA-Groq-Production-Handoff-05fcc665\evidence\Deploy-20261227-005917-611.
+
+### Worker 75 Smart Menu delivery diagnosis
+
+Worker 75 request 7b98effbf6e73bec1a20aaf33bab09d1 dispatched at 01:03:27.452 MYT, received upstream HTTP 200 at 01:03:28.004, logged success commitment at 01:03:29.018 and returned 401 at 01:03:29.033. No correlated status-only event was observed in the queried window. APK 1.0.0+44 provenance and digest verified. Its Smart Menu service and transport match the synchronized source.
+
+### Smart Menu secure recovery and preparation terminology
+
+Added mocked coverage for commitment followed by account rejection, original ticket preservation, status-only recovery, authority denial, unchanged quota and phone/tablet terminology checks. Backend syntax and diff checks passed. Native formatter, analysis and runtime tests remain pending under the implementation-only boundary.
+
+<!-- VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
+
+## Smart Menu recovery and Prepare native qualification
+
+
+STATUS:
+- Smart Menu secure result recovery is implemented and
+  locally qualified.
+- Registered-menu Prepare terminology is implemented
+  and locally qualified.
+- Production recovery and Android physical acceptance
+  remain pending.
+- The existing 12-milestone Master Plan remains unchanged.
+
+MODIFY:
+- lib/services/secure_ai_https_transport.dart retains the
+  original ticket after a post-dispatch HTTP 401.
+- Recovery uses authenticated status-only lookup without
+  resumeIssued or another generation dispatch.
+- functions/https/ai-http.mjs and
+  functions/src/secure-groq-handler.js provide fixed,
+  privacy-safe final account-check outcome categories.
+
+REPLACE:
+- Registered-menu display terminology:
+  Menu Details, No menu photo, Prepare, Prepare Menu,
+  Ready to prepare, Confirm & Prepare and ingredient
+  quantity wording, including Malay equivalents.
+- Internal identifiers and shared recipe terminology
+  remain unchanged.
+
+ADD:
+- Regression coverage within existing test files.
+- No new repository files, dependencies or infrastructure.
+
+REMOVE / CANCEL:
+- No files, workflows or additional scope removed
+  or cancelled.
+
+MERGE:
+- Secure recovery and approved display terminology
+  refinements are consolidated in one release batch.
+
+KEEP / FULL LOCK:
+- Groq-only architecture and existing quota settlement.
+- Final account authorization and workspace isolation.
+- Existing Business AI recovery contract.
+- Inventory, Menu, Sales and SQLite recovery contracts.
+- Card sizing, typography, spacing, layouts, animations,
+  Light/Dark Mode and English/Malay behavior.
+- Previous baseline APK and production Worker 75.
+
+VERIFICATION:
+- Backend regression: 453 reported passes.
+- Smart Menu transport: 109 reported passes.
+- Preparation terminology and quantity: 61 reported passes.
+- Workspace Inventory: 261 reported passes.
+- Total: 884 reported test passes.
+- Static analysis and protected integrity passed.
+- Evidence is the supplied native terminal report.
+- These are local regression results, not proof of live
+  production recovery or physical Android acceptance.
+
+RISKS:
+- The precise original final account-check failure
+  remains unknown.
+- Recovery of the incident ticket discarded by the old
+  client remains unverified.
+- Smartphone and tablet text fit and physical behavior
+  remain pending acceptance.
+
+RELEASE CONTROL:
+- GitHub synchronization is authorized for this batch.
+- Production activation and APK build require separate
+  approval.
+- No Firebase mutation or live AI generation authorized.
+
+
+Progress:
+Local implementation and native regression qualification
+are completed for this scoped batch.
+Git synchronization is the current release preparation task.
+Live recovery and physical acceptance are not completed.
+
+ROLLBACK:
+- Implementation backup: C:\Users\23000\AppData\Local\Temp\VELORA-SmartMenu-Recovery-20261227-011201-215
+- Release preparation backup: C:\Users\23000\AppData\Local\Temp\VELORA-Consolidated-Release-20261227-012610-940
+- Restore only the relevant verified scope.
+- Never force-push or rewrite published history.
+
+<!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

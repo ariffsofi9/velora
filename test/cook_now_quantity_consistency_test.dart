@@ -1,6 +1,7 @@
 import 'package:velora/screens/suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:velora/logic/inventory_quantity_codec.dart';
 import 'package:velora/logic/recipe_stock_preview.dart';
 
@@ -299,6 +300,55 @@ void main() {
       ],
     };
 
+    for (final (locale, width) in [('en', 393.0), ('ms', 1024.0)]) {
+      testWidgets(
+        'registered menu preparation terminology fits $locale at $width',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = Size(width, 852);
+          addTearDown(tester.view.reset);
+          final inventory = ValueNotifier<Map<String, InventoryItem>?>(
+            stock(500),
+          );
+          final access = ValueNotifier(true);
+          addTearDown(inventory.dispose);
+          addTearDown(access.dispose);
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: Locale(locale),
+              supportedLocales: const [Locale('en'), Locale('ms')],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              home: WorkspaceRecipeDetails.menuPreparation(
+                registeredMenu: menu(null),
+                inventory: inventory,
+                access: access,
+                isCurrent: () => true,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final ms = locale == 'ms';
+          expect(
+            find.text(ms ? 'Butiran Menu' : 'Menu Details'),
+            findsOneWidget,
+          );
+          expect(
+            find.text(ms ? 'Tiada gambar menu' : 'No menu photo'),
+            findsOneWidget,
+          );
+          final prepare = find.text(ms ? 'Sediakan' : 'Prepare');
+          await tester.scrollUntilVisible(prepare, 150);
+          await tester.tap(prepare);
+          await tester.pumpAndSettle();
+          expect(
+            find.text(ms ? 'Sediakan Menu' : 'Prepare Menu'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
     testWidgets('registered photo follows stored catalog identity', (
       tester,
     ) async {
@@ -354,11 +404,11 @@ void main() {
       expect(asset(firstPath), findsNothing);
 
       await show(null);
-      expect(find.text('No recipe photo'), findsOneWidget);
+      expect(find.text('No menu photo'), findsOneWidget);
       expect(asset(secondPath), findsNothing);
 
       await show('unknown-catalog-photo');
-      expect(find.text('No recipe photo'), findsOneWidget);
+      expect(find.text('No menu photo'), findsOneWidget);
     });
 
     testWidgets('maximum servings follows live verified stock', (tester) async {
@@ -388,7 +438,7 @@ void main() {
       }
 
       capacity('Maximum servings: 1');
-      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Ready to prepare'), findsNothing);
 
       for (final entry in {
         400: 4,
@@ -409,7 +459,7 @@ void main() {
       await tester.pumpAndSettle();
 
       capacity('Maximum servings: Unverified');
-      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Ready to prepare'), findsNothing);
 
       access.value = false;
       await tester.pumpAndSettle();
@@ -438,25 +488,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final cook = find.text('Cook Now');
+      final cook = find.text('Prepare');
       await tester.scrollUntilVisible(cook, 200);
       await tester.tap(cook);
       await tester.pumpAndSettle();
 
       expect(find.text('5\u00d7'), findsOneWidget);
-      expect(find.text('Confirm & Cook'), findsOneWidget);
+      expect(find.text('Confirm & Prepare'), findsOneWidget);
 
       access.value = false;
       await tester.pumpAndSettle();
 
-      expect(find.text('Confirm & Cook'), findsNothing);
+      expect(find.text('Confirm & Prepare'), findsNothing);
       expect(inventory.value!['flour']!.quantity, 500);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
 
-      expect(find.text('Confirm & Cook'), findsNothing);
+      expect(find.text('Confirm & Prepare'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -513,7 +563,7 @@ void main() {
 
       await openMenu(tester, inventory);
 
-      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Ready to prepare'), findsNothing);
       expect(find.text('Check ingredients'), findsOneWidget);
       expect(inventory.value!['flour']!.quantity, 100);
     });
@@ -523,7 +573,7 @@ void main() {
 
       await openMenu(tester, inventory);
 
-      expect(find.text('Ready to make'), findsOneWidget);
+      expect(find.text('Ready to prepare'), findsOneWidget);
       expect(find.text('Check ingredients'), findsNothing);
       expect(inventory.value!['flour']!.quantity, 500);
     });
@@ -535,19 +585,19 @@ void main() {
 
       await openMenu(tester, inventory);
 
-      expect(find.text('Ready to make'), findsOneWidget);
+      expect(find.text('Ready to prepare'), findsOneWidget);
 
       inventory.value = stock(100);
       await tester.pumpAndSettle();
 
-      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Ready to prepare'), findsNothing);
       expect(find.text('Check ingredients'), findsOneWidget);
       expect(inventory.value!['flour']!.quantity, 100);
 
       inventory.value = stock(500);
       await tester.pumpAndSettle();
 
-      expect(find.text('Ready to make'), findsOneWidget);
+      expect(find.text('Ready to prepare'), findsOneWidget);
       expect(inventory.value!['flour']!.quantity, 500);
     });
 
@@ -556,18 +606,18 @@ void main() {
 
       await openMenu(tester, inventory);
 
-      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Ready to prepare'), findsNothing);
       expect(inventory.value, isNull);
 
       inventory.value = stock(500);
       await tester.pumpAndSettle();
 
-      expect(find.text('Ready to make'), findsOneWidget);
+      expect(find.text('Ready to prepare'), findsOneWidget);
 
       inventory.value = null;
       await tester.pumpAndSettle();
 
-      expect(find.text('Ready to make'), findsNothing);
+      expect(find.text('Ready to prepare'), findsNothing);
       expect(inventory.value, isNull);
     });
   });
@@ -703,7 +753,7 @@ void main() {
       );
       await tester.pumpWidget(MaterialApp(home: details));
       await tester.pumpAndSettle();
-      final cook = find.text('Cook Now');
+      final cook = find.text('Prepare');
       await tester.scrollUntilVisible(cook, 200);
       await tester.tap(cook);
       await tester.pumpAndSettle();

@@ -2497,7 +2497,9 @@ function createSmartMenuLifecycle({
     });
     observe?.('groq-success-committed');
 
-    await requireAccount(bound.auth);
+    await requireAccount(bound.auth, outcome => observe?.('groq-account-check', {
+      stage: 'post-commit', outcome,
+    }));
 
     if (settled?.schemaVersion !== input.resultVersion ||
         settled?.cafeId !== bound.expected.expectedCafeId ||

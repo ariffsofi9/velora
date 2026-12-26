@@ -377,12 +377,15 @@ void main() {
 
           await tester.pumpAndSettle();
 
-          final cook = find.text('Cook Now');
+          final cook = find.text('Prepare');
           await tester.scrollUntilVisible(cook, 200);
           await tester.tap(cook);
           await tester.pumpAndSettle();
 
-          final confirm = find.widgetWithText(FilledButton, 'Confirm & Cook');
+          final confirm = find.widgetWithText(
+            FilledButton,
+            'Confirm & Prepare',
+          );
 
           expect(confirm, findsOneWidget);
 

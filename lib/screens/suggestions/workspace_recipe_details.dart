@@ -187,7 +187,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
             ),
             const SizedBox(height: 8),
             Text(
-              ms ? 'Tiada gambar resipi' : 'No recipe photo',
+              widget._menu != null
+                  ? (ms ? 'Tiada gambar menu' : 'No menu photo')
+                  : (ms ? 'Tiada gambar resipi' : 'No recipe photo'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
@@ -970,7 +972,13 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                   children: [
                                     Expanded(
                                       child: Text(
-                                        ms ? 'Masak Sekarang' : 'Cook Now',
+                                        widget._menu != null
+                                            ? (ms
+                                                  ? 'Sediakan Menu'
+                                                  : 'Prepare Menu')
+                                            : (ms
+                                                  ? 'Masak Sekarang'
+                                                  : 'Cook Now'),
                                         style: theme.textTheme.titleMedium
                                             ?.copyWith(
                                               fontSize: 16,
@@ -1026,7 +1034,11 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                     ],
                                   ),
                                   Text(
-                                    ms
+                                    widget._menu != null
+                                        ? (ms
+                                              ? '1× menggunakan kuantiti asal bahan.'
+                                              : '1× uses the original ingredient quantities.')
+                                        : ms
                                         ? '1× menggunakan kuantiti asal resipi.'
                                         : '1× uses the original recipe quantities.',
                                     style: small?.copyWith(
@@ -1177,6 +1189,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                   ? (ms ? 'Menyemak…' : 'Checking…')
                                   : uncertain
                                   ? (ms ? 'Semak status' : 'Check status')
+                                  : widget._menu != null
+                                  ? (ms
+                                        ? 'Sahkan & Sediakan'
+                                        : 'Confirm & Prepare')
                                   : (ms
                                         ? 'Sahkan dan Masak'
                                         : 'Confirm & Cook'),
@@ -1265,7 +1281,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
         return Scaffold(
           appBar: AppBar(
             title: Text(
-              ms ? 'Butiran Resipi' : 'Recipe Details',
+              widget._menu != null
+                  ? (ms ? 'Butiran Menu' : 'Menu Details')
+                  : (ms ? 'Butiran Resipi' : 'Recipe Details'),
               style: theme.textTheme.titleMedium?.copyWith(
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
@@ -1338,7 +1356,13 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                               ? Icons.check_circle_outline
                               : Icons.info_outline,
                           text: ready
-                              ? (ms ? 'Sedia untuk dimasak' : 'Ready to make')
+                              ? (widget._menu != null
+                                    ? (ms
+                                          ? 'Sedia untuk disediakan'
+                                          : 'Ready to prepare')
+                                    : (ms
+                                          ? 'Sedia untuk dimasak'
+                                          : 'Ready to make'))
                               : widget.inventory.value == null
                               ? _label(RecipeAvailability.unknown, ms)
                               : (ms ? 'Semak bahan' : 'Check ingredients'),
@@ -1531,7 +1555,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                           ),
 
                           child: Text(
-                            ms ? 'Masak Sekarang' : 'Cook Now',
+                            widget._menu != null
+                                ? (ms ? 'Sediakan' : 'Prepare')
+                                : (ms ? 'Masak Sekarang' : 'Cook Now'),
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
