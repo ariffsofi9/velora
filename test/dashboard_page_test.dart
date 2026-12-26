@@ -89,7 +89,10 @@ void main() {
       );
       final ownerMonth = Completer<http.Response>();
       final routes = <(String, String)>[];
-      String? ownerMonthKey;
+      final now = DateTime.now();
+      final priorMonth = businessForecastPriorMonth(now);
+      final currentMonth = malaysiaBusinessDate(now).substring(0, 7);
+      final monthReads = <(String, String)>[];
       http.Response monthResponse(String cafeId, String month, int revenue) =>
           http.Response(
             jsonEncode({
@@ -128,8 +131,8 @@ void main() {
               if (request.url.path == '/business-insights/read') {
                 final month =
                     (jsonDecode(request.body) as Map)['month'] as String;
-                if (identical(owner, session)) {
-                  ownerMonthKey = month;
+                monthReads.add((session.cafeId, month));
+                if (identical(owner, session) && month == currentMonth) {
                   return ownerMonth.future;
                 }
                 return monthResponse(session.cafeId, month, 0);
@@ -179,20 +182,27 @@ void main() {
       expect(routes, [
         (owner.cafeId, '/workspace-menu/list'),
         (owner.cafeId, '/business-insights/read'),
+        if (priorMonth != null) (owner.cafeId, '/business-insights/read'),
       ]);
 
       await tester.pumpWidget(dashboard(staff, service(staff)));
       await tester.pumpAndSettle();
-      ownerMonth.complete(monthResponse(owner.cafeId, ownerMonthKey!, 99999));
+      ownerMonth.complete(monthResponse(owner.cafeId, currentMonth, 99999));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('RM 0.00'), 200);
       expect(find.text('RM 999.99'), findsNothing);
       expect(find.text('Unable to load performance.'), findsNothing);
-      expect(routes.sublist(2), [
+      expect(routes.where((route) => route.$1 == staff.cafeId), [
         (staff.cafeId, '/workspace-menu/list'),
         (staff.cafeId, '/business-insights/read'),
+        if (priorMonth != null) (staff.cafeId, '/business-insights/read'),
       ]);
-      expect(routes, hasLength(4));
+      expect(monthReads, [
+        (owner.cafeId, currentMonth),
+        if (priorMonth != null) (owner.cafeId, priorMonth),
+        (staff.cafeId, currentMonth),
+        if (priorMonth != null) (staff.cafeId, priorMonth),
+      ]);
       expect(tester.takeException(), isNull);
     },
   );

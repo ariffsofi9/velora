@@ -18364,3 +18364,45 @@ Owner-reported V44B.3-FINAL run passed 51/52 Flutter tests, zero analysis issues
 The supplied V44B.3-FINAL-R1 evidence closes the 51/52 tablet failure. The pre-format fixture was restored after the failed run. The earlier lint attempt was rolled back and the final repair added two braces with formatting only. The R1 test-only repair measures the Material card and preview body instead of the 1024 logical pixel AlertDialog wrapper. The repaired Owner fixture passed 1/1 and the remainder passed 51/51, for 52/52 total. Six-file analysis had zero issues and formatting returned zero changes. Diff integrity, 987 protected hashes, 23 retained APK hashes, nine scoped backup copies and eight MD updates passed. V44B.2 remains 226/226. V44A through V44B.3 are locked locally. Physical Android and production verification remain pending.
 
 Latest verified R1 backup: C:/Users/23000/AppData/Local/Temp/VELORA-V44B3-Final-R1-20261226-124805-350. Final checkpoint documentation rollback: C:/Users/23000/AppData/Local/Temp/VELORA-V44-CheckpointDocs-20261226-125232-734. The 18-file V44B manifest excludes .wrangler/cache/cf.json. GitHub synchronization awaits approval.
+
+V45 confirmed early-month history and target-day integration gaps. Changed business_insights_service.dart, dashboard_page.dart and business_insights_page.dart. Added scope in ai_insights_scoped_test.dart, cook_now_quantity_consistency_test.dart and dashboard_page_test.dart. Existing model selection keeps the chronological 80/20 rolling one-step comparison. V45 fixtures compare fixed-origin seven-day estimates on 21 matching targets per pattern and emit V45_METRIC lines for MAE, RMSE and applicable MAPE. Results await PowerShell execution. No external data was imported. Verified scoped backup: C:/Users/23000/AppData/Local/Temp/VELORA-V45-20261226-130102-014.
+
+V45 initial qualification passed 156/157, with six-file format and zero analysis issues. Verified 14 backups, 982 protected hashes and 23 APKs before testing. Twelve metric lines remain in VELORA-V45-20261226-130102-014/flutter-v45.log. At origin 26, December 24 to 26 had zero quantity because the fixture clamped 45 minus twice the index at zero. Production correctly rejected those sale events. Earlier origins, dates, coverage and menu identity meet the fixture contract. V45-R1 changes only the decreasing series to 67 minus twice the index. Targeted verification and final post-test integrity are pending. Backup: C:/Users/23000/AppData/Local/Temp/VELORA-V45-R1-20261226-130733-950.
+
+## V45 final local qualification
+
+Initial Flutter qualification passed 156/157. The V45-R1 decreasing-demand fixture then passed its separate 1/1 targeted run. Combined evidence is 156 prior passes plus one targeted pass. No fresh full-suite run was performed. Scoped formatting and diff integrity passed, with zero analysis issues. Original backups verified 14/14, R1 backups 9/9, protected hashes 987/987 and retained APK hashes 23/23.
+
+The original decreasing series clamped quantities to zero and generated three zero-quantity sale events at the third origin. Production correctly rejected the snapshot. The test-only series now decreases from 67 to 1. Production validation, Moving Average, Linear Regression, cross-month forecasting, Malaysia business dates, Smart Prepare, Smart Restock and UI/UX remain locked. Naive Forecast remains a test-only baseline.
+
+### Synthetic evaluation
+
+Source: C:/Users/23000/AppData/Local/Temp/VELORA-V45-R1-20261226-130733-950/v45-evaluation-combined.txt. All 15 model-pattern rows are present. Each uses three chronological forecast origins, a seven-day horizon and 21 targets. Exact values below are as emitted in the combined log. The pooled table uses target-count-weighted MAE and MAPE for defined rows and the square root of target-count-weighted squared RMSE. All rows have defined MAPE. There are 105 targets per model, including overlapping targets from different origins.
+
+| Pattern | Model | Targets | MAE | RMSE | MAPE (%) |
+|---|---|---:|---:|---:|---:|
+| constant | naive | 21 | 0.000000 | 0.000000 | 0.000000 |
+| constant | moving-average | 21 | 0.000000 | 0.000000 | 0.000000 |
+| constant | linear-regression | 21 | 0.000000 | 0.000000 | 0.000000 |
+| increasing | naive | 21 | 10.000000 | 10.770330 | 17.329362 |
+| increasing | moving-average | 21 | 14.139426 | 14.627167 | 24.760188 |
+| increasing | linear-regression | 21 | 0.000000 | 0.000000 | 0.000000 |
+| fluctuating | naive | 21 | 5.333333 | 6.789347 | 45.102041 |
+| fluctuating | moving-average | 21 | 3.500483 | 4.269817 | 30.112056 |
+| fluctuating | linear-regression | 21 | 3.802958 | 4.495727 | 33.902730 |
+| sudden-change | naive | 21 | 4.285714 | 8.017837 | 17.142857 |
+| sudden-change | moving-average | 21 | 5.412810 | 8.269455 | 21.651240 |
+| sudden-change | linear-regression | 21 | 6.566545 | 8.684953 | 26.266178 |
+| decreasing | naive | 21 | 10.000000 | 10.770330 | 156.439284 |
+| decreasing | moving-average | 21 | 14.139426 | 14.627167 | 207.159991 |
+| decreasing | linear-regression | 21 | 0.000000 | 0.000000 | 0.000000 |
+
+| Model | Targets | MAE | RMSE | MAPE (%) |
+|---|---:|---:|---:|---:|
+| naive | 105 | 5.9238 | 8.2750 | 47.2027 |
+| moving-average | 105 | 7.4384 | 10.1442 | 56.7367 |
+| linear-regression | 105 | 2.0739 | 4.3736 | 12.0338 |
+
+These results describe synthetic fixtures only. External evaluation remains deferred pending suitable datasets, verified provenance and permitted use. The existing dataset collection pause remains in effect. This batch performed no LLM training or production validation.
+
+GitHub synchronization remains pending explicit approval. The approved 14-file manifest excludes the existing Wrangler cache edit. V46 Business Decision Intelligence follows synchronization.

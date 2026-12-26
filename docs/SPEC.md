@@ -377,3 +377,7 @@ Import UI qualification covers valid, invalid and oversized inputs, confirmation
 Tablet preview qualification checks the visible Material card within the viewport and the existing 560 logical pixel scroll body. The AlertDialog wrapper may occupy the viewport.
 
 V44A and V44B.1 through V44B.3 are locally qualified and locked under these limits and authority rules. Final automated widget qualification passed 52/52. Physical Android and production acceptance are separate.
+
+V45 uses up to two complete adjacent snapshots from the same workspace early in the current Malaysia business month. Missing sales dates stay unobserved. Current-day sales are excluded and valid full reversals are removed. Model selection retains rolling one-step chronological MAE and RMSE. Separate seven-day synthetic evaluation uses identical holdouts for both models and a test-only Naive baseline. MAPE is omitted for zero actuals. Tomorrow Prepare and Restock use day-keyed forecasts and stock eligibility for that target date.
+
+Synthetic decreases used as recorded sales must contain positive event quantities. V45-R1 preserves three chronological origins, seven-day horizons and 21 shared targets per model. The initial run passed 156/157, and the corrected positive decreasing series passed its targeted rerun. V45 is locally qualified and locked. Preserve the production models, validation and existing recommendation surfaces. External dataset evaluation requires suitable files, verified provenance and permitted use.

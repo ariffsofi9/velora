@@ -1681,6 +1681,14 @@ int? _demandDay(Object? value) {
   return parsed.millisecondsSinceEpoch ~/ 86400000;
 }
 
+/// The current month cannot contain fourteen completed calendar days yet.
+String? businessForecastPriorMonth(DateTime now) {
+  final date = DateTime.parse(malaysiaBusinessDate(now));
+  if (date.day > 14) return null;
+  final prior = DateTime.utc(date.year, date.month, 0);
+  return prior.toIso8601String().substring(0, 7);
+}
+
 String _demandDate(int day) => DateTime.fromMillisecondsSinceEpoch(
   day * 86400000,
   isUtc: true,
@@ -1771,40 +1779,61 @@ _DemandEvaluation? _evaluateDemand(
   );
 }
 
-/// Forecasts the next seven days from the selected current-month
-/// snapshot. Today's potentially unfinished sales are excluded.
+/// Forecasts the next seven days using complete current-month coverage and
+/// adjacent prior-month history early in the Malaysia business month.
 /// Missing days are not zero demand. Fully reversed events are removed.
 /// Invalid or incomplete event histories produce no forecasts.
 List<BusinessDemandForecast> businessDemandForecasts(
   BusinessJson data, {
   DateTime? now,
+  BusinessJson? previousMonth,
 }) {
   try {
-    final todayText = malaysiaBusinessDate(now ?? DateTime.now());
+    final instant = now ?? DateTime.now();
+    final todayText = malaysiaBusinessDate(instant);
     final today = _demandDay(todayText);
 
     if (today == null || data['month'] != todayText.substring(0, 7)) {
       return const [];
     }
 
-    final coverage = businessObject(data['coverage']);
-
-    if (coverage['salesComplete'] != true) {
-      return const [];
+    final priorKey = businessForecastPriorMonth(instant);
+    final snapshots = [data];
+    if (priorKey != null && previousMonth != null) {
+      final cafeId = data['cafeId'];
+      if (cafeId is! String ||
+          cafeId.isEmpty ||
+          previousMonth['cafeId'] != cafeId ||
+          previousMonth['month'] != priorKey) {
+        return const [];
+      }
+      snapshots.add(previousMonth);
     }
 
-    final raw = data['salesHistory'];
-
-    if (raw is! List || raw.length > 120) {
-      return const [];
+    final events = <BusinessJson>[];
+    for (final snapshot in snapshots) {
+      final coverage = businessObject(snapshot['coverage']);
+      final raw = snapshot['salesHistory'];
+      if (coverage['salesComplete'] != true ||
+          raw is! List ||
+          raw.length > 120) {
+        return const [];
+      }
+      for (final value in raw) {
+        final event = businessObject(value);
+        final date = event['businessDate'];
+        if (date is! String || !date.startsWith('${snapshot['month']}-')) {
+          return const [];
+        }
+        events.add(event);
+      }
     }
 
     final sales = <String, BusinessJson>{};
     final reversals = <BusinessJson>[];
     final seen = <String>{};
 
-    for (final value in raw) {
-      final event = businessObject(value);
+    for (final event in events) {
       final id = event['eventId'];
       final menu = event['menuId'];
       final name = event['menuName'];
@@ -1824,7 +1853,6 @@ List<BusinessDemandForecast> businessDemandForecasts(
           name.length > 120 ||
           date is! String ||
           day == null ||
-          !date.startsWith('${data['month']}-') ||
           day > today ||
           quantity is! int ||
           quantity == 0 ||
@@ -1867,7 +1895,7 @@ List<BusinessDemandForecast> businessDemandForecasts(
 
     final grouped = <String, Map<int, double>>{};
     final names = <String, String>{};
-    final latestDates = <String, int>{};
+    final latestEvents = <String, ({int day, String id})>{};
 
     for (final entry in sales.entries) {
       if (reversed.contains(entry.key)) continue;
@@ -1885,8 +1913,11 @@ List<BusinessDemandForecast> businessDemandForecasts(
       final days = grouped.putIfAbsent(menuId, () => {});
       days[day] = (days[day] ?? 0) + quantity;
 
-      if (!latestDates.containsKey(menuId) || day >= latestDates[menuId]!) {
-        latestDates[menuId] = day;
+      final latest = latestEvents[menuId];
+      if (latest == null ||
+          day > latest.day ||
+          (day == latest.day && entry.key.compareTo(latest.id) > 0)) {
+        latestEvents[menuId] = (day: day, id: entry.key);
         names[menuId] = name;
       }
     }

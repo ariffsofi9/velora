@@ -223,7 +223,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _businessMonth = malaysiaBusinessDate(DateTime.now()).substring(0, 7);
     _month = service?.readMonth(_businessMonth!);
     _previousMonth = null;
-    if (_lastSevenDays) _readPreviousMonth();
+    _readPreviousMonth();
     _restoreCache();
     // These reads may finish while verified inventory is still loading.
     unawaited(_menus?.then<void>((_) {}, onError: (Object _) {}));
@@ -235,9 +235,8 @@ class _DashboardPageState extends State<DashboardPage> {
   bool get _periodCrossesMonth => _today.day < 7;
 
   void _readPreviousMonth() {
-    if (!_periodCrossesMonth || _previousMonth != null) return;
-    final date = DateTime(_today.year, _today.month, 0);
-    final month = '${date.year}-${date.month.toString().padLeft(2, '0')}';
+    final month = businessForecastPriorMonth(DateTime.now());
+    if (month == null || _previousMonth != null) return;
     _previousMonth = _businessService?.readMonth(month);
     unawaited(_previousMonth?.then<void>((_) {}, onError: (Object _) {}));
   }
@@ -476,6 +475,11 @@ class _DashboardPageState extends State<DashboardPage> {
     SecureAiResult? cached,
   ) {
     final stock = {for (final item in items) item.id: item};
+    final now = DateTime.now();
+    final targetDate = DateTime.parse(
+      '${malaysiaBusinessDate(now)}T00:00:00Z',
+    ).add(const Duration(days: 1));
+    final target = targetDate.toIso8601String().substring(0, 10);
     final forecastByMenu = {
       for (final projection in forecasts) projection.menuId: projection,
     };
@@ -493,21 +497,22 @@ class _DashboardPageState extends State<DashboardPage> {
           menu['menuName'] as String,
           menu['ingredientRequirements'] as List,
         );
+        final projection = forecastByMenu[menu['menuId']];
+        final demand = projection?.daily[target];
+        if (projection != null &&
+            (demand == null || !demand.isFinite || demand <= 0)) {
+          continue;
+        }
+        final stockDate = projection == null ? now : targetDate;
         if (recipeStockOutPlan(
               recipe,
               stock,
-              DateTime.now(),
+              stockDate,
               menu['servingYield'] as int,
             ) !=
             null) {
-          final capacity = recipeServingCapacity(recipe, stock, DateTime.now());
+          final capacity = recipeServingCapacity(recipe, stock, stockDate);
           if (capacity == null) continue;
-          final forecast =
-              forecastByMenu[menu['menuId']]?.daily.values.firstOrNull;
-          if (forecast != null && (!forecast.isFinite || forecast < 0)) {
-            continue;
-          }
-          if (forecast == 0) continue;
           preparationCapacity = capacity;
           prepare = menu;
           break;
@@ -516,8 +521,7 @@ class _DashboardPageState extends State<DashboardPage> {
         // Older menu records can be unsuitable for preparation.
       }
     }
-    final tomorrow =
-        forecastByMenu[prepare?['menuId']]?.daily.values.firstOrNull;
+    final tomorrow = forecastByMenu[prepare?['menuId']]?.daily[target];
     final preparation = recommendedPreparationServings(
       tomorrow?.toDouble(),
       preparationCapacity,
@@ -539,7 +543,7 @@ class _DashboardPageState extends State<DashboardPage> {
         final menu = menuById[forecast.menuId];
         if (menu == null) continue;
 
-        final demand = forecast.daily.values.firstOrNull;
+        final demand = forecast.daily[target];
 
         if (demand == null ||
             !demand.isFinite ||
@@ -568,11 +572,7 @@ class _DashboardPageState extends State<DashboardPage> {
     }
 
     final predictedRestock = validRestockForecast
-        ? forecastRestockShortages(
-            restockPlans,
-            stock,
-            DateTime.now().add(const Duration(days: 1)),
-          )?.firstOrNull
+        ? forecastRestockShortages(restockPlans, stock, targetDate)?.firstOrNull
         : null;
 
     final restock =
@@ -1072,11 +1072,12 @@ class _DashboardPageState extends State<DashboardPage> {
                     key: ObjectKey(_cached),
                     future: _cached,
                     builder: (context, cached) {
-                      final forecasts =
-                          month.data == null
-                                ? <BusinessDemandForecast>[]
-                                : [...businessDemandForecasts(month.data!)]
-                            ..sort((a, b) => b.total.compareTo(a.total));
+                      final forecasts = month.data == null
+                          ? <BusinessDemandForecast>[]
+                          : businessDemandForecasts(
+                              month.data!,
+                              previousMonth: previous.data,
+                            );
                       return DashboardContent(
                         firstName:
                             user?.uid == widget.workspaceSession.uid &&

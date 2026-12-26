@@ -442,3 +442,9 @@ The extended UI fixture drives the existing CSV picker, HTTP transport and journ
 Flutter AlertDialog lays out an outer padded alignment wrapper at viewport width. The constrained Material card contains the 560 logical pixel preview body. The R1 fixture measures those inner surfaces and their viewport bounds.
 
 V44A and V44B.1 through V44B.3 are locked at the locally qualified contracts above. Widget qualification covers mocked receipt observation and makes no claim about live Worker or physical Android behavior.
+
+V45 reuses the existing authorized monthly Business Insights reader. During Malaysia business days 1 to 14, eligible previous-month sales can be combined with the current month. Validate workspace, exact month and complete coverage for both, and reject duplicate event IDs across the combined history. Dashboard reuses its prior-month read. Insights loads the prior snapshot separately from current sales presentation. Forecast-backed Prepare and Restock check stock for the forecast calendar date.
+
+V45-R1 corrects a fixture input. The third rolling origin contained three zero-quantity sale events, which production rejects before aggregation. The test series now declines from 67 to 1. Production eligibility and selection are unchanged.
+
+V45 and the test-only R1 correction are locally qualified and locked. Production Moving Average and Linear Regression and existing validation remain authoritative. The fixture-only Naive comparison does not participate in selection. Deployment and real-data evaluation remain outside this checkpoint.

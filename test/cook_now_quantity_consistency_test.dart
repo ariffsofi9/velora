@@ -222,6 +222,36 @@ void main() {
       expect(recommendedPreparationServings(0, 10), 0);
     });
 
+    test(
+      'V45 target-day expiry constrains prepare and restock consistently',
+      () {
+        final inventory = stock();
+        inventory['milk'] = item('milk', 2, 'L', expiry: now);
+        final tomorrow = DateTime.utc(2026, 12, 26);
+        final content = recipe();
+
+        expect(recipeStockOutPlan(content, inventory, now, 5), isNotNull);
+        expect(recipeStockOutPlan(content, inventory, tomorrow, 5), isNull);
+        expect(
+          recommendedPreparationServings(
+            4.2,
+            recipeServingCapacity(content, inventory, tomorrow),
+          ),
+          isNull,
+        );
+
+        final shortages = forecastRestockShortages(
+          [(recipe: content, demand: 4.2)],
+          inventory,
+          tomorrow,
+        )!;
+        expect(shortages.single.item.id, 'milk');
+        expect(shortages.single.requiredBase, 1000);
+        expect(shortages.single.shortageBase, 1000);
+        expect(inventory['milk']!.quantity, 2);
+      },
+    );
+
     test('planning does not modify stock or batch readiness', () {
       final inventory = stock();
       final content = recipe();

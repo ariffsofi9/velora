@@ -317,3 +317,5 @@ Open Inventory > Menu > Menu options > Preview CSV dataset. Qualified plans can 
 The existing mocked import fixture now exercises the English light smartphone and Malay dark tablet dialogs, including cancellation and saved imports. The 52/52 regression baseline precedes these additions. Run the extended suite before marking import UI qualified.
 
 V44A and V44B.1 through V44B.3 are locally qualified. Final Flutter verification passed 52/52 after the tablet fixture was corrected to measure the preview card and content. Android device and production acceptance remain pending.
+
+V45 is locally qualified. Early-month forecasts use eligible adjacent-month sales, and stock recommendations use the exact Malaysia forecast date. The initial run passed 156 of 157 tests. The repaired decreasing-demand fixture passed its targeted rerun. See PROGRESS.md for the synthetic evaluation. External data evaluation and GitHub synchronization remain pending.

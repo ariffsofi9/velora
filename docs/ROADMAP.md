@@ -245,7 +245,7 @@ where a conflict exists. Historical implementation records are retained.
 9. V43F Menu category and ingredient costing - LOCALLY VERIFIED.
 10. V43G selective Firebase cleanup and workspace preparation - PLANNED.
 11. V44A Dataset Preview and V44B.1 Registration Plan - LOCALLY VERIFIED. V44B.2 Execution and V44B.3 Import UI - LOCALLY VERIFIED AND LOCKED.
-12. V45 Predictive Demand - PLANNED.
+12. V45 Predictive Demand - LOCALLY QUALIFIED AND LOCKED.
 13. V46 Business Decision Intelligence - PLANNED.
 14. V47 Final AI Integration - PLANNED.
 15. Final security and production verification - PLANNED.
@@ -359,8 +359,8 @@ V44A deterministic CSV understanding, validation and read-only preview is locall
 | Locally verified and locked | V44B.1 Validated Dataset Import Plan |
 | Locally verified and locked | V44B.2 Dataset Import Execution |
 | Locally verified and locked | V44B.3 Owner confirmation and recovery UI |
-| Next | V45 Predictive Demand |
-| Pending | V46 Business Decision Intelligence |
+| Locally qualified and locked, GitHub synchronization pending | V45 Predictive Demand |
+| Next after V45 synchronization | V46 Business Decision Intelligence |
 | Pending | V47 Final AI Integration |
 | Pending | V47A LLM Dataset and Baseline Evaluation |
 | Conditional on evaluation and Groq compatibility | V47B Conditional LLM Fine-tuning |
@@ -373,4 +373,6 @@ Use Codex Light for implementation and pure PowerShell in VS Code Terminal for v
 
 V47A evaluates suitable existing Coffee Shop Sales, Restaurant Sales and Recipes datasets. Pause additional searches unless a material gap appears. Notebooks are methodology references. Licensing, cleaning and evaluation remain pending. V47B remains conditional before V43G.
 
-V44B.3-FINAL-R1 closed automated qualification at 52/52. V45 Predictive Demand is next. Physical Android acceptance and production verification remain separate. Defer APK builds until AI development and local qualification are complete.
+V44B.3-FINAL-R1 closed automated qualification at 52/52. V45 Predictive Demand is locally qualified. Physical Android acceptance and production verification remain separate. Defer APK builds until AI development and local qualification are complete.
+
+V45 local qualification combines the previous 156 passing tests and the targeted 1/1 specialist fixture rerun. V46 Business Decision Intelligence follows approved V45 synchronization. V47, V47A, conditional V47B, V43G, V48 and V49 retain their approved sequence.

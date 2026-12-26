@@ -34,6 +34,7 @@ class BusinessInsightsPage extends StatefulWidget {
 
 class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   BusinessJson? _data;
+  BusinessJson? _forecastPrior;
   late DateTime _month;
   final _initialSectionKey = GlobalKey();
   bool _positionedSection = false;
@@ -432,6 +433,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       _loading = true;
       _failed = false;
       _data = null;
+      _forecastPrior = null;
     });
 
     try {
@@ -456,6 +458,22 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
           final target = _initialSectionKey.currentContext;
           if (target != null) Scrollable.ensureVisible(target, alignment: .04);
         });
+      }
+      final now = DateTime.now();
+      final previous = businessForecastPriorMonth(now);
+      if (previous != null &&
+          month == malaysiaBusinessDate(now).substring(0, 7)) {
+        try {
+          final prior = await service.readMonth(previous);
+          if (mounted &&
+              request == _request &&
+              identical(service, widget.service)) {
+            service.requireCurrent();
+            setState(() => _forecastPrior = prior);
+          }
+        } catch (_) {
+          // Current-month analytics remain available when prior coverage fails.
+        }
       }
     } catch (_) {
       if (!mounted || request != _request) return;
@@ -825,7 +843,10 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       );
     }
 
-    final forecasts = businessDemandForecasts(data);
+    final forecasts = businessDemandForecasts(
+      data,
+      previousMonth: _forecastPrior,
+    );
 
     if (forecasts.isEmpty) {
       return _notice(

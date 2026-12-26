@@ -826,6 +826,89 @@ void _registerForecast02BTests() {
     'salesHistory': events,
   }, now: now);
 
+  group('V45 month boundary', () {
+    final instant = DateTime.utc(2027, 1, 1, 16);
+    final current = <String, Object?>{
+      'cafeId': 'cafe-a',
+      'month': '2027-01',
+      'coverage': {'salesComplete': true},
+      'salesHistory': [
+        {...sale(1, 10, id: 101), 'businessDate': '2027-01-01'},
+        {...sale(2, 900, id: 102), 'businessDate': '2027-01-02'},
+      ],
+    };
+    final prior = <String, Object?>{
+      'cafeId': 'cafe-a',
+      'month': '2026-12',
+      'coverage': {'salesComplete': true},
+      'salesHistory': series(
+        (_) => 10,
+        start: 17,
+        end: 31,
+      ).where((event) => event['businessDate'] != '2026-12-23').toList(),
+    };
+
+    test(
+      'joins December and January without filling a missing day or using today',
+      () {
+        expect(forecast02b.businessForecastPriorMonth(instant), '2026-12');
+        final result = forecast02b
+            .businessDemandForecasts(
+              current,
+              now: instant,
+              previousMonth: prior,
+            )
+            .single;
+        expect(result.observations, 15);
+        expect(result.daily.keys.first, '2027-01-03');
+        expect(result.daily.keys.last, '2027-01-09');
+        expect(result.daily.values, everyElement(10));
+      },
+    );
+
+    test(
+      'withholds forecast for mismatched workspace, month, coverage or duplicate IDs',
+      () {
+        for (final invalid in [
+          {...prior, 'cafeId': 'cafe-b'},
+          {...prior, 'month': '2026-11'},
+          {
+            ...prior,
+            'coverage': {'salesComplete': false},
+          },
+          {
+            ...prior,
+            'salesHistory': [
+              ...(prior['salesHistory'] as List),
+              sale(31, 10, id: 101),
+            ],
+          },
+        ]) {
+          expect(
+            forecast02b.businessDemandForecasts(
+              current,
+              now: instant,
+              previousMonth: invalid,
+            ),
+            isEmpty,
+          );
+        }
+      },
+    );
+
+    test(
+      'same-day name snapshots resolve consistently across input ordering',
+      () {
+        final events = [
+          ...series((_) => 10),
+          {...sale(24, 1, id: 110), 'menuName': 'Renamed'},
+        ];
+        expect(run(events).single.menuName, 'Renamed');
+        expect(run(events.reversed.toList()).single.menuName, 'Renamed');
+      },
+    );
+  });
+
   group('AI Batch 02B forecast regression', () {
     test('constant demand selects moving average', () {
       final result = run(series((_) => 10)).single;
@@ -997,7 +1080,7 @@ void _registerForecast03Tests() {
     return recent.reduce((a, b) => a + b) / recent.length;
   }
 
-  double regression(List<double> history) {
+  double regression(List<double> history, {int stepsAfterHistory = 0}) {
     final n = history.length;
     final meanX = (n - 1) / 2;
     final meanY = history.reduce((a, b) => a + b) / n;
@@ -1012,7 +1095,7 @@ void _registerForecast03Tests() {
     }
 
     final slope = numerator / denominator;
-    final prediction = meanY + slope * (n - meanX);
+    final prediction = meanY + slope * (n + stepsAfterHistory - meanX);
 
     return evaluation03_math.max(0.0, prediction);
   }
@@ -1069,6 +1152,107 @@ void _registerForecast03Tests() {
     'moving-average': average,
     'linear-regression': regression,
   };
+
+  group('V45 seven-day rolling-origin evaluation', () {
+    for (final entry in patterns.entries) {
+      test('seven-day holdout for ${entry.key}', () {
+        final values = [
+          // Keep recorded sales positive through the third origin and holdout.
+          if (entry.key == 'decreasing')
+            for (var i = 0; i < 34; i++) (67 - i * 2).toDouble()
+          else ...[
+            ...entry.value,
+            for (var i = 20; i < 34; i++)
+              switch (entry.key) {
+                'increasing' => (10 + i * 2).toDouble(),
+                'fluctuating' => entry.value[i % 5],
+                _ => entry.value.last,
+              },
+          ],
+        ];
+        final errors = <String, List<double>>{
+          for (final name in predictors.keys) name: [],
+        };
+        final actuals = <double>[];
+
+        for (final origin in [14, 20, 26]) {
+          final training = values.take(origin).toList();
+          final moving = [...training];
+          final expected = <String, List<double>>{
+            for (final name in predictors.keys) name: [],
+          };
+          // Production bridges the current day, then publishes tomorrow to +7.
+          for (var offset = 0; offset <= 7; offset++) {
+            final mean = average(moving);
+            moving.add(mean);
+            if (offset == 0) continue;
+            final actual = values[origin + offset];
+            actuals.add(actual);
+            for (final prediction in {
+              'naive': naive(training),
+              'moving-average': mean,
+              'linear-regression': regression(
+                training,
+                stepsAfterHistory: offset,
+              ),
+            }.entries) {
+              expected[prediction.key]!.add(prediction.value);
+              errors[prediction.key]!.add((actual - prediction.value).abs());
+            }
+          }
+          final production = forecast02b.businessDemandForecasts({
+            'month': '2026-12',
+            'coverage': {'salesComplete': true},
+            'salesHistory': [
+              for (var i = 0; i < training.length; i++)
+                <String, Object?>{
+                  'eventId': (i + 1).toRadixString(16).padLeft(64, '0'),
+                  'menuId': 'evaluation-menu',
+                  'menuName': 'Synthetic Menu',
+                  'businessDate':
+                      '2026-12-${(i + 1).toString().padLeft(2, '0')}',
+                  'quantity': training[i].toInt(),
+                  'revenueSen': training[i].toInt() * 100,
+                  'type': 'sale',
+                  'originalEventId': null,
+                },
+            ],
+          }, now: DateTime.utc(2026, 12, origin + 1)).single;
+          expect(production.observations, origin);
+          final selected = expected[production.model]!;
+          for (var i = 0; i < selected.length; i++) {
+            expect(
+              production.daily.values.elementAt(i),
+              closeTo(selected[i], .000001),
+            );
+          }
+        }
+
+        expect(actuals, hasLength(21));
+        for (final record in errors.entries) {
+          final values = record.value;
+          expect(values, hasLength(actuals.length));
+          final mae = values.reduce((a, b) => a + b) / values.length;
+          final rmse = evaluation03_math.sqrt(
+            values.map((e) => e * e).reduce((a, b) => a + b) / values.length,
+          );
+          final mape = actuals.any((value) => value == 0)
+              ? null
+              : 100 *
+                    List.generate(
+                      values.length,
+                      (i) => values[i] / actuals[i],
+                    ).reduce((a, b) => a + b) /
+                    values.length;
+          debugPrint(
+            'V45_METRIC|${entry.key}|${record.key}|21|'
+            '${mae.toStringAsFixed(6)}|${rmse.toStringAsFixed(6)}|'
+            '${mape?.toStringAsFixed(6) ?? "unavailable"}',
+          );
+        }
+      });
+    }
+  });
 
   group('AI Batch 03 baseline evaluation', () {
     for (final entry in patterns.entries) {
