@@ -723,4 +723,12 @@ Reuse DatasetPreview and DatasetImportCoordinator after bounded workbook decodin
 
 The Android CSV bridge and existing manifest, journal and Worker row/status contracts are unchanged. Header routing happens before the full parser validates the selected CSV. New XLSX parsing must bound archive expansion before decoding and reject unsafe OOXML constructs.
 
+The import manifest now carries a matched menu photoId only when present. Worker validation checks the existing catalog allowlist before admission. Existing receipt manifests retain their original shape.
+
+Excel Plus 2.29.4 decodes XLSX through Archive ZIP decoding. An independent bounded OOXML preflight must verify actual expanded bytes, canonical entry paths and relationship targets before the workbook decoder runs.
+
+The optional ingredient imageUrl uses the existing bundled reference namespace and a server allowlist generated from the catalog. The isolated OOXML prototype counts streamed expanded bytes before its structural XML checks.
+
+The Dart probe counts actual inflater output and repackages checked parts before Excel Plus decoding. It does not yet prove complete OOXML namespace, relationship or typed-cell validation for production.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

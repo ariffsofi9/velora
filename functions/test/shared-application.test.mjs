@@ -2355,6 +2355,40 @@ test('dataset import observes lost acknowledgement and preserves partial commits
   assert.equal((await f.status(ingredient, {expectedMembershipGeneration: 8})).status, 409);
 });
 
+test('dataset import validates and recovers bundled ingredient photos', async () => {
+  const f = datasetFixture(), row = 'ingredient:Milk';
+  const photo = 'https://velora.invalid/inventory-catalog/v1/chicken';
+  const invalid = structuredClone(f.manifest);
+  invalid.ingredients[0].imageUrl = 'https://example.test/image.png';
+  assert.equal((await f.status(row, {manifest: invalid})).status, 400);
+  f.manifest.ingredients[0].imageUrl = photo;
+  assert.equal((await f.status(row, undefined, {uid: 'staff'})).status, 403);
+  const receipt = await f.submit(row, (await f.status(row)).body);
+  assert.equal(receipt.status, 200);
+  const path = `cafes/cafe/inventory/${receipt.body.createdId}`;
+  assert.equal(f.fake.snapshot()[path].imageUrl, photo);
+  f.fake.replace(path, {...f.fake.snapshot()[path], imageUrl: ''});
+  assert.equal((await f.status(row)).body.createdId, receipt.body.createdId);
+  assert.equal(f.fake.snapshot()[path].imageUrl, '');
+});
+
+test('dataset import validates and persists catalog photo identity', async () => {
+  const f = datasetFixture();
+  const menu = 'menu:Latte';
+  f.manifest.menus[0].photoId = 'iced_latte';
+  const invalid = structuredClone(f.manifest);
+  invalid.menus[0].photoId = 'https://example.test/invalid';
+  assert.equal((await f.status(menu, {manifest: invalid})).status, 400);
+  const ingredient = 'ingredient:Milk';
+  assert.equal((await f.submit(ingredient, (await f.status(ingredient)).body)).status, 200);
+  const receipt = await f.submit(menu, (await f.status(menu)).body);
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.body.status, 'committed');
+  const saved = f.fake.snapshot()[`cafes/cafe/sales_events/menu_${receipt.body.createdId}`];
+  assert.equal(saved.photoId, 'iced_latte');
+  assert.equal((await f.status(menu)).body.createdId, receipt.body.createdId);
+});
+
 test('dataset import keeps purchase rates private and preserves ordinary menu routing', async () => {
   const f = datasetFixture(), row = 'ingredient:Milk';
   f.manifest.ingredients[0].purchaseCost = {amountSen: 700, quantity: '1', unit: 'L'};

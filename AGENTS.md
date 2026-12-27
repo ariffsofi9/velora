@@ -624,4 +624,12 @@ Unified Dataset Import/Export is at the contract approval gate. Preserve Owner-o
 
 Unified Dataset implementation is partial. CSV file selection uses one Owner entry and existing authenticated admission. Keep XLSX, incremental identities, historical extensions, custom categories and export gated until their contracts are qualified.
 
+Keep the verified CSV checkpoint and the existing receipt contract. Menu photo import may use only the existing catalog allowlist.
+
+Keep the locally qualified menu-photo checkpoint unpublished until explicitly approved. XLSX remains an isolated tooling experiment pending dependency and security approval.
+
+Ingredient photo import is implemented locally. Keep XLSX tooling isolated pending production dependency approval and full decoder qualification.
+
+XLSX qualification remains isolated. Production adoption requires approval and a hardened workbook and identity contract.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

@@ -584,4 +584,12 @@ Stage 5 live AI and comparative optimization are deferred. Unified Dataset Impor
 
 The unified CSV entry and Import History label are implemented locally. XLSX, Download Dataset, workspace categories, imported menu photo persistence and Moka Cafe data are pending. No production changes were made.
 
+The CSV checkpoint is synchronized. Automatic catalog menu photo import is implemented locally. XLSX, ZIP export, durable reconciliation, custom categories and the Moka workbook remain pending.
+
+The menu-photo checkpoint retains 6 backend and 13 Flutter passes, plus 59 earlier CSV passes. The isolated XLSX probe passed basic round trip and malformed byte rejection and demonstrated that formula cells require an explicit rejection gate.
+
+The ingredient-photo backend checks passed 7/7 including receipt recovery and Staff denial. The isolated structural preflight passed one partial workbook and rejected 12 invalid fixtures. Android release and full semantic workbook qualification remain pending.
+
+Preserve prior 7/7 backend, 13/13 Flutter and 59/59 CSV results. Isolated Dart accepted one partial structural fixture, rejected 12 structural negatives, and passed the four-sheet and bilingual semantic smoke tests.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

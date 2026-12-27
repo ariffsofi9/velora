@@ -628,4 +628,12 @@ Approve XLSX library or native adapter, durable source-key reconciliation and hi
 
 Establish bounded XLSX library compatibility and tests, durable source-key reconciliation and protected period extension. Qualify paginated Owner export including reversals, dynamic workspace display categories, and persisted catalog photo assignments. Then generate and validate MokaCafe_Dataset.xlsx and report 70 ingredient and 50 menu image coverage.
 
+Establish bounded XLSX decoding and build compatibility. Qualify durable identity, historical overlap extension and complete Owner export preserving reversals before generating the Moka workbook or reporting image coverage.
+
+Before adoption qualify the bounded preflight, Android build compatibility, typed cells and stable workbook identities. For ingredient photos, reuse exact catalog and unique reviewed alias resolution, validate supported catalog references in the Worker, and preserve existing records and receipt manifests.
+
+Approve production XLSX dependency only after Dart preflight parity, typed bilingual worksheet validation, Android compatibility and bounded batches with durable source and reversal identities. Keep complete Owner export, categories, final dropdown and Moka Cafe pending.
+
+Keep 500 sales rows provisional. Plan bounded batches under the encoded 64 KiB limit with stable source IDs, unchanged period reservation and original row receipts. Qualify overlap extension and reversal-preserving round trip before production.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

@@ -700,4 +700,12 @@ Keep the existing 12 milestones. Approve the workbook, identity, category and ex
 
 Keep the 12 milestones. Qualify workbook parsing before durable reconciliation and historical extension, then categories, export round trip, catalog integration and Moka Cafe validation. Full asset creation remains in Milestone 9. AI evaluation remains deferred.
 
+Preserve the 12 milestones. Qualify safe XLSX input and durable identity before export round-trip or synthetic Moka workbook generation. Full catalog assets remain in Milestone 9.
+
+The 12-milestone plan remains in effect. XLSX adoption, incremental identity, history extension, dynamic categories, complete Owner export and the Moka workbook remain pending. Live AI, comparative optimization and physical acceptance remain deferred.
+
+Preserve the 12 milestones. Finish Dart preflight parity and workbook semantics before durable identity, round-trip export and the Moka workbook. Live AI and physical acceptance remain deferred.
+
+Keep the 12 milestones. Complete workbook hardening, source identity and bounded historical admission before export and Moka workbook generation. AI evaluation, comparative optimization and physical acceptance remain deferred.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

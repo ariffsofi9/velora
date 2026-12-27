@@ -746,6 +746,50 @@ class DatasetRegistrationPlan {
   final List<DatasetMenuRegistration> newMenus;
   final List<({int row, BusinessJson payload})> historicalSales;
   final HistoricalImportPeriod? period;
+
+  Future<DatasetRegistrationPlan> withCatalogMenuPhotos(
+    Future<String?> Function(String, Iterable<String>) match, {
+    String? Function(String)? matchIngredient,
+  }) async {
+    final names = {
+      for (final ingredient in newIngredients)
+        ingredient.rowNumber: ingredient._configuration.name,
+    };
+    final menus = <DatasetMenuRegistration>[];
+    for (final menu in newMenus) {
+      final configuration = menu._configuration;
+      final photo =
+          configuration['photoId'] ??
+          await match(
+            configuration['menuName'] as String,
+            menu.ingredients.map(
+              (link) => link.existingItemId == null
+                  ? names[link.newIngredientRow]!
+                  : existingIngredients[link.existingItemId]!.name,
+            ),
+          );
+      menus.add(
+        DatasetMenuRegistration._(menu.rowNumber, {
+          ...configuration,
+          'photoId': photo,
+        }, menu.ingredients),
+      );
+    }
+    return DatasetRegistrationPlan._(
+      existingIngredients: existingIngredients,
+      newIngredients: [
+        for (final row in newIngredients)
+          DatasetIngredientRegistration._(
+            row.rowNumber,
+            row._configuration,
+            photoReference: matchIngredient?.call(row._configuration.name),
+          ),
+      ],
+      newMenus: menus,
+      historicalSales: historicalSales,
+      period: period,
+    );
+  }
 }
 
 typedef DatasetExistingIngredient = ({String itemId, String name, String unit});
@@ -757,7 +801,13 @@ typedef DatasetIngredientLink = ({
 });
 
 class DatasetIngredientRegistration {
-  const DatasetIngredientRegistration._(this.rowNumber, this._configuration);
+  const DatasetIngredientRegistration._(
+    this.rowNumber,
+    this._configuration, {
+    this.photoReference,
+  });
+
+  final String? photoReference;
 
   /// Stable local dependency reference within this plan.
   final int rowNumber;
@@ -931,6 +981,7 @@ class _DatasetImportSnapshot {
           config.expiryDate,
         ),
         'purchaseCost': ?config.purchaseCost,
+        'imageUrl': ?ingredient.photoReference,
       });
       rows.add((
         key: 'ingredient:${config.name}',
@@ -940,8 +991,8 @@ class _DatasetImportSnapshot {
     }
     for (final menu in plan.newMenus) {
       final configuration = Map<String, Object?>.of(menu._configuration)
-        ..remove('photoId')
         ..remove('savedRecipeId');
+      if (configuration['photoId'] == null) configuration.remove('photoId');
       menus.add({
         ...configuration,
         'ingredientRequirements': [

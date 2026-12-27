@@ -722,4 +722,12 @@ Proposed workbook joins use stable ingredient and menu source IDs and per-servin
 
 Proposed XLSX limits are 1 MiB compressed, 8 MiB total expanded, 128 ZIP entries, four supported worksheets, 500 data rows per sheet, 24 columns and 4096 characters per cell. Retain the current 256 KiB CSV preview and 64 KiB Worker envelope. Reject formulas, external relationships, unsafe paths and unsupported structures before decoding.
 
+Use the existing catalog matcher for newly imported menus and preserve existing assignments. Reject invalid photo references and keep the no-photo fallback.
+
+Keep the proposed 1 MiB compressed, 8 MiB expanded, 128 entries, four sheets, 500 data rows per sheet, 24 columns and 4096 characters per cell as provisional caps. Reject formulas, external relationships, macros, unsafe paths and unsupported structure before decoding. Keep 256 KiB CSV and 64 KiB Worker request limits.
+
+Keep 1 MiB compressed, 8 MiB expanded, 128 entries, four worksheets, 500 rows per sheet, 24 columns and 4096 characters per cell as candidate limits. A 90-day sales cohort must be partitioned when row or 64 KiB request bounds would be exceeded. Preserve the reservation guard.
+
+Use workspace-scoped source identity keyed by namespace, kind and external ID. Compare immutable normalized import fingerprints, not current operational stock. ADD absent keys, SKIP identical, REVIEW changed, CONFLICT ambiguous, and KEEP omitted records.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

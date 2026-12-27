@@ -591,4 +591,12 @@ Proposed Dataset management actions are Import Dataset, Download Dataset and Imp
 
 Use Import Dataset for supported CSV files. The app detects historical sales from the source transaction header and retains the existing source and period confirmation. Import History opens saved import recovery. Workbook import and Download Dataset remain pending.
 
+New imported menus can receive a matching bundled catalog photo. Unmatched menus retain the existing placeholder. Workbook import and Download Dataset remain pending.
+
+CSV remains the supported import format. The four-sheet XLSX round trip succeeded in a temporary Dart project; workbook import and export are not enabled in the app.
+
+New CSV ingredients can receive a bundled catalog photo. Existing records retain their photo. XLSX import and Download Dataset remain pending.
+
+The isolated Dart probe checked bounded XLSX decoding and basic bilingual worksheet semantics. Production import remains the qualified CSV workflow.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

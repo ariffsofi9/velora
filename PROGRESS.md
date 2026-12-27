@@ -18734,4 +18734,12 @@ The current import limits include 256 KiB CSV preview and 64 KiB encoded request
 
 Safe subset of the approved scope: merge CSV launch choices and replace the saved-import label with Import History. Existing Active/Inactive and menu receipt operations remain available. The Worker still requires exact reserved sales-period bounds. Client import strips menu photoId from the manifest. Both contracts need separate implementation and validation before changing persisted behavior. Scoped analysis passed. The affected Flutter suites passed 59/59, including new English and Malay historical-header routing coverage. The Owner widget was rerun after final messaging changes.
 
+Excel Plus 2.29.4 declares Dart ^3.11.4 and requires archive ^4.5.1, web ^1.1.1, xml ^7.0.1 and csv_plus ^1.2.0. Local Dart 3.11.5 meets the minimum. No dependency or SDK constraint changed. The six targeted backend dataset-import tests passed.
+
+Isolated Excel Plus 2.29.4 resolution succeeded on Dart 3.11.5 and added four packages in the temporary lockfile. Its Dart ^3.11.4 constraint exceeds the declared 3.9 floor. No dependency or SDK constraint changed in the repository.
+
+Ingredient photo imports reuse deterministic English/Malay names and unique aliases from the existing catalog. The structural prototype is external Python evidence only. Excel Plus 2.29.4 still requires Dart ^3.11.4. Production dependencies and SDK constraints remain unchanged.
+
+The isolated capacity probe decoded 1120 synthetic data rows and 24813 compressed bytes in 223 ms with 345251840 bytes whole-process peak RSS on Windows Dart JIT. These measurements do not establish Android memory limits. A 500-sale long-identifier test encoded to 161617 bytes; 201 rows fit at 65339 bytes, while 202 reached 65661 bytes. Isolated Android Gradle 8.14 release assembled in 3m 5s with AGP 8.11.1, Kotlin 2.2.20 and zero scoped analyzer issues.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

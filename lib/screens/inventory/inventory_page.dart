@@ -2195,7 +2195,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       Map<int, String> blockers = const {};
       var oversized = false;
       try {
-        plan = preview.registrationPlan();
+        plan = await preview.registrationPlan().withCatalogMenuPhotos(
+          DiscoverRecipePhotoCatalog.matchMenuPhoto,
+          matchIngredient: catalog?.photoForName,
+        );
+        if (!mounted || !current()) return;
         if (coordinator != null &&
             (plan.newIngredients.isNotEmpty ||
                 plan.newMenus.isNotEmpty ||

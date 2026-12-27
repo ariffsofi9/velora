@@ -1,4 +1,8 @@
 import {createHash} from 'node:crypto';
+import ingredientCatalog from '../../assets/inventory_catalog/items.json' with {type: 'json'};
+
+const ingredientPhotoReferences = new Set(ingredientCatalog.filter(item => item.photo === true)
+  .map(item => `https://velora.invalid/inventory-catalog/v1/${item.id}`));
 import sales from '../src/sales.js';
 import inventoryCreate from '../src/inventory-create.js';
 import inventoryStock from '../src/inventory-stock.js';
@@ -55,7 +59,8 @@ function validatedImport(manifest) {
 
   const names = new Map();
   const rows = ingredients.map(raw => {
-    exactFields(raw, ['name', 'category', 'quantity', 'unit', 'expiryDate'], ['purchaseCost']);
+    exactFields(raw, ['name', 'category', 'quantity', 'unit', 'expiryDate'], ['purchaseCost', 'imageUrl']);
+    if (Object.hasOwn(raw, 'imageUrl') && !ingredientPhotoReferences.has(raw.imageUrl)) importError();
     const {idempotencyKey, expiryDate, purchaseCost, ...config} = inventoryCreate.validateInput({
       ...raw, idempotencyKey: validationKey,
     });
@@ -69,7 +74,8 @@ function validatedImport(manifest) {
   const menuNames = new Set();
   for (const raw of menus) {
     exactFields(raw, ['menuName', 'servingYield', 'sellingPriceSen', 'sellingPriceBasis',
-      'categoryId', 'ingredientRequirements']);
+      'categoryId', 'ingredientRequirements'], ['photoId']);
+    if (Object.hasOwn(raw, 'photoId') && !photoIds.has(raw.photoId)) importError();
     if (raw.sellingPriceBasis !== 'per_serving' || !Array.isArray(raw.ingredientRequirements) ||
         raw.ingredientRequirements.length < 1 || raw.ingredientRequirements.length > 10) importError();
     const links = raw.ingredientRequirements.map((link, index) => {
