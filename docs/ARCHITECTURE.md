@@ -1189,3 +1189,41 @@ Previous Git baseline: 4c13055955f854740d7383390c035baf014fe839
 Evidence and backup: C:\Users\23000\AppData\Local\Temp\VELORA-Unified-Dataset-Production-20261228-023629-715
 
 FULL LOCK all unrelated UI/UX and functionality.
+
+### AI Baseline and Comparative Evaluation - current
+
+The frozen source configuration uses Groq openai/gpt-oss-20b for Smart Menu and Business AI, temperature 0.2, low reasoning effort, excluded reasoning output, a 1,024 completion-token limit and strict parsed-output validation. Preserve the fixed 24-hour workspace limit of 20 committed successes and separate Malaysia-day provider attempt controls. Cache and original-receipt outcomes receive distinct evidence classifications.
+
+### Android Insights availability repair
+
+HomePage composes the shared Business Insights service only when the release enables VELORA_BUSINESS_INSIGHTS_ENABLED and the existing REAL origin, Firebase project and workspace authority checks pass. That service also supports Workspace Menu and Dataset. Release checks should inspect the actual AOT route content for each ABI in addition to package and signer metadata.
+
+## Insights Packaging Repair - Owner Acceptance
+
+Checkpoint: 2026-12-28 03:21:26 +08:00
+
+- STATUS: Packaging repair locally qualified and focused smartphone acceptance approved by Owner.
+- ROOT CAUSE: Previous APK omitted compiled Insights, Menu and Dataset routes, as reported by the packaging diagnosis.
+- REPLACE: Previous Downloads APK with the accepted rebuilt candidate.
+- KEEP: Identical application source, dependencies, approved UI/UX and functionality.
+- ADD: Owner-confirmed six focused Android acceptance checks.
+- VERIFIED: Insights availability, Business Insights, Sales Forecast, Business AI entry point, Menu availability and Dataset entry points.
+- QUALIFICATION: Two focused Flutter tests and three Worker Insights checks previously passed; 989 protected hashes previously matched.
+- APK: C:\Users\23000\Downloads\Velora 1.0.apk
+- PACKAGE: com.example.velora
+- VERSION: 1.0.0+45
+- SHA256: 604FEDFB59180D592F27A926C068BE3B58161ECE9B46EDE7C1C17A77DD2DA301
+- SIGNER SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+- SIGNING: Existing Android Debug signing identity; final production signing review remains pending.
+- BACKEND: Worker 36020fdc-1f2d-4a20-a72f-957daba75c23 unchanged by this repair.
+- FIREBASE: No data mutation.
+- REMOVE / CANCEL / MERGE: None.
+- LOCK: Accepted packaging repair and all unrelated UI/UX and functionality.
+- DEFER: Final tablet acceptance, complete Dataset live acceptance, live AI baseline and comparative evaluation.
+- AI: Milestone 06 remains pending live qualification; Milestone 07 remains gated on valid baseline evidence.
+- NEXT: Outstanding Milestones 06 and 07 before Milestone 09.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-Acceptance-20261228-032124-689
+
+Focused acceptance does not establish measured AI accuracy,
+live Dataset round-trip qualification or final system acceptance.
+No additional regression, deployment or APK rebuild was performed.
