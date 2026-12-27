@@ -604,4 +604,6 @@ Use synchronized checkpoint `27a5c0806ffd3730c0d966615dd6e67025554d50` for the q
 
 The Android recovery release uses canonical version `1.0.0+45` and matching isolated Flutter Android properties. Smartphone and tablet physical acceptance is deferred. Preserve the existing milestone structure.
 
+AI Stage 1 is locally qualified within scoped offline evidence. Preserve the frozen Smart Menu prompt, provider configuration and recorded baseline. Controlled live SM01 requires separate Owner approval and reconciled provider-attempt and quota evidence.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

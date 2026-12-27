@@ -702,4 +702,6 @@ For the qualified release candidate, authenticated status-only recovery uses the
 
 Required release artifact metadata is `com.example.velora` version `1.0.0+45`, built with the existing production endpoint configuration and signer. Technical artifact checks and physical acceptance are separate. The latter is deferred.
 
+Smart Menu stores requirements per serving. The configured batch yield scales requirements for readiness and preparation. Insufficient inventory does not shrink the required amounts. Missing or ambiguous identities remain subject to Owner review. The authored Chicken Toast fixture checks 2 pcs bread, 100 g chicken and 20 g lettuce per serving with mocked output.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

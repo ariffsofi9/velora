@@ -680,4 +680,6 @@ The existing 12-milestone plan now records the Worker bundle qualification step 
 
 Keep the existing 12-milestone Master Plan. Smartphone and tablet physical acceptance is deferred. The next development focus, in order, is Smart Menu AI, Business AI, AI Accuracy & Intelligence, AI Performance & Reliability, and Final AI Qualification.
 
+AI Stage 1 adds offline Smart Menu qualification within the existing 12-milestone Master Plan. AI Baseline Evaluation remains separate from AI Optimization & Comparative Evaluation. Preserve the original baseline, optional weight fine-tuning as a separate decision, and deferred dataset import, image catalog and physical acceptance work.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

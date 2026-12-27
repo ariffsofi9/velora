@@ -3521,6 +3521,40 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     }
   });
 
+  test('Smart Menu SM01 authored Chicken Toast keeps exact per-serving requirements', async () => {
+    // Authored New Cafe evaluation case. The provider response is a fixture,
+    // and the inventory quantities are the pinned evaluation snapshot.
+    const inventory = [
+      {...stock('bread', 'Bread Slices', 'pcs'), quantity: 4},
+      {...stock('chicken', 'Chicken Breast', 'g'), quantity: 180},
+      {...stock('lettuce', 'Lettuce Leaves', 'g'), quantity: 100},
+    ];
+    const authored = {ingredients: [
+      {name: 'Bread Slices', quantity: 2, unit: 'pcs'},
+      {name: 'Chicken Breast', quantity: 100, unit: 'g'},
+      {name: 'Lettuce Leaves', quantity: 20, unit: 'g'},
+    ]};
+    const result = await smart.requestGroqSmartMenu({
+      context: smart.smartMenuContext({cafeId: 'a', menuName: 'Chicken Toast', inventory}),
+      getSecret: () => 'synthetic-test-key',
+      transport: async (_url, {body}) => {
+        const {messages} = JSON.parse(body);
+        assert.deepEqual(JSON.parse(messages[1].content), {menuName: 'Chicken Toast'});
+        return new Response(JSON.stringify({
+          choices: [{finish_reason: 'stop', message: {content: JSON.stringify(authored)}}],
+        }));
+      },
+    });
+    assert.deepEqual(result.ingredients, [
+      {itemId: 'bread', quantity: 2, unit: 'pcs'},
+      {itemId: 'chicken', quantity: 100, unit: 'g'},
+      {itemId: 'lettuce', quantity: 20, unit: 'g'},
+    ]);
+    assert.deepEqual(result.missingIngredients, []);
+  });
+
+
+
   test('Smart Menu invalid provider output is classified', async () => {
     await assert.rejects(smart.requestGroqSmartMenu({
       context: context(latteStock),

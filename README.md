@@ -571,4 +571,6 @@ The synchronized Smart Menu recovery changes have a locally qualified REAL Worke
 
 The Android recovery release targets `com.example.velora` version `1.0.0+45`. The retained baseline remains `1.0.0+44`. Device acceptance is deferred.
 
+Smart Menu Find Match suggests per-serving requirements from the menu name. Workspace matching uses verified ingredient identities and exact supported units. The Owner reviews unresolved ingredients and explicitly saves the draft. Batch readiness uses live stock and configured yield. Technical Android release 1.0.0+45 remains the baseline, with device acceptance deferred.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

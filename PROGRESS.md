@@ -18712,4 +18712,6 @@ The first Android release produced version code 43 because the isolated Flutter 
 
 Corrected APK: C:\Users\23000/Downloads/VELORA-V45-SMART-MENU-RECOVERY.apk. SHA256: 69183E544F2179A8AB80118D4CE6AFBCD3FE40DC408D34E367DCF6DC21A62B34. Signer: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D. Evidence: C:\Users\23000\AppData\Local\Temp/VELORA-Release-Execution-20261227-013834-860/ApkRecovery-20261227-015427-132.
 
+Stage 1 evidence is in `%TEMP%/VELORA-SmartMenu-Stage1-20261227-020859-852`. The three pinned SM01 aligned snapshots matched their SHA256 values. Mocked qualification passed 18 existing backend cases plus one new SM01 case and 18 targeted Flutter cases. Three Dart files analyzed without issues. SM02 historical offline matching evidence remains scoped to its one positive match and three abstentions. No live provider output or culinary score was produced.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

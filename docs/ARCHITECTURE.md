@@ -703,4 +703,6 @@ Static candidate inspection confirmed post-commit account verification and outco
 
 Android Gradle obtains release metadata from Flutter. The failed isolated build retained `flutter.versionCode=43` in `android/local.properties` despite the requested code 45. The corrected build aligns canonical `pubspec.yaml`, isolated Flutter properties and release arguments to code 45. Worker 76 serves the recovery backend.
 
+Stage 1 verified the existing route from the menu editor through the bound ticket, Groq request, strict result validator and workspace-only matching. The client keeps the original post-dispatch HTTP 401 ticket for authenticated status-only recovery. Menu persistence and confirmed Prepare remain separate from generation and stock is not deducted by matching.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

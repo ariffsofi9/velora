@@ -608,4 +608,6 @@ Local Worker qualification is complete. After separate approval, upload the qual
 
 Smartphone and tablet physical acceptance is deferred. Continue Smart Menu AI, Business AI, AI Accuracy & Intelligence, AI Performance & Reliability, then Final AI Qualification. The original account-check failure branch and discarded-ticket recoverability remain unresolved.
 
+Await separate approval for one SM01 live attempt on the verified New Cafe snapshot. Keep the existing Chicken Toast menu unchanged. Confirm active Owner authority, current stock and expiry state, known cache condition, provider telemetry and available attempt budget before requesting generation. Record dispatch, terminal result, validation, latency, receipt and quota delta. If dispatch is uncertain, stop new generation and use status-only recovery. Hold all provider changes until baseline evidence is captured.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
