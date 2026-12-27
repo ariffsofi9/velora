@@ -587,4 +587,8 @@ Fresh Smart Menu and Business AI pilot results remain pending. Stage 5 verified 
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+Proposed Dataset management actions are Import Dataset, Download Dataset and Import History. Import accepts one workbook with Ingredients, Menus and Menu Ingredients, with Sales History permitted to be absent. Export is an Owner-controlled workspace dataset, not a Firestore backup.
+
+Use Import Dataset for supported CSV files. The app detects historical sales from the source transaction header and retains the existing source and period confirmation. Import History opens saved import recovery. Workbook import and Download Dataset remain pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

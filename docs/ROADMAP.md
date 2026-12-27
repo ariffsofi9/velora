@@ -696,4 +696,8 @@ Retain the 12-milestone Master Plan. Baseline measurement precedes any optimizat
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+Keep the existing 12 milestones. Approve the workbook, identity, category and export contracts first, then qualify XLSX and CSV compatibility, incremental admission and history, export round trip, and the synthetic Moka Cafe fixture.
+
+Keep the 12 milestones. Qualify workbook parsing before durable reconciliation and historical extension, then categories, export round trip, catalog integration and Moka Cafe validation. Full asset creation remains in Milestone 9. AI evaluation remains deferred.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

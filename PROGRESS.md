@@ -18730,4 +18730,8 @@ Stage 5 verified all seven pinned inputs and the release APK. Worker 76 remains 
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+The current import limits include 256 KiB CSV preview and 64 KiB encoded requests. The Android bridge accepts CSV filenames only. Historical event identity derives from workspace, source and transaction ID, and existing overlapping periods require exact reserved bounds. Do not infer extension authority or use truncated Insights data for export.
+
+Safe subset of the approved scope: merge CSV launch choices and replace the saved-import label with Import History. Existing Active/Inactive and menu receipt operations remain available. The Worker still requires exact reserved sales-period bounds. Client import strips menu photoId from the manifest. Both contracts need separate implementation and validation before changing persisted behavior. Scoped analysis passed. The affected Flutter suites passed 59/59, including new English and Malay historical-header routing coverage. The Owner widget was rerun after final messaging changes.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

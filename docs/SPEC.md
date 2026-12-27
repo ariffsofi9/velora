@@ -718,4 +718,8 @@ Run the two gated cases serially with at most one provider attempt each. Verify 
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+Proposed workbook joins use stable ingredient and menu source IDs and per-serving decimal quantities. Sales require stable source transaction IDs, ISO business dates, positive units and exact MYR amounts. Duplicate unchanged rows skip, changed identities conflict, and absent rows never delete. Existing menu categoryId remains food or beverage until a workspace-owned category contract is approved.
+
+Proposed XLSX limits are 1 MiB compressed, 8 MiB total expanded, 128 ZIP entries, four supported worksheets, 500 data rows per sheet, 24 columns and 4096 characters per cell. Retain the current 256 KiB CSV preview and 64 KiB Worker envelope. Reject formulas, external relationships, unsafe paths and unsupported structures before decoding.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

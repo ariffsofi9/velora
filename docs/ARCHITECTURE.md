@@ -719,4 +719,8 @@ Read-only Stage 5 verification confirmed Worker 76 at 100% with the qualified mo
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+Reuse DatasetPreview and DatasetImportCoordinator after bounded workbook decoding, the existing Android document picker and SQLite receipt journal, and Worker row/status transactions. Current manifests separate ingredient/menu and historical sales plans. XLSX, export pagination and durable identity mapping require qualification. The existing archive package is transitive and does not provide the workbook contract.
+
+The Android CSV bridge and existing manifest, journal and Worker row/status contracts are unchanged. Header routing happens before the full parser validates the selected CSV. New XLSX parsing must bound archive expansion before decoding and reject unsafe OOXML constructs.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

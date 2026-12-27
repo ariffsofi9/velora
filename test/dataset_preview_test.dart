@@ -46,6 +46,30 @@ DatasetPreview read(
 );
 
 void main() {
+  test('unified CSV entry detects English and Malay historical headers', () {
+    for (final header in ['Source Transaction ID', 'ID Transaksi Sumber']) {
+      expect(
+        DatasetPreview.isHistoricalCsv(
+          Uint8List.fromList(
+            utf8.encode('\uFEFF\r\n"$header",Business Date,Quantity\r\n'),
+          ),
+        ),
+        isTrue,
+      );
+    }
+    expect(
+      DatasetPreview.isHistoricalCsv(
+        Uint8List.fromList(utf8.encode('Ingredient,Quantity,Unit\nRice,2,kg')),
+      ),
+      isFalse,
+    );
+    expect(
+      () => DatasetPreview.isHistoricalCsv(
+        Uint8List.fromList(utf8.encode('"Source Transaction ID,Quantity')),
+      ),
+      throwsFormatException,
+    );
+  });
   group('V45A historical CSV preview', () {
     final qualifiedPath = Platform.environment['VELORA_HISTORICAL_CSV'];
     if (qualifiedPath != null) {

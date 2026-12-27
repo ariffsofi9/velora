@@ -620,4 +620,8 @@ Stage 5 stopped before dispatch pending authenticated Owner preflight. Keep both
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+Unified Dataset Import/Export is at the contract approval gate. Preserve Owner-only admission, existing CSV compatibility, row atomicity and receipt-only recovery. Approve XLSX tooling, export completeness, stable identity and custom menu category contracts before implementation.
+
+Unified Dataset implementation is partial. CSV file selection uses one Owner entry and existing authenticated admission. Keep XLSX, incremental identities, historical extensions, custom categories and export gated until their contracts are qualified.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

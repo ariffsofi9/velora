@@ -2006,7 +2006,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         builder: (dialogContext) => ListenableBuilder(
           listenable: widget.service.workspace,
           builder: (_, _) => SimpleDialog(
-            title: Text(_text('Check saved imports', 'Semak import tersimpan')),
+            title: Text(_text('Import History', 'Sejarah Import')),
             children: [
               if (current())
                 for (final id in saved)
@@ -2042,7 +2042,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
-  Future<void> _previewDataset({bool historical = false}) async {
+  Future<void> _previewDataset() async {
     if (!_canPreviewDataset ||
         _datasetOpening ||
         widget.datasetImport?.hasSession == true) {
@@ -2056,6 +2056,18 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         _current(revision) && _owner && identical(widget.service, service);
     setState(() => _datasetOpening = true);
     try {
+      final bytes = await const MethodChannel(
+        'velora/dataset_preview',
+      ).invokeMethod<Uint8List>('openCsv');
+      if (bytes == null || !mounted || !current()) return;
+      final historical = DatasetPreview.isHistoricalCsv(bytes);
+      if (historical && widget.datasetImport == null) {
+        _notice(
+          'Historical sales import is unavailable.',
+          'Import jualan sejarah tidak tersedia.',
+        );
+        return;
+      }
       HistoricalImportPeriod? period;
       if (historical) {
         var source = '', start = '', end = '';
@@ -2113,19 +2125,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                   start: start,
                   end: end,
                 )),
-                child: Text(_text('Choose CSV', 'Pilih CSV')),
+                child: Text(_text('Continue', 'Teruskan')),
               ),
             ],
           ),
         );
         if (period == null || !current()) return;
-      }
-      final bytes = await const MethodChannel(
-        'velora/dataset_preview',
-      ).invokeMethod<Uint8List>('openCsv');
-      if (bytes == null || !current()) return;
-      if (bytes.isEmpty || bytes.length > DatasetPreview.maxBytes) {
-        throw const FormatException('size');
       }
       final inventory = historical
           ? const <InventoryItem>[]
@@ -2361,8 +2366,6 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             onSelected: (value) {
               if (value == 'dataset') {
                 unawaited(_previewDataset());
-              } else if (value == 'historical-sales') {
-                unawaited(_previewDataset(historical: true));
               } else if (value == 'dataset-recover') {
                 unawaited(_recoverDataset());
               } else if (value == 'recover') {
@@ -2386,25 +2389,13 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                 PopupMenuItem(
                   value: 'dataset',
                   enabled: !_datasetOpening,
-                  child: Text(
-                    _text('Preview CSV dataset', 'Pratonton dataset CSV'),
-                  ),
-                ),
-              if (_canPreviewDataset && widget.datasetImport != null)
-                PopupMenuItem(
-                  value: 'historical-sales',
-                  enabled: !_datasetOpening,
-                  child: Text(
-                    _text('Import historical sales', 'Import jualan sejarah'),
-                  ),
+                  child: Text(_text('Import Dataset', 'Import Set Data')),
                 ),
               if (_canPreviewDataset && widget.datasetImport != null)
                 PopupMenuItem(
                   value: 'dataset-recover',
                   enabled: !_datasetOpening,
-                  child: Text(
-                    _text('Check saved imports', 'Semak import tersimpan'),
-                  ),
+                  child: Text(_text('Import History', 'Sejarah Import')),
                 ),
               if (_manage)
                 PopupMenuItem(
@@ -2849,8 +2840,8 @@ class _DatasetRunDialog extends StatelessWidget {
                   else if (failure != null)
                     Text(
                       t(
-                        'Import check interrupted. Check saved imports for receipts.',
-                        'Semakan import terhenti. Semak import tersimpan untuk resit.',
+                        'Import check interrupted. Open Import History for receipts.',
+                        'Semakan import terhenti. Buka Sejarah Import untuk resit.',
                       ),
                     )
                   else if (result?.completed == true)
@@ -2911,8 +2902,8 @@ class _DatasetRunDialog extends StatelessWidget {
                           title: Text(t('Cancel import?', 'Batalkan import?')),
                           content: Text(
                             t(
-                              'Committed rows are kept. Check saved imports for uncertain outcomes.',
-                              'Baris yang disimpan dikekalkan. Semak import tersimpan untuk hasil yang belum diketahui.',
+                              'Committed rows are kept. Open Import History for uncertain outcomes.',
+                              'Baris yang disimpan dikekalkan. Buka Sejarah Import untuk hasil yang belum diketahui.',
                             ),
                           ),
                           actions: [

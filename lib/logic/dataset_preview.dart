@@ -638,7 +638,30 @@ class DatasetPreview {
     );
   }
 
-  static List<(int, List<String>)> _parse(String input) {
+  /// Routes a CSV to the historical parser without relaxing its validation.
+  static bool isHistoricalCsv(Uint8List bytes) {
+    if (bytes.isEmpty || bytes.length > maxBytes) {
+      throw const FormatException('size');
+    }
+    final text = utf8.decode(bytes);
+    final rows = _parse(
+      text.startsWith('\uFEFF') ? text.substring(1) : text,
+      headerOnly: true,
+    );
+    return rows.isNotEmpty &&
+        rows.first.$2
+            .map(_header)
+            .any(
+              (header) =>
+                  header == 'source transaction id' ||
+                  header == 'id transaksi sumber',
+            );
+  }
+
+  static List<(int, List<String>)> _parse(
+    String input, {
+    bool headerOnly = false,
+  }) {
     final rows = <(int, List<String>)>[];
     var row = <String>[];
     var cell = StringBuffer();
@@ -683,6 +706,7 @@ class DatasetPreview {
       } else if (char == '\n' || char == '\r') {
         if (char == '\r' && i + 1 < input.length && input[i + 1] == '\n') i++;
         finishRow();
+        if (headerOnly && rows.isNotEmpty) return rows;
         recordLine = ++line;
       } else if (char == '"' && cell.isEmpty && !closed) {
         quoted = true;

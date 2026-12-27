@@ -624,4 +624,8 @@ Use the authenticated Owner app to complete SM01 and BA01 preflight. Reconcile a
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+Approve XLSX library or native adapter, durable source-key reconciliation and historical-period extension policy, Owner export pagination and reversal treatment, and workspace-derived menu categories. Then generate and validate MokaCafe_Dataset.xlsx with 70 unique ingredients, 50 unique menus, complete valid links and synthetic sales. Workspace name and filename remain user-selected.
+
+Establish bounded XLSX library compatibility and tests, durable source-key reconciliation and protected period extension. Qualify paginated Owner export including reversals, dynamic workspace display categories, and persisted catalog photo assignments. Then generate and validate MokaCafe_Dataset.xlsx and report 70 ingredient and 50 menu image coverage.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

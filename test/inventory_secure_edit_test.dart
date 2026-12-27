@@ -1766,7 +1766,7 @@ void main() {
             await tester.tap(options);
             await advance('Menu options for dataset');
             await tester.tap(
-              find.widgetWithText(PopupMenuItem<String>, 'Preview CSV dataset'),
+              find.widgetWithText(PopupMenuItem<String>, 'Import Dataset'),
             );
             await advance('Read-only dataset shown');
             expect(picks, 1);
@@ -1785,7 +1785,7 @@ void main() {
             await tester.tap(options);
             await advance('Menu options for registration');
             await tester.tap(
-              find.widgetWithText(PopupMenuItem<String>, 'Preview CSV dataset'),
+              find.widgetWithText(PopupMenuItem<String>, 'Import Dataset'),
             );
             await advance('Valid import preview');
             await tester.tap(find.text('Review registration'));
@@ -1804,7 +1804,7 @@ void main() {
 
             await tester.tap(options);
             await advance('Reopen preview after cancellation');
-            await tester.tap(find.text('Preview CSV dataset'));
+            await tester.tap(find.text('Import Dataset'));
             await advance('Reopened preview');
             await tester.tap(find.text('Review registration'));
             await advance('Reopened confirmation');
@@ -1863,7 +1863,7 @@ void main() {
             Future<void> openMalayPreview() async {
               await tester.tap(malayOptions);
               await advance('Malay import options');
-              await tester.tap(find.text('Pratonton dataset CSV'));
+              await tester.tap(find.text('Import Set Data'));
               await advance('Malay dataset preview');
               final title = find.text('Pratonton dataset');
               expect(title, findsOneWidget);
@@ -1942,7 +1942,7 @@ void main() {
             receiptVisible = true;
             await tester.tap(malayOptions);
             await advance('Saved import option');
-            await tester.tap(find.text('Semak import tersimpan'));
+            await tester.tap(find.text('Sejarah Import'));
             await advance('Saved imports listed');
             final saved = List.filled(12, 'd').join();
             interruptRecovery = true;
@@ -1951,7 +1951,7 @@ void main() {
             await advance('Saved import interrupted');
             expect(
               find.text(
-                'Semakan import terhenti. Semak import tersimpan untuk resit.',
+                'Semakan import terhenti. Buka Sejarah Import untuk resit.',
               ),
               findsOneWidget,
             );
@@ -1972,7 +1972,7 @@ void main() {
             interruptRecovery = false;
             await tester.tap(malayOptions);
             await advance('Reopen options after interrupted recovery');
-            await tester.tap(find.text('Semak import tersimpan'));
+            await tester.tap(find.text('Sejarah Import'));
             await advance('Reopen saved imports');
             final beforeSuccessfulRecovery = routes.length;
             await tester.tap(find.text('Import $saved'));
@@ -1993,8 +1993,8 @@ void main() {
             malayTablet.value = false;
             await advance('English phone restored');
           } else {
-            expect(find.text('Preview CSV dataset'), findsNothing);
-            expect(find.text('Check saved imports'), findsNothing);
+            expect(find.text('Import Dataset'), findsNothing);
+            expect(find.text('Import History'), findsNothing);
             await expectLater(
               repository.readItemsForDatasetPreview(),
               throwsA(isA<WorkspaceInventoryDataException>()),
@@ -2144,7 +2144,7 @@ void main() {
           );
           expect(engine.commits, owner ? 10 : 0);
           expect(find.byTooltip('Menu options'), findsNothing);
-          expect(find.text('Check saved imports'), findsNothing);
+          expect(find.text('Import History'), findsNothing);
           expect(tester.takeException(), isNull);
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());

@@ -580,4 +580,8 @@ Stage 5 initiated zero provider attempts. No response, settlement or latency was
 
 Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
 
+Stage 5 live AI and comparative optimization are deferred. Unified Dataset Import/Export is proposed only. No workbook, parser, export endpoint, custom category schema or production mutation was added.
+
+The unified CSV entry and Import History label are implemented locally. XLSX, Download Dataset, workspace categories, imported menu photo persistence and Moka Cafe data are pending. No production changes were made.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
