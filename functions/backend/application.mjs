@@ -130,7 +130,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     const readOnly = path === '/ai/quota' || path === insightsRoute || path === '/sales/status' ||
       menuReadRoutes.includes(path);
     const runTransaction = readOnly ? store.runReadOnlyTransaction : store.runTransaction;
-    const scopedStore = Object.freeze({...store, runTransaction: async callback => {
+    const scopedStore = Object.freeze({...store, runTransaction: async (callback, readTime = null) => {
       if (request.signal?.aborted) throw new BackendError('request', 'unavailable');
       if (!capturedToken || !capturedIdentity) throw new BackendError('identity', 'unauthenticated');
       // Body reading can outlast identity freshness. Reuse the real verifier
@@ -141,7 +141,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
           current.token.email_verified !== capturedIdentity.token.email_verified) {
         throw new BackendError('identity', 'unauthenticated');
       }
-      return runTransaction(callback);
+      return readOnly ? runTransaction(callback, readTime) : runTransaction(callback);
     }});
     const operation = enabledInventoryRoutes.includes(path)
       ? createInventoryHttp({...common, verifyIdentity: capture, store: scopedStore,

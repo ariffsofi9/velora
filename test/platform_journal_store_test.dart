@@ -30,6 +30,7 @@ class FakeTransactionalJournalEngine implements TransactionalJournalEngine {
   int? failPut, capacity;
   bool failCommit = false, lostAck = false, failRead = false, failScan = false;
   Completer<void>? commitGate, enteredCommit;
+  Completer<void>? readGate, enteredRead;
   List<String> Function(List<String>)? scanFault;
   _Transaction? _last;
   @override
@@ -80,6 +81,13 @@ class _Transaction implements JournalStorageTransaction {
   @override
   Future<Object?> read(String key) async {
     check();
+    final gate = engine.readGate;
+    final entered = engine.enteredRead;
+    if (gate != null) {
+      if (entered != null && !entered.isCompleted) entered.complete();
+      await gate.future;
+      check();
+    }
     if (engine.failRead) throw StateError('PRIVATE READ');
     return values[key];
   }

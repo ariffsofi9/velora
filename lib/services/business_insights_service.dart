@@ -60,6 +60,19 @@ String malaysiaBusinessDate(DateTime now) {
       '${local.day.toString().padLeft(2, '0')}';
 }
 
+({String start, String end}) datasetExportMonth(
+  DateTime instant, {
+  required bool previous,
+}) {
+  final today = malaysiaBusinessDate(instant);
+  final date = DateTime.parse(today);
+  String day(DateTime value) => value.toIso8601String().substring(0, 10);
+  return (
+    start: day(DateTime.utc(date.year, date.month - (previous ? 1 : 0))),
+    end: previous ? day(DateTime.utc(date.year, date.month, 0)) : today,
+  );
+}
+
 BusinessJson businessObject(Object? value) {
   if (value is! Map<String, dynamic>) {
     throw const FormatException('Invalid response object.');
@@ -104,7 +117,9 @@ class BusinessInsightsTransport {
     '/workspace-menu/restore',
     '/workspace-menu/status',
     '/dataset-import/status',
+    '/dataset-import/preflight',
     '/dataset-import/row',
+    '/dataset-export/read',
   };
 
   static const _definitiveRejections = {
@@ -115,6 +130,8 @@ class BusinessInsightsTransport {
     'failed-precondition': 409,
     'historical-period-conflict': 409,
     'historical-transaction-conflict': 409,
+    'dataset-review-required': 409,
+    'dataset-identity-conflict': 409,
     'resource-exhausted': 429,
   };
 
@@ -533,6 +550,226 @@ class BusinessInsightsService {
     if (!workspace.isActive || !identical(workspace, currentWorkspace())) {
       throw const BusinessInsightsFailure('session');
     }
+  }
+
+  Future<Map<String, List<BusinessJson>>> readDatasetExport({
+    required String start,
+    required String end,
+  }) async {
+    final revision = workspace.authorityRevision;
+    void check() {
+      requireCurrent();
+      if (!workspace.isOwner || workspace.authorityRevision != revision) {
+        throw const BusinessInsightsFailure('permission-denied');
+      }
+    }
+
+    String? snapshot;
+    var requests = 0;
+    Future<List<BusinessJson>> read(String section, {String? importId}) async {
+      final rows = <BusinessJson>[];
+      final ids = <String>{};
+      final cursors = <String>{};
+      BusinessJson? cursor;
+      do {
+        check();
+        if (++requests > 500) throw const FormatException('export-size');
+        final response = await transport.post('/dataset-export/read', {
+          ...workspace.mutationData,
+          'section': section,
+          'start': start,
+          'end': end,
+          'snapshot': ?snapshot,
+          'importId': ?importId,
+          'cursor': ?cursor,
+        }, requireEpisode: check);
+        check();
+        final token = response['snapshot'];
+        final page = response['rows'];
+        if (response['cafeId'] != workspace.cafeId ||
+            response['section'] != section ||
+            response['start'] != start ||
+            response['end'] != end ||
+            token is! String ||
+            (snapshot != null && snapshot != token) ||
+            page is! List ||
+            page.length > 12) {
+          throw const FormatException('export-integrity');
+        }
+        snapshot = token;
+        for (final raw in page) {
+          final row = businessObject(raw);
+          final id = row['id'];
+          if (id is! String || id.isEmpty || !ids.add(id)) {
+            throw const FormatException('export-integrity');
+          }
+          rows.add(row);
+        }
+        final next = response['nextCursor'];
+        cursor = next == null ? null : businessObject(next);
+        if (cursor != null &&
+            (page.isEmpty ||
+                (section != 'imports' && page.length != 12) ||
+                !cursors.add(jsonEncode(cursor)))) {
+          throw const FormatException('export-integrity');
+        }
+        if (const {'ingredients', 'menus', 'sales'}.contains(section) &&
+            rows.length > 500) {
+          throw const FormatException('export-size');
+        }
+      } while (cursor != null);
+      return rows;
+    }
+
+    final ingredients = await read('ingredients');
+    final menus = await read('menus');
+    final sales = await read('sales');
+    final bindings = <(String, Object?), BusinessJson>{};
+    for (final row in await read('bindings')) {
+      final key = (row['kind'] as String, row['createdId']);
+      if (bindings.containsKey(key)) {
+        throw const FormatException('export-integrity');
+      }
+      bindings[key] = row;
+    }
+    final missing = bindings.entries
+        .where((entry) => entry.value['original'] == null)
+        .map((entry) => entry.key)
+        .toSet();
+    final originals = <(String, Object?), Map<String, Object?>>{};
+    final ambiguous = <(String, Object?)>{};
+    if (missing.isNotEmpty) {
+      for (final dataset in await read('imports')) {
+        for (final receipt in await read(
+          'receipts',
+          importId: dataset['id'] as String,
+        )) {
+          final key = (receipt['kind'] as String, receipt['createdId']);
+          if (!missing.contains(key)) continue;
+          final original = businessObject(receipt['original']);
+          if (originals.containsKey(key) &&
+              jsonEncode(originals[key]) != jsonEncode(original)) {
+            ambiguous.add(key);
+          }
+          originals[key] = original;
+        }
+      }
+    }
+    BusinessJson identity(String kind, Object? id) {
+      final key = (kind, id);
+      final binding = bindings[key];
+      final original =
+          binding?['original'] ??
+          (ambiguous.contains(key) ? null : originals[key]);
+      return {
+        'source namespace': binding?['namespace'],
+        'external id': binding?['externalId'],
+        'source fingerprint': binding?['fingerprint'],
+        'original values': original == null ? null : jsonEncode(original),
+        'direct import': binding != null && original == null
+            ? 'reporting-only'
+            : 'verify existing',
+      };
+    }
+
+    final items = {for (final row in ingredients) row['id']};
+    final menuIds = {for (final row in menus) row['id']};
+    final links = <BusinessJson>[];
+    for (final menu in menus) {
+      final seen = <Object?>{};
+      for (final raw in menu['links'] as List) {
+        final link = businessObject(raw);
+        if (!items.contains(link['itemId']) || !seen.add(link['itemId'])) {
+          throw const FormatException('export-integrity');
+        }
+        links.add({
+          'menu canonical id': menu['id'],
+          'ingredient canonical id': link['itemId'],
+          'quantity per serving': link['quantity'],
+          'unit': link['unit'],
+        });
+      }
+    }
+    final ledger = <Object?, BusinessJson>{};
+    final inRange = {for (final sale in sales) sale['id']};
+    for (final sale in sales) {
+      ledger[sale['id']] = {...sale}..remove('linked');
+      final linked = sale['linked'];
+      if (linked != null) {
+        final event = businessObject(linked);
+        ledger.putIfAbsent(event['id'], () => event);
+      }
+    }
+    if (ledger.length > 500 || links.length > 500) {
+      throw const FormatException('export-size');
+    }
+    check();
+    return {
+      'Ingredients': [
+        for (final row in ingredients)
+          {
+            'canonical id': row['id'],
+            'ingredient': row['name'],
+            'ingredient category': row['category'],
+            'quantity': row['quantity'],
+            'unit': row['unit'],
+            'expiry date': row['expiryDate'],
+            'lifecycle': row['status'],
+            'photo': row['photo'],
+            if (row['cost'] case final Map cost) ...{
+              'purchase cost sen': cost['amountSen'],
+              'purchase quantity': cost['quantity'],
+              'purchase unit': cost['unit'],
+            },
+            ...identity('ingredient', row['id']),
+          },
+      ],
+      'Menus': [
+        for (final row in menus)
+          {
+            'canonical id': row['id'],
+            'menu name': row['name'],
+            'menu category': row['category'],
+            'serving yield': row['yield'],
+            'selling price sen': row['price'],
+            'price basis': row['basis'],
+            'lifecycle': row['status'],
+            'photo': row['photo'],
+            'recipe': row['recipe'],
+            ...identity('menu', row['id']),
+            if (row['status'] == 'legacy') 'direct import': 'reporting-only',
+          },
+      ],
+      'Menu Ingredients': links,
+      'Sales History': [
+        for (final row in ledger.values)
+          {
+            'event id': row['id'],
+            'event type': row['type'],
+            'business date': row['businessDate'],
+            'menu canonical id': row['menuId'],
+            'menu name': row['menuName'],
+            'quantity': row['quantity'],
+            'unit price sen': row['unitPriceSen'],
+            'revenue sen': row['revenueSen'],
+            'source namespace': row['source'],
+            'external id': row['sourceId'],
+            'original event id': row['originalId'],
+            'correction reason': row['reason'],
+            'range inclusion': inRange.contains(row['id'])
+                ? 'selected range'
+                : 'linked event only',
+            'direct import':
+                menuIds.contains(row['menuId']) &&
+                    (row['type'] == 'sale'
+                        ? row['sourceId'] != null
+                        : row['reason'] != null &&
+                              ledger[row['originalId']]?['sourceId'] != null)
+                ? 'verify existing'
+                : 'reporting-only',
+          },
+      ],
+    };
   }
 
   Future<BusinessJson> readWorkspaceMenus({

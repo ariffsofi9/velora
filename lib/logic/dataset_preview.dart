@@ -11,6 +11,7 @@ import '../services/platform_journal_store.dart';
 import '../services/workspace_session.dart';
 import '../services/workspace_inventory_create_service.dart';
 import 'inventory_quantity_codec.dart';
+import 'dataset_workbook.dart';
 
 enum ImportField {
   type,
@@ -638,6 +639,271 @@ class DatasetPreview {
     );
   }
 
+  /// Normalize the workbook through the existing field and quantity validators.
+  /// An ID outside the workbook must be an explicit canonical workspace ID.
+  static DatasetPreview readWorkbook(
+    DatasetWorkbook workbook, {
+    required String namespace,
+    required HistoricalImportPeriod? period,
+    required List<InventoryItem> inventory,
+    required Iterable<({String id, String name})> menus,
+    DateTime? now,
+  }) {
+    if (workbook.exportScope != null) {
+      throw const FormatException('xlsx-export');
+    }
+    String requiredValue(Map<String, String> row, String key) {
+      final value = row[key];
+      if (value == null || value.isEmpty) throw const FormatException('xlsx');
+      return value;
+    }
+
+    String sourceId(Map<String, String> row, String key) {
+      final id = requiredValue(row, key);
+      if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$').hasMatch(id)) {
+        throw const FormatException('xlsx');
+      }
+      return id;
+    }
+
+    Uint8List csv(List<List<String>> rows) => Uint8List.fromList(
+      utf8.encode(
+        rows
+            .map(
+              (row) => row.map((v) => '"${v.replaceAll('"', '""')}"').join(','),
+            )
+            .join('\n'),
+      ),
+    );
+
+    final sheets = workbook.sheets;
+    final ingredients = sheets['Ingredients'] ?? const <Map<String, String>>[];
+    final menuRows = sheets['Menus'] ?? const <Map<String, String>>[];
+    final sales = sheets['Sales History'] ?? const <Map<String, String>>[];
+    if ((period != null) != sales.isNotEmpty ||
+        !RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$').hasMatch(namespace)) {
+      throw const FormatException('xlsx');
+    }
+    final ingredientIds = <String, String>{};
+    final menuIds = <String, String>{};
+    final externalIds = <int, String>{};
+    final byInventoryId = {
+      for (final item in inventory)
+        if (!item.isArchived) item.id: item,
+    };
+    final byMenuId = {for (final menu in menus) menu.id: menu.name};
+    final canonical = <String, InventoryItem>{};
+    final recipes = <String, List<String>>{};
+    for (final (index, row) in ingredients.indexed) {
+      final id = sourceId(row, 'ingredient source id');
+      if (ingredientIds.containsKey(id)) throw const FormatException('xlsx');
+      ingredientIds[id] = requiredValue(row, 'ingredient');
+      externalIds[index + 2] = id;
+    }
+    for (final (index, row) in menuRows.indexed) {
+      final id = sourceId(row, 'menu source id');
+      if (menuIds.containsKey(id)) throw const FormatException('xlsx');
+      menuIds[id] = requiredValue(row, 'menu name');
+      externalIds[ingredients.length + index + 2] = id;
+    }
+    for (final link
+        in sheets['Menu Ingredients'] ?? const <Map<String, String>>[]) {
+      final menuId = sourceId(link, 'menu source id');
+      if (!menuIds.containsKey(menuId)) throw const FormatException('xlsx');
+      final id = requiredValue(link, 'ingredient source id');
+      var name = ingredientIds[id];
+      if (name == null) {
+        final item = byInventoryId[id];
+        if (item == null) throw const FormatException('xlsx');
+        canonical[id] = item;
+        name = item.name;
+      }
+      if (name.contains(':') || name.contains(';')) {
+        throw const FormatException('xlsx');
+      }
+      final quantity = requiredValue(link, 'quantity per serving');
+      final unit = requiredValue(link, 'unit');
+      if (!RegExp(r'^\d+(?:\.\d+)?$').hasMatch(quantity) ||
+          !const {'kg', 'g', 'L', 'ml', 'pcs'}.contains(unit)) {
+        throw const FormatException('xlsx');
+      }
+      (recipes[menuId] ??= []).add('$name:$quantity:$unit');
+    }
+    if (recipes.length != menuIds.length) throw const FormatException('xlsx');
+    if (canonical.values.any(
+      (item) =>
+          ingredientIds.values.any((name) => _key(name) == _key(item.name)),
+    )) {
+      throw const FormatException('xlsx');
+    }
+    const headers = [
+      'ingredient',
+      'menu name',
+      'category',
+      'quantity',
+      'unit',
+      'expiry date',
+      'ingredients',
+      'servings',
+      'price',
+      'price basis',
+      'purchase cost',
+      'purchase quantity',
+      'purchase unit',
+    ];
+    final catalog = externalIds.isEmpty
+        ? null
+        : read(
+            csv([
+              headers,
+              for (final row in ingredients)
+                [
+                  for (final key in [
+                    'ingredient',
+                    'ingredient category',
+                    'quantity',
+                    'unit',
+                    'expiry date',
+                  ])
+                    if (key == 'ingredient category') ...[
+                      '',
+                      requiredValue(row, key),
+                    ] else
+                      requiredValue(row, key),
+                  '',
+                  '',
+                  '',
+                  '',
+                  for (final key in [
+                    'purchase cost',
+                    'purchase quantity',
+                    'purchase unit',
+                  ])
+                    row[key] ?? '',
+                ],
+              for (final row in menuRows)
+                [
+                  '',
+                  requiredValue(row, 'menu name'),
+                  requiredValue(row, 'menu category'),
+                  '',
+                  '',
+                  '',
+                  recipes[requiredValue(row, 'menu source id')]!.join(';'),
+                  requiredValue(row, 'serving yield'),
+                  requiredValue(row, 'selling price'),
+                  requiredValue(row, 'price basis'),
+                  '',
+                  '',
+                  '',
+                ],
+            ]),
+            inventory: canonical.values.toList(),
+            menus: const [],
+          );
+    final base = catalog?.registrationPlan().withSourceIdentity(
+      namespace,
+      externalIds,
+    );
+    if (base != null &&
+        base.newIngredients.length + base.newMenus.length !=
+            externalIds.length) {
+      throw const FormatException('xlsx');
+    }
+    final normalizedSales = <({int row, BusinessJson payload})>[];
+    final salePreview = <ImportPreviewRow>[];
+    if (period != null) {
+      // The historical parser checks dates, quantities and exact finance. A
+      // separate temporary key selects the type of reference without aliasing it.
+      final references = <String, ({String id, bool prospective})>{};
+      final projected = <List<String>>[];
+      for (final row in sales) {
+        final id = requiredValue(row, 'menu source id');
+        final prospective = menuIds.containsKey(id);
+        if (!prospective && !byMenuId.containsKey(id)) {
+          throw const FormatException('xlsx');
+        }
+        final key = 'ref-${projected.length}';
+        references[key] = (id: id, prospective: prospective);
+        projected.add([
+          sourceId(row, 'source transaction id'),
+          requiredValue(row, 'business date'),
+          key,
+          requiredValue(row, 'quantity'),
+          requiredValue(row, 'unit price'),
+          row['revenue'] ?? '',
+        ]);
+      }
+      final history = readHistoricalSales(
+        csv([
+          [
+            'source transaction id',
+            'business date',
+            'menu id',
+            'quantity',
+            'unit price',
+            'revenue',
+          ],
+          ...projected,
+        ]),
+        period: period,
+        menus: references.keys.map((key) => (id: key, name: key)),
+        now: now,
+      );
+      final shift = externalIds.length;
+      for (final sale in history.registrationPlan().historicalSales) {
+        final payload = Map<String, Object?>.of(sale.payload);
+        final target = references[payload.remove('menuId')]!;
+        payload[target.prospective ? 'menuSourceId' : 'menuId'] = target.id;
+        normalizedSales.add((
+          row: sale.row + shift,
+          payload: Map.unmodifiable(payload),
+        ));
+      }
+      for (final row in history.rows) {
+        final id = references[row.values[ImportField.menuId]]!.id;
+        salePreview.add(
+          ImportPreviewRow(
+            row.number + shift,
+            row.kind,
+            Map.unmodifiable({...row.values, ImportField.menuId: id}),
+            row.issues,
+            row.existing,
+          ),
+        );
+      }
+      if (catalog == null) {
+        return DatasetPreview._(
+          history.headers,
+          history.mapping,
+          salePreview,
+          DatasetRegistrationPlan._(
+            existingIngredients: const {},
+            newIngredients: const [],
+            newMenus: const [],
+            historicalSales: normalizedSales,
+            period: period,
+          ),
+          const {},
+        );
+      }
+    }
+    return DatasetPreview._(
+      catalog!.headers,
+      catalog.mapping,
+      [...catalog.rows, ...salePreview],
+      DatasetRegistrationPlan._(
+        existingIngredients: base!.existingIngredients,
+        newIngredients: base.newIngredients,
+        newMenus: base.newMenus,
+        sourceIdentity: base.sourceIdentity,
+        historicalSales: normalizedSales,
+        period: period,
+      ),
+      const {},
+    );
+  }
+
   /// Routes a CSV to the historical parser without relaxing its validation.
   static bool isHistoricalCsv(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxBytes) {
@@ -736,6 +1002,7 @@ class DatasetRegistrationPlan {
     required List<DatasetMenuRegistration> newMenus,
     List<({int row, BusinessJson payload})> historicalSales = const [],
     this.period,
+    this.sourceIdentity,
   }) : existingIngredients = Map.unmodifiable(existingIngredients),
        newIngredients = List.unmodifiable(newIngredients),
        newMenus = List.unmodifiable(newMenus),
@@ -746,6 +1013,45 @@ class DatasetRegistrationPlan {
   final List<DatasetMenuRegistration> newMenus;
   final List<({int row, BusinessJson payload})> historicalSales;
   final HistoricalImportPeriod? period;
+  final BusinessJson? sourceIdentity;
+
+  DatasetRegistrationPlan withSourceIdentity(
+    String namespace,
+    Map<int, String> externalIds,
+  ) {
+    final rows = {
+      for (final row in newIngredients)
+        row.rowNumber: 'ingredient:${row._configuration.name}',
+      for (final row in newMenus)
+        row.rowNumber: 'menu:${row._configuration['menuName']}',
+    };
+    if (period != null ||
+        rows.isEmpty ||
+        rows.length != externalIds.length ||
+        !RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$').hasMatch(namespace) ||
+        rows.keys.any(
+          (row) => !RegExp(
+            r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$',
+          ).hasMatch(externalIds[row] ?? ''),
+        )) {
+      throw const FormatException('Invalid dataset source identity.');
+    }
+    return DatasetRegistrationPlan._(
+      existingIngredients: existingIngredients,
+      newIngredients: newIngredients,
+      newMenus: newMenus,
+      sourceIdentity: Map.unmodifiable({
+        'namespace': namespace,
+        'rows': List.unmodifiable([
+          for (final row in rows.entries)
+            Map.unmodifiable({
+              'row': row.value,
+              'externalId': externalIds[row.key]!,
+            }),
+        ]),
+      }),
+    );
+  }
 
   Future<DatasetRegistrationPlan> withCatalogMenuPhotos(
     Future<String?> Function(String, Iterable<String>) match, {
@@ -788,6 +1094,7 @@ class DatasetRegistrationPlan {
       newMenus: menus,
       historicalSales: historicalSales,
       period: period,
+      sourceIdentity: sourceIdentity,
     );
   }
 }
@@ -924,25 +1231,356 @@ class ConfirmableDatasetImport {
   final DatasetImportCoordinator _coordinator;
   final int _revision;
   final _DatasetImportSnapshot _snapshot;
+
+  /// The bounded workbook preview. KEEP is implicit for records outside the plan.
+  Map<int, String> get admissionDecisions => Map.unmodifiable({
+    if (_snapshot.admission case final admission?)
+      for (final row in _snapshot.rows)
+        row.number: admission.rows[row.key]!.decision,
+  });
 }
 
 typedef _DatasetImportRow = ({String key, int number, String kind});
 typedef _DatasetImportReceipt = ({
   String datasetId,
   String operationKey,
+  String kind,
   String status,
   String? createdId,
 });
 
 final _importDigest = RegExp(r'^[a-f0-9]{64}$');
 
+class _MixedAdmission {
+  const _MixedAdmission(this.id, this.rows);
+  final String id;
+  final Map<String, ({String decision, String operationKey})> rows;
+
+  factory _MixedAdmission.decode(
+    BusinessJson response,
+    List<_DatasetImportRow> expected, {
+    bool compact = false,
+  }) {
+    final id = response['datasetId'];
+    final rows = response['rows'];
+    if (response.length != 3 ||
+        response['schemaVersion'] != 1 ||
+        id is! String ||
+        _importDigest.stringMatch(id) != id ||
+        rows is! List ||
+        rows.length != expected.length) {
+      throw const FormatException('Invalid mixed dataset admission.');
+    }
+    final expectedKeys = expected.map((row) => row.key).toSet();
+    final result = <String, ({String decision, String operationKey})>{};
+    final keys = <String>{};
+    for (final value in rows) {
+      final Object? name, decision, key;
+      if (compact) {
+        if (value is! List || value.length != 3) {
+          throw const FormatException('Invalid compact dataset admission row.');
+        }
+        name = value[0];
+        decision = const {'a': 'add', 's': 'skip', 'r': 'review'}[value[1]];
+        key = value[2];
+      } else {
+        final row = businessObject(value);
+        if (row.length != 3) {
+          throw const FormatException('Invalid dataset admission row.');
+        }
+        name = row['row'];
+        decision = row['decision'];
+        key = row['operationKey'];
+      }
+      if (name is! String ||
+          !expectedKeys.remove(name) ||
+          decision is! String ||
+          !const {'add', 'skip', 'review'}.contains(decision) ||
+          key is! String ||
+          _importDigest.stringMatch(key) != key ||
+          !keys.add(key)) {
+        throw const FormatException('Invalid mixed dataset row admission.');
+      }
+      result[name] = (decision: decision, operationKey: key);
+    }
+    return _MixedAdmission(id, Map.unmodifiable(result));
+  }
+
+  BusinessJson encode(List<_DatasetImportRow> ordered) => {
+    'schemaVersion': 1,
+    'datasetId': id,
+    'rows': [
+      for (final row in ordered)
+        {
+          'row': row.key,
+          'decision': rows[row.key]!.decision,
+          'operationKey': rows[row.key]!.operationKey,
+        },
+    ],
+  };
+}
+
+// Version 1 wire values are positional and lossless. The parent journal keeps
+// the original manifest and pins the encoder through its own version field.
+BusinessJson _compactDatasetManifest(BusinessJson manifest) {
+  void fields(
+    BusinessJson row,
+    Set<String> required, [
+    Set<String> optional = const {},
+  ]) {
+    if (!required.every(row.containsKey) ||
+        row.keys.any(
+          (key) => !required.contains(key) && !optional.contains(key),
+        )) {
+      throw const FormatException('Unexpected mixed dataset field.');
+    }
+  }
+
+  fields(manifest, const {'catalog', 'period', 'historicalSales'});
+  final catalog = businessObject(manifest['catalog']);
+  fields(catalog, const {'ingredients', 'menus', 'sourceIdentity'});
+  final identity = businessObject(catalog['sourceIdentity']);
+  fields(identity, const {'namespace', 'rows'});
+  final ids = <String, Object?>{};
+  for (final raw in identity['rows'] as List) {
+    final row = businessObject(raw);
+    fields(row, const {'row', 'externalId'});
+    final name = row['row'] as String;
+    if (ids.containsKey(name)) {
+      throw const FormatException('Duplicate source row.');
+    }
+    ids[name] = row['externalId'];
+  }
+  final ingredients = <List<Object?>>[];
+  for (final raw in catalog['ingredients'] as List) {
+    final row = businessObject(raw);
+    fields(
+      row,
+      const {'name', 'category', 'quantity', 'unit', 'expiryDate'},
+      const {'purchaseCost', 'imageUrl'},
+    );
+    ingredients.add([
+      row['name'],
+      row['category'],
+      row['quantity'],
+      row['unit'],
+      row['expiryDate'],
+      ids.remove('ingredient:${row['name']}'),
+      row['purchaseCost'],
+      row['imageUrl'],
+    ]);
+  }
+  final menus = <List<Object?>>[];
+  var linkCount = 0;
+  for (final raw in catalog['menus'] as List) {
+    final row = businessObject(raw);
+    fields(
+      row,
+      const {
+        'menuName',
+        'servingYield',
+        'sellingPriceSen',
+        'sellingPriceBasis',
+        'categoryId',
+        'ingredientRequirements',
+      },
+      const {'photoId'},
+    );
+    final links = <List<Object?>>[];
+    for (final rawLink in row['ingredientRequirements'] as List) {
+      final link = businessObject(rawLink);
+      fields(
+        link,
+        link.containsKey('itemId')
+            ? const {'itemId', 'itemName', 'itemUnit', 'quantity', 'unit'}
+            : const {'ingredientName', 'quantity', 'unit'},
+      );
+      links.add(
+        link.containsKey('itemId')
+            ? [
+                1,
+                link['itemId'],
+                link['itemName'],
+                link['itemUnit'],
+                link['quantity'],
+                link['unit'],
+              ]
+            : [0, link['ingredientName'], link['quantity'], link['unit']],
+      );
+    }
+    linkCount += links.length;
+    menus.add([
+      row['menuName'],
+      row['servingYield'],
+      row['sellingPriceSen'],
+      row['sellingPriceBasis'],
+      row['categoryId'],
+      links,
+      ids.remove('menu:${row['menuName']}'),
+      row['photoId'],
+    ]);
+  }
+  if (ids.isNotEmpty || linkCount > 228) {
+    throw const FormatException('Mixed dataset source or relationship limit.');
+  }
+  final rawPeriod = manifest['period'];
+  final period = rawPeriod == null ? null : businessObject(rawPeriod);
+  if (period != null) fields(period, const {'source', 'start', 'end'});
+  final sales = <List<Object?>>[];
+  for (final raw in manifest['historicalSales'] as List) {
+    final row = businessObject(raw);
+    final sourceMenu = row['menuSourceId'];
+    final canonicalMenu = row['menuId'];
+    if ((sourceMenu is String) == (canonicalMenu is String) ||
+        row.length != 5 ||
+        !row.keys.every(
+          const {
+            'sourceId',
+            'businessDate',
+            'menuSourceId',
+            'menuId',
+            'quantity',
+            'unitPriceSen',
+          }.contains,
+        )) {
+      throw const FormatException('Invalid historical sale reference.');
+    }
+    sales.add([
+      row['sourceId'],
+      row['businessDate'],
+      sourceMenu,
+      canonicalMenu,
+      row['quantity'],
+      row['unitPriceSen'],
+    ]);
+  }
+  return {
+    'v': 1,
+    'n': identity['namespace'],
+    'i': ingredients,
+    'm': menus,
+    'p': period == null
+        ? null
+        : [period['source'], period['start'], period['end']],
+    's': sales,
+  };
+}
+
 class _DatasetImportSnapshot {
-  _DatasetImportSnapshot(this.manifest, this.rows);
+  _DatasetImportSnapshot(
+    this.manifest,
+    this.rows, {
+    this.admission,
+    this.compact = false,
+  });
   final BusinessJson manifest;
   final List<_DatasetImportRow> rows;
+  final _MixedAdmission? admission;
+  final bool compact;
+  late final BusinessJson wireManifest = compact
+      ? _compactDatasetManifest(manifest)
+      : manifest;
+  bool get isMixed => manifest.containsKey('catalog');
+  static const maxMixedRows = 100;
+
+  factory _DatasetImportSnapshot.mixed(
+    DatasetRegistrationPlan catalog,
+    HistoricalImportPeriod? period,
+    List<({int row, BusinessJson payload})> historicalSales,
+  ) {
+    final hasCatalog =
+        catalog.newIngredients.isNotEmpty || catalog.newMenus.isNotEmpty;
+    if ((!hasCatalog && historicalSales.isEmpty) ||
+        (hasCatalog && catalog.sourceIdentity == null) ||
+        ((period != null) != historicalSales.isNotEmpty)) {
+      throw const FormatException('Expected a source-aware mixed dataset.');
+    }
+    final registration = hasCatalog
+        ? _DatasetImportSnapshot.fromPlan(
+            DatasetRegistrationPlan._(
+              existingIngredients: catalog.existingIngredients,
+              newIngredients: catalog.newIngredients,
+              newMenus: catalog.newMenus,
+              sourceIdentity: catalog.sourceIdentity,
+            ),
+          )
+        : _DatasetImportSnapshot({
+            'ingredients': [],
+            'menus': [],
+            'sourceIdentity': {'namespace': '', 'rows': []},
+          }, const []);
+    final rows = [
+      ...registration.rows,
+      for (final sale in historicalSales)
+        (
+          key: 'sale:${sale.payload['sourceId']}',
+          number: sale.row,
+          kind: 'sale',
+        ),
+    ];
+    _validateMixedRows(rows, compact: true);
+    // Detach from the caller before requesting admission or showing confirmation.
+    final manifest = businessObject(
+      jsonDecode(
+        jsonEncode({
+          'catalog': registration.manifest,
+          'period': period == null
+              ? null
+              : {
+                  'source': period.source,
+                  'start': period.start,
+                  'end': period.end,
+                },
+          'historicalSales': [for (final sale in historicalSales) sale.payload],
+        }),
+      ),
+    );
+    return _DatasetImportSnapshot(
+      manifest,
+      List.unmodifiable(rows),
+      compact: true,
+    );
+  }
+
+  static void _validateMixedRows(
+    List<_DatasetImportRow> rows, {
+    required bool compact,
+  }) {
+    const order = {'ingredient': 0, 'menu': 1, 'sale': 2};
+    var last = 0;
+    final keys = <String>{};
+    final numbers = <int>{};
+    if (rows.length < (compact ? 1 : 2) ||
+        rows.length > (compact ? 565 : maxMixedRows) ||
+        (compact &&
+            (rows.where((row) => row.kind != 'sale').length > 120 ||
+                rows.where((row) => row.kind == 'sale').length > 445))) {
+      throw const FormatException('Mixed dataset row limit.');
+    }
+    for (final row in rows) {
+      final rank = order[row.kind];
+      if (rank == null ||
+          rank < last ||
+          !row.key.startsWith('${row.kind}:') ||
+          row.number < 1 ||
+          !keys.add(row.key) ||
+          !numbers.add(row.number)) {
+        throw const FormatException('Mixed dataset row order or identity.');
+      }
+      last = rank;
+    }
+    if (!compact && (rows.first.kind == 'sale' || last != order['sale'])) {
+      throw const FormatException('Expected both catalog and historical rows.');
+    }
+  }
 
   factory _DatasetImportSnapshot.fromPlan(DatasetRegistrationPlan plan) {
     if (plan.period case final period?) {
+      if (plan.newIngredients.isNotEmpty ||
+          plan.newMenus.isNotEmpty ||
+          plan.sourceIdentity != null) {
+        throw const FormatException('Mixed dataset admission is unavailable.');
+      }
       return _DatasetImportSnapshot(
         {
           'period': {
@@ -1019,11 +1657,14 @@ class _DatasetImportSnapshot {
     return _DatasetImportSnapshot({
       'ingredients': ingredients,
       'menus': menus,
+      'sourceIdentity': ?plan.sourceIdentity,
     }, rows);
   }
 
   String encode() => jsonEncode({
+    if (admission != null) 'version': compact ? 2 : 1,
     'manifest': manifest,
+    if (admission case final value?) 'admission': value.encode(rows),
     'rows': [
       for (final row in rows) [row.key, row.number, row.kind],
     ],
@@ -1041,10 +1682,32 @@ class _DatasetImportSnapshot {
       }
       return (key: key, number: row[1] as int, kind: kind);
     }).toList();
-    if (rows.isEmpty || rows.length > DatasetPreview.maxRows) {
+    if (rows.isEmpty ||
+        rows.length > (stored['version'] == 2 ? 565 : DatasetPreview.maxRows)) {
       throw const FormatException('Import rows.');
     }
-    return _DatasetImportSnapshot(businessObject(stored['manifest']), rows);
+    final manifest = businessObject(stored['manifest']);
+    if (!manifest.containsKey('catalog')) {
+      if (stored.length != 2) throw const FormatException('Import snapshot.');
+      return _DatasetImportSnapshot(manifest, rows);
+    }
+    if (stored.length != 4 || !const {1, 2}.contains(stored['version'])) {
+      throw const FormatException(
+        'Unsupported mixed dataset recovery version.',
+      );
+    }
+    final compact = stored['version'] == 2;
+    _validateMixedRows(rows, compact: compact);
+    final admission = _MixedAdmission.decode(
+      businessObject(stored['admission']),
+      rows,
+    );
+    return _DatasetImportSnapshot(
+      manifest,
+      rows,
+      admission: admission,
+      compact: compact,
+    );
   }
 }
 
@@ -1160,18 +1823,123 @@ class DatasetImportCoordinator extends ChangeNotifier {
     return ConfirmableDatasetImport._(this, revision, snapshot);
   }
 
-  void _requireRequestSize(_DatasetImportSnapshot snapshot) {
-    final identifier = List.filled(64, '0').join();
-    for (final row in snapshot.rows) {
-      final body = {
-        ..._request(snapshot, row),
-        'datasetId': identifier,
-        'operationKey': identifier,
-      };
-      if (utf8.encode(jsonEncode(body)).length >
-          BusinessInsightsTransport.datasetRequestMaxBytes) {
+  Future<ConfirmableDatasetImport> preflightMixed(
+    DatasetRegistrationPlan catalog, {
+    required HistoricalImportPeriod? period,
+    required List<({int row, BusinessJson payload})> historicalSales,
+  }) async {
+    final revision = _workspace.authorityRevision;
+    _check(revision);
+    final snapshot = _DatasetImportSnapshot.mixed(
+      catalog,
+      period,
+      historicalSales,
+    );
+    _requireRequestSize(snapshot);
+    final admission = await _preflight(snapshot, revision);
+    return ConfirmableDatasetImport._(
+      this,
+      revision,
+      _DatasetImportSnapshot(
+        snapshot.manifest,
+        snapshot.rows,
+        admission: admission,
+        compact: snapshot.compact,
+      ),
+    );
+  }
+
+  Future<_MixedAdmission> _preflight(
+    _DatasetImportSnapshot snapshot,
+    int revision,
+  ) async {
+    final response = await service.transport.post('/dataset-import/preflight', {
+      ..._workspace.mutationData,
+      'manifest': snapshot.wireManifest,
+    }, requireEpisode: () => _check(revision));
+    _check(revision);
+    return _MixedAdmission.decode(
+      response,
+      snapshot.rows,
+      compact: snapshot.compact,
+    );
+  }
+
+  /// Plans existing historical requests without dispatching or reserving dates.
+  /// The caller must use canonical menu IDs and separately qualify admission.
+  List<DatasetRegistrationPlan> planHistoricalBatches(
+    DatasetRegistrationPlan plan,
+  ) {
+    _check(_workspace.authorityRevision);
+    if (plan.period == null ||
+        plan.historicalSales.isEmpty ||
+        plan.newIngredients.isNotEmpty ||
+        plan.newMenus.isNotEmpty ||
+        plan.sourceIdentity != null) {
+      throw const FormatException('Expected a historical-only dataset plan.');
+    }
+    final sourceIds = <Object?>{};
+    for (final row in plan.historicalSales) {
+      final sourceId = row.payload['sourceId'];
+      if (sourceId is! String || !sourceIds.add(sourceId)) {
+        throw const FormatException('Duplicate or invalid source transaction.');
+      }
+    }
+
+    final batches = <DatasetRegistrationPlan>[];
+    for (var start = 0; start < plan.historicalSales.length;) {
+      var low = start + 1;
+      var high = (start + DatasetPreview.maxRows).clamp(
+        low,
+        plan.historicalSales.length,
+      );
+      DatasetRegistrationPlan? largest;
+      var end = start;
+      while (low <= high) {
+        final candidateEnd = (low + high) ~/ 2;
+        final candidate = DatasetRegistrationPlan._(
+          existingIngredients: const {},
+          newIngredients: const [],
+          newMenus: const [],
+          historicalSales: plan.historicalSales.sublist(start, candidateEnd),
+          period: plan.period,
+        );
+        try {
+          bind(candidate);
+          largest = candidate;
+          end = candidateEnd;
+          low = candidateEnd + 1;
+        } on BusinessInsightsFailure catch (failure) {
+          if (failure.code != 'too-large') rethrow;
+          high = candidateEnd - 1;
+        }
+      }
+      if (largest == null) {
         throw const BusinessInsightsFailure('too-large');
       }
+      batches.add(largest);
+      start = end;
+    }
+    return List.unmodifiable(batches);
+  }
+
+  void _requireRequestSize(_DatasetImportSnapshot snapshot) {
+    final identifier = List.filled(64, '0').join();
+    final widest = snapshot.rows.reduce(
+      (a, b) =>
+          utf8.encode(jsonEncode(a.key)).length >=
+              utf8.encode(jsonEncode(b.key)).length
+          ? a
+          : b,
+    );
+    final body = {
+      ..._request(snapshot, widest),
+      'datasetId': identifier,
+      'operationKey': identifier,
+    };
+    if (utf8.encode(jsonEncode(body)).length >
+        BusinessInsightsTransport.datasetRequestMaxBytes) {
+      throw const BusinessInsightsFailure('too-large');
     }
   }
 
@@ -1189,12 +1957,33 @@ class DatasetImportCoordinator extends ChangeNotifier {
       final revision = plan._revision;
       _check(revision);
       final snapshot = plan._snapshot;
-      final identity = await _observe(snapshot, snapshot.rows.first, revision);
-      final root = _address(identity.datasetId);
-      await _persistSnapshot(root, snapshot, revision);
-      return await _run(
+      final admission = snapshot.admission;
+      final String id;
+      if (admission == null) {
+        id = (await _observe(
+          snapshot,
+          snapshot.rows.first,
+          revision,
+        )).datasetId;
+      } else {
+        if (admission.rows.values.any((row) => row.decision == 'review')) {
+          throw const BusinessInsightsFailure('dataset-review-required');
+        }
+        final current = await _preflight(snapshot, revision);
+        if (jsonEncode(current.encode(snapshot.rows)) !=
+            jsonEncode(admission.encode(snapshot.rows))) {
+          throw const BusinessInsightsFailure('stale-import');
+        }
+        id = admission.id;
+      }
+      final confirmed = await _persistSnapshot(
+        _address(id),
         snapshot,
-        identity.datasetId,
+        revision,
+      );
+      return await _run(
+        confirmed,
+        id,
         revision,
         execute: true,
         onProgress: onProgress,
@@ -1232,6 +2021,7 @@ class DatasetImportCoordinator extends ChangeNotifier {
 
   Future<DatasetImportResult> recover(
     String datasetId, {
+    bool resumeUndispatched = false,
     void Function(DatasetImportResult)? onProgress,
   }) async {
     if (_busy) throw const BusinessInsightsFailure('busy');
@@ -1240,27 +2030,37 @@ class DatasetImportCoordinator extends ChangeNotifier {
       final revision = _workspace.authorityRevision;
       _check(revision);
       final root = _address(datasetId);
-      final snapshot = await journal.transaction((tx) async {
-        final count = int.tryParse(
-          (await tx.read('$root/snapshot') ?? '').toString(),
-        );
-        if (count == null || count < 1 || count > 100) {
-          throw const BusinessInsightsFailure('import-snapshot-unavailable');
-        }
-        final encoded = StringBuffer();
-        for (var index = 0; index < count; index++) {
-          final part = await tx.read('$root/snapshot/$index');
-          if (part is! String) throw const FormatException('Import snapshot.');
-          encoded.write(part);
-        }
-        return _DatasetImportSnapshot.decode(encoded.toString());
-      });
+      final encoded = await journal.transaction(
+        (tx) => _readSnapshot(tx, root),
+      );
+      final snapshot = _DatasetImportSnapshot.decode(encoded);
       _check(revision);
+      final admission = snapshot.admission;
+      if (admission != null && admission.id != datasetId) {
+        throw const BusinessInsightsFailure('stale-import');
+      }
+      if (resumeUndispatched) {
+        if (admission == null) {
+          throw const BusinessInsightsFailure('permission-denied');
+        }
+        final current = await _preflight(snapshot, revision);
+        if (current.id != admission.id ||
+            snapshot.rows.any(
+              (row) =>
+                  current.rows[row.key]!.operationKey !=
+                  admission.rows[row.key]!.operationKey,
+            )) {
+          throw const BusinessInsightsFailure('stale-import');
+        }
+        if (current.rows.values.any((row) => row.decision == 'review')) {
+          throw const BusinessInsightsFailure('dataset-review-required');
+        }
+      }
       return await _run(
         snapshot,
         datasetId,
         revision,
-        execute: false,
+        execute: resumeUndispatched,
         onProgress: onProgress,
       );
     } finally {
@@ -1282,16 +2082,36 @@ class DatasetImportCoordinator extends ChangeNotifier {
         'dataset/${segment(_workspace.cafeId)}/${_workspace.membershipGeneration}/';
   }
 
-  Future<void> _persistSnapshot(
+  Future<String> _readSnapshot(
+    JournalStorageTransaction tx,
+    String root,
+  ) async {
+    final count = int.tryParse(
+      (await tx.read('$root/snapshot') ?? '').toString(),
+    );
+    if (count == null || count < 1 || count > 100) {
+      throw const BusinessInsightsFailure('import-snapshot-unavailable');
+    }
+    final encoded = StringBuffer();
+    for (var index = 0; index < count; index++) {
+      final part = await tx.read('$root/snapshot/$index');
+      if (part is! String) throw const FormatException('Import snapshot.');
+      encoded.write(part);
+    }
+    return encoded.toString();
+  }
+
+  Future<_DatasetImportSnapshot> _persistSnapshot(
     String root,
     _DatasetImportSnapshot snapshot,
     int revision,
   ) async {
     // Split at rune boundaries under the SQLite per-record bound.
+    final encoded = snapshot.encode();
     final parts = <String>[];
     var part = StringBuffer();
     var count = 0;
-    for (final rune in snapshot.encode().runes) {
+    for (final rune in encoded.runes) {
       part.writeCharCode(rune);
       if (++count == 3500) {
         parts.add(part.toString());
@@ -1301,15 +2121,47 @@ class DatasetImportCoordinator extends ChangeNotifier {
     }
     if (count != 0) parts.add(part.toString());
     if (parts.length > 100) throw const BusinessInsightsFailure('too-large');
-    await journal.transaction((tx) async {
-      if (await tx.read('$root/snapshot') != null) return;
+    final confirmed = await journal.transaction((tx) async {
+      if (await tx.read('$root/snapshot') != null) {
+        if (!snapshot.isMixed) return snapshot;
+        final previous = _DatasetImportSnapshot.decode(
+          await _readSnapshot(tx, root),
+        );
+        final original = previous.admission;
+        final current = snapshot.admission!;
+        // A new preview may see our earlier commits. Restore the exact
+        // confirmed requests and approve only the ADD-to-SKIP transition.
+        if (original == null ||
+            original.id != current.id ||
+            original.rows.length != current.rows.length ||
+            snapshot.rows.any((row) {
+              final old = original.rows[row.key];
+              final next = current.rows[row.key]!;
+              return old == null ||
+                  old.operationKey != next.operationKey ||
+                  (old.decision != next.decision &&
+                      !(old.decision == 'add' && next.decision == 'skip'));
+            }) ||
+            _DatasetImportSnapshot(
+                  snapshot.manifest,
+                  snapshot.rows,
+                  admission: original,
+                  compact: snapshot.compact,
+                ).encode() !=
+                previous.encode()) {
+          throw const BusinessInsightsFailure('stale-import');
+        }
+        return previous;
+      }
       for (var index = 0; index < parts.length; index++) {
         await tx.put('$root/snapshot/$index', parts[index]);
       }
       await tx.put('$root/snapshot', parts.length.toString());
       _check(revision);
+      return snapshot;
     });
     _check(revision);
+    return confirmed;
   }
 
   BusinessJson _request(
@@ -1317,8 +2169,12 @@ class DatasetImportCoordinator extends ChangeNotifier {
     _DatasetImportRow row,
   ) => {
     ..._workspace.mutationData,
-    'manifest': snapshot.manifest,
+    'manifest': snapshot.wireManifest,
     'row': row.key,
+    if (snapshot.admission case final admission?) ...{
+      'datasetId': admission.id,
+      'operationKey': admission.rows[row.key]!.operationKey,
+    },
   };
 
   Future<_DatasetImportReceipt> _observe(
@@ -1367,6 +2223,7 @@ class DatasetImportCoordinator extends ChangeNotifier {
     return (
       datasetId: datasetId,
       operationKey: key,
+      kind: row.kind,
       status: status,
       createdId: id as String?,
     );
@@ -1393,30 +2250,63 @@ class DatasetImportCoordinator extends ChangeNotifier {
     }
 
     onProgress?.call(result());
-    final committedIngredients = <String>{};
+    final committedRows = <String>{};
+    final catalog = snapshot.isMixed
+        ? businessObject(snapshot.manifest['catalog'])
+        : snapshot.manifest;
+    final saleDependencies = <String, String>{};
+    if (snapshot.isMixed) {
+      final menuSources = {
+        for (final raw
+            in businessObject(catalog['sourceIdentity'])['rows'] as List)
+          if ((businessObject(raw)['row'] as String).startsWith('menu:'))
+            businessObject(raw)['externalId']:
+                businessObject(raw)['row'] as String,
+      };
+      for (final raw in snapshot.manifest['historicalSales'] as List) {
+        final sale = businessObject(raw);
+        if (sale.containsKey('menuSourceId')) {
+          final dependency = menuSources[sale['menuSourceId']];
+          if (dependency == null) {
+            throw const FormatException('Mixed sale reference.');
+          }
+          saleDependencies['sale:${sale['sourceId']}'] = dependency;
+        }
+      }
+    }
     final menus = {
-      for (final raw
-          in (snapshot.manifest['menus'] as List<Object?>? ?? const []))
+      for (final raw in (catalog['menus'] as List<Object?>? ?? const []))
         'menu:${businessObject(raw)['menuName']}': businessObject(raw),
     };
     for (final row in snapshot.rows) {
       _check(revision);
       if (execute && _stopDispatch) break;
       final observed = await _observe(snapshot, row, revision);
-      if (observed.datasetId != datasetId) {
+      if (observed.datasetId != datasetId ||
+          (snapshot.admission != null &&
+              observed.operationKey !=
+                  snapshot.admission!.rows[row.key]!.operationKey)) {
         throw const BusinessInsightsFailure('stale-import');
       }
       final key = observed.operationKey;
-      final address = '$root/row/${key.substring(0, 2)}';
+      final address = snapshot.isMixed
+          ? '$root/child/$key'
+          : '$root/row/${key.substring(0, 2)}';
       if (observed.status == 'committed') {
         final outcome = (
           state: DatasetRowState.committed,
           createdId: observed.createdId,
         );
-        await _saveOutcome(address, key, outcome, revision);
+        await _saveOutcome(
+          address,
+          key,
+          outcome,
+          revision,
+          receipt: snapshot.isMixed ? observed : null,
+        );
         observedRows.add(row.number);
         publish(row.number, outcome);
-        if (row.kind == 'ingredient') committedIngredients.add(row.key);
+        committedRows.add(row.key);
         continue;
       }
 
@@ -1426,7 +2316,7 @@ class DatasetImportCoordinator extends ChangeNotifier {
         if (requirements.any((raw) {
           final ingredient = businessObject(raw)['ingredientName'];
           return ingredient != null &&
-              !committedIngredients.contains('ingredient:$ingredient');
+              !committedRows.contains('ingredient:$ingredient');
         })) {
           publish(row.number, (
             state: DatasetRowState.blockedDependency,
@@ -1436,12 +2326,24 @@ class DatasetImportCoordinator extends ChangeNotifier {
         }
       }
 
+      final dependency = saleDependencies[row.key];
+      if (dependency != null && !committedRows.contains(dependency)) {
+        publish(row.number, (
+          state: DatasetRowState.blockedDependency,
+          createdId: null,
+        ));
+        continue;
+      }
+
       final prior = await journal.transaction(
         (tx) async => (await _rowBucket(tx, address))[key],
       );
       _check(revision);
-      final name = prior == null ? null : businessObject(prior)['state'];
-      if ((prior != null && name != 'blockedDependency') || !execute) {
+      final saved = prior == null ? null : businessObject(prior);
+      final name = saved?['state'];
+      if ((prior != null &&
+              (snapshot.isMixed || name != 'blockedDependency')) ||
+          !execute) {
         // Even a locally committed row requires the authoritative receipt.
         publish(row.number, (
           state: switch (name) {
@@ -1452,6 +2354,16 @@ class DatasetImportCoordinator extends ChangeNotifier {
           },
           createdId: null,
         ));
+        if (snapshot.isMixed &&
+            execute &&
+            (saved?['conflict'] == true ||
+                const {
+                  'dispatched',
+                  'outcomeUnknown',
+                  'committed',
+                }.contains(name))) {
+          break;
+        }
         continue;
       }
       // CAS commit precedes dispatch. Another local coordinator that loses
@@ -1461,7 +2373,8 @@ class DatasetImportCoordinator extends ChangeNotifier {
         if (_stopDispatch) return false;
         final previous = bucket[key];
         if (previous != null &&
-            businessObject(previous)['state'] != 'blockedDependency') {
+            (snapshot.isMixed ||
+                businessObject(previous)['state'] != 'blockedDependency')) {
           return false;
         }
         bucket[key] = {'state': 'dispatched'};
@@ -1476,9 +2389,12 @@ class DatasetImportCoordinator extends ChangeNotifier {
           state: DatasetRowState.outcomeUnknown,
           createdId: null,
         ));
+        if (snapshot.isMixed) break;
         continue;
       }
       DatasetRowOutcome outcome;
+      _DatasetImportReceipt? committedReceipt;
+      var conflict = false;
       try {
         final response = await service.transport.post(
           '/dataset-import/row',
@@ -1498,6 +2414,9 @@ class DatasetImportCoordinator extends ChangeNotifier {
             receipt.operationKey != observed.operationKey) {
           throw const FormatException('Dataset operation mismatch.');
         }
+        if (snapshot.isMixed && receipt.status == 'committed') {
+          committedReceipt = receipt;
+        }
         outcome = (
           state: receipt.status == 'committed'
               ? DatasetRowState.committed
@@ -1506,6 +2425,17 @@ class DatasetImportCoordinator extends ChangeNotifier {
         );
       } on BusinessInsightsFailure catch (failure) {
         _check(revision);
+        conflict =
+            snapshot.isMixed &&
+            !failure.outcomeUnknown &&
+            const {
+              'permission-denied',
+              'failed-precondition',
+              'historical-period-conflict',
+              'historical-transaction-conflict',
+              'dataset-review-required',
+              'dataset-identity-conflict',
+            }.contains(failure.code);
         outcome = (
           state:
               !failure.outcomeUnknown &&
@@ -1515,6 +2445,8 @@ class DatasetImportCoordinator extends ChangeNotifier {
                     'failed-precondition',
                     'historical-period-conflict',
                     'historical-transaction-conflict',
+                    'dataset-review-required',
+                    'dataset-identity-conflict',
                   }.contains(failure.code)
               ? DatasetRowState.definitivelyRejected
               : DatasetRowState.outcomeUnknown,
@@ -1524,11 +2456,21 @@ class DatasetImportCoordinator extends ChangeNotifier {
         _check(revision);
         outcome = (state: DatasetRowState.outcomeUnknown, createdId: null);
       }
-      await _saveOutcome(address, key, outcome, revision);
+      await _saveOutcome(
+        address,
+        key,
+        outcome,
+        revision,
+        receipt: committedReceipt,
+        conflict: conflict,
+      );
       publish(row.number, outcome);
-      if (row.kind == 'ingredient' &&
-          outcome.state == DatasetRowState.committed) {
-        committedIngredients.add(row.key);
+      if (outcome.state == DatasetRowState.committed) {
+        committedRows.add(row.key);
+      }
+      if (snapshot.isMixed &&
+          (conflict || outcome.state == DatasetRowState.outcomeUnknown)) {
+        break;
       }
     }
     return result();
@@ -1546,8 +2488,10 @@ class DatasetImportCoordinator extends ChangeNotifier {
     String address,
     String key,
     DatasetRowOutcome outcome,
-    int revision,
-  ) async {
+    int revision, {
+    _DatasetImportReceipt? receipt,
+    bool conflict = false,
+  }) async {
     _check(revision);
     await journal.transaction((tx) async {
       final bucket = await _rowBucket(tx, address);
@@ -1559,7 +2503,17 @@ class DatasetImportCoordinator extends ChangeNotifier {
       }
       bucket[key] = {
         'state': outcome.state.name,
+        if (conflict) 'conflict': true,
         'createdId': ?outcome.createdId,
+        if (receipt != null)
+          'receipt': {
+            'schemaVersion': 1,
+            'datasetId': receipt.datasetId,
+            'operationKey': receipt.operationKey,
+            'kind': receipt.kind,
+            'status': receipt.status,
+            'createdId': receipt.createdId,
+          },
       };
       await tx.put(address, jsonEncode(bucket));
       _check(revision);

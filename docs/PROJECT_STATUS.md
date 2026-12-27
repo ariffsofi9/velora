@@ -592,4 +592,463 @@ The ingredient-photo backend checks passed 7/7 including receipt recovery and St
 
 Preserve prior 7/7 backend, 13/13 Flutter and 59/59 CSV results. Isolated Dart accepted one partial structural fixture, rejected 12 structural negatives, and passed the four-sheet and bilingual semantic smoke tests.
 
+Photo imports are synchronized. The hardened isolated decoder passed a four-sheet round trip and formula denial. Production dependency manifests remain unchanged. No workspace cleanup ran.
+
+The durable identity Worker and Dart plan adapter are implemented locally. Changed records return dataset-review-required without mutation. No legacy record migration, workbook release or historical batching occurred.
+
+The isolated restricted-part allowlist passed the four-sheet gated decoder and unsupported-part rejection checks. No production dependency, import UI, or durable identity code changed in this batch.
+
+Historical batch planning and same-reservation compatibility are locally covered. One-confirmation mixed-workbook execution and its parent recovery record are pending.
+
+AI completion is current priority. Mixed-workbook admission remains unresolved and all local dataset work is preserved. Live AI quality and latency remain unmeasured.
+
+SM01 and BA01 are blocked. No authorized Android device was visible. BA01 additionally lacks authoritative historical sales receipt coverage.
+
+SM01 and BA01 remain blocked until the Owner supplies authenticated manual preflight evidence. No dispatch occurred.
+
+Consolidated live evaluation is blocked at SM01 authenticated preflight. The retained file hash matches. The installed copy and runtime preflight remain unverified. BA01 still has 139 recorded historical outcomes awaiting authenticated reconciliation.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
+
+<!-- VELORA-SM01-CANDIDATE-BINDING -->
+## SM01 Candidate Evaluation Workspace Binding
+
+- APPROVED: VELORA Evaluation is the candidate SM01 evaluation workspace.
+- This supersedes the requirement to recover original import-to-workspace linkage when that linkage is unavailable.
+- The original pinned New Cafe dataset and evaluation evidence remain unchanged.
+- Candidate binding is conditional on verified canonical workspace identity, active Owner authority, membership consistency, and comparison of current inventory and registered menus against the pinned dataset.
+- Record all material dataset differences. Do not silently substitute evaluation inputs.
+- Current usable stock, expiry, APK provenance, success allowance, provider-attempt headroom, pending-ticket state, cache and telemetry gates remain mandatory.
+- SM01 remains BLOCKED until authenticated verification passes.
+- Live dispatch requires separate explicit approval.
+- BA01 historical receipt coverage remains separately gated.
+- AI Feature Finalization remains current. Dataset Import & Export and Full Image Catalog Replacement remain on hold.
+- Preserve the 12-milestone Master Plan.
+- Pure PowerShell for audits and documentation; Codex Light for coding; Gradle for APK builds; manual physical testing; NO ADB.
+
+SM01 authority, dataset and backend allowance passed administrative readback. Overall preflight remains blocked on V45 Android session evidence and telemetry correlation. BA01 remains blocked because the exact Existing Cafe name returned no workspace. Its last reported state is 27 observed commitments and 139 unresolved, with monthly receipt coverage still unverified.
+
+Smart Menu recovery remains blocked on exact Android-to-ticket correlation. The 22:17 MYT readback still showed five retained completed Chicken Toast tickets and zero resumable issues. Conditional approval is recorded. No recovery was performed and no defect was confirmed.
+
+Final recovery blocker review found no available pre-tap correlation for the local V45 ticket. The revised approval permits one recovery tap only after the idle-window, fresh backend, telemetry and Android continuity conditions pass.
+
+The backend checks passed at 22:27 MYT. The Owner later withdrew the Android continuity confirmation because the original draft was closed. Recovery execution was stopped. No tap or recovery outcome was verified. The next manual check is whether the same running Owner session still shows Recover Ingredients when Add Menu is reopened.
+
+Business AI Live Evaluation is BLOCKED on historical coverage. The original reservation linked to 27 verified receipts and 139 unknown: November 17 committed and 49 unknown, December 10 committed and 90 unknown. Egg Salad Toast requires eight eggs for four servings and has five usable, a shortage of three. The workspace had 20/20 successes remaining, 19/20 provider-attempt headroom, no workspace lock and no retained nonterminal Owner ticket.
+
+Independent offline AI evidence is consolidated. Fresh SM01 and BA01 results, culinary and language quality, Business AI advice quality, live application and transport latency, and matched comparative effects remain unmeasured. Smart Menu recovery and BA01 historical status are temporarily deferred. The BA01 readback remains 27 verified commitments and 139 missing receipts. Final AI Qualification remains open.
+
+Milestone 8 is resumed. Mixed-workbook admission and recovery are blocked on approval of the read-only preflight API contract and parent-plan journal format. CSV and its history remain available. Durable identity and historical batching remain pending local source. Worker 76 and the retained V45 APK have no new dataset release. BA01 evidence remains 27 verified of 166 and 139 unknown.
+
+Unified Dataset Admission & Dependency Validation is implemented and locally qualified through the headless coordinator and Worker fixtures. XLSX UI, deployed Worker behavior, Worker CPU limits and physical Android SQLite acceptance remain pending. Live AI remains temporarily deferred. Worker 76 and retained V45 APK were preserved. BA01 remains 27 verified and 139 unknown.
+
+Unified Dataset Capacity Qualification measured synthetic fixtures only. At least 210 combined rows and 120 canonical references are required for the compact 90-sale target shape and identical catalog re-import. That shape fits the request envelope. Denser shapes can exceed 64 KiB even at the same row count. Capacity changes are pending approval. Worker 76 and retained V45 APK were not changed.
+
+New Moka Cafe Dataset Preparation is complete and locally validated. The synthetic workbook, reference date, verified hash and mapping gaps are recorded. It fits the provisional worksheet and archive safety bounds. Mixed production import is blocked by both row and wire capacity. Worker 76, V45 APK and production records were preserved.
+
+Bounded Admission & Transport Refinement is locally qualified against the original 565-row and revised 485-row Moka graphs. In-memory refined preflight median/p95 was 5.386/8.756 ms for new catalog and 6.444/9.729 ms with catalog reuse. The latter projected 12 read RPCs, with 18 for the observed full child revalidation path. Worker 76, V45 APK and production data remain unchanged.
+
+Unified Dataset Execution & Recovery is locally qualified. The rationalized workbook was independently reopened and checked with the isolated Excel Plus decoder and existing Dart validators. The full 361-row graph executed and reconciled in the local Worker REST fixture. Runtime deployment and physical Android SQLite recovery remain unverified. Worker 76 and the retained V45 APK remain preserved.
+
+Production XLSX Integration is implemented in local source. The Moka workbook normalized exactly to the retained reference. The isolated Worker fixture committed 361 children and reconciled 361 original receipts. The client restart fixture resolved the same receipt set without resubmitting after a lost acknowledgement. Worker 76 and the retained V45 APK remain preserved. Deployed resource checks, physical Android picker and SQLite acceptance, and a production import remain pending.
+
+Production XLSX Export is blocked by the read and round-trip contracts. Current source contains no Download Dataset action or workbook save implementation. Existing reads cannot supply complete ledger history with original identities and reversals for all workspaces. No application, backend, dependency or release changes were made. Worker 76 and the retained V45 APK remain preserved.
+
+Production XLSX Export and Round-Trip Integrity is implemented in local source. Owner export uses a consistent paginated snapshot, a versioned workbook and Android document save. Same-workspace V2 verification preserves stock, archive state and ledger history. Explicit reporting-only rows cover unavailable legacy provenance. Live Worker and physical Android acceptance remain pending.
+<!-- END VELORA-SM01-CANDIDATE-BINDING -->
+
+
+### Unified Dataset Interface Refinement - 2026-12-28
+
+Unified Dataset interface refinement is partially implemented and locally qualified for the scoped menu terminology and default-view changes. Standalone pending-operation removal remains open. Worker 76 and retained V45 APK remain unchanged.
+
+
+### Owner-approved UI/UX APK Build Standard
+
+After every completed and locally qualified UI/UX
+refinement, build an Android release APK using the
+existing Gradle release configuration.
+
+Output:
+C:\Users\23000\Downloads\Velora 1.0.apk
+
+Preserve the existing package identity, internal
+versioning policy, signing configuration and
+approved build environment.
+
+Back up and verify any previous output APK before
+replacement. Verify package, version, signature
+and SHA-256 of the new APK.
+
+Use manual installation and physical acceptance.
+Do not use ADB or USB debugging.
+
+Every development command must state expected
+results inside the app, outside the app and for
+development progress.
+
+Preserve all unrelated UI/UX and functionality.
+Synchronize all eight existing project documents
+within each approved development progress.
+
+A qualified APK is not evidence of production
+backend compatibility or physical acceptance.
+The retained V45 APK remains unchanged. No new APK has been built by this documentation update.
+
+
+### Contextual Menu Recovery
+
+MODIFY: Menu recovery visibility uses the existing
+WorkspaceMenuJournal.pending() read-only contract.
+
+The recovery action is hidden after a confirmed empty
+journal read. Loading, failed or uncertain reads retain
+recovery access. Existing mutation, receipt, SQLite
+and authorization contracts are unchanged.
+
+The normal-state Inventory UI regression and scoped
+analysis passed. Dedicated pending, restart, journal
+failure and authority-change visibility qualification
+remain required before final qualification.
+
+Owner decision: Physical UI/UX Acceptance is deferred
+until development is complete. Do not interrupt
+development for intermediate manual acceptance.
+
+KEEP: Existing Gradle release build requirement and
+C:\Users\23000\Downloads\Velora 1.0.apk output.
+
+All unrelated UI/UX and functionality remain locked.
+No production deployment or GitHub push performed.
+Local implementation partial qualification. Existing APK and deployed Worker remain unchanged.
+
+
+### Owner-approved AI Evaluation Priority - 2026-12-28
+
+Complete Milestone 08 Unified Dataset Import and Export
+Refinement before resuming the outstanding AI evaluation.
+
+Then prioritize Milestone 06 AI Baseline Evaluation and
+Milestone 07 AI Optimization and Comparative Evaluation.
+
+Offline qualification is retained. Live evaluation,
+measured AI accuracy, response time and comparative
+improvement remain outstanding until verified.
+
+Milestone 09 Full Image Catalog Replacement remains
+on hold until the AI evaluation milestones are completed
+and the Owner approves its continuation.
+
+Continue with Final System Qualification and Cleanup,
+Final APK and Physical Acceptance, and Final FYP Handover.
+
+Intermediate physical UI/UX acceptance remains deferred.
+Controlled live AI evaluation is a separate requirement.
+
+Keep the existing Groq architecture. Do not introduce
+new features, providers or speculative optimization.
+
+After qualified UI/UX changes, use the existing Gradle
+release configuration and output Velora 1.0.apk.
+
+FULL LOCK all unrelated UI/UX and functionality.
+Contextual recovery implementation and previous 28 Inventory UI tests are locally verified. Dedicated recovery service regression passed. Full contextual visibility qualification remains open.
+
+
+### Contextual Menu Recovery - Transaction Accounting Qualification
+
+Confirmed defect:
+The previous build-time recovery visibility could hide
+a newly created durable pending Menu operation.
+
+REPLACE:
+Stale build-time visibility with a fresh journal read
+before opening Menu options.
+
+MODIFY:
+Reconcile existing Dataset Download and XLSX Import
+tests with actual popup interaction.
+
+Confirmed fixture discrepancy:
+The expanded recovery test intentionally claims one
+pending journal record and explicitly clears it after
+simulated resolution. Each contributes one fixture
+transaction.
+
+ADD:
+Separate transaction assertions for fixture claim,
+reconstructed journal visibility, fixture resolution
+and remaining recovery visibility checks.
+
+VERIFICATION:
+Original application transaction expectations remain
+Owner 10 and Staff 0. The complete fixture expectation
+is Owner 12 and Staff 0, accounting for exactly two
+deliberate Owner journal writes.
+
+Recovery visibility checks contribute zero extra
+transactions in the tested fixture scenarios.
+
+Scoped Flutter analysis and complete Inventory widget
+regression passed.
+
+KEEP:
+Existing Menu action handlers, Owner authorization,
+workspace isolation, SQLite journal, original receipt
+recovery and no-mutation-replay contract.
+
+KEEP:
+Dataset import/export functionality and all unrelated
+UI/UX, functionality, dependencies and architecture.
+
+LIMITATIONS:
+Journal reconstruction and simulated resolution are
+isolated fixture evidence, not physical Android restart
+or production recovery verification.
+
+Dedicated concurrent popup opening and in-flight
+authority transition remain pending qualification.
+
+No backend deployment, Firebase mutation, GitHub push
+or APK build performed.
+
+Intermediate physical UI/UX acceptance remains deferred.
+
+NEXT:
+Complete outstanding contextual recovery qualification,
+Final Dataset Qualification and consolidated Gradle
+release build using Velora 1.0.apk.
+
+Outstanding Milestones 06 and 07 must be completed
+before approved Milestone 09.
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset - Consolidated Local Qualification
+
+KEEP:
+Previously qualified contextual recovery implementation
+and explicit transaction accounting.
+
+Owner application commits remain 10, with two deliberate
+journal fixture commits. Staff commits remain zero.
+
+VERIFICATION:
+Affected Flutter analysis, consolidated Dataset and
+recovery regression, and existing backend test suite
+passed during this qualification.
+
+The approved MokaCafe_Dataset.xlsx and retained V45 APK
+remain unchanged.
+
+KEEP:
+Unified CSV/XLSX import, durable source identity,
+ADD/SKIP/REVIEW/KEEP reconciliation, current stock
+preservation, ledger-only historical sales, XLSX export,
+workspace isolation, SQLite recovery and original receipts.
+
+LIMITATIONS:
+Dedicated concurrent popup opening and in-flight authority
+transition behavioural coverage require confirmation.
+Passing existing tests alone does not close these gaps.
+
+Production Worker compatibility, live Dataset execution,
+physical Android document saving and SQLite restart
+acceptance remain unverified.
+
+APK release gate remains pending dedicated recovery
+coverage. Existing Gradle release configuration and
+Velora 1.0.apk output standard remain mandatory.
+
+No production deployment, Firebase mutation, Groq request,
+GitHub commit or push performed.
+
+Intermediate physical UI/UX acceptance remains deferred.
+
+Complete outstanding AI Milestones 06 and 07 before
+approved Milestone 09.
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset - Interrupted Codex Qualification
+
+The interrupted Codex source changes were preserved.
+
+MODIFY:
+lib/screens/inventory/inventory_page.dart
+test/inventory_secure_edit_test.dart
+test/platform_journal_store_test.dart
+
+The candidate includes concurrent popup protection
+and additional recovery lifecycle test coverage.
+
+VERIFICATION:
+Scoped Flutter analysis, affected Inventory and
+platform journal tests, shared Worker application
+tests and shared Firestore store tests passed.
+
+The previous 714-test qualification remains historical
+evidence for the unchanged components.
+
+The approved Moka workbook and previous V45 APK
+remain unchanged.
+
+KEEP:
+Existing Dataset functionality, workspace isolation,
+Owner and Staff permissions, SQLite journal recovery,
+original receipts and unrelated UI/UX.
+
+LIMITATIONS:
+Review the exact new behavioural assertions before
+declaring all concurrency and authority gates closed.
+
+APK build, production deployment, GitHub synchronization
+and physical Android acceptance remain pending.
+
+No LLM training or fine-tuning performed.
+Existing Groq architecture remains unchanged.
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset - Verified Local APK
+
+STATUS:
+Local Dataset implementation, contextual recovery
+qualification and APK verification passed.
+
+VERIFICATION:
+Affected Flutter regression: 140/140 PASS.
+Shared Worker and Firestore regression: 439/439 PASS.
+Scoped Flutter analysis: zero issues.
+Gradle assembleRelease: exit code 0.
+989 protected source hashes matched.
+Previous regression evidence retained without double counting.
+
+ADD:
+Verified local APK: C:\Users\23000\Downloads\Velora 1.0.apk
+Package: com.example.velora
+Version: 1.0.0+45
+Size: 71656397 bytes
+APK SHA256: A1444DB38B03EBF98BAC99CB1F74511E98F008DE419CCAD21EAF0DEF6D40C7C9
+Signing certificate SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+
+SIGNING:
+APK Signature Scheme v2 verified.
+Exactly one signer.
+Existing signing certificate continuity verified.
+Certificate DN identifies Android Debug signing.
+Release build is not marked application-debuggable.
+
+Existing signing identity retained for local candidate
+compatibility. Production signing policy requires
+explicit review before final release.
+
+REPLACE:
+Incorrect certificate extraction format replaced
+in the external verification command.
+Actual V2 Signer certificate output supported.
+
+KEEP:
+Existing successful APK build reused without rebuilding.
+All application source, approved UI/UX, functionality,
+Gradle configuration, Groq architecture, previous V45 APK
+and approved Moka workbook preserved.
+
+LIMITATIONS:
+Latest Dataset Worker deployment remains pending.
+Production API compatibility, physical Android saving,
+restart recovery and smartphone/tablet acceptance pending.
+
+This is a locally qualified APK candidate, not the
+final production-qualified FYP release.
+
+No application source modification, Firebase mutation,
+production deployment, GitHub commit or push,
+LLM training or fine-tuning performed.
+
+NEXT:
+Authorized deployment and GitHub synchronization.
+Outstanding AI evaluation milestones 06 and 07
+before approved Milestone 09.
+
+ROLLBACK:
+C:\Users\23000\AppData\Local\Temp\VELORA-Final-APK-Publication-20261228-023314-791
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset Production Deployment
+
+STATUS:
+Unified Dataset implementation, local qualification,
+APK qualification and production REST API deployment
+completed. Live functional and physical acceptance
+remain pending.
+
+PRODUCTION:
+Worker: rest-api
+Environment: real
+Previous version: fc64541e-df75-4f79-8a73-df96301fe357
+Active version: 36020fdc-1f2d-4a20-a72f-957daba75c23
+Allocation: 100 percent.
+Wrangler: 4.100.0
+Configuration preserved.
+18 binding names and non-secret metadata verified.
+Four existing secret binding names and types retained.
+
+VERIFICATION:
+Existing 140 Flutter and 439 backend regression results
+retained. No redundant regression or APK rebuild.
+989 protected source hashes matched.
+
+APK:
+C:\Users\23000\Downloads\Velora 1.0.apk
+Version: 1.0.0+45
+Package: com.example.velora
+SHA256: A1444DB38B03EBF98BAC99CB1F74511E98F008DE419CCAD21EAF0DEF6D40C7C9
+
+MODIFY:
+Production REST API deployment and documentation.
+
+ADD:
+Verified production deployment evidence.
+
+REPLACE:
+Previous active REST API Worker version.
+
+REMOVE / CANCEL / MERGE:
+No application scope changes.
+
+KEEP:
+All approved UI/UX, functionality, dependencies,
+Groq-only architecture, workspace isolation,
+Firebase data, Firebase Rules, SQLite recovery
+and existing signing identity.
+
+DEFER:
+Legacy DeepSeek and Gemini secret cleanup until
+Milestone 10 dependency verification and approval.
+Their presence does not establish active provider use.
+
+LIMITATIONS:
+Live import/export, Android document saving,
+physical restart recovery, smartphone/tablet
+acceptance and final signing review remain pending.
+Secret values were not independently verified.
+No Firebase data mutation or live AI generation
+was requested or performed by this release command.
+
+NEXT:
+Outstanding Milestone 06 AI Baseline Evaluation
+and Milestone 07 AI Optimization and Comparative
+Evaluation before Milestone 09.
+
+ROLLBACK:
+Previous Worker: fc64541e-df75-4f79-8a73-df96301fe357
+Previous Git baseline: 4c13055955f854740d7383390c035baf014fe839
+Evidence and backup: C:\Users\23000\AppData\Local\Temp\VELORA-Unified-Dataset-Production-20261228-023629-715
+
+FULL LOCK all unrelated UI/UX and functionality.

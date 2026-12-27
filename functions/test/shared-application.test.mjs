@@ -2263,6 +2263,441 @@ function datasetFixture() {
   return {...f, manifest, status, submit};
 }
 
+function mixedDatasetFixture() {
+  const f = datasetFixture();
+  const catalog = structuredClone(f.manifest);
+  catalog.menus = [catalog.menus[0]];
+  catalog.sourceIdentity = {namespace: 'mixed-source', rows: [
+    {row: 'ingredient:Milk', externalId: 'milk'}, {row: 'menu:Latte', externalId: 'latte'},
+  ]};
+  const manifest = {catalog, period: {source: 'mixed-pos', start: '2025-12-20', end: '2026-01-09'},
+    historicalSales: [{sourceId: 'first', businessDate: '2025-12-31', menuSourceId: 'latte',
+      quantity: 3, unitPriceSen: 650}]};
+  const preflight = (input = manifest, options, episode = f.context) =>
+    f.call('/dataset-import/preflight', {...episode, manifest: input}, options);
+  const child = (route, plan, row, input = manifest) => f.call('/dataset-import/' + route, {
+    ...f.context, manifest: input, row, datasetId: plan.datasetId,
+    operationKey: plan.rows.find(entry => entry.row === row).operationKey,
+  });
+  return {...f, manifest, preflight, child};
+}
+
+function compactTestManifest(manifest) {
+  const catalog = manifest.catalog;
+  const ids = new Map(catalog.sourceIdentity.rows.map(row => [row.row, row.externalId]));
+  return {v: 1, n: catalog.sourceIdentity.namespace,
+    i: catalog.ingredients.map(r => [r.name, r.category, r.quantity, r.unit, r.expiryDate,
+      ids.get('ingredient:' + r.name), r.purchaseCost ?? null, r.imageUrl ?? null]),
+    m: catalog.menus.map(r => [r.menuName, r.servingYield, r.sellingPriceSen, r.sellingPriceBasis,
+      r.categoryId, r.ingredientRequirements.map(l => l.itemId
+        ? [1, l.itemId, l.itemName, l.itemUnit, l.quantity, l.unit]
+        : [0, l.ingredientName, l.quantity, l.unit]), ids.get('menu:' + r.menuName), r.photoId ?? null]),
+    p: [manifest.period.source, manifest.period.start, manifest.period.end],
+    s: manifest.historicalSales.map(r => [r.sourceId, r.businessDate, r.menuSourceId ?? null, r.menuId ?? null,
+      r.quantity, r.unitPriceSen])};
+}
+
+test('compact mixed dataset matches legacy identities and preserves original receipt recovery', async () => {
+  const f = mixedDatasetFixture();
+  const verbose = (await f.preflight()).body;
+  const compact = compactTestManifest(f.manifest);
+  const response = await f.preflight(compact);
+  assert.equal(response.status, 200);
+  assert.equal(response.body.datasetId, verbose.datasetId);
+  assert.deepEqual(response.body.rows, verbose.rows.map(r => [r.row, 'a', r.operationKey]));
+  assert.equal((await f.preflight(compact, {uid: 'staff'})).status, 403);
+  const before = f.fake.snapshot();
+  const tampered = structuredClone(compact);
+  tampered.s[0][4]++;
+  assert.equal((await f.child('row', verbose, 'ingredient:Milk', tampered)).status, 409);
+  assert.deepEqual(f.fake.snapshot(), before);
+  for (const row of verbose.rows) {
+    const result = await f.child('row', verbose, row.row, compact);
+    assert.equal(result.body.status, 'committed');
+    assert.deepEqual((await f.child('status', verbose, row.row)).body, result.body);
+  }
+  const repeated = await f.preflight(compact);
+  assert.deepEqual(repeated.body.rows, verbose.rows.map(r => [r.row, 's', r.operationKey]));
+  const changed = structuredClone(compact);
+  changed.i[0][2]++;
+  const review = await f.preflight(changed);
+  assert.equal(review.body.rows[0][1], 'r');
+  assert.equal(f.fake.snapshot()['cafes/cafe/inventory/item'].quantity, before['cafes/cafe/inventory/item'].quantity);
+});
+
+test('dataset export pages an Owner snapshot, preserves imported values and linked ledger events', async () => {
+  const f = mixedDatasetFixture();
+  const plan = (await f.preflight()).body;
+  for (const row of plan.rows) assert.equal((await f.child('row', plan, row.row)).body.status, 'committed');
+  const ingredients = Object.entries(f.fake.snapshot()).filter(([path]) => path.includes('/inventory/'));
+  const [importedPath, imported] = ingredients.find(([, value]) => value.name === 'Milk');
+  f.fake.replace(importedPath, {...imported, quantity: imported.quantity + 100, lifecycleState: 'archived'});
+  for (let index = 0; index < 13; index++) {
+    f.fake.replace(`cafes/cafe/inventory/manual-${index}`, {...imported, name: `Manual ${index}`});
+  }
+  const entries = Object.entries(f.fake.snapshot());
+  const [salePath, sale] = entries.find(([, row]) => row.type === 'sale' && row.historicalSourceId);
+  const reversalId = 'a'.repeat(64);
+  f.fake.replace(`cafes/cafe/sales_events/${reversalId}`, {...sale, eventId: reversalId,
+    type: 'reversal', historicalSource: null, historicalSourceId: null, originalEventId: sale.eventId,
+    quantity: -sale.quantity, revenueSen: -sale.revenueSen, reason: 'Correction', businessDate: '2026-01-01'});
+  f.fake.replace(`cafes/cafe/sales_events/reversed_${sale.eventId}`, {type: 'reversal_marker',
+    cafeId: 'cafe', originalEventId: sale.eventId, reversalEventId: reversalId});
+  const before = f.fake.snapshot(), count = commits(f).length;
+  const call = (data, options) => f.call('/dataset-export/read', {...f.context,
+    section: 'ingredients', start: '2025-12-01', end: '2025-12-31', ...data}, options);
+  assert.equal((await call({}, {uid: 'staff'})).status, 403);
+  assert.equal((await call({expectedCafeId: 'other'})).status, 403);
+  const first = await call({});
+  assert.equal(first.status, 200);
+  assert.equal(first.body.rows.length, 12);
+  const next = {snapshot: first.body.snapshot, cursor: first.body.nextCursor};
+  assert.equal((await call({...next, end: '2025-12-30'})).status, 400);
+  assert.equal((await call({...next, cursor: {...next.cursor, id: 'missing'}})).status, 400);
+  const temporary = 'cafes/cafe/inventory/manual-new';
+  f.fake.replace(temporary, {...imported, name: 'Created during export'});
+  const second = await call(next);
+  f.fake.replace(temporary, undefined);
+  assert.equal(second.body.nextCursor, null);
+  assert.equal(new Set([...first.body.rows, ...second.body.rows].map(row => row.id)).size, 15);
+  const current = [...first.body.rows, ...second.body.rows].find(row => row.name === 'Milk');
+  assert.equal(current.status, 'archived');
+  const bindings = await call({section: 'bindings', snapshot: first.body.snapshot});
+  assert.equal(bindings.body.rows.find(row => row.kind === 'ingredient').original.quantity, imported.quantity);
+  const imports = await call({section: 'imports', snapshot: first.body.snapshot});
+  assert.equal(imports.status, 200, JSON.stringify({body: imports.body,
+    sessions: Object.entries(f.fake.snapshot()).filter(([path]) => /dataset_imports\/[^/]+$/.test(path))}));
+  assert.equal(imports.body.rows.length, 1);
+  const receipts = await call({section: 'receipts', snapshot: first.body.snapshot,
+    importId: imports.body.rows[0].id});
+  assert.equal(receipts.status, 200, JSON.stringify(receipts.body));
+  assert.equal(receipts.body.rows.find(row => row.kind === 'ingredient').original.quantity, imported.quantity);
+  assert.equal(current.quantity, imported.quantity + 100);
+  const ledger = await call({section: 'sales', snapshot: first.body.snapshot});
+  const original = ledger.body.rows.find(row => row.id === sale.eventId);
+  assert.equal(original.sourceId, sale.historicalSourceId);
+  assert.equal(original.linked.id, reversalId);
+  assert.equal(original.linked.reason, 'Correction');
+  f.fake.replace(salePath, {...sale, historicalSourceId: null});
+  f.advance(1000);
+  assert.equal((await call({section: 'sales'})).body.rows.find(row => row.id === sale.eventId).sourceId, null);
+  f.fake.replace(salePath, sale);
+  assert.deepEqual(f.fake.snapshot(), before);
+  assert.equal(commits(f).length, count);
+  assert.ok(f.fake.calls.some(call => call.method === 'beginTransaction' &&
+    call.body.options.readOnly?.readTime === first.body.snapshot));
+  f.advance(16 * 60 * 1000);
+  assert.equal((await call(next)).status, 400);
+});
+
+test('compact workbook preflights and executes catalog-only and sales-only shapes', async () => {
+  const f = mixedDatasetFixture();
+  const wire = compactTestManifest(f.manifest);
+  wire.p = null;
+  wire.s = [];
+  assert.equal((await f.preflight(wire, {uid: 'staff'})).status, 403);
+  const run = async (manifest, expected) => {
+    const data = {...f.context, manifest};
+    const before = f.fake.snapshot();
+    const admitted = await f.preflight(manifest);
+    assert.equal(admitted.status, 200);
+    assert.deepEqual(f.fake.snapshot(), before);
+    assert.deepEqual(admitted.body.rows.map(([row, decision]) => [row, decision]), expected);
+    const receipts = [];
+    for (const [row,,operationKey] of admitted.body.rows) {
+      const request = {...data, datasetId: admitted.body.datasetId, row, operationKey};
+      const result = await f.call('/dataset-import/row', request);
+      assert.equal(result.body.status, 'committed');
+      assert.deepEqual((await f.call('/dataset-import/status', request)).body, result.body);
+      receipts.push(result.body);
+    }
+    return receipts;
+  };
+  const [, menu] = await run(wire, [['ingredient:Milk','a'],['menu:Latte','a']]);
+  const stock = Object.fromEntries(Object.entries(f.fake.snapshot()).filter(([path]) =>
+    path.includes('/inventory/')));
+  const history = {v: 1, n: '', i: [], m: [], p: [
+    f.manifest.period.source, f.manifest.period.start, f.manifest.period.end,
+  ], s: [['sale-only','2025-12-31',null,menu.createdId,2,650]]};
+  await run(history, [['sale:sale-only','a']]);
+  const last = await f.preflight(history);
+  assert.equal(last.body.rows[0][1], 's');
+  for (const [path, item] of Object.entries(stock)) assert.deepEqual(f.fake.snapshot()[path], item);
+  assert.equal((await f.preflight({...history, s: []})).status, 400);
+  assert.equal((await f.preflight({...history, p: null})).status, 400);
+  assert.equal((await f.preflight({...history, s: [['bad','2025-12-31',null,'foreign',2,650]]})).status, 409);
+});
+
+test('revised mixed dataset adds new sources, skips identical sources, reviews changes and keeps omissions', async () => {
+  const f = mixedDatasetFixture();
+  const original = structuredClone(f.manifest);
+  original.catalog.menus.push({...original.catalog.menus[0], menuName: 'Milk Tea'});
+  original.catalog.sourceIdentity.rows.push({row: 'menu:Milk Tea', externalId: 'tea'});
+  original.historicalSales.push({...original.historicalSales[0], sourceId: 'second', menuSourceId: 'tea'});
+
+  const describe = async input => {
+    const wire = compactTestManifest(input);
+    const result = await f.preflight(wire);
+    assert.equal(result.status, 200);
+    return {wire, plan: {...result.body, rows: result.body.rows.map(([row, decision, operationKey]) =>
+      ({row, decision, operationKey}))}};
+  };
+  const apply = async ({wire, plan}, key) => {
+    const result = await f.child('row', plan, key, wire);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.status, 'committed');
+    return result.body.createdId;
+  };
+  const first = await describe(original);
+  const milk = await apply(first, 'ingredient:Milk');
+  const latte = await apply(first, 'menu:Latte');
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await f.child('row', first.plan, 'menu:Milk Tea', first.wire)).status, 503);
+  const menuReceipt = await f.child('status', first.plan, 'menu:Milk Tea', first.wire);
+  assert.equal(menuReceipt.body.status, 'committed');
+  const firstSale = await apply(first, 'sale:first');
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await f.child('row', first.plan, 'sale:second', first.wire)).status, 503);
+  const saleReceipt = await f.child('status', first.plan, 'sale:second', first.wire);
+  assert.equal(saleReceipt.body.status, 'committed');
+  const milkPath = 'cafes/cafe/inventory/' + milk;
+  f.fake.replace(milkPath, {...f.fake.snapshot()[milkPath], quantity: 123});
+
+  const revised = structuredClone(f.manifest);
+  revised.catalog.ingredients.push({name: 'Cocoa', category: 'Other', quantity: 300, unit: 'g',
+    expiryDate: original.catalog.ingredients[0].expiryDate});
+  revised.catalog.menus.push({...revised.catalog.menus[0], menuName: 'Hot Cocoa',
+    ingredientRequirements: [{ingredientName: 'Milk', unit: 'ml', quantity: '150'},
+      {ingredientName: 'Cocoa', unit: 'g', quantity: '15'}]});
+  revised.catalog.sourceIdentity.rows.push({row: 'ingredient:Cocoa', externalId: 'cocoa'},
+    {row: 'menu:Hot Cocoa', externalId: 'hot-cocoa'});
+  revised.historicalSales.push({...revised.historicalSales[0], sourceId: 'third', menuSourceId: 'hot-cocoa'});
+  const next = await describe(revised);
+  assert.deepEqual(next.plan.rows.map(r => [r.row,r.decision]), [
+    ['ingredient:Cocoa','a'],['ingredient:Milk','s'],['menu:Hot Cocoa','a'],
+    ['menu:Latte','s'],['sale:first','s'],['sale:third','a'],
+  ]);
+  const before = f.fake.snapshot();
+  const reviewed = structuredClone(revised);
+  reviewed.catalog.ingredients[0].quantity++;
+  const review = await describe(reviewed);
+  assert.equal(review.plan.rows.find(r => r.row === 'ingredient:Milk').decision, 'r');
+  assert.equal((await f.child('row', review.plan, 'ingredient:Cocoa', review.wire)).status, 409);
+  assert.deepEqual(f.fake.snapshot(), before);
+
+  const cocoa = await apply(next, 'ingredient:Cocoa');
+  assert.equal(await apply(next, 'ingredient:Milk'), milk);
+  const hotCocoa = await apply(next, 'menu:Hot Cocoa');
+  assert.equal(await apply(next, 'menu:Latte'), latte);
+  assert.equal(await apply(next, 'sale:first'), firstSale);
+  const thirdSale = await apply(next, 'sale:third');
+  const snapshot = f.fake.snapshot();
+  const omitted = ['cafes/cafe/sales_events/menu_' + menuReceipt.body.createdId,
+    'cafes/cafe/sales_events/' + saleReceipt.body.createdId];
+  for (const path of omitted) assert.deepEqual(snapshot[path], before[path]);
+  assert.deepEqual(snapshot[milkPath], before[milkPath]);
+  assert.equal(snapshot['cafes/cafe/inventory/' + cocoa].quantity, 300);
+  assert.equal(snapshot['cafes/cafe/sales_events/' + thirdSale].menuId, hotCocoa);
+  assert.equal(Object.values(snapshot).filter(x => x.type === 'sale').length, 3);
+  assert.equal(Object.values(snapshot).filter(x => x.type === 'menu_identity').length, 3);
+  assert.ok((await describe(revised)).plan.rows.every(r => r.decision === 's'));
+});
+
+test('compact mixed dataset admits 565 rows, 228 links and 120 canonical references in one bounded snapshot', async () => {
+  const f = mixedDatasetFixture();
+  const input = compactTestManifest(f.manifest);
+  input.i = Array.from({length: 70}, (_, i) => [`Powder ${i}`, 'Other', 12, 'g',
+    '2027-01-01T00:00:00.000Z', `i-${i}`, null, null]);
+  let linkIndex = 0;
+  input.m = Array.from({length: 50}, (_, i) => [`Menu ${i}`, 1, 1000, 'per_serving', 'food',
+    Array.from({length: i < 28 ? 5 : 4}, () => {
+      const id = 'item-' + linkIndex++ % 120;
+      f.fake.replace('cafes/cafe/inventory/' + id, {name: id, unit: 'g', quantity: 10, cafeId: 'cafe'});
+      return [1, id, id, 'g', '2', 'g'];
+    }), `menu-${i}`, null]);
+  input.s = Array.from({length: 445}, (_, i) => [`sale-${i}`, '2025-12-31', `menu-${i % 50}`, null, 2, 1000]);
+  const before = f.fake.snapshot();
+  const result = await f.preflight(input);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.rows.length, 565);
+  assert.deepEqual(f.fake.snapshot(), before);
+  const readBatches = f.fake.calls.filter(c => c.method === 'batchGet').map(c => c.body.documents.length);
+  assert.ok(readBatches.every(n => n <= 100));
+  assert.ok(readBatches.includes(100));
+  for (const change of [
+    m => m.i.push(['Extra', 'Other', 1, 'g', '2027-01-01T00:00:00.000Z', 'extra', null, null]),
+    m => m.s.push(['extra-sale', '2025-12-31', 'menu-0', null, 1, 1000]),
+    m => m.m[0][5].push([0, 'Powder 0', '1', 'g']),
+    m => { m.m[49][5][0] = [1, 'other-item', 'other-item', 'g', '1', 'g']; },
+    m => { m.s[0][2] = 'missing-menu'; },
+    m => { m.s[0][3] = 'conflicting-id'; },
+    m => { m.s[0].push('unexpected'); },
+  ]) {
+    const invalid = structuredClone(input);
+    change(invalid);
+    assert.equal((await f.preflight(invalid)).status, 400);
+  }
+  const longResponse = structuredClone(input);
+  longResponse.s.forEach(row => { row[0] = row[0].padEnd(66, 'x'); });
+  assert.ok(Buffer.byteLength(JSON.stringify({...f.context, manifest: longResponse})) < 65536);
+  assert.equal((await f.preflight(longResponse)).status, 400);
+  assert.equal((await f.preflight({...input, v: 2})).status, 400);
+  assert.equal((await f.preflight({...input, extra: 'x'.repeat(65536)})).status, 413);
+  assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('mixed dataset preflight is read-only and validates complete graph and Owner scope', async () => {
+  const f = mixedDatasetFixture();
+  const before = f.fake.snapshot();
+  const first = await f.preflight();
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body.rows.map(r => [r.row, r.decision]),
+    [['ingredient:Milk', 'add'], ['menu:Latte', 'add'], ['sale:first', 'add']]);
+  assert.equal((await f.preflight(f.manifest, {bearer: null})).status, 401);
+  assert.equal((await f.preflight(f.manifest, {uid: 'staff'})).status, 403);
+  assert.equal((await f.preflight(f.manifest, undefined, {...f.context, expectedMembershipGeneration: 8})).status, 409);
+  for (const change of [
+    m => { m.historicalSales[0].menuSourceId = 'unknown'; },
+    m => { m.catalog.menus[0].ingredientRequirements[0].ingredientName = 'unknown'; },
+    m => { m.catalog.menus[0].ingredientRequirements[0].quantity = '0'; },
+    m => { m.historicalSales.push({...m.historicalSales[0]}); },
+    m => { m.catalog.sourceIdentity.rows.push({...m.catalog.sourceIdentity.rows[0]}); },
+    m => { m.historicalSales = Array.from({length: 100}, (_, i) => ({...m.historicalSales[0], sourceId: 's' + i})); },
+  ]) {
+    const input = structuredClone(f.manifest);
+    change(input);
+    assert.equal((await f.preflight(input)).status, 400);
+  }
+  assert.equal((await f.preflight({...f.manifest, extra: 'x'.repeat(64 * 1024)})).status, 413);
+  for (const path of ['user_cafe_memberships/owner', 'cafes/cafe/members/owner']) {
+    f.fake.replace(path, {...f.fake.snapshot()[path], status: 'revoked'});
+  }
+  const revoked = f.fake.snapshot();
+  assert.equal((await f.preflight()).status, 403);
+  for (const [path, value] of Object.entries(before)) {
+    if (!path.endsWith('/owner')) assert.deepEqual(revoked[path], value);
+  }
+});
+
+test('mixed dataset child transactions preserve order, source identity, receipts and stock', async () => {
+  const f = mixedDatasetFixture();
+  const {body: plan} = await f.preflight();
+  const before = f.fake.snapshot();
+  assert.equal((await f.child('row', plan, 'sale:first')).body.status, 'blocked-dependency');
+  assert.equal((await f.child('row', plan, 'menu:Latte')).body.status, 'blocked-dependency');
+  assert.deepEqual(f.fake.snapshot(), before);
+  f.fake.commitModes.push('lost');
+  assert.equal((await f.child('row', plan, 'ingredient:Milk')).status, 503);
+  assert.deepEqual(f.fake.snapshot(), before);
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await f.child('row', plan, 'ingredient:Milk')).status, 503);
+  const ingredient = await f.child('status', plan, 'ingredient:Milk');
+  assert.equal(ingredient.body.status, 'committed');
+  assert.equal(ingredient.body.operationKey, plan.rows[0].operationKey);
+  assert.equal((await f.child('row', plan, 'menu:Latte')).body.status, 'committed');
+  const stock = f.fake.snapshot()['cafes/cafe/inventory/' + ingredient.body.createdId];
+  const sale = await f.child('row', plan, 'sale:first');
+  assert.equal(sale.body.status, 'committed');
+  assert.deepEqual((await f.child('status', plan, 'sale:first')).body, sale.body);
+  assert.deepEqual(f.fake.snapshot()['cafes/cafe/inventory/' + ingredient.body.createdId], stock);
+  assert.deepEqual((await f.preflight()).body.rows.map(row => row.decision), ['skip', 'skip', 'skip']);
+  assert.deepEqual((await f.child('row', plan, 'sale:first')).body, sale.body);
+  const changed = structuredClone(f.manifest);
+  changed.catalog.ingredients[0].quantity++;
+  const original = f.fake.snapshot();
+  const review = await f.preflight(changed);
+  assert.equal(review.body.rows[0].decision, 'review');
+  assert.equal((await f.child('row', review.body, 'sale:first', changed)).status, 409);
+  assert.equal((await f.child('row', plan, 'sale:first', changed)).status, 409);
+  assert.deepEqual(f.fake.snapshot(), original);
+});
+
+test('mixed dataset validates explicit canonical links and rechecks mutable dependencies before writes', async () => {
+  const f = mixedDatasetFixture();
+  const existing = await f.call('/workspace-menu/create', workspaceMenuRequest(f));
+  assert.equal(existing.status, 200);
+  const itemPath = 'cafes/cafe/inventory/item';
+  const item = f.fake.snapshot()[itemPath];
+  const link = {itemId: 'item', itemName: item.name, itemUnit: item.unit,
+    quantity: '1', unit: item.unit};
+  f.manifest.catalog.menus[0].ingredientRequirements.push(link);
+  f.manifest.historicalSales.push({...f.manifest.historicalSales[0],
+    sourceId: 'second', menuId: existing.body.menuId});
+  delete f.manifest.historicalSales[1].menuSourceId;
+  const approval = await f.preflight();
+  assert.equal(approval.status, 200);
+  assert.equal(approval.body.rows.length, 4);
+  f.fake.replace(itemPath, {...item, cafeId: 'foreign'});
+  const before = f.fake.snapshot();
+  assert.equal((await f.preflight()).status, 409);
+  assert.equal((await f.child('row', approval.body, 'ingredient:Milk')).status, 409);
+  assert.deepEqual(f.fake.snapshot(), before);
+});
+
+test('dataset import binds durable identities across revised manifests without stock reset', async () => {
+  const f = datasetFixture(), milk = 'ingredient:Milk', latte = 'menu:Latte';
+  const manifest = structuredClone(f.manifest);
+  manifest.menus = [manifest.menus[0]];
+  manifest.sourceIdentity = {namespace: 'fixture-source', rows: [
+    {row: milk, externalId: 'i1'}, {row: latte, externalId: 'm1'},
+  ]};
+  const submit = async (row, input) => {
+    const patch = {manifest: input};
+    const observed = await f.status(row, patch);
+    assert.equal(observed.status, 200);
+    return f.submit(row, observed.body, patch);
+  };
+  const beforeFailure = f.fake.snapshot();
+  f.fake.commitModes.push('lost');
+  assert.equal((await submit(milk, manifest)).status, 503);
+  assert.deepEqual(f.fake.snapshot(), beforeFailure);
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await submit(milk, manifest)).status, 503);
+  const recovered = await f.status(milk, {manifest});
+  assert.equal(recovered.body.status, 'committed');
+  const first = await submit(milk, manifest);
+  assert.equal(first.body.status, 'committed');
+  const menu = await submit(latte, manifest);
+  assert.equal(menu.body.status, 'committed');
+  const path = 'cafes/cafe/inventory/' + first.body.createdId;
+  f.fake.replace(path, {...f.fake.snapshot()[path], quantity: 123, imageUrl: ''});
+  const revised = structuredClone(manifest);
+  revised.ingredients.push({...revised.ingredients[0], name: 'Flour'});
+  revised.sourceIdentity.rows.push({row: 'ingredient:Flour', externalId: 'i2'});
+  const skipped = await submit(milk, revised);
+  assert.notEqual(skipped.body.datasetId, first.body.datasetId);
+  assert.equal(skipped.body.createdId, first.body.createdId);
+  assert.equal((await submit(latte, revised)).body.createdId, menu.body.createdId);
+  assert.equal(f.fake.snapshot()[path].quantity, 123);
+  assert.equal(f.fake.snapshot()[path].imageUrl, '');
+  const concurrent = await Promise.all([
+    submit('ingredient:Flour', revised), submit('ingredient:Flour', revised),
+  ]);
+  assert.equal(concurrent[0].body.status, 'committed');
+  assert.equal(concurrent[0].body.createdId, concurrent[1].body.createdId);
+  const omitted = structuredClone(revised);
+  omitted.menus = [];
+  omitted.sourceIdentity.rows = omitted.sourceIdentity.rows.filter(entry => entry.row !== latte);
+  const menuPath = 'cafes/cafe/sales_events/menu_' + menu.body.createdId;
+  const savedMenu = f.fake.snapshot()[menuPath];
+  assert.ok(savedMenu);
+  assert.equal((await submit(milk, omitted)).body.createdId, first.body.createdId);
+  assert.deepEqual(f.fake.snapshot()[menuPath], savedMenu);
+  assert.equal((await f.status(milk, {manifest: revised, expectedCafeId: 'other'})).status, 403);
+  const beforeReview = f.fake.snapshot();
+  const changed = structuredClone(revised);
+  changed.ingredients[0].quantity++;
+  const review = await submit(milk, changed);
+  assert.equal(review.status, 409);
+  assert.equal(review.body.error, 'dataset-review-required');
+  assert.deepEqual(f.fake.snapshot(), beforeReview);
+  assert.equal((await f.status(milk, {manifest: revised})).body.createdId, first.body.createdId);
+  assert.equal((await f.status(milk, {manifest: revised}, {uid: 'staff'})).status, 403);
+  const invalid = structuredClone(revised);
+  invalid.sourceIdentity.rows.at(-1).externalId = 'i1';
+  assert.equal((await f.status(milk, {manifest: invalid})).body.error, 'dataset-identity-conflict');
+});
+
 test('dataset import derives stable content identity and requires current canonical Owner', async () => {
   const f = datasetFixture(), row = 'ingredient:Milk';
   assert.equal((await f.status(row, {}, {uid: 'staff'})).status, 403);
@@ -2565,6 +3000,38 @@ test('historical sales duplicate requests converge and keep partial reservations
   assert.equal((await f.status()).body.createdId, committed);
   assert.equal((await f.call('/sales/record', {...f.context, ...saleInput,
     businessDate: '2026-01-02'})).status, 409);
+});
+
+test('historical sales batches retain one reservation and recover original rows', async () => {
+  const f = await historicalFixture();
+  const original = f.request();
+  const next = f.request({...f.sale, sourceId: 'original-2'});
+  const before = f.fake.snapshot();
+  const missingMenu = f.request({...f.sale, sourceId: 'missing-menu', menuId: 'not-created'});
+  const pending = await f.status(missingMenu);
+  assert.equal(pending.status, 200);
+  assert.equal(pending.body.status, 'unknown');
+  assert.deepEqual(f.fake.snapshot(), before);
+  const first = await f.submit(original);
+  assert.equal(first.body.status, 'committed');
+  f.fake.commitModes.push('applied-lost');
+  assert.equal((await f.submit(next)).status, 503);
+  const recovered = (await f.status(next)).body;
+  assert.equal(recovered.status, 'committed');
+  assert.notEqual(recovered.datasetId, first.body.datasetId);
+  assert.notEqual(recovered.createdId, first.body.createdId);
+  const changedManifest = {...next, manifest: {...next.manifest,
+    historicalSales: [f.sale, next.manifest.historicalSales[0]]}};
+  const beforeObservation = f.fake.snapshot();
+  assert.equal((await f.status(changedManifest)).body.createdId, recovered.createdId);
+  assert.deepEqual(f.fake.snapshot(), beforeObservation);
+  const after = f.fake.snapshot();
+  assert.deepEqual(after['cafes/cafe/dataset_imports/historical-periods-v1'].periods, [f.period]);
+  for (const [path, record] of Object.entries(before)) {
+    if (path.includes('/inventory/')) assert.deepEqual(after[path], record);
+  }
+  assert.equal((await f.status(f.request({...f.sale, sourceId: 'extension'},
+    {...f.period, end: '2026-01-10'}))).status, 409);
 });
 
 test('historical sales and ordinary sale contend on the same transactional guard', async () => {

@@ -18742,4 +18742,499 @@ Ingredient photo imports reuse deterministic English/Malay names and unique alia
 
 The isolated capacity probe decoded 1120 synthetic data rows and 24813 compressed bytes in 223 ms with 345251840 bytes whole-process peak RSS on Windows Dart JIT. These measurements do not establish Android memory limits. A 500-sale long-identifier test encoded to 161617 bytes; 201 rows fit at 65339 bytes, while 202 reached 65661 bytes. Isolated Android Gradle 8.14 release assembled in 3m 5s with AGP 8.11.1, Kotlin 2.2.20 and zero scoped analyzer issues.
 
+The isolated namespace, relationship-type and cell-type refinement passed the gated four-sheet probe. The previous Android build applies to the previous isolated decoder. No production dependency, SDK or persistence contract was changed in this batch.
+
+The dataset and historical backend filter passed 14/14. It includes durable identity across revised manifests, independent addition, rollback before commit, lost-ack receipt recovery, concurrent reuse and prior historical overlap/correction behavior. The Flutter dataset suite passed 32/32, including recovery with the original source manifest. Three scoped Dart files analyzed without issues.
+
+The earlier isolated preflight accepted an unsupported XML part. The restricted-part gate now rejects it in the standalone regression and preserves the existing formula-denial and four-sheet fixture. Production XLSX dependencies remain unchanged.
+
+New backend coverage verifies two historical manifests under one reservation, stable sale recovery after a lost response, unchanged stock and denied period widening. Receipt status returning unknown for an unresolved canonical menu demonstrates the admission gap. Targeted backend passed 15/15, Flutter dataset passed 33/33, and scoped analysis found zero issues in two files.
+
+Reused Stage 1–5 evidence. No live request or regression rerun in this checkpoint. Preserve baseline output before optimization.
+
+Read-only production check verified Worker 76 module digest, retained APK and the 27 December 2026 Malaysia business date. No provider dispatch occurred.
+
+Manual acceptance supersedes the device-connected preflight. All seven pinned case files were verified. Existing evidence and pending implementation were preserved.
+
+Consolidated Stage 5 preflight matched the retained V45 file to SHA256 69183E544F2179A8AB80118D4CE6AFBCD3FE40DC408D34E367DCF6DC21A62B34 at workstation time 17:11 MYT on 27 December 2026. This verifies the file on disk. No installed-build evidence, authenticated receipt readback or new provider result was obtained.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
+
+<!-- VELORA-SM01-CANDIDATE-BINDING -->
+## SM01 Candidate Evaluation Workspace Binding
+
+- APPROVED: VELORA Evaluation is the candidate SM01 evaluation workspace.
+- This supersedes the requirement to recover original import-to-workspace linkage when that linkage is unavailable.
+- The original pinned New Cafe dataset and evaluation evidence remain unchanged.
+- Candidate binding is conditional on verified canonical workspace identity, active Owner authority, membership consistency, and comparison of current inventory and registered menus against the pinned dataset.
+- Record all material dataset differences. Do not silently substitute evaluation inputs.
+- Current usable stock, expiry, APK provenance, success allowance, provider-attempt headroom, pending-ticket state, cache and telemetry gates remain mandatory.
+- SM01 remains BLOCKED until authenticated verification passes.
+- Live dispatch requires separate explicit approval.
+- BA01 historical receipt coverage remains separately gated.
+- AI Feature Finalization remains current. Dataset Import & Export and Full Image Catalog Replacement remain on hold.
+- Preserve the 12-milestone Master Plan.
+- Pure PowerShell for audits and documentation; Codex Light for coding; Gradle for APK builds; manual physical testing; NO ADB.
+
+At 22:03 MYT on 27 December 2026, Firebase CLI-backed read-only queries against velora-73222 verified one SM01 workspace, active canonical Owner linkage and an enabled verified-email Owner. Ten active ingredients and three active registered menus matched the pinned dataset after converting Milk from 1.5 L to 1500 ml. Four completed Owner tickets had two successful Smart Menu receipts and two provider rejections. No retained nonterminal Owner ticket or workspace lock was found. No provider dispatch occurred.
+
+At 22:14 MYT on 27 December 2026, read-only Firebase correlation found five completed Chicken Toast tickets for the current Owner episode. Three had matching successful result receipts and two were provider-rejected. The newest successful receipt settled at 22:09:57 MYT. All five remained within retention, and zero unexpired issued Owner tickets without receipts were found. The Android pending ticket was not individually identified. At 22:17:35 MYT, authenticated readback again found the same five retained completed tickets with three successes, two provider rejections and zero resumable issued tickets. The Owner conditionally approved one recovery tap. The tap was withheld because the original Android ticket remained uncorrelated.
+
+The final recovery gate reused the 22:17:35 MYT Firestore readback. Existing Worker telemetry identifies server lifecycles, and the installed editor exposes the pending dish name. The available evidence cannot bind the local pending operation to one of the five retained tickets. That review performed no live readback, recovery tap, generation or defect repair.
+
+On 27 December 2026, the Owner withdrew the Android continuity confirmation and reported that the original V45 draft had already been closed. The previously issued single-tap instruction was withdrawn. At 22:27:44 MYT, authenticated readback after the five-minute idle window found valid Owner authority, zero resumable tickets, zero new tickets or receipt writes during the window, and no workspace lock. Five retained original receipts included three successes and two provider rejections. The baseline counters were 5/20 provider-attempt slots used and 3/20 successes used. Existing Smart Menu lifecycle telemetry was accessible.
+
+At 22:33:42 MYT on 27 December 2026, authenticated Firebase readback identified one active workspace reservation for 14 November through 25 December. Original receipt IDs and payloads verified 17 of 66 November transactions and 10 of 100 December transactions. The other 139 had no receipt and none conflicted. The Owner and four pinned menu identities verified, with 28 active ingredients. Egg Salad Toast supported two servings. Cloudflare confirmed Worker 76 at 100% and the telemetry query was accessible. No provider action occurred.
+
+Reviewed retained Stage 1–4 and Flexible Prepare qualification evidence. Stage 1 covered exact and bilingual matching, abstention and quantity contracts. Stage 2 covered Business AI evidence, readiness, expiry and isolation. Stage 3 retained seven photo and one near-expiry tie checks. Stage 4 retained 95 quota, six backend reliability, 13 Smart Menu transport and three cache checks, with the transport suite covering 109 cases including the 13. Flexible Prepare retained 200 backend and 324 Flutter passes plus focused reruns. Existing synthetic forecast comparison remains valid within its original scope. The review established no remaining independent offline run or confirmed defect. No tests, provider runs or new scoring were performed.
+
+Local and GitHub main both matched 4c13055955f854740d7383390c035baf014fe839. The retained V45 APK SHA256 matched 69183E544F2179A8AB80118D4CE6AFBCD3FE40DC408D34E367DCF6DC21A62B34. Source review confirmed the separate ingredient/menu and historical manifest paths, existing durable identity and historical batching, and the fail-closed mixed guard. Retained evidence includes 15 backend checks, 33 Flutter checks and zero analysis issues for the historical planning checkpoint. No source changes or repeat tests were made.
+
+Implemented mixed-workbook admission in functions/https/sales-http.mjs and functions/src/sales.js, and the transport and parent journal workflow in lib/services/business_insights_service.dart and lib/logic/dataset_preview.dart. Tests added in functions/test/shared-application.test.mjs and test/dataset_preview_test.dart. Verification passed 18 targeted shared backend checks, 107 Sales checks, 39 final dataset Flutter checks and 112 journal/reliability fixtures. Scoped Flutter analysis reported zero issues. Evidence is local and uses fixtures. No Worker deployment or APK build occurred.
+
+Local capacity probes accepted 100 rows and 100 canonical references, and rejected 101 at either boundary. For the compact 70-ingredient, 50-menu, 200-link, 90-sale synthetic fixture, request sizes were 48,753 preflight and 48,963 worst child bytes. New and reused catalog responses were 29,693 and 29,813 bytes. Local p50/p95 were 3.046/5.242 ms for new catalog and 3.801/5.135 ms for reuse, using an in-memory adapter. Parent JSON was 88,566/88,686 bytes in 26 chunks, cross-checked in Dart. The dense 300-link and compact 270-sale fixtures required 73,470 and 73,703 child bytes. No Worker CPU or Android SQLite file size was measured.
+
+Created and reopened C:/Users/23000/Downloads/MokaCafe_Dataset.xlsx, SHA256 1A5558A69067603C08447D01D10314E82D6EA645D998DC6218429E606510B030. The four sheets contain 70 ingredients, 50 menus, 228 recipe links and 445 sales rows. Physical sheet rows including headers are 71, 51, 229 and 446, totaling 797. The 28 September through 26 December 2026 period contains 90 days, 5,220 units and RM73,769.40 in synthetic ledger revenue. Observed menu-day rows represent simulated rollups. Opening stock has 12 near-expiry items, no expired items and two ingredients below three servings of their largest requirement. Independent openpyxl package and data checks, an isolated Excel Plus 2.29.4 four-sheet decode, one existing Flutter validator/photo fixture and Worker catalog/sale record validation passed. Existing mixed admission rejected the complete 565-row graph. Dart confirmed 94,474/94,679 encoded preflight/worst child bytes and a projected 192,177-byte parent in 55 chunks. The parent was not admitted or persisted.
+
+Bundled ingredient matches (26/70): Coffee Beans, Matcha Powder, Cocoa Powder, Coconut Water, Whipping Cream, Unsalted Butter, Cheddar, Sweetened Condensed Milk, Brown Sugar, Banana, Strawberry, Mango, Pineapple, Watermelon, Orange, Calamansi, Tomato, Cucumber, Garlic, Carrot, Chicken Eggs, Minced Beef, Spaghetti, Rolled Oats, Plain Flour, Mayonnaise.
+
+Ingredient mappings unavailable (44/70): Black Tea, Earl Grey Tea, Dried Chrysanthemum, Sparkling Water, Fresh Full Cream Milk, Oat Milk, Unsweetened Soy Milk, Parmesan, Plain Greek Yogurt, Caster Sugar, Honey, Vanilla Syrup, Caramel Syrup, Gula Melaka Syrup, Peach Syrup, Passion Fruit Syrup, Blueberry, Baby Spinach, Button Mushrooms, Red Onion, Red Capsicum, Fresh Mint, Boneless Chicken Breast, Peeled Prawns, Smoked Salmon, Canned Tuna, Chicken Sausage, Sliced Sourdough, Plain Croissant, Penne, Brioche Bun, Wheat Tortilla, Extra Virgin Olive Oil, Sea Salt, Ground Black Pepper, Light Soy Sauce, Tomato Passata, Pandan Extract, Chilli Flakes, Dried Oregano, Food Grade Ice, Vanilla Ice Cream, Dark Chocolate Chips, Frozen Mixed Berries.
+
+Bundled menu matches (16/50): Americano, Cappuccino, Flat White, Iced Latte, Iced Mocha, Matcha Latte, Iced Matcha Latte, Teh Tarik, Hot Chocolate, Chocolate Milkshake, Mango Smoothie, Strawberry Smoothie, French Toast, Spaghetti Aglio e Olio, Spaghetti Bolognese, Chocolate Croissant.
+
+Menu mappings unavailable (34/50): Espresso, Vanilla Oat Latte, Pandan Coconut Latte, Strawberry Matcha Latte, Soy Matcha Latte, Coconut Water Matcha, Earl Grey Milk Tea, Calamansi Iced Tea, Peach Iced Tea, Honey Chrysanthemum Tea, Dark Chocolate Oat, Salted Caramel Cocoa, Calamansi Soda, Pineapple Mint Fizz, Watermelon Calamansi Cooler, Orange Passion Fruit Spritz, Banana Oat Yogurt Smoothie, Blueberry Yogurt Parfait, Tuna Melt Toast, Garlic Mushroom Toast, Scrambled Eggs on Sourdough, Smoked Salmon Croissant, Chicken Sausage Breakfast Wrap, Spinach Mushroom Cream Penne, Prawn Tomato Penne, Chicken Spinach Spaghetti, Soy Chicken and Capsicum Wrap, Butter Croissant, Cheddar Tomato Croissant, Brioche Sausage Bun, Vanilla Chocolate Sundae, Berry Oat Crumble, Banana Chocolate Crepe, Caramel Affogato.
+
+Replaced only Sales History. All other workbook package parts matched byte-for-byte. Original SHA256 1A5558A69067603C08447D01D10314E82D6EA645D998DC6218429E606510B030. Revised SHA256 C2C6305458683677BB81F7AF96A6FAF9B5C8E55BE9EF45ADC134187BCA13C222. The revised workbook contains 717 physical sheet rows including headers, 29,864 compressed and 214,960 expanded bytes. Sales changed from 445 to 365 rows, 5,220 to 4,251 units and RM73,769.40 to RM59,852.00. Of 365 revised rows, 343 retain their original IDs and 22 shortened-day entries have new IDs.
+
+Synthetic schedule across 90 calendar days: 68 full and five reduced days, plus 17 closures. Monday weekly closures: 2026-09-28, 2026-10-05, 2026-10-12, 2026-10-19, 2026-10-26, 2026-11-02, 2026-11-09, 2026-11-16, 2026-11-23, 2026-11-30, 2026-12-07, 2026-12-14, 2026-12-21. Selected holiday closures: 8 November (Deepavali, with jurisdictional exceptions) and 25 December (Christmas). Owner closures: 14 October for equipment maintenance and 10 December for staff training and inventory count. Reduced service: 7 October morning only, 29 October late delivery opening, 18 November afternoon only, 9 December maintenance and 24 December early close. Holidays are Owner choices without a state assumption. [Federal holiday gazette](https://www.kabinet.gov.my/storage/2025/09/GN-33499-GN-33501-TS-28-8-2025-JABATAN-PERDANA-MENTERIBHG-KABINETPERLEMBAGAAN-PERHUBUNGAN-ANTARA-KERAJAAN-AGJ971.pdf#page=1)
+
+Monthly synthetic sales for the revised history are September 9 records, 80 units and RM1,033.50, October 128 records, 1,382 units and RM19,608.60, November 120 records, 1,427 units and RM20,310.60, and December 108 records, 1,362 units and RM18,899.30. Leading menus by units were Cappuccino 244, Calamansi Soda 237, Iced Matcha Latte 233, Butter Croissant 185 and Tuna Melt Toast 184. Full daily and menu totals are in the isolated evidence folder.
+
+Original and refined compact preflight/child/response bytes were 44,996/45,201/56,112 and 40,265/40,470/48,236. Expanded graphs were 94,389 and 84,698 bytes. Full versioned parent round-trips used 192,177 bytes in 55 chunks and 168,814 in 49 chunks. Fixture-local full recovery took 1,309.504 ms and 1,063.244 ms, reconciling 565 and 485 original receipts. No Worker CPU or physical SQLite timing was measured.
+
+Changed functions/https/sales-http.mjs, functions/src/sales.js, functions/test/shared-application.test.mjs, lib/logic/dataset_preview.dart and test/dataset_preview_test.dart. Passed 20 targeted backend tests, 107 Sales tests, 153 Flutter dataset/journal/workbook checks, two additional full-workbook recovery fixtures and scoped analysis. XLSX package validation, existing Dart CSV projections and isolated Excel Plus decode passed.
+
+Rationalized Moka Cafe by selecting menus with shared ingredients, preserving every retained recipe, and retaining the original operating dates and all remaining transaction IDs. The 70 ingredients, 50 menus, 228 links and 365 sales rows became 50, 35, 157 and 276. Units and revenue moved from 4,251 and RM59,852.00 to 3,288 and RM45,166.00. September records/units/revenue: 8/69/RM863.00. October: 94/1,040/RM14,427.10. November: 95/1,142/RM15,881.60. December: 79/1,037/RM13,994.30.
+
+Original SHA256 C2C6305458683677BB81F7AF96A6FAF9B5C8E55BE9EF45ADC134187BCA13C222. Revised SHA256 8D0A70D3CDF40E02FA0E586E4F73C1637DE17AAB6DC89227DDDEE954FD5356F9. Four-sheet reopen verified 522 physical rows including headers, 23,759 compressed bytes and 162,122 expanded bytes. Compact preflight, response and worst child measured 29,719, 35,863 and 29,924 bytes. The serialized parent measured 124,695 bytes in 36 chunks. That is a logical journal size.
+
+Changed lib/logic/dataset_preview.dart, test/dataset_preview_test.dart and functions/test/shared-application.test.mjs. Targeted verification passed 21 backend checks and 46 Flutter checks, including the isolated workbook contract fixture. Scoped analysis passed. A separate complete workbook test passed 361 children and 361 original receipt observations against the mocked Worker REST adapter, including a sale acknowledgement loss. First execution took 13,037.4 ms and serial receipt observation took 3,817.6 ms on the workstation. These are local measurements.
+
+Bundled image coverage is 21/50 ingredients and 16/35 menus. Unmapped ingredients: Black Tea, Sparkling Water, Fresh Full Cream Milk, Parmesan, Plain Greek Yogurt, Caster Sugar, Honey, Vanilla Syrup, Caramel Syrup, Peach Syrup, Baby Spinach, Button Mushrooms, Red Onion, Fresh Mint, Boneless Chicken Breast, Peeled Prawns, Canned Tuna, Sliced Sourdough, Plain Croissant, Penne, Extra Virgin Olive Oil, Sea Salt, Ground Black Pepper, Tomato Passata, Chilli Flakes, Dried Oregano, Food Grade Ice, Vanilla Ice Cream, Dark Chocolate Chips. Unmapped menus: Espresso, Strawberry Matcha Latte, Calamansi Iced Tea, Peach Iced Tea, Salted Caramel Cocoa, Calamansi Soda, Pineapple Mint Fizz, Watermelon Calamansi Cooler, Tuna Melt Toast, Garlic Mushroom Toast, Scrambled Eggs on Sourdough, Spinach Mushroom Cream Penne, Prawn Tomato Penne, Chicken Spinach Spaghetti, Butter Croissant, Cheddar Tomato Croissant, Vanilla Chocolate Sundae, Banana Chocolate Crepe, Caramel Affogato.
+
+Production XLSX Integration is implemented locally. The prior isolated dependency decision preceded offline resolution of the actual app manifest. The declared Dart constraint moved from ^3.9.0 to ^3.11.4 and the resolved Dart minimum is 3.11.4. Flutter 3.41.7, Dart 3.11.5, Flutter minimum 3.38.0, archive 4.5.2 and web 1.1.1 were retained. Added excel_plus 2.29.4, csv_plus 1.13.3, xml 7.0.1 and petitparser 7.0.2, all MIT.
+
+The verified Moka XLSX normalized to the same compact manifest as the retained reference, including all 50 ingredients, 35 menus, 157 links, 276 sales, 3,288 units and RM45,166.00 in synthetic revenue. The isolated Worker fixture used a 29,719-byte preflight and a largest 29,924-byte child request. It committed all 361 children, then returned SKIP for all 361 on identical re-import. The client journal fixture persisted before the first write, observed 361 original receipts after simulated restart, and dispatched no further writes during recovery or identical re-import.
+
+Verification passed 76 Flutter checks and 22 targeted backend checks, plus the complete isolated Worker execution fixture. Scoped Dart analysis, standalone Kotlin 2.2.20 compilation against the existing Android and Flutter classpath, and Git whitespace checks passed. The Android picker was exercised through the Flutter channel fixture. The protected manifest matched all 979 hashes. Moka XLSX SHA256 matched 8D0A70D3CDF40E02FA0E586E4F73C1637DE17AAB6DC89227DDDEE954FD5356F9 and the retained V45 APK matched 69183E544F2179A8AB80118D4CE6AFBCD3FE40DC408D34E367DCF6DC21A62B34.
+
+Implementation changed android/app/src/main/kotlin/com/example/velora/MainActivity.kt, functions/https/sales-http.mjs, lib/logic/dataset_preview.dart, lib/screens/inventory/inventory_page.dart, pubspec.yaml and pubspec.lock. Added lib/logic/dataset_workbook.dart. Extended functions/test/shared-application.test.mjs, test/dataset_preview_test.dart and test/inventory_secure_edit_test.dart. Updated the eight project Markdown documents. The scope backup is C:/Users/23000/AppData/Local/Temp/VELORA-XLSX-Integration-20261228-003531-838. Worker 76 and the retained V45 APK remain preserved. Deployed Worker and physical Android SQLite verification remain open. Production XLSX Export is the next progress.
+
+Reviewed the Inventory menu, Android document channel, inventory and menu reads, monthly ledger read, source bindings and current import schema. The Owner inventory read is server-backed and the menu read has cursors. The monthly Insights path handles four pages of 30 sales events and exposes coverage but offers no continuation to the client. Its public event omits historical source, original external transaction ID and correction reason. The historical event write stores the historical source and uses the original transaction ID to derive the event identity without storing the original ID on that event. The catalog source binding is looked up by incoming namespace, kind and external ID. The admitted create payload is fingerprinted, so changed current stock must remain separate from the original import values. The existing Android channel opens documents and the sharing channel shares invitations. The import workbook has no lifecycle, identity binding or reversal fields and rejects an empty declared sheet.
+
+Production XLSX Export stopped at the contract gate. Verified the current Moka workbook and retained V45 APK SHA256 values against the recorded hashes. Verified eight documentation backups and all 989 protected file hashes. The scoped backup is C:/Users/23000/AppData/Local/Temp/VELORA-XLSX-Export-20261228-005555-314. Source review and Git whitespace checks are the evidence for this batch. The prior Moka normalization and import tests remain historical evidence. No export test ran because no export path was added.
+
+Production XLSX Export and Round-Trip Integrity supersedes the prior blocked contract. Local source adds an Owner-only export projection and Android Download Dataset action. The four-sheet V2 workbook preserves current stock, original catalog values when verified, source fingerprints and identity, lifecycle, sales identity, linked reversals and required correction reasons when available. Legacy data lacking verified source IDs or original values remains visible as reporting-only. V2 verification compares existing rows in the source workspace and issues no writes. CSV and unversioned XLSX continue through existing admission and recovery. The scoped backup is C:/Users/23000/AppData/Local/Temp/VELORA-XLSX-RoundTrip-20261228-010025-081.
+
+The isolated Moka Worker fixture committed and reconciled 361 original child operations. The export used 39 pages and reconstructed 50 ingredients, 35 menus, 157 links, 276 sales, 3,288 sold units and RM45,166.00 in synthetic revenue. The generated 59,748-byte workbook reopened and verified 518 rows with zero writes. The Moka reference and V45 APK hashes matched their pinned values. The generated workbook SHA256 is C69B9DFC2A79B0F61E42823D24F34E24F7E6FCBBCF5667B873BA590092964413.
+
+Changed android/app/src/main/kotlin/com/example/velora/MainActivity.kt, functions/backend/application.mjs, functions/backend/firestore-store.mjs, functions/backend/google-http.mjs, functions/https/sales-http.mjs, functions/src/sales.js, lib/logic/dataset_preview.dart, lib/logic/dataset_workbook.dart, lib/screens/inventory/inventory_page.dart and lib/services/business_insights_service.dart. Changed functions/test/shared-application.test.mjs, functions/test/helpers/shared-firestore-rest-fake.cjs, test/dataset_preview_test.dart and test/inventory_secure_edit_test.dart. Also updated all eight existing project documents. Verified 22 backup copies and 975 protected file hashes. Deployed Worker capacity and Android file creation, cancellation and SQLite acceptance remain open.
+
+Passed 78 Flutter checks, with a targeted rerun covering successful save and cancellation in the Android channel fixture. Passed 23 targeted Worker checks, 227 Firestore adapter checks and one complete Moka Worker fixture. Scoped Flutter analysis, standalone Kotlin compilation and Git whitespace checks passed.
+<!-- END VELORA-SM01-CANDIDATE-BINDING -->
+
+
+### Unified Dataset Interface Refinement - 2026-12-28
+
+Scoped Dataset interface refinement updated inventory_page.dart and its existing UI regression test. Active Menus is available when viewing archived menus. Targeted analysis and inventory UI regression passed. Standalone recovery removal remains pending dependency qualification. No backend, deployment or APK changes.
+
+
+### Owner-approved UI/UX APK Build Standard
+
+After every completed and locally qualified UI/UX
+refinement, build an Android release APK using the
+existing Gradle release configuration.
+
+Output:
+C:\Users\23000\Downloads\Velora 1.0.apk
+
+Preserve the existing package identity, internal
+versioning policy, signing configuration and
+approved build environment.
+
+Back up and verify any previous output APK before
+replacement. Verify package, version, signature
+and SHA-256 of the new APK.
+
+Use manual installation and physical acceptance.
+Do not use ADB or USB debugging.
+
+Every development command must state expected
+results inside the app, outside the app and for
+development progress.
+
+Preserve all unrelated UI/UX and functionality.
+Synchronize all eight existing project documents
+within each approved development progress.
+
+A qualified APK is not evidence of production
+backend compatibility or physical acceptance.
+Build naming and expected-result reporting approved. Recovery presentation implementation remains pending.
+
+
+### Contextual Menu Recovery
+
+MODIFY: Menu recovery visibility uses the existing
+WorkspaceMenuJournal.pending() read-only contract.
+
+The recovery action is hidden after a confirmed empty
+journal read. Loading, failed or uncertain reads retain
+recovery access. Existing mutation, receipt, SQLite
+and authorization contracts are unchanged.
+
+The normal-state Inventory UI regression and scoped
+analysis passed. Dedicated pending, restart, journal
+failure and authority-change visibility qualification
+remain required before final qualification.
+
+Owner decision: Physical UI/UX Acceptance is deferred
+until development is complete. Do not interrupt
+development for intermediate manual acceptance.
+
+KEEP: Existing Gradle release build requirement and
+C:\Users\23000\Downloads\Velora 1.0.apk output.
+
+All unrelated UI/UX and functionality remain locked.
+No production deployment or GitHub push performed.
+Contextual recovery implemented with normal-state regression qualification.
+
+
+### Owner-approved AI Evaluation Priority - 2026-12-28
+
+Complete Milestone 08 Unified Dataset Import and Export
+Refinement before resuming the outstanding AI evaluation.
+
+Then prioritize Milestone 06 AI Baseline Evaluation and
+Milestone 07 AI Optimization and Comparative Evaluation.
+
+Offline qualification is retained. Live evaluation,
+measured AI accuracy, response time and comparative
+improvement remain outstanding until verified.
+
+Milestone 09 Full Image Catalog Replacement remains
+on hold until the AI evaluation milestones are completed
+and the Owner approves its continuation.
+
+Continue with Final System Qualification and Cleanup,
+Final APK and Physical Acceptance, and Final FYP Handover.
+
+Intermediate physical UI/UX acceptance remains deferred.
+Controlled live AI evaluation is a separate requirement.
+
+Keep the existing Groq architecture. Do not introduce
+new features, providers or speculative optimization.
+
+After qualified UI/UX changes, use the existing Gradle
+release configuration and output Velora 1.0.apk.
+
+FULL LOCK all unrelated UI/UX and functionality.
+Dedicated Menu recovery service regression passed. Contextual UI scenario coverage remains subject to evidence review.
+
+
+### Contextual Menu Recovery - Transaction Accounting Qualification
+
+Confirmed defect:
+The previous build-time recovery visibility could hide
+a newly created durable pending Menu operation.
+
+REPLACE:
+Stale build-time visibility with a fresh journal read
+before opening Menu options.
+
+MODIFY:
+Reconcile existing Dataset Download and XLSX Import
+tests with actual popup interaction.
+
+Confirmed fixture discrepancy:
+The expanded recovery test intentionally claims one
+pending journal record and explicitly clears it after
+simulated resolution. Each contributes one fixture
+transaction.
+
+ADD:
+Separate transaction assertions for fixture claim,
+reconstructed journal visibility, fixture resolution
+and remaining recovery visibility checks.
+
+VERIFICATION:
+Original application transaction expectations remain
+Owner 10 and Staff 0. The complete fixture expectation
+is Owner 12 and Staff 0, accounting for exactly two
+deliberate Owner journal writes.
+
+Recovery visibility checks contribute zero extra
+transactions in the tested fixture scenarios.
+
+Scoped Flutter analysis and complete Inventory widget
+regression passed.
+
+KEEP:
+Existing Menu action handlers, Owner authorization,
+workspace isolation, SQLite journal, original receipt
+recovery and no-mutation-replay contract.
+
+KEEP:
+Dataset import/export functionality and all unrelated
+UI/UX, functionality, dependencies and architecture.
+
+LIMITATIONS:
+Journal reconstruction and simulated resolution are
+isolated fixture evidence, not physical Android restart
+or production recovery verification.
+
+Dedicated concurrent popup opening and in-flight
+authority transition remain pending qualification.
+
+No backend deployment, Firebase mutation, GitHub push
+or APK build performed.
+
+Intermediate physical UI/UX acceptance remains deferred.
+
+NEXT:
+Complete outstanding contextual recovery qualification,
+Final Dataset Qualification and consolidated Gradle
+release build using Velora 1.0.apk.
+
+Outstanding Milestones 06 and 07 must be completed
+before approved Milestone 09.
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset - Consolidated Local Qualification
+
+KEEP:
+Previously qualified contextual recovery implementation
+and explicit transaction accounting.
+
+Owner application commits remain 10, with two deliberate
+journal fixture commits. Staff commits remain zero.
+
+VERIFICATION:
+Affected Flutter analysis, consolidated Dataset and
+recovery regression, and existing backend test suite
+passed during this qualification.
+
+The approved MokaCafe_Dataset.xlsx and retained V45 APK
+remain unchanged.
+
+KEEP:
+Unified CSV/XLSX import, durable source identity,
+ADD/SKIP/REVIEW/KEEP reconciliation, current stock
+preservation, ledger-only historical sales, XLSX export,
+workspace isolation, SQLite recovery and original receipts.
+
+LIMITATIONS:
+Dedicated concurrent popup opening and in-flight authority
+transition behavioural coverage require confirmation.
+Passing existing tests alone does not close these gaps.
+
+Production Worker compatibility, live Dataset execution,
+physical Android document saving and SQLite restart
+acceptance remain unverified.
+
+APK release gate remains pending dedicated recovery
+coverage. Existing Gradle release configuration and
+Velora 1.0.apk output standard remain mandatory.
+
+No production deployment, Firebase mutation, Groq request,
+GitHub commit or push performed.
+
+Intermediate physical UI/UX acceptance remains deferred.
+
+Complete outstanding AI Milestones 06 and 07 before
+approved Milestone 09.
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset - Interrupted Codex Qualification
+
+The interrupted Codex source changes were preserved.
+
+MODIFY:
+lib/screens/inventory/inventory_page.dart
+test/inventory_secure_edit_test.dart
+test/platform_journal_store_test.dart
+
+The candidate includes concurrent popup protection
+and additional recovery lifecycle test coverage.
+
+VERIFICATION:
+Scoped Flutter analysis, affected Inventory and
+platform journal tests, shared Worker application
+tests and shared Firestore store tests passed.
+
+The previous 714-test qualification remains historical
+evidence for the unchanged components.
+
+The approved Moka workbook and previous V45 APK
+remain unchanged.
+
+KEEP:
+Existing Dataset functionality, workspace isolation,
+Owner and Staff permissions, SQLite journal recovery,
+original receipts and unrelated UI/UX.
+
+LIMITATIONS:
+Review the exact new behavioural assertions before
+declaring all concurrency and authority gates closed.
+
+APK build, production deployment, GitHub synchronization
+and physical Android acceptance remain pending.
+
+No LLM training or fine-tuning performed.
+Existing Groq architecture remains unchanged.
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset - Verified Local APK
+
+STATUS:
+Local Dataset implementation, contextual recovery
+qualification and APK verification passed.
+
+VERIFICATION:
+Affected Flutter regression: 140/140 PASS.
+Shared Worker and Firestore regression: 439/439 PASS.
+Scoped Flutter analysis: zero issues.
+Gradle assembleRelease: exit code 0.
+989 protected source hashes matched.
+Previous regression evidence retained without double counting.
+
+ADD:
+Verified local APK: C:\Users\23000\Downloads\Velora 1.0.apk
+Package: com.example.velora
+Version: 1.0.0+45
+Size: 71656397 bytes
+APK SHA256: A1444DB38B03EBF98BAC99CB1F74511E98F008DE419CCAD21EAF0DEF6D40C7C9
+Signing certificate SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+
+SIGNING:
+APK Signature Scheme v2 verified.
+Exactly one signer.
+Existing signing certificate continuity verified.
+Certificate DN identifies Android Debug signing.
+Release build is not marked application-debuggable.
+
+Existing signing identity retained for local candidate
+compatibility. Production signing policy requires
+explicit review before final release.
+
+REPLACE:
+Incorrect certificate extraction format replaced
+in the external verification command.
+Actual V2 Signer certificate output supported.
+
+KEEP:
+Existing successful APK build reused without rebuilding.
+All application source, approved UI/UX, functionality,
+Gradle configuration, Groq architecture, previous V45 APK
+and approved Moka workbook preserved.
+
+LIMITATIONS:
+Latest Dataset Worker deployment remains pending.
+Production API compatibility, physical Android saving,
+restart recovery and smartphone/tablet acceptance pending.
+
+This is a locally qualified APK candidate, not the
+final production-qualified FYP release.
+
+No application source modification, Firebase mutation,
+production deployment, GitHub commit or push,
+LLM training or fine-tuning performed.
+
+NEXT:
+Authorized deployment and GitHub synchronization.
+Outstanding AI evaluation milestones 06 and 07
+before approved Milestone 09.
+
+ROLLBACK:
+C:\Users\23000\AppData\Local\Temp\VELORA-Final-APK-Publication-20261228-023314-791
+
+FULL LOCK all unrelated UI/UX and functionality.
+
+
+### Unified Dataset Production Deployment
+
+STATUS:
+Unified Dataset implementation, local qualification,
+APK qualification and production REST API deployment
+completed. Live functional and physical acceptance
+remain pending.
+
+PRODUCTION:
+Worker: rest-api
+Environment: real
+Previous version: fc64541e-df75-4f79-8a73-df96301fe357
+Active version: 36020fdc-1f2d-4a20-a72f-957daba75c23
+Allocation: 100 percent.
+Wrangler: 4.100.0
+Configuration preserved.
+18 binding names and non-secret metadata verified.
+Four existing secret binding names and types retained.
+
+VERIFICATION:
+Existing 140 Flutter and 439 backend regression results
+retained. No redundant regression or APK rebuild.
+989 protected source hashes matched.
+
+APK:
+C:\Users\23000\Downloads\Velora 1.0.apk
+Version: 1.0.0+45
+Package: com.example.velora
+SHA256: A1444DB38B03EBF98BAC99CB1F74511E98F008DE419CCAD21EAF0DEF6D40C7C9
+
+MODIFY:
+Production REST API deployment and documentation.
+
+ADD:
+Verified production deployment evidence.
+
+REPLACE:
+Previous active REST API Worker version.
+
+REMOVE / CANCEL / MERGE:
+No application scope changes.
+
+KEEP:
+All approved UI/UX, functionality, dependencies,
+Groq-only architecture, workspace isolation,
+Firebase data, Firebase Rules, SQLite recovery
+and existing signing identity.
+
+DEFER:
+Legacy DeepSeek and Gemini secret cleanup until
+Milestone 10 dependency verification and approval.
+Their presence does not establish active provider use.
+
+LIMITATIONS:
+Live import/export, Android document saving,
+physical restart recovery, smartphone/tablet
+acceptance and final signing review remain pending.
+Secret values were not independently verified.
+No Firebase data mutation or live AI generation
+was requested or performed by this release command.
+
+NEXT:
+Outstanding Milestone 06 AI Baseline Evaluation
+and Milestone 07 AI Optimization and Comparative
+Evaluation before Milestone 09.
+
+ROLLBACK:
+Previous Worker: fc64541e-df75-4f79-8a73-df96301fe357
+Previous Git baseline: 4c13055955f854740d7383390c035baf014fe839
+Evidence and backup: C:\Users\23000\AppData\Local\Temp\VELORA-Unified-Dataset-Production-20261228-023629-715
+
+FULL LOCK all unrelated UI/UX and functionality.

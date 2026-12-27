@@ -1,4 +1,5 @@
 import 'package:velora/services/secure_ai_service.dart';
+import 'package:velora/logic/dataset_workbook.dart';
 import 'package:velora/services/business_insights_service.dart' as menu_journal;
 import 'package:http/testing.dart' as menu_mock;
 import 'package:velora/services/business_insights_service.dart'
@@ -918,7 +919,7 @@ void main() {
 
       await tap(find.byTooltip('Menu options'), 'Filter menu opened');
       await tap(
-        find.widgetWithText(CheckedPopupMenuItem<String>, 'Inactive'),
+        find.widgetWithText(CheckedPopupMenuItem<String>, 'Archived Menus'),
         'Inactive list',
       );
 
@@ -941,7 +942,7 @@ void main() {
 
       await tap(find.byTooltip('Menu options'), 'Filter menu reopened');
       await tap(
-        find.widgetWithText(CheckedPopupMenuItem<String>, 'Active'),
+        find.widgetWithText(CheckedPopupMenuItem<String>, 'Active Menus'),
         'Active list restored',
       );
 
@@ -1530,6 +1531,25 @@ void main() {
         final client = menu_mock.MockClient((request) async {
           routes.add(request.url.path);
 
+          if (request.url.path == '/dataset-export/read') {
+            expect(owner, isTrue);
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['start'], '0001-01-01');
+            return http.Response(
+              jsonEncode({
+                'schemaVersion': 1,
+                'cafeId': workspace.cafeId,
+                'section': body['section'],
+                'start': body['start'],
+                'end': body['end'],
+                'snapshot': '2026-12-28T00:00:00.000Z',
+                'rows': [],
+                'nextCursor': null,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
           if (request.url.path.startsWith('/dataset-import/')) {
             expect(owner, isTrue);
             final requestData =
@@ -1678,37 +1698,36 @@ void main() {
         }
 
         try {
-          await tester.pumpWidget(
-            DefaultAssetBundle(
-              bundle: _CatalogTestAssetBundle(),
-              child: ValueListenableBuilder<bool>(
-                valueListenable: malayTablet,
-                builder: (context, tablet, _) => MaterialApp(
-                  locale: Locale(tablet ? 'ms' : 'en'),
-                  supportedLocales: const [Locale('en'), Locale('ms')],
-                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                  debugShowCheckedModeBanner: false,
-                  theme: tablet ? AppTheme.dark : AppTheme.light,
-                  home: Scaffold(
-                    body: InventoryPage(
-                      workspaceSession: workspace,
-                      repository: repository,
-                      menuService: service,
-                      menuCoordinator: coordinator,
-                      datasetImport: DatasetImportCoordinator(
-                        service: service,
-                        journal: engine,
-                        projectId: 'synthetic-project',
-                      ),
-                      stockAdjuster: _UnsubmittedStockAdjuster(),
-                      movementReader: EmptyHistoryMovementReader(),
-                      activityReader: EmptyHistoryActivityReader(),
+          final fixtureApp = DefaultAssetBundle(
+            bundle: _CatalogTestAssetBundle(),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: malayTablet,
+              builder: (context, tablet, _) => MaterialApp(
+                locale: Locale(tablet ? 'ms' : 'en'),
+                supportedLocales: const [Locale('en'), Locale('ms')],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                debugShowCheckedModeBanner: false,
+                theme: tablet ? AppTheme.dark : AppTheme.light,
+                home: Scaffold(
+                  body: InventoryPage(
+                    workspaceSession: workspace,
+                    repository: repository,
+                    menuService: service,
+                    menuCoordinator: coordinator,
+                    datasetImport: DatasetImportCoordinator(
+                      service: service,
+                      journal: engine,
+                      projectId: 'synthetic-project',
                     ),
+                    stockAdjuster: _UnsubmittedStockAdjuster(),
+                    movementReader: EmptyHistoryMovementReader(),
+                    activityReader: EmptyHistoryActivityReader(),
                   ),
                 ),
               ),
             ),
           );
+          await tester.pumpWidget(fixtureApp);
 
           await advance('Inventory mounted');
           if (owner && _v43Evidence.isNotEmpty) {
@@ -1748,28 +1767,207 @@ void main() {
           expect(find.text('Inactive'), findsNothing);
 
           if (owner) {
+            final initialCommits = engine.commits;
+            final initialRequests = routes.length;
+            void delayJournal() {
+              engine.readGate = Completer<void>();
+              engine.enteredRead = Completer<void>();
+            }
+
+            void releaseJournal() {
+              engine.readGate!.complete();
+              engine.readGate = null;
+              engine.enteredRead = null;
+            }
+
+            delayJournal();
+            final beforeTaps = engine.transactions;
+            await tester.tap(options);
+            await tester.pump();
+            expect(engine.enteredRead!.isCompleted, isTrue);
+            await tester.tap(options);
+            await tester.tap(options);
+            await tester.pump();
+            expect(engine.transactions - beforeTaps, 1);
+            expect(find.text('Archived Menus'), findsNothing);
+            releaseJournal();
+            await tester.pumpAndSettle();
+            expect(find.text('Archived Menus'), findsOneWidget);
+            await closeModal();
+            expect(find.text('Archived Menus'), findsNothing);
+
+            delayJournal();
+            await tester.tap(options);
+            await tester.pump();
+            expect(engine.enteredRead!.isCompleted, isTrue);
+            workspace.suspendAuthority();
+            workspace.resumeAuthority();
+            releaseJournal();
+            await tester.pumpAndSettle();
+            expect(find.text('Archived Menus'), findsNothing);
+
+            await tester.tap(options);
+            await tester.pumpAndSettle();
+            expect(find.text('Archived Menus'), findsOneWidget);
+            workspace.suspendAuthority();
+            await tester.tap(
+              find.widgetWithText(
+                CheckedPopupMenuItem<String>,
+                'Archived Menus',
+              ),
+            );
+            workspace.resumeAuthority();
+            await tester.pumpAndSettle();
+            expect(find.text('Archived Menus'), findsNothing);
+            expect(routes.length, initialRequests);
+            expect(engine.commits, initialCommits);
+            await tester.tap(find.text('Retry'));
+            await advance('Catalog reloaded after authority checks');
+
+            await tester.tap(options);
+            await advance('Owner dataset download option');
+            await tester.tap(find.text('Download Dataset'));
+            await advance('Owner sales date ranges');
+            expect(find.text('All Time'), findsOneWidget);
+            expect(find.text('This Month'), findsOneWidget);
+            expect(find.text('Last Month'), findsOneWidget);
+            expect(find.text('Custom'), findsOneWidget);
+            await closeModal();
+            expect(
+              routes.where((path) => path == '/dataset-export/read'),
+              isEmpty,
+            );
             const channel = MethodChannel('velora/dataset_preview');
             final messenger = TestDefaultBinaryMessengerBinding
                 .instance
                 .defaultBinaryMessenger;
             var picks = 0;
+            var saves = 0;
             const header = 'ingredient,category,quantity,unit,expiry date\n';
             var csv = '${header}Milk,Dairy,4,L,2030-01-02\n';
+            var selection = 'cancel';
+            final workbookPath = Platform.environment['VELORA_XLSX_WORKBOOK'];
             messenger.setMockMethodCallHandler(channel, (call) async {
-              expect(call.method, 'openCsv');
+              if (call.method == 'saveDataset') {
+                saves++;
+                final arguments = call.arguments as Map;
+                expect(arguments['name'], endsWith('.xlsx'));
+                final bytes = arguments['bytes'] as Uint8List;
+                expect(DatasetWorkbook.hasZipSignature(bytes), isTrue);
+                return saves == 1 ? null : true;
+              }
+              expect(call.method, 'openDataset');
               picks++;
-              return Uint8List.fromList(utf8.encode(csv));
+              if (selection == 'cancel') return null;
+              if (selection == 'unsupported') {
+                throw PlatformException(code: 'type');
+              }
+              if (selection == 'xlsx') {
+                return {
+                  'bytes': File(workbookPath!).readAsBytesSync(),
+                  'xlsx': true,
+                };
+              }
+              return {
+                'bytes': Uint8List.fromList(utf8.encode(csv)),
+                'xlsx': selection == 'invalid-workbook',
+              };
             });
             addTearDown(
               () => messenger.setMockMethodCallHandler(channel, null),
             );
+            for (var attempt = 1; attempt <= 2; attempt++) {
+              await tester.tap(options);
+              await advance('Dataset download options');
+              expect(find.text('Download Dataset'), findsOneWidget);
+              await tester.runAsync(() async {
+                await tester.tap(find.text('Download Dataset'));
+              });
+              await advance('Export range dialog');
+              final option = tester.widget<SimpleDialogOption>(
+                find.widgetWithText(SimpleDialogOption, 'All Time'),
+              );
+              await tester.runAsync(() async {
+                option.onPressed!();
+                await Future<void>.delayed(const Duration(milliseconds: 500));
+              });
+              await advance('Android dataset save completed');
+              expect(saves, attempt);
+              expect(
+                find.textContaining('Dataset saved.'),
+                attempt == 1 ? findsNothing : findsOneWidget,
+              );
+            }
+            await tester.pump(const Duration(seconds: 5));
+            await advance('Export notice dismissed');
+            for (final (mode, message) in [
+              ('cancel', null),
+              ('unsupported', 'Choose a CSV or XLSX document.'),
+              (
+                'invalid-workbook',
+                'Choose a supported XLSX workbook with valid values and references.',
+              ),
+            ]) {
+              selection = mode;
+              await tester.tap(options);
+              await advance('Menu options for $mode selection');
+              await tester.tap(find.text('Import Dataset'));
+              await advance('Dataset selection settled');
+              expect(find.text('Dataset preview'), findsNothing);
+              if (message != null) {
+                expect(find.text(message), findsOneWidget);
+                await tester.pump(const Duration(seconds: 5));
+                await advance('Dataset notice dismissed');
+              }
+            }
+            expect(engine.commits, 0);
+            if (workbookPath != null) {
+              selection = 'xlsx';
+              await tester.tap(options);
+              await advance('Supported workbook import options');
+              expect(find.text('Import Dataset'), findsOneWidget);
+
+              // Keep real asynchronous execution for the
+              // production decoder isolate.
+              await tester.runAsync(() async {
+                await tester.tap(find.text('Import Dataset'));
+                await Future<void>.delayed(const Duration(milliseconds: 500));
+              });
+              await advance('Supported workbook decoded');
+              expect(picks, 4);
+              expect(
+                find.text('Dataset source'),
+                findsOneWidget,
+                reason: tester
+                    .widgetList<Text>(find.byType(Text))
+                    .map((text) => text.data)
+                    .join(' | '),
+              );
+              final fields = tester.widgetList<TextField>(
+                find.descendant(
+                  of: find.byType(AlertDialog),
+                  matching: find.byType(TextField),
+                ),
+              );
+              expect(
+                fields.map((field) => field.decoration?.labelText),
+                containsAll(['Catalog source identifier', 'Source identifier']),
+              );
+              await tester.tap(find.text('Cancel'));
+              await advance('Workbook selection cancelled before admission');
+              expect(
+                routes.where((path) => path.startsWith('/dataset-import/')),
+                isEmpty,
+              );
+            }
+            selection = 'csv';
             await tester.tap(options);
             await advance('Menu options for dataset');
             await tester.tap(
               find.widgetWithText(PopupMenuItem<String>, 'Import Dataset'),
             );
             await advance('Read-only dataset shown');
-            expect(picks, 1);
+            expect(picks, workbookPath == null ? 4 : 5);
             expect(find.text('Dataset preview'), findsOneWidget);
             expect(find.text('Valid ingredients: 1'), findsOneWidget);
             expect(find.text('Existing matches: 1'), findsOneWidget);
@@ -1994,6 +2192,7 @@ void main() {
             await advance('English phone restored');
           } else {
             expect(find.text('Import Dataset'), findsNothing);
+            expect(find.text('Download Dataset'), findsNothing);
             expect(find.text('Import History'), findsNothing);
             await expectLater(
               repository.readItemsForDatasetPreview(),
@@ -2091,9 +2290,127 @@ void main() {
 
             await tester.tap(options);
             await advance('Catalog options opened');
+            expect(find.text('Check pending operation'), findsNothing);
+
+            // Close the existing popup before changing durable state.
+            await closeModal();
+
+            final recoveryJournal = coordinator.journal;
+            final commitsBeforeRecoveryFixture = engine.commits;
+
+            expect(await recoveryJournal.pending(), isNull);
+
+            // Simulate a durable unresolved Menu operation.
+            final recoveryHash = await recoveryJournal.claim(
+              'create',
+              <String, Object?>{
+                'expectedCafeId': workspace.cafeId,
+                'expectedMembershipGeneration': workspace.membershipGeneration,
+                'idempotencyKey': 'contextual-visibility-fixture',
+              },
+            );
+
+            expect((await recoveryJournal.pending())?.hash, recoveryHash);
+
+            expect(
+              engine.commits,
+              commitsBeforeRecoveryFixture + 1,
+              reason: 'Fixture claim must contribute exactly one commit.',
+            );
+
+            final committedBeforeVisibility = engine.commits;
+
+            // A fresh popup must observe the current durable state.
+            await tester.tap(options);
+            await advance('Pending recovery visibility');
+
+            expect(
+              find.text('Check pending operation'),
+              findsOneWidget,
+              reason: 'Pending journal must not be hidden by stale UI state.',
+            );
+
+            expect(engine.commits, committedBeforeVisibility);
+
+            await closeModal();
+
+            // Reconstruct the journal over the same persistent store.
+            final restartedJournal = menu_journal.WorkspaceMenuJournal(
+              store: journal.store(engine),
+              projectId: 'synthetic-project',
+              workspace: workspace,
+            );
+
+            expect((await restartedJournal.pending())?.hash, recoveryHash);
+
+            await tester.tap(options);
+            await advance('Persisted recovery visibility');
+
             expect(find.text('Check pending operation'), findsOneWidget);
+
+            await closeModal();
+
+            // Simulate a confirmed resolution in the fixture only.
+            expect(
+              engine.commits,
+              committedBeforeVisibility,
+              reason: 'Reconstructed journal visibility must remain read-only.',
+            );
+
+            await restartedJournal.clearResolved(recoveryHash);
+
+            expect(
+              engine.commits,
+              committedBeforeVisibility + 1,
+              reason: 'Fixture resolution must contribute exactly one commit.',
+            );
+            expect(await recoveryJournal.pending(), isNull);
+
+            await tester.tap(options);
+            await advance('Resolved recovery visibility');
+
+            expect(
+              find.text('Check pending operation'),
+              findsNothing,
+              reason: 'Confirmed empty journal must hide recovery.',
+            );
+
+            await closeModal();
+
+            // A failed journal read must not hide recovery access.
+            engine.failRead = true;
+
+            try {
+              await tester.tap(options);
+              await advance('Uncertain recovery visibility');
+
+              expect(
+                find.text('Check pending operation'),
+                findsOneWidget,
+                reason: 'Unknown journal state must remain recoverable.',
+              );
+
+              await closeModal();
+            } finally {
+              engine.failRead = false;
+            }
+
+            expect(
+              engine.commits,
+              commitsBeforeRecoveryFixture + 2,
+              reason: 'Recovery visibility must not introduce extra commits.',
+            );
+
+            // Restore the original fixture navigation.
+            await tester.tap(options);
+            await advance('Catalog options restored');
+
+            expect(find.text('Check pending operation'), findsNothing);
             await tester.tap(
-              find.widgetWithText(CheckedPopupMenuItem<String>, 'Inactive'),
+              find.widgetWithText(
+                CheckedPopupMenuItem<String>,
+                'Archived Menus',
+              ),
             );
             await advance('Inactive Menu loaded');
 
@@ -2139,13 +2456,55 @@ void main() {
 
           expect(routes, isNotEmpty);
           expect(
-            routes.where((path) => !path.startsWith('/dataset-import/')),
+            routes.where(
+              (path) =>
+                  !path.startsWith('/dataset-import/') &&
+                  path != '/dataset-export/read',
+            ),
             everyElement('/workspace-menu/list'),
           );
-          expect(engine.commits, owner ? 10 : 0);
+          final deliberateFixtureCommits = owner ? 2 : 0;
+
+          expect(
+            engine.commits - deliberateFixtureCommits,
+            owner ? 10 : 0,
+            reason:
+                'Original application transaction count must remain unchanged.',
+          );
+
+          expect(
+            engine.commits,
+            owner ? 12 : 0,
+            reason:
+                'Total must include only the two deliberate Owner fixture writes.',
+          );
           expect(find.byTooltip('Menu options'), findsNothing);
           expect(find.text('Import History'), findsNothing);
           expect(tester.takeException(), isNull);
+          if (owner) {
+            final commitsBeforeDisposal = engine.commits;
+            await tester.pumpWidget(const SizedBox.shrink());
+            workspace.resumeAuthority();
+            malayTablet.value = false;
+            await tester.pumpWidget(fixtureApp);
+            await advance('Inventory remounted for disposal check');
+            await tester.tap(find.text('Menu'));
+            await advance('Menu reopened for disposal check');
+            engine.readGate = Completer<void>();
+            engine.enteredRead = Completer<void>();
+            await tester.tap(
+              find.byKey(const ValueKey('menu-catalog-options')),
+            );
+            await tester.pump();
+            expect(engine.enteredRead!.isCompleted, isTrue);
+            await tester.pumpWidget(const SizedBox.shrink());
+            engine.readGate!.complete();
+            engine.readGate = null;
+            await tester.pumpAndSettle();
+            expect(find.text('Archived Menus'), findsNothing);
+            expect(engine.commits, commitsBeforeDisposal);
+            expect(tester.takeException(), isNull);
+          }
         } finally {
           await tester.pumpWidget(const SizedBox.shrink());
           await advance('Fixture disposed');

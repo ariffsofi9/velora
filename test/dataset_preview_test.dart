@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+// ignore: depend_on_referenced_packages
+import 'package:archive/archive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -10,6 +12,7 @@ import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/services/business_insights_service.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/logic/dataset_preview.dart';
+import 'package:velora/logic/dataset_workbook.dart';
 import 'package:velora/models/inventory_item.dart';
 import 'package:velora/services/workspace_inventory_create_service.dart';
 
@@ -45,7 +48,170 @@ DatasetPreview read(
   menus: menus,
 );
 
+const _xlsxMain = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const _xlsxRel =
+    'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+Uint8List _workbook(
+  Map<String, List<List<String>>> sheets, {
+  String? extra,
+  String extraContent = 'x',
+  bool external = false,
+  bool badRelationship = false,
+}) {
+  final archive = Archive();
+  void part(String path, String xml) {
+    archive.addFile(ArchiveFile.bytes(path, utf8.encode(xml)));
+  }
+
+  const relationships =
+      'http://schemas.openxmlformats.org/package/2006/relationships';
+  const types = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+  final names = sheets.keys.toList();
+  part(
+    '[Content_Types].xml',
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Override PartName="/xl/workbook.xml" ContentType="$types.sheet.main+xml"/>'
+        '${[for (var i = 1; i <= names.length; i++) '<Override PartName="/xl/worksheets/sheet$i.xml" ContentType="$types.worksheet+xml"/>'].join()}'
+        '</Types>',
+  );
+  part(
+    '_rels/.rels',
+    '<Relationships xmlns="$relationships">'
+        '<Relationship Id="main" Type="$_xlsxRel/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>',
+  );
+  final relations = <String>[], sheetTags = <String>[];
+  for (final (index, entry) in sheets.entries.indexed) {
+    final id = index + 1;
+    final location = badRelationship
+        ? 'worksheets/missing.xml'
+        : 'worksheets/sheet$id.xml';
+    relations.add(
+      '<Relationship Id="r$id" Type="$_xlsxRel/worksheet" Target="$location"'
+      '${external ? ' TargetMode="External"' : ''}/>',
+    );
+    sheetTags.add('<sheet name="${entry.key}" sheetId="$id" r:id="r$id"/>');
+    final rows = <String>[];
+    for (final (r, values) in entry.value.indexed) {
+      final cells = <String>[];
+      for (final (c, value) in values.indexed) {
+        final ref = '${String.fromCharCode(65 + c)}${r + 1}';
+        if (value.startsWith('#xml:')) {
+          cells.add('<c r="$ref">${value.substring(5)}</c>');
+        } else if (value.startsWith('#date:')) {
+          cells.add('<c r="$ref" t="d"><v>${value.substring(6)}</v></c>');
+        } else {
+          cells.add('<c r="$ref" t="inlineStr"><is><t>$value</t></is></c>');
+        }
+      }
+      rows.add('<row r="${r + 1}">${cells.join()}</row>');
+    }
+    part(
+      'xl/worksheets/sheet$id.xml',
+      '<worksheet xmlns="$_xlsxMain"><sheetData>${rows.join()}</sheetData></worksheet>',
+    );
+  }
+  part(
+    'xl/_rels/workbook.xml.rels',
+    '<Relationships xmlns="$relationships">${relations.join()}</Relationships>',
+  );
+  part(
+    'xl/workbook.xml',
+    '<workbook xmlns="$_xlsxMain" xmlns:r="$_xlsxRel"><sheets>${sheetTags.join()}</sheets></workbook>',
+  );
+  if (extra != null) part(extra, extraContent);
+  return Uint8List.fromList(ZipEncoder().encode(archive));
+}
+
 void main() {
+  test(
+    'dataset export month uses inclusive Malaysia dates across midnight',
+    () {
+      final midnight = DateTime.utc(2024, 2, 29, 16);
+      expect(datasetExportMonth(midnight, previous: false), (
+        start: '2024-03-01',
+        end: '2024-03-01',
+      ));
+      expect(datasetExportMonth(midnight, previous: true), (
+        start: '2024-02-01',
+        end: '2024-02-29',
+      ));
+      expect(
+        datasetExportMonth(
+          midnight.subtract(const Duration(seconds: 1)),
+          previous: false,
+        ),
+        (start: '2024-02-01', end: '2024-02-29'),
+      );
+    },
+  );
+
+  test(
+    'versioned dataset snapshot preserves literal text and never becomes a create plan',
+    () {
+      const scope = (cafeId: 'cafe', start: '2025-12-01', end: '2025-12-31');
+      final sheets = <String, List<Map<String, Object?>>>{
+        'Ingredients': [
+          {
+            'canonical id': 'item1',
+            'ingredient': '=literal ingredient',
+            'ingredient category': 'Other',
+            'quantity': 120,
+            'unit': 'g',
+            'expiry date': '2027-01-15',
+            'lifecycle': 'archived',
+            'external id': '0004',
+            'original values': '{"quantity":100}',
+            'direct import': 'verify existing',
+          },
+        ],
+        'Menus': [],
+        'Menu Ingredients': [],
+        'Sales History': [],
+      };
+      DatasetWorkbook make() => DatasetWorkbook.decode(
+        DatasetWorkbook.encodeExport((
+          cafeId: scope.cafeId,
+          start: scope.start,
+          end: scope.end,
+          sheets: sheets,
+        )),
+      );
+      final exported = make();
+      expect(exported.exportScope, scope);
+      expect(exported.hasSales, isFalse);
+      expect(
+        exported.sheets['Ingredients']!.single,
+        containsPair('ingredient', '=literal ingredient'),
+      );
+      expect(
+        exported.sheets['Ingredients']!.single,
+        containsPair('external id', '0004'),
+      );
+      expect(exported.compareExport(make()), (
+        skip: 1,
+        review: 0,
+        keep: 0,
+        reporting: 0,
+      ));
+      sheets['Ingredients']!.single['quantity'] = 121;
+      expect(exported.compareExport(make()).review, 1);
+      expect(
+        () => DatasetPreview.readWorkbook(
+          exported,
+          namespace: 'catalog',
+          period: null,
+          inventory: [],
+          menus: [],
+        ),
+        throwsFormatException,
+      );
+      sheets['Ingredients'] = List.filled(501, sheets['Ingredients']!.single);
+      expect(make, throwsFormatException);
+    },
+  );
+
   test('unified CSV entry detects English and Malay historical headers', () {
     for (final header in ['Source Transaction ID', 'ID Transaksi Sumber']) {
       expect(
@@ -68,6 +234,234 @@ void main() {
         Uint8List.fromList(utf8.encode('"Source Transaction ID,Quantity')),
       ),
       throwsFormatException,
+    );
+  });
+  group('XLSX admission input', () {
+    const ingredient = [
+      'Ingredient Source ID',
+      'Ingredient',
+      'Ingredient Category',
+      'Quantity',
+      'Unit',
+      'Expiry Date',
+    ];
+    const menu = [
+      'Menu Source ID',
+      'Menu Name',
+      'Menu Category',
+      'Serving Yield',
+      'Selling Price',
+      'Price Basis',
+    ];
+    const links = [
+      'Menu Source ID',
+      'Ingredient Source ID',
+      'Quantity Per Serving',
+      'Unit',
+    ];
+    const sales = [
+      'Source Transaction ID',
+      'Business Date',
+      'Menu Source ID',
+      'Quantity',
+      'Unit Price',
+    ];
+    const period = (source: 'pos', start: '2026-11-01', end: '2026-11-30');
+
+    DatasetRegistrationPlan plan(Map<String, List<List<String>>> sheets) =>
+        DatasetPreview.readWorkbook(
+          DatasetWorkbook.decode(_workbook(sheets)),
+          namespace: 'cafe',
+          period: (sheets['Sales History']?.length ?? 0) > 1 ? period : null,
+          inventory: [stock('milk-stock', 'Milk', 'ml', 3000)],
+          menus: [(id: 'registered-tea', name: 'Tea')],
+          now: DateTime.utc(2026, 12, 28),
+        ).registrationPlan();
+
+    test(
+      'open typed dates and numbers while preserving text IDs and partial combinations',
+      () {
+        final catalog = plan({
+          'Ingredients': [
+            ingredient,
+            [
+              '0007',
+              'Flour',
+              'Other',
+              '#xml:<v>500</v>',
+              'g',
+              '#date:2027-01-10',
+            ],
+          ],
+          'Sales History': [sales],
+        });
+        expect(catalog.newIngredients.length, 1);
+        expect(
+          (catalog.sourceIdentity!['rows'] as List).single['externalId'],
+          '0007',
+        );
+        final menus = plan({
+          'Menus': [
+            menu,
+            ['M01', 'Latte', 'beverage', '1', '9.50', 'per serving'],
+          ],
+          'Menu Ingredients': [
+            links,
+            ['M01', 'milk-stock', '180', 'ml'],
+          ],
+        });
+        expect(
+          menus.newMenus.single.ingredients.single.existingItemId,
+          'milk-stock',
+        );
+        final catalogWithRecipes = plan({
+          'Ingredients': [
+            ingredient,
+            ['L01', 'Lemon', 'Fruit', '500', 'g', '2027-01-10'],
+          ],
+          'Menus': [
+            menu,
+            ['M02', 'Lemon Tea', 'beverage', '1', '8.50', 'per serving'],
+          ],
+          'Menu Ingredients': [
+            links,
+            ['M02', 'L01', '20', 'g'],
+          ],
+        });
+        expect(catalogWithRecipes.newIngredients.length, 1);
+        expect(
+          catalogWithRecipes
+              .newMenus
+              .single
+              .ingredients
+              .single
+              .newIngredientRow,
+          catalogWithRecipes.newIngredients.single.rowNumber,
+        );
+        expect(catalogWithRecipes.historicalSales, isEmpty);
+        final historical = plan({
+          'Sales History': [
+            sales,
+            ['0009', '2026-11-12', 'registered-tea', '2', '8.50'],
+          ],
+        });
+        expect(
+          historical.historicalSales.single.payload,
+          containsPair('sourceId', '0009'),
+        );
+        expect(
+          historical.historicalSales.single.payload,
+          containsPair('menuId', 'registered-tea'),
+        );
+      },
+    );
+
+    test(
+      'block malformed input, formulas, invalid references, types and bounds',
+      () {
+        final standard = {
+          'Ingredients': [
+            ingredient,
+            ['I1', 'Flour', 'Other', '500', 'g', '2027-01-10'],
+          ],
+        };
+        final duplicate = _workbook({
+          ...standard,
+          'Sales History': [
+            sales,
+            ['S1', '2026-11-12', 'registered-tea', '2', '8.50'],
+          ],
+        });
+        final secondPart = ascii.encode('xl/worksheets/sheet2.xml');
+        var duplicateHeaders = 0;
+        for (
+          var offset = 0;
+          offset <= duplicate.length - secondPart.length;
+          offset++
+        ) {
+          if (Iterable<int>.generate(
+            secondPart.length,
+          ).every((index) => duplicate[offset + index] == secondPart[index])) {
+            duplicate[offset + secondPart.length - 5] = 0x31;
+            duplicateHeaders++;
+          }
+        }
+        expect(duplicateHeaders, 2);
+        for (final bytes in [
+          Uint8List.fromList([0x50, 0x4b, 3, 4, 0]),
+          _workbook(standard, extra: '../bad.xml'),
+          _workbook(standard, extra: 'xl/vbaProject.bin'),
+          _workbook(
+            standard,
+            extra: 'xl/theme/theme1.xml',
+            extraContent: 'x' * (8 * DatasetWorkbook.maxBytes + 1),
+          ),
+          duplicate,
+          _workbook(standard, external: true),
+          _workbook(standard, badRelationship: true),
+          _workbook({
+            'Ingredients': [
+              ingredient,
+              [
+                'I1',
+                'Flour',
+                'Other',
+                '#xml:<f>1+1</f><v>2</v>',
+                'g',
+                '2027-01-10',
+              ],
+            ],
+          }),
+          _workbook({
+            'Ingredients': [
+              ingredient,
+              ['#xml:<v>123</v>', 'Flour', 'Other', '500', 'g', '2027-01-10'],
+            ],
+          }),
+          _workbook({
+            'Ingredients': [
+              ingredient,
+              ['I1', 'x' * 4097, 'Other', '500', 'g', '2027-01-10'],
+            ],
+          }),
+          _workbook({
+            'Ingredients': [
+              ingredient,
+              ...List.generate(
+                501,
+                (i) => ['I$i', 'Item $i', 'Other', '500', 'g', '2027-01-10'],
+              ),
+            ],
+          }),
+          _workbook({
+            'Ingredients': [
+              [...ingredient, 'Ingredient Source ID'],
+              ['I1', 'Flour', 'Other', '500', 'g', '2027-01-10', 'I2'],
+            ],
+          }),
+          _workbook({
+            'Ingredients': [
+              [...ingredient, ...List.filled(19, 'column')],
+              ['I1', 'Flour', 'Other', '1', 'g', '2027-01-10'],
+            ],
+          }),
+        ]) {
+          expect(() => DatasetWorkbook.decode(bytes), throwsFormatException);
+        }
+        expect(
+          () => plan({
+            'Menus': [
+              menu,
+              ['M01', 'Latte', 'beverage', '1', '9.50', 'per serving'],
+            ],
+            'Menu Ingredients': [
+              links,
+              ['M01', 'foreign-id', '180', 'ml'],
+            ],
+          }),
+          throwsFormatException,
+        );
+      },
     );
   });
   group('V45A historical CSV preview', () {
@@ -209,6 +603,42 @@ void main() {
         );
       },
     );
+
+    test('historical batches fit the encoded envelope without dispatching', () {
+      final id = List.filled(123, 'm').join();
+      final sourceIds = [
+        for (var i = 0; i < 500; i++) 'transaction-$i'.padRight(100, 's'),
+      ];
+      final rows = sourceIds
+          .map((id) => '$id,2025-12-31,Latte,3,12.60')
+          .join('\n');
+      final plan = DatasetPreview.readHistoricalSales(
+        Uint8List.fromList(utf8.encode('$header$rows')),
+        period: period,
+        now: now,
+        menus: [(id: id, name: 'Latte')],
+      ).registrationPlan();
+      final f = _ImportFixture();
+      expect(
+        () => f.coordinator.bind(plan),
+        throwsA(isA<BusinessInsightsFailure>()),
+      );
+      final batches = f.coordinator.planHistoricalBatches(plan);
+      expect(batches.length, greaterThan(1));
+      expect(
+        batches
+            .expand((batch) => batch.historicalSales)
+            .map((row) => row.payload['sourceId']),
+        sourceIds,
+      );
+      for (final batch in batches) {
+        expect(batch.period, period);
+        expect(batch.historicalSales.length, lessThanOrEqualTo(500));
+        f.coordinator.bind(batch);
+      }
+      expect(f.mutations, isEmpty);
+      expect(f.journal.values, isEmpty);
+    });
 
     test(
       'eligible imported observations can forecast across January without inventory',
@@ -475,6 +905,342 @@ void main() {
           await operation;
           expect(fixture.mutations, ['ingredient:Milk']);
         }
+      },
+    );
+
+    test(
+      'source identity is preserved when recovering the original manifest',
+      () async {
+        final plain = read(csv).registrationPlan();
+        final ids = {
+          for (final row in plain.newIngredients)
+            row.rowNumber: 'ingredient-${row.rowNumber}',
+          for (final row in plain.newMenus)
+            row.rowNumber: 'menu-${row.rowNumber}',
+        };
+        expect(
+          () => plain.withSourceIdentity('invalid namespace', ids),
+          throwsFormatException,
+        );
+        final plan = plain.withSourceIdentity('fixture-vendor', ids);
+        final f = _ImportFixture()
+          ..expectedSourceIdentity = plan.sourceIdentity
+          ..loseIngredientAck = true;
+        final first = await f.coordinator.confirm(
+          f.coordinator.bind(plan),
+          ownerConfirmed: true,
+        );
+        final count = f.mutations.length;
+        final recovered = await f.newCoordinator().recover(first.datasetId);
+        expect(recovered.rows[2]!.state, DatasetRowState.committed);
+        expect(f.mutations, hasLength(count));
+      },
+    );
+
+    Future<ConfirmableDatasetImport> mixedPreview(_ImportFixture fixture) {
+      final catalog = read(csv).registrationPlan();
+      return fixture.coordinator.preflightMixed(
+        catalog.withSourceIdentity('fixture-vendor', {
+          for (final row in catalog.newIngredients)
+            row.rowNumber: 'ingredient-${row.rowNumber}',
+          for (final row in catalog.newMenus)
+            row.rowNumber: 'menu-${row.rowNumber}',
+        }),
+        period: (source: 'fixture-pos', start: '2025-12-20', end: '2026-01-09'),
+        historicalSales: [
+          (
+            row: 100,
+            payload: {
+              'sourceId': 'first',
+              'menuSourceId': 'menu-${catalog.newMenus.first.rowNumber}',
+              'businessDate': '2025-12-31',
+              'quantity': 3,
+              'unitPriceSen': 650,
+            },
+          ),
+        ],
+      );
+    }
+
+    test(
+      'mixed dataset journals its version and child identities before dispatch',
+      () async {
+        final f = _ImportFixture()..loseIngredientAck = true;
+        final plan = await mixedPreview(f);
+        expect(plan.admissionDecisions.values, everyElement('add'));
+        expect(f.journal.values, isEmpty);
+        final first = await f.coordinator.confirm(plan, ownerConfirmed: true);
+        expect(first.rows[2]!.state, DatasetRowState.outcomeUnknown);
+        expect(f.mutations, ['ingredient:Milk']);
+        final recovered = await f.newCoordinator().recover(first.datasetId);
+        expect(recovered.rows[2]!.state, DatasetRowState.committed);
+        expect(f.mutations, ['ingredient:Milk']);
+        final resumed = await f.newCoordinator().recover(
+          first.datasetId,
+          resumeUndispatched: true,
+        );
+        expect(resumed.completed, isTrue);
+        expect(f.mutations.last, 'sale:first');
+        expect(
+          f.mutations.where((row) => row == 'ingredient:Milk'),
+          hasLength(1),
+        );
+        expect(
+          f.journal.values.values.any((value) => value.contains('"receipt"')),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'identical mixed re-import observes prior receipts without rewriting its parent',
+      () async {
+        final f = _ImportFixture();
+        final first = await f.coordinator.confirm(
+          await mixedPreview(f),
+          ownerConfirmed: true,
+        );
+        expect(first.completed, isTrue);
+        final parent = Map.fromEntries(
+          f.journal.values.entries.where((e) => e.key.contains('/snapshot')),
+        );
+        final dispatched = List.of(f.mutations);
+        final next = await mixedPreview(f);
+        expect(next.admissionDecisions.values, everyElement('skip'));
+        final repeated = await f.coordinator.confirm(
+          next,
+          ownerConfirmed: true,
+        );
+        expect(repeated.completed, isTrue);
+        expect(repeated.observedRows, hasLength(first.rows.length));
+        expect(f.mutations, dispatched);
+        expect(
+          Map.fromEntries(
+            f.journal.values.entries.where((e) => e.key.contains('/snapshot')),
+          ),
+          parent,
+        );
+      },
+    );
+
+    test(
+      'parent journal commit loss leaves a recoverable exact mixed plan before first dispatch',
+      () async {
+        final f = _ImportFixture();
+        final plan = await mixedPreview(f);
+        f.journal.lostAck = true;
+        await expectLater(
+          f.coordinator.confirm(plan, ownerConfirmed: true),
+          throwsStateError,
+        );
+        expect(f.mutations, isEmpty);
+        f.journal.lostAck = false;
+        final restored = f.newCoordinator();
+        expect(await restored.savedImports(), [f.datasetId]);
+        final recovered = await restored.recover(f.datasetId);
+        expect(
+          recovered.rows.values.every(
+            (row) =>
+                row.state == DatasetRowState.pending ||
+                row.state == DatasetRowState.blockedDependency,
+          ),
+          isTrue,
+        );
+        expect(f.mutations, isEmpty);
+        expect(
+          (await restored.recover(
+            f.datasetId,
+            resumeUndispatched: true,
+          )).completed,
+          isTrue,
+        );
+      },
+    );
+
+    for (final child in ['menu:Latte', 'sale:first']) {
+      test(
+        'mixed dataset recovers lost acknowledgement for $child without replay',
+        () async {
+          final f = _ImportFixture()..loseMixedChildAck = child;
+          final first = await f.coordinator.confirm(
+            await mixedPreview(f),
+            ownerConfirmed: true,
+          );
+          expect(first.completed, isFalse);
+          final dispatched = List.of(f.mutations);
+          final readback = await f.newCoordinator().recover(f.datasetId);
+          expect(readback.observedRows, hasLength(dispatched.length));
+          expect(f.mutations, dispatched);
+          final resumed = await f.newCoordinator().recover(
+            f.datasetId,
+            resumeUndispatched: true,
+          );
+          expect(resumed.completed, isTrue);
+          expect(f.mutations.where((row) => row == child), hasLength(1));
+        },
+      );
+    }
+
+    test(
+      'mixed conflicts stop independent pending rows on execution and resume',
+      () async {
+        final f = _ImportFixture()..conflictingMixedChild = 'menu:Latte';
+        final first = await f.coordinator.confirm(
+          await mixedPreview(f),
+          ownerConfirmed: true,
+        );
+        expect(first.rows[3]!.state, DatasetRowState.definitivelyRejected);
+        expect(f.mutations, ['ingredient:Milk', 'menu:Latte']);
+        f.conflictingMixedChild = null;
+        final resumed = await f.newCoordinator().recover(
+          f.datasetId,
+          resumeUndispatched: true,
+        );
+        expect(resumed.completed, isFalse);
+        expect(f.mutations, ['ingredient:Milk', 'menu:Latte']);
+      },
+    );
+
+    test(
+      'legacy mixed journal recovery retains its original wire request',
+      () async {
+        final f = _ImportFixture();
+        final result = await f.coordinator.confirm(
+          await mixedPreview(f),
+          ownerConfirmed: true,
+        );
+        final key = f.journal.values.keys.singleWhere(
+          (key) => key.endsWith('/snapshot/0'),
+        );
+        f.journal.values[key] = f.journal.values[key]!.replaceFirst(
+          '"version":2',
+          '"version":1',
+        );
+        final count = f.mutations.length;
+        final recovered = await f.newCoordinator().recover(result.datasetId);
+        expect(recovered.completed, isTrue);
+        expect(f.mutations, hasLength(count));
+        expect(f.mixedWireVersions.last, isNull);
+        expect(f.mixedWireVersions.first, 1);
+      },
+    );
+
+    test('mixed dataset resume never replays an uncertain child', () async {
+      final f = _ImportFixture()
+        ..loseIngredientAck = true
+        ..commitBeforeLoss = false;
+      final plan = await mixedPreview(f);
+      final first = await f.coordinator.confirm(plan, ownerConfirmed: true);
+      final recovered = await f.newCoordinator().recover(
+        first.datasetId,
+        resumeUndispatched: true,
+      );
+      expect(recovered.rows[2]!.state, DatasetRowState.outcomeUnknown);
+      expect(f.mutations, ['ingredient:Milk']);
+      final snapshot = f.journal.values.entries.singleWhere(
+        (e) => e.key.endsWith('/snapshot/0'),
+      );
+      f.journal.values[snapshot.key] = snapshot.value.replaceFirst(
+        '"version":2',
+        '"version":99',
+      );
+      final original = Map.of(f.journal.values);
+      await expectLater(
+        f.newCoordinator().recover(first.datasetId),
+        throwsFormatException,
+      );
+      expect(f.journal.values, original);
+    });
+
+    test(
+      'mixed dataset rejects changed admission and unresolved review before journaling',
+      () async {
+        final f = _ImportFixture();
+        final plan = await mixedPreview(f);
+        f.mixedDecision = 'review';
+        await expectLater(
+          f.coordinator.confirm(plan, ownerConfirmed: true),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        final review = await mixedPreview(f);
+        await expectLater(
+          f.coordinator.confirm(review, ownerConfirmed: true),
+          throwsA(isA<BusinessInsightsFailure>()),
+        );
+        f.badMixedAdmission = true;
+        await expectLater(mixedPreview(f), throwsFormatException);
+        expect(f.journal.values, isEmpty);
+        expect(f.mutations, isEmpty);
+      },
+    );
+
+    test('mixed dataset coordinators share one child dispatch claim', () async {
+      final f = _ImportFixture();
+      final entered = Completer<void>();
+      final release = Completer<void>();
+      f.beforeMutation = () async {
+        if (!entered.isCompleted) {
+          entered.complete();
+          await release.future;
+        }
+      };
+      final first = f.coordinator.confirm(
+        await mixedPreview(f),
+        ownerConfirmed: true,
+      );
+      await entered.future;
+      final second = await f.newCoordinator().recover(
+        f.datasetId,
+        resumeUndispatched: true,
+      );
+      expect(second.rows[2]!.state, DatasetRowState.outcomeUnknown);
+      expect(f.mutations, ['ingredient:Milk']);
+      release.complete();
+      expect((await first).completed, isTrue);
+      expect(
+        f.mutations.where((row) => row == 'ingredient:Milk'),
+        hasLength(1),
+      );
+    });
+
+    test(
+      'mixed dataset resume does not resubmit a previously sent blocked child',
+      () async {
+        final f = _ImportFixture()..blockMixedMenu = true;
+        final first = await f.coordinator.confirm(
+          await mixedPreview(f),
+          ownerConfirmed: true,
+        );
+        expect(first.rows[100]!.state, DatasetRowState.blockedDependency);
+        final dispatchedMenus = f.mutations
+            .where((row) => row.startsWith('menu:'))
+            .length;
+        expect(dispatchedMenus, greaterThan(0));
+        f.blockMixedMenu = false;
+        final resumed = await f.newCoordinator().recover(
+          first.datasetId,
+          resumeUndispatched: true,
+        );
+        expect(resumed.rows[100]!.state, DatasetRowState.blockedDependency);
+        expect(
+          f.mutations.where((row) => row.startsWith('menu:')),
+          hasLength(dispatchedMenus),
+        );
+        expect(f.mutations, isNot(contains('sale:first')));
+      },
+    );
+
+    test(
+      'mixed dataset blocks dependent menu and sale after rejected ingredient',
+      () async {
+        final f = _ImportFixture()..rejectMixedIngredient = true;
+        final result = await f.coordinator.confirm(
+          await mixedPreview(f),
+          ownerConfirmed: true,
+        );
+        expect(result.rows[2]!.state, DatasetRowState.definitivelyRejected);
+        expect(result.rows[100]!.state, DatasetRowState.blockedDependency);
+        expect(f.mutations, ['ingredient:Milk']);
       },
     );
 
@@ -1070,12 +1836,20 @@ class _ImportFixture {
   late final DatasetImportCoordinator coordinator;
   final journal = FakeTransactionalJournalEngine();
   final mutations = <String>[];
+  BusinessJson? expectedSourceIdentity;
   final committed = <String, String>{};
   final datasetId = List.filled(64, 'a').join();
   final itemId = 'item_${List.filled(64, 'b').join()}';
   int? interruptSaleStatusAfter;
   bool loseIngredientAck = false;
   bool commitBeforeLoss = true;
+  bool badMixedAdmission = false;
+  final mixedWireVersions = <Object?>[];
+  bool rejectMixedIngredient = false;
+  bool blockMixedMenu = false;
+  String? loseMixedChildAck;
+  String? conflictingMixedChild;
+  String mixedDecision = 'add';
   void Function()? onMutation;
   Future<void> Function()? beforeMutation;
 
@@ -1100,6 +1874,14 @@ class _ImportFixture {
   Future<http.Response> _request(http.Request request) async {
     final data = businessObject(jsonDecode(request.body));
     expect(data['expectedCafeId'], session.cafeId);
+    if (businessObject(data['manifest']).containsKey('v') ||
+        businessObject(data['manifest']).containsKey('catalog')) {
+      return _mixedResponse(request, data);
+    }
+    expect(
+      businessObject(data['manifest'])['sourceIdentity'],
+      expectedSourceIdentity,
+    );
     expect(data['expectedMembershipGeneration'], session.membershipGeneration);
     final row = data['row'] as String;
     if (row.startsWith('sale:')) return _historicalResponse(request, data, row);
@@ -1144,6 +1926,136 @@ class _ImportFixture {
       200,
       headers: {'content-type': 'application/json'},
     );
+  }
+
+  Future<http.Response> _mixedResponse(
+    http.Request request,
+    BusinessJson data,
+  ) async {
+    final manifest = businessObject(data['manifest']);
+    final compact = manifest['v'] == 1;
+    mixedWireVersions.add(manifest['v']);
+    final rows = compact
+        ? [
+            for (final value in manifest['i'] as List)
+              'ingredient:${(value as List)[0]}',
+            for (final value in manifest['m'] as List)
+              'menu:${(value as List)[0]}',
+            for (final value in manifest['s'] as List)
+              'sale:${(value as List)[0]}',
+          ]
+        : [
+            for (final value
+                in businessObject(
+                      businessObject(manifest['catalog'])['sourceIdentity'],
+                    )['rows']
+                    as List)
+              businessObject(value)['row'] as String,
+            'sale:first',
+          ];
+    final operations = {
+      for (final (index, row) in rows.indexed)
+        row: (index + 1).toString().padLeft(64, '0'),
+    };
+    http.Response reply(BusinessJson body, [int status = 200]) => http.Response(
+      jsonEncode(body),
+      status,
+      headers: {'content-type': 'application/json'},
+    );
+    if (request.url.path == '/dataset-import/preflight') {
+      return reply({
+        'schemaVersion': 1,
+        'datasetId': datasetId,
+        'rows': [
+          for (final row in rows)
+            if (!badMixedAdmission || row != 'sale:first')
+              if (compact)
+                [
+                  row,
+                  committed.containsKey(row)
+                      ? 's'
+                      : mixedDecision == 'review'
+                      ? 'r'
+                      : 'a',
+                  operations[row],
+                ]
+              else
+                {
+                  'row': row,
+                  'decision': committed.containsKey(row)
+                      ? 'skip'
+                      : mixedDecision,
+                  'operationKey': operations[row],
+                },
+        ],
+      });
+    }
+    final row = data['row'] as String;
+    final key = operations[row]!;
+    expect(data['datasetId'], datasetId);
+    expect(data['operationKey'], key);
+    final kind = row.split(':').first;
+    if (request.url.path == '/dataset-import/row') {
+      expect(
+        journal.values.values.any(
+          (value) =>
+              value.contains('"version":2') &&
+              value.contains('"operationKey":"$key"'),
+        ),
+        isTrue,
+      );
+      expect(
+        journal.values.values.any(
+          (value) => value.contains('"state":"dispatched"'),
+        ),
+        isTrue,
+      );
+      expect(committed.containsKey(row), isFalse);
+      mutations.add(row);
+      await beforeMutation?.call();
+      if (row == conflictingMixedChild) {
+        return reply({'error': 'dataset-identity-conflict'}, 409);
+      }
+      if (kind == 'ingredient' && rejectMixedIngredient) {
+        return reply({'error': 'invalid-argument'}, 400);
+      }
+      if (kind == 'menu') {
+        expect(committed.containsKey('ingredient:Milk'), isTrue);
+        if (blockMixedMenu) {
+          return reply({
+            'schemaVersion': 1,
+            'datasetId': datasetId,
+            'operationKey': key,
+            'kind': kind,
+            'status': 'blocked-dependency',
+          });
+        }
+      }
+      if (kind == 'sale') {
+        expect(committed.keys.any((row) => row.startsWith('menu:')), isTrue);
+      }
+      if (kind != 'ingredient' || !loseIngredientAck || commitBeforeLoss) {
+        committed[row] = switch (kind) {
+          'ingredient' => itemId,
+          'menu' => 'menu_$key',
+          _ => key,
+        };
+      }
+      if (row == loseMixedChildAck ||
+          (kind == 'ingredient' && loseIngredientAck)) {
+        throw http.ClientException('lost response');
+      }
+    } else {
+      expect(request.url.path, '/dataset-import/status');
+    }
+    return reply({
+      'schemaVersion': 1,
+      'datasetId': datasetId,
+      'operationKey': key,
+      'kind': kind,
+      'status': committed.containsKey(row) ? 'committed' : 'unknown',
+      'createdId': ?committed[row],
+    });
   }
 
   http.Response _historicalResponse(

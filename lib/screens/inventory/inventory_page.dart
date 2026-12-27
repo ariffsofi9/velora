@@ -7,7 +7,8 @@ import '../../repositories/workspace_activity_repository.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart'
+    show compute, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 
@@ -17,6 +18,7 @@ import '../../models/inventory_item.dart';
 import '../../models/saved_recipe.dart';
 import '../../logic/recipe_stock_preview.dart';
 import '../../logic/dataset_preview.dart';
+import '../../logic/dataset_workbook.dart';
 import '../../logic/inventory_quantity_codec.dart';
 import '../../repositories/workspace_inventory_repository.dart';
 import '../../repositories/workspace_inventory_movement_repository.dart';
@@ -1395,6 +1397,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   BusinessJson? _cursor;
   ValueNotifier<Map<String, InventoryItem>?>? _detailsStock;
   bool _datasetOpening = false;
+  bool _menuOptionsOpening = false;
 
   bool _inactive = false;
   bool _started = false;
@@ -1568,6 +1571,29 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
     setState(() => _inactive = inactive);
     await _load(reset: true);
+  }
+
+  Future<bool> _menuRecoveryVisible() async {
+    final coordinator = widget.coordinator;
+    if (!_manage || coordinator == null) return false;
+
+    final revision = widget.service.workspace.authorityRevision;
+
+    try {
+      final pending = await coordinator.journal.pending();
+
+      if (!mounted ||
+          !_current(revision) ||
+          !_manage ||
+          !identical(widget.coordinator, coordinator)) {
+        return true;
+      }
+
+      return pending != null;
+    } catch (_) {
+      // Unknown journal state must not hide recovery access.
+      return true;
+    }
   }
 
   Future<void> _recover() async {
@@ -2042,6 +2068,117 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
+  Future<void> _downloadDataset() async {
+    if (!_canPreviewDataset || _datasetOpening) return;
+    final service = widget.service;
+    final workspace = service.workspace;
+    final revision = workspace.authorityRevision;
+    bool current() =>
+        _current(revision) && _owner && identical(widget.service, service);
+    String date(DateTime value) => value.toIso8601String().substring(0, 10);
+    setState(() => _datasetOpening = true);
+    try {
+      final choice = await showDialog<int>(
+        context: context,
+        builder: (dialog) => SimpleDialog(
+          title: Text(_text('Sales date range', 'Julat tarikh jualan')),
+          children: [
+            for (final (index, label) in [
+              _text('All Time', 'Sepanjang Masa'),
+              _text('This Month', 'Bulan Ini'),
+              _text('Last Month', 'Bulan Lalu'),
+              _text('Custom', 'Tersuai'),
+            ].indexed)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialog, index),
+                child: Text(label),
+              ),
+          ],
+        ),
+      );
+      if (choice == null || !mounted || !current()) return;
+      final instant = DateTime.now();
+      final today = DateTime.parse(malaysiaBusinessDate(instant));
+      final month = datasetExportMonth(instant, previous: choice == 2);
+      var start = choice == 0 ? '0001-01-01' : month.start;
+      var end = month.end;
+      if (choice == 3) {
+        final range = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(1),
+          lastDate: DateTime(today.year, today.month, today.day),
+          currentDate: DateTime(today.year, today.month, today.day),
+        );
+        if (range == null || !mounted || !current()) return;
+        start = date(range.start);
+        end = date(range.end);
+      }
+      final sheets = await service.readDatasetExport(start: start, end: end);
+      if (!mounted || !current()) return;
+      final bytes = await compute(DatasetWorkbook.encodeExport, (
+        cafeId: workspace.cafeId,
+        start: start,
+        end: end,
+        sheets: sheets,
+      ));
+      if (!mounted || !current()) return;
+      var label = (workspace.businessName ?? workspace.cafeId)
+          .replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')
+          .replaceAll(RegExp(r'^-+|-+$'), '');
+      if (label.isEmpty) label = 'VELORA';
+      if (label.length > 55) label = label.substring(0, 55);
+      final saved = await const MethodChannel('velora/dataset_preview')
+          .invokeMethod<bool>('saveDataset', {
+            'name': '$label-$start-$end.xlsx',
+            'bytes': bytes,
+          });
+      if (saved == true && mounted && current()) {
+        final reporting = sheets.values
+            .expand((rows) => rows)
+            .where((row) => row['direct import'] == 'reporting-only')
+            .length;
+        final catalog = sheets['Ingredients']!.length + sheets['Menus']!.length;
+        final sales = sheets['Sales History']!.length;
+        final exceedsAdmission =
+            catalog > 120 ||
+            sales > 445 ||
+            catalog + sales > 565 ||
+            sheets['Menu Ingredients']!.length > 228;
+        _notice(
+          exceedsAdmission
+              ? 'Dataset saved. The full snapshot exceeds import row limits and is available for reporting and verification.'
+              : 'Dataset saved. $reporting reporting-only records. Workbook re-import verifies existing records.',
+          exceedsAdmission
+              ? 'Dataset disimpan. Snapshot lengkap melebihi had baris import dan tersedia untuk laporan dan pengesahan.'
+              : 'Dataset disimpan. $reporting rekod untuk laporan sahaja. Import semula buku kerja mengesahkan rekod sedia ada.',
+        );
+      }
+    } on FormatException catch (error) {
+      if (mounted && current()) {
+        if (error.message == 'export-size') {
+          _notice(
+            'The complete dataset exceeds the workbook limit.',
+            'Dataset lengkap melebihi had buku kerja.',
+          );
+        } else {
+          _notice(
+            'The complete workbook could not be verified.',
+            'Buku kerja lengkap tidak dapat disahkan.',
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted && current()) {
+        _notice(
+          'The dataset could not be saved.',
+          'Dataset tidak dapat disimpan.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _datasetOpening = false);
+    }
+  }
+
   Future<void> _previewDataset() async {
     if (!_canPreviewDataset ||
         _datasetOpening ||
@@ -2056,11 +2193,69 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         _current(revision) && _owner && identical(widget.service, service);
     setState(() => _datasetOpening = true);
     try {
-      final bytes = await const MethodChannel(
+      final selection = await const MethodChannel(
         'velora/dataset_preview',
-      ).invokeMethod<Uint8List>('openCsv');
-      if (bytes == null || !mounted || !current()) return;
-      final historical = DatasetPreview.isHistoricalCsv(bytes);
+      ).invokeMapMethod<String, Object?>('openDataset');
+      if (selection == null || !mounted || !current()) return;
+      final bytes = selection['bytes'];
+      final xlsx = selection['xlsx'];
+      if (bytes is! Uint8List ||
+          xlsx is! bool ||
+          xlsx != DatasetWorkbook.hasZipSignature(bytes)) {
+        throw const FormatException('xlsx');
+      }
+      final workbook = xlsx
+          ? await compute(DatasetWorkbook.decode, bytes)
+          : null;
+      if (!mounted || !current()) return;
+      if (workbook?.exportScope case final scope?) {
+        if (scope.cafeId != workspace.cafeId) {
+          _notice(
+            'This export belongs to another workspace.',
+            'Eksport ini milik ruang kerja lain.',
+          );
+          return;
+        }
+        final sheets = await service.readDatasetExport(
+          start: scope.start,
+          end: scope.end,
+        );
+        if (!mounted || !current()) return;
+        final latest = await compute(DatasetWorkbook.encodeExport, (
+          cafeId: workspace.cafeId,
+          start: scope.start,
+          end: scope.end,
+          sheets: sheets,
+        ));
+        final verified = await compute(DatasetWorkbook.decode, latest);
+        if (!mounted || !current()) return;
+        final counts = workbook!.compareExport(verified);
+        await showDialog<void>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(_text('Dataset verification', 'Pengesahan dataset')),
+            content: Text(
+              _text(
+                'Skip: ${counts.skip}\nReview: ${counts.review}\nKeep: ${counts.keep}\nReporting only: ${counts.reporting}',
+                'Langkau: ${counts.skip}\nSemak: ${counts.review}\nKekal: ${counts.keep}\nLaporan sahaja: ${counts.reporting}',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: Text(_text('Close', 'Tutup')),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      final historical =
+          workbook?.hasSales ?? DatasetPreview.isHistoricalCsv(bytes);
+      final hasCatalog =
+          workbook != null &&
+          (workbook.sheets.containsKey('Ingredients') ||
+              workbook.sheets.containsKey('Menus'));
       if (historical && widget.datasetImport == null) {
         _notice(
           'Historical sales import is unavailable.',
@@ -2069,48 +2264,70 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         return;
       }
       HistoricalImportPeriod? period;
-      if (historical) {
+      var namespace = "";
+      if (historical || hasCatalog) {
         var source = '', start = '', end = '';
         period = await showDialog<HistoricalImportPeriod>(
           context: context,
           builder: (dialogContext) => AlertDialog(
             title: Text(
-              _text('Historical sales period', 'Tempoh jualan sejarah'),
+              hasCatalog
+                  ? _text('Dataset source', 'Sumber dataset')
+                  : _text('Historical sales period', 'Tempoh jualan sejarah'),
             ),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    _text(
-                      'Use the same source identifier for every file from this source. Dates are inclusive. Current inventory is unchanged.',
-                      'Gunakan pengecam sumber yang sama bagi semua fail daripada sumber ini. Kedua-dua tarikh disertakan. Inventori semasa tidak berubah.',
+                  if (hasCatalog)
+                    TextField(
+                      decoration: InputDecoration(
+                        labelText: _text(
+                          'Catalog source identifier',
+                          'Pengecam sumber katalog',
+                        ),
+                        helperText: _text(
+                          'Reuse this identifier for later revisions.',
+                          'Guna semula pengecam ini untuk semakan akan datang.',
+                        ),
+                      ),
+                      onChanged: (value) => namespace = value.trim(),
                     ),
-                  ),
-                  TextField(
-                    decoration: InputDecoration(
-                      labelText: _text('Source identifier', 'Pengecam sumber'),
-                    ),
-                    onChanged: (value) => source = value.trim(),
-                  ),
-                  TextField(
-                    decoration: InputDecoration(
-                      labelText: _text(
-                        'Start (YYYY-MM-DD)',
-                        'Mula (YYYY-MM-DD)',
+                  if (historical) ...[
+                    Text(
+                      _text(
+                        'Use the same source identifier for every file from this source. Dates are inclusive. Current inventory is unchanged.',
+                        'Gunakan pengecam sumber yang sama bagi semua fail daripada sumber ini. Kedua-dua tarikh disertakan. Inventori semasa tidak berubah.',
                       ),
                     ),
-                    onChanged: (value) => start = value.trim(),
-                  ),
-                  TextField(
-                    decoration: InputDecoration(
-                      labelText: _text(
-                        'End (YYYY-MM-DD)',
-                        'Akhir (YYYY-MM-DD)',
+                    TextField(
+                      decoration: InputDecoration(
+                        labelText: _text(
+                          'Source identifier',
+                          'Pengecam sumber',
+                        ),
                       ),
+                      onChanged: (value) => source = value.trim(),
                     ),
-                    onChanged: (value) => end = value.trim(),
-                  ),
+                    TextField(
+                      decoration: InputDecoration(
+                        labelText: _text(
+                          'Start (YYYY-MM-DD)',
+                          'Mula (YYYY-MM-DD)',
+                        ),
+                      ),
+                      onChanged: (value) => start = value.trim(),
+                    ),
+                    TextField(
+                      decoration: InputDecoration(
+                        labelText: _text(
+                          'End (YYYY-MM-DD)',
+                          'Akhir (YYYY-MM-DD)',
+                        ),
+                      ),
+                      onChanged: (value) => end = value.trim(),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2131,8 +2348,10 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           ),
         );
         if (period == null || !current()) return;
+        if (!historical) period = null;
+        if (!hasCatalog && workbook != null) namespace = period!.source;
       }
-      final inventory = historical
+      final inventory = historical && !hasCatalog
           ? const <InventoryItem>[]
           : await widget.readDatasetInventory();
       if (!current()) return;
@@ -2174,9 +2393,19 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           }
         } while (cursor != null);
       }
-      final catalog = historical ? null : await InventoryCatalog.load(bundle);
+      final catalog = historical && !hasCatalog
+          ? null
+          : await InventoryCatalog.load(bundle);
       if (!current()) return;
-      final preview = period == null
+      final preview = workbook != null
+          ? DatasetPreview.readWorkbook(
+              workbook,
+              namespace: namespace,
+              period: period,
+              inventory: inventory,
+              menus: saleMenus,
+            )
+          : period == null
           ? DatasetPreview.read(
               bytes,
               inventory: inventory,
@@ -2204,13 +2433,22 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             (plan.newIngredients.isNotEmpty ||
                 plan.newMenus.isNotEmpty ||
                 plan.historicalSales.isNotEmpty)) {
-          bound = coordinator.bind(plan);
+          bound = workbook == null
+              ? coordinator.bind(plan)
+              : await coordinator.preflightMixed(
+                  plan,
+                  period: period,
+                  historicalSales: plan.historicalSales,
+                );
         }
       } on DatasetPlanException catch (error) {
         blockers = error.rows;
       } on BusinessInsightsFailure catch (error) {
         oversized = error.code == 'too-large';
       }
+      if (!mounted || !current()) return;
+      final decisions = bound?.admissionDecisions ?? const <int, String>{};
+      final requiresReview = decisions.containsValue('review');
       final review = await showDialog<bool>(
         context: context,
         builder: (context) => ListenableBuilder(
@@ -2220,7 +2458,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             plan: plan,
             blockers: blockers,
             oversized: oversized,
-            canRegister: current() && bound != null,
+            canRegister: current() && bound != null && !requiresReview,
+            decisions: decisions,
           ),
         ),
       );
@@ -2244,7 +2483,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
               _text('Confirm dataset import', 'Sahkan import dataset'),
             ),
             content: Text(
-              confirmedPeriod != null
+              workbook != null
+                  ? _text(
+                      'Import the reviewed workbook? Rows commit separately. Omitted records are kept, and historical sales do not deduct stock.',
+                      'Import buku kerja yang disemak? Baris disimpan berasingan. Rekod yang tidak disertakan dikekalkan dan jualan sejarah tidak menolak stok.',
+                    )
+                  : confirmedPeriod != null
                   ? _text(
                       'Reserve ${confirmedPeriod.start} through ${confirmedPeriod.end} for ${confirmedPeriod.source} and import ${counts.historicalSales.length} sales? Rows commit separately. Current inventory is unchanged.',
                       'Tempah ${confirmedPeriod.start} hingga ${confirmedPeriod.end} untuk ${confirmedPeriod.source} dan import ${counts.historicalSales.length} jualan? Baris disimpan berasingan. Inventori semasa tidak berubah.',
@@ -2280,9 +2524,15 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     } on PlatformException catch (error) {
       if (current()) {
         if (error.code == 'type') {
-          _notice('Choose a CSV document.', 'Pilih dokumen CSV.');
+          _notice(
+            'Choose a CSV or XLSX document.',
+            'Pilih dokumen CSV atau XLSX.',
+          );
         } else if (error.code == 'size') {
-          _notice('The CSV exceeds 256 KiB.', 'CSV melebihi 256 KiB.');
+          _notice(
+            'The file is too large. CSV limit: 256 KiB. XLSX limit: 1 MiB.',
+            'Fail terlalu besar. Had CSV: 256 KiB. Had XLSX: 1 MiB.',
+          );
         } else {
           _notice(
             'The document could not be opened.',
@@ -2308,6 +2558,10 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           'columns' => (
             'Use the same column count on every row, up to 24.',
             'Gunakan bilangan lajur yang sama pada setiap baris, sehingga 24.',
+          ),
+          'xlsx' => (
+            'Choose a supported XLSX workbook with valid values and references.',
+            'Pilih buku kerja XLSX yang disokong dengan nilai dan rujukan yang sah.',
           ),
           'workspace' => (
             'The workspace menu list could not be checked completely.',
@@ -2362,53 +2616,142 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         if (_manage && !_inactive)
           _catalogAddButton(context, _busy ? null : () => _edit(), 'menu-add'),
         if (_owner)
-          PopupMenuButton<String>(
-            key: const ValueKey('menu-catalog-options'),
-            tooltip: _text('Menu options', 'Pilihan menu'),
-            iconColor: colors.onSurfaceVariant,
-            enabled: !_busy && !_loading,
-            onSelected: (value) {
-              if (value == 'dataset') {
-                unawaited(_previewDataset());
-              } else if (value == 'dataset-recover') {
-                unawaited(_recoverDataset());
-              } else if (value == 'recover') {
-                unawaited(_recover());
-              } else {
-                unawaited(_switchMode(value == 'inactive'));
-              }
-            },
-            itemBuilder: (_) => [
-              CheckedPopupMenuItem(
-                value: 'active',
-                checked: !_inactive,
-                child: Text(_text('Active', 'Aktif')),
-              ),
-              CheckedPopupMenuItem(
-                value: 'inactive',
-                checked: _inactive,
-                child: Text(_text('Inactive', 'Tidak aktif')),
-              ),
-              if (_canPreviewDataset)
-                PopupMenuItem(
-                  value: 'dataset',
-                  enabled: !_datasetOpening,
-                  child: Text(_text('Import Dataset', 'Import Set Data')),
-                ),
-              if (_canPreviewDataset && widget.datasetImport != null)
-                PopupMenuItem(
-                  value: 'dataset-recover',
-                  enabled: !_datasetOpening,
-                  child: Text(_text('Import History', 'Sejarah Import')),
-                ),
-              if (_manage)
-                PopupMenuItem(
-                  value: 'recover',
-                  child: Text(
-                    _text('Check pending operation', 'Semak operasi tertunda'),
-                  ),
-                ),
-            ],
+          Builder(
+            builder: (buttonContext) => IconButton(
+              key: const ValueKey('menu-catalog-options'),
+              tooltip: _text('Menu options', 'Pilihan menu'),
+              color: colors.onSurfaceVariant,
+              icon: const Icon(Icons.more_vert),
+              onPressed: _busy || _loading
+                  ? null
+                  : () async {
+                      if (_menuOptionsOpening) return;
+                      _menuOptionsOpening = true;
+                      try {
+                        final workspace = widget.service.workspace;
+                        final coordinator = widget.coordinator;
+                        final revision = workspace.authorityRevision;
+
+                        bool current() =>
+                            mounted &&
+                            buttonContext.mounted &&
+                            _current(revision) &&
+                            _owner &&
+                            identical(widget.service.workspace, workspace) &&
+                            identical(widget.coordinator, coordinator);
+
+                        final menuOverlay = Navigator.of(buttonContext).overlay;
+                        if (menuOverlay == null) return;
+                        final recoveryVisible = await _menuRecoveryVisible();
+
+                        if (!buttonContext.mounted) return;
+                        if (!current() || _busy || _loading) return;
+
+                        final button = buttonContext.findRenderObject();
+                        if (!menuOverlay.mounted) return;
+                        final overlay = menuOverlay.context.findRenderObject();
+
+                        if (button is! RenderBox ||
+                            overlay is! RenderBox ||
+                            !button.attached ||
+                            !overlay.attached) {
+                          return;
+                        }
+
+                        final position = RelativeRect.fromRect(
+                          Rect.fromPoints(
+                            button.localToGlobal(
+                              Offset.zero,
+                              ancestor: overlay,
+                            ),
+                            button.localToGlobal(
+                              button.size.bottomRight(Offset.zero),
+                              ancestor: overlay,
+                            ),
+                          ),
+                          Offset.zero & overlay.size,
+                        );
+
+                        final value = await showMenu<String>(
+                          context: buttonContext,
+                          position: position,
+                          items: <PopupMenuEntry<String>>[
+                            if (_inactive)
+                              CheckedPopupMenuItem(
+                                value: 'active',
+                                checked: !_inactive,
+                                child: Text(
+                                  _text('Active Menus', 'Menu Aktif'),
+                                ),
+                              ),
+                            CheckedPopupMenuItem(
+                              value: 'inactive',
+                              checked: _inactive,
+                              child: Text(
+                                _text('Archived Menus', 'Menu Diarkibkan'),
+                              ),
+                            ),
+                            if (_canPreviewDataset)
+                              PopupMenuItem(
+                                value: 'dataset',
+                                enabled: !_datasetOpening,
+                                child: Text(
+                                  _text('Import Dataset', 'Import Set Data'),
+                                ),
+                              ),
+                            if (_canPreviewDataset)
+                              PopupMenuItem(
+                                value: 'dataset-download',
+                                enabled: !_datasetOpening,
+                                child: Text(
+                                  _text(
+                                    'Download Dataset',
+                                    'Muat Turun Dataset',
+                                  ),
+                                ),
+                              ),
+                            if (_canPreviewDataset &&
+                                widget.datasetImport != null)
+                              PopupMenuItem(
+                                value: 'dataset-recover',
+                                enabled: !_datasetOpening,
+                                child: Text(
+                                  _text('Import History', 'Sejarah Import'),
+                                ),
+                              ),
+                            if (_manage && recoveryVisible)
+                              PopupMenuItem(
+                                value: 'recover',
+                                child: Text(
+                                  _text(
+                                    'Check pending operation',
+                                    'Semak operasi tertunda',
+                                  ),
+                                ),
+                              ),
+                          ],
+                        );
+
+                        if (value == null || !current() || _busy || _loading) {
+                          return;
+                        }
+
+                        if (value == 'dataset') {
+                          unawaited(_previewDataset());
+                        } else if (value == 'dataset-download') {
+                          unawaited(_downloadDataset());
+                        } else if (value == 'dataset-recover') {
+                          unawaited(_recoverDataset());
+                        } else if (value == 'recover') {
+                          unawaited(_recover());
+                        } else {
+                          unawaited(_switchMode(value == 'inactive'));
+                        }
+                      } finally {
+                        _menuOptionsOpening = false;
+                      }
+                    },
+            ),
           ),
       ],
       Center(
@@ -2484,11 +2827,13 @@ class _DatasetPreviewDialog extends StatelessWidget {
     required this.blockers,
     required this.oversized,
     required this.canRegister,
+    this.decisions = const {},
   });
 
   final DatasetRegistrationPlan? plan;
   final Map<int, String> blockers;
   final bool oversized, canRegister;
+  final Map<int, String> decisions;
 
   final DatasetPreview? preview;
 
@@ -2640,6 +2985,13 @@ class _DatasetPreviewDialog extends StatelessWidget {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (decisions.isNotEmpty)
+                          Text(
+                            t(
+                              'Omitted records are kept.',
+                              'Rekod yang tidak disertakan dikekalkan.',
+                            ),
+                          ),
                         Text(
                           oversized
                               ? t(
@@ -2707,7 +3059,12 @@ class _DatasetPreviewDialog extends StatelessWidget {
                     if (blockers.containsKey(row.number) && !row.review)
                       t('Registration blocked', 'Pendaftaran disekat'),
                     if (!row.review && !blockers.containsKey(row.number))
-                      t('Valid', 'Sah'),
+                      switch (decisions[row.number]) {
+                        'add' => t('Add', 'Tambah'),
+                        'skip' => t('Skip', 'Langkau'),
+                        'review' => t('Owner review', 'Semakan Pemilik'),
+                        _ => t('Valid', 'Sah'),
+                      },
                   ].join(' ? ');
                   return ExpansionTile(
                     tilePadding: EdgeInsets.zero,

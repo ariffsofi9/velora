@@ -29,6 +29,7 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
   const root = `projects/${projectId}/databases/(default)/documents`;
   let records = structuredClone(seed), revision = 0, serial = 0;
   const transactions = new Map(), calls = [], hooks = {}, commitModes = [];
+  const readSnapshots = new Map();
   const snapshot = () => structuredClone(records);
   const replace = (path, value) => { if (value === undefined) delete records[path]; else records[path] = structuredClone(value); revision++; };
   const resource = path => `${root}/${path}`;
@@ -52,9 +53,16 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
     if (method === 'beginTransaction') {
       assert.equal(parsed.pathname, `/v1/${root}:beginTransaction`);
       const readOnly = Object.hasOwn(body.options ?? {}, 'readOnly');
-      assert.deepEqual(body, {options: readOnly ? {readOnly: {}} : {readWrite: {}}});
+      const readTime = body.options?.readOnly?.readTime;
+      if (readTime !== undefined) {
+        assert.equal(new Date(readTime).toISOString(), readTime);
+      }
+      assert.deepEqual(body, {options: readOnly
+        ? {readOnly: readTime === undefined ? {} : {readTime}} : {readWrite: {}}});
       const transaction = Buffer.from(`synthetic-tx-${++serial}`).toString('base64');
-      transactions.set(transaction, {records: snapshot(), revision, readOnly});
+      if (readTime !== undefined && !readSnapshots.has(readTime)) readSnapshots.set(readTime, snapshot());
+      transactions.set(transaction, {records: readSnapshots.get(readTime) ?? snapshot(), revision, readOnly,
+        readTime});
       return json({transaction});
     }
     assert.equal(typeof body.transaction, 'string');
@@ -78,6 +86,7 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
     if (method === 'runQuery') {
       assert.deepEqual(Object.keys(body).sort(), ['structuredQuery', 'transaction']);
       const match = parsed.pathname.match(/\/documents\/cafes\/([^/]+):runQuery$/);
+      const importMatch = parsed.pathname.match(/\/documents\/cafes\/([^/]+)\/dataset_imports\/([a-f0-9]{64}):runQuery$/);
       const q = body.structuredQuery;
 
       if (q.from?.[0]?.collectionId === 'sales_events' && q.where?.fieldFilter) {
@@ -149,7 +158,7 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
 
         assert.ok(start <= end);
         // The write-transaction overlap probe deliberately spans months.
-        if (q.limit !== 1) {
+        if (q.limit !== 1 && tx.readTime === undefined) {
           assert.equal(start.slice(0, 7), end.slice(0, 7));
         }
 
@@ -207,12 +216,16 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
       assert.deepEqual(Object.keys(q.from[0]), ['collectionId']);
       const collection = q.from[0].collectionId;
       const invitations = collection === 'workspace_invitations';
-      assert.ok(invitations ? parsed.pathname === `/v1/${root}:runQuery` : match);
-      const cafeId = match && decodeURIComponent(match[1]);
-      assert.ok(['members', 'inventory', 'saved_recipes', 'workspace_invitations'].includes(collection));
+      assert.ok(invitations ? parsed.pathname === `/v1/${root}:runQuery` :
+        collection === 'rows' ? importMatch : match);
+      const cafeId = (match ?? importMatch) && decodeURIComponent((match ?? importMatch)[1]);
+      assert.ok(['members', 'inventory', 'saved_recipes', 'workspace_invitations',
+        'dataset_source_records', 'dataset_imports', 'rows'].includes(collection));
       assert.ok(Number.isInteger(q.limit) && q.limit > 0 && q.limit <= 101);
       if (collection === 'saved_recipes') assert.ok(q.limit <= 21);
-      const prefix = invitations ? `${collection}/` : `cafes/${cafeId}/${collection}/`;
+      const prefix = invitations ? `${collection}/` : importMatch
+        ? `cafes/${cafeId}/dataset_imports/${importMatch[2]}/rows/`
+        : `cafes/${cafeId}/${collection}/`;
       let rows = Object.entries(tx.records).filter(([path]) => path.startsWith(prefix) && !path.slice(prefix.length).includes('/'));
       if (q.where) {
         if (invitations) {

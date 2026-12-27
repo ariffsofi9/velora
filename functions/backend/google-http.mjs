@@ -55,7 +55,13 @@ export function createGoogleHttp({projectId, realWorker, transport, timeoutMs = 
       const prefix = `${base}/cafes/`;
       if (u.pathname.startsWith(prefix) && u.pathname.endsWith(':runQuery')) {
         const segment = u.pathname.slice(prefix.length, -':runQuery'.length);
-        if (firestoreCafeSegment(decodeURIComponent(segment)) === segment) { firestore = true; actualRpc = 'runQuery'; }
+        const datasetParent = realWorker && rpc === 'runQuery'
+          ? /^([^/]+)\/dataset_imports\/[a-f0-9]{64}$/.exec(segment) : null;
+        const cafe = datasetParent?.[1] ?? segment;
+        if (firestoreCafeSegment(decodeURIComponent(cafe)) === cafe) {
+          firestore = true;
+          actualRpc = 'runQuery';
+        }
       }
     }
     return url === u.href && !u.username && !u.password && !u.search && !u.hash &&

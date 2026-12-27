@@ -71,7 +71,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
     } catch { /* Cleanup cannot resolve uncertainty or replace the original error. */ }
     finally { active = false; }
   }
-  async function runTransaction(callback, readOnly = false) {
+  async function runTransaction(callback, readOnly = false, readTime = null) {
     if (typeof callback !== 'function') invalid('invalid-operation');
     const ctx = {active: true, committing: false, originalSet: false};
     function clock() {
@@ -375,8 +375,10 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
             const archived = saved ? (input.mode === 'all' ? null : input.mode === 'archived')
               : input && !input.includeArchived ? false : null;
             const cursor = saved ? input.afterId : input?.cursor ?? null;
+            const parent = input?.datasetImportId == null ? `cafes/${cafeId}`
+              : `cafes/${cafeId}/dataset_imports/${input.datasetImportId}`;
             const prefix = invitations ? `${root}/${collectionId}/` :
-              `${name(`cafes/${cafeId}`)}/${collectionId}/`;
+              `${name(parent)}/${collectionId}/`;
             const structuredQuery = {from: [{collectionId}], orderBy: [{field: {fieldPath: '__name__'}, direction: 'ASCENDING'}], limit};
             if (input?.staffOnly) structuredQuery.where = {fieldFilter: {
               field: {fieldPath: 'role'}, op: 'EQUAL', value: {stringValue: 'staff'}}};
@@ -437,7 +439,9 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
             } else if (cursor !== null) structuredQuery.startAt = {
               values: [{referenceValue: prefix + cursor}], before: false};
             const rows = await rpc('runQuery', {transaction, structuredQuery},
-              invitations ? `${endpoint}:runQuery` : `${endpoint}/cafes/${segment}:runQuery`);
+              invitations ? `${endpoint}:runQuery` :
+                `${endpoint}/cafes/${segment}${input?.datasetImportId == null ? '' :
+                  `/dataset_imports/${input.datasetImportId}`}:runQuery`);
             if (!Array.isArray(rows) || rows.length > limit + 2) invalid('invalid-response');
             const result = [], seen = new Set();
             for (const row of rows) {
@@ -546,6 +550,20 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               query(cafeId, 'workspace_invitations', 21, {includeArchived: true, cursor, email}),
           } : {}),
           inventory: (cafeId, limit) => query(cafeId, 'inventory', limit),
+          datasetExportRecords: (cafeId, section, limit, cursor) => {
+            const collection = {ingredients: 'inventory', bindings: 'dataset_source_records',
+              imports: 'dataset_imports'}[section];
+            if (typeof collection !== 'string' || (cursor !== null && !validId(cursor))) invalid('invalid-query');
+            return query(cafeId, collection, limit, {includeArchived: true, cursor});
+          },
+          datasetExportReceipts: (cafeId, datasetImportId, limit, cursor) => {
+            if (!/^[a-f0-9]{64}$/.test(datasetImportId) ||
+                (cursor !== null && !/^[a-f0-9]{64}$/.test(cursor))) invalid('invalid-query');
+            return query(cafeId, 'rows', limit, {includeArchived: true, cursor, datasetImportId});
+          },
+          datasetExportSales: (cafeId, {start, end, limit, afterDate, afterId}) =>
+            query(cafeId, 'sales_events', limit, {start, end, cursor: afterId,
+              afterDate, includeArchived: true}),
           inventoryMovements: (cafeId, input) =>
             monthlyLedgerQuery(cafeId, 'inventory_movements', input),
           recipeStockReceipts: (cafeId, input) =>
@@ -633,7 +651,8 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
           },
         });
         try {
-          const begin = await rpc('beginTransaction', {options: readOnly ? {readOnly: {}} : {readWrite: {}}});
+          const begin = await rpc('beginTransaction', {options: readOnly
+            ? {readOnly: readTime === null ? {} : {readTime}} : {readWrite: {}}});
           if (!ownKeys(begin, ['transaction']) || !validTransaction(begin.transaction)) invalid('invalid-response');
           transaction = begin.transaction;
           ctx.transaction = transaction;
@@ -713,6 +732,6 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
     finally { ctx.active = false; }
   }
   return Object.freeze({projectId, databaseId, runTransaction, timestamp, toTimestamp, deleteValue,
-    runReadOnlyTransaction: callback => runTransaction(callback, true),
+    runReadOnlyTransaction: (callback, readTime = null) => runTransaction(callback, true, readTime),
     capabilities: Object.freeze({serverTimestamps: true, deleteFields: true})});
 }

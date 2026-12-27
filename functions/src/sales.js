@@ -248,29 +248,71 @@ function validateHistoricalSale(raw, period, now, checkedDates) {
     unitPriceSen: integer(raw.unitPriceSen, 0, 100000000, 'unit price')};
 }
 
-// The dataset row handler owns the authenticated transaction and receipt read.
-async function importHistoricalSale(tx, actor, period, row, {timestamp, observe}) {
-  const {cafeId, uid, generation} = actor;
-  const path = id => `cafes/${cafeId}/sales_events/${id}`;
-  const eventId = hash(['historical-sale-v1', cafeId, period.source, row.sourceId]);
-  const payloadHash = hash([period.source, row]);
+function historicalSaleId(cafeId, source, sourceId) {
+  return hash(['historical-sale-v1', cafeId, source, sourceId]);
+}
+
+async function historicalAdmission(tx, cafeId, period) {
   const guard = await historicalGuard(tx, cafeId);
   const reserved = guard.periods.some(value =>
     value.start === period.start && value.end === period.end && value.source === period.source);
   if (!reserved && guard.periods.some(value => value.start <= period.end && period.start <= value.end)) {
     throw new SalesError('historical-period-conflict', 'Historical period already reserved.');
   }
-  const previous = await tx.get(path(eventId));
-  if (previous) {
-    if (!reserved || previous.type !== 'sale' || previous.cafeId !== cafeId ||
-        previous.schemaVersion !== 1 || previous.historicalSource !== period.source) {
-      throw new SalesError('historical-period-conflict', 'Historical transaction belongs to another reservation.');
-    }
-    if (previous.eventId !== eventId || previous.payloadHash !== payloadHash) {
-      throw new SalesError('historical-transaction-conflict', 'Source transaction values conflict.');
-    }
-    return eventId;
+  return {guard, reserved};
+}
+
+function requireHistoricalAvailability(guard, overlap) {
+  if (overlap.length) {
+    throw new SalesError('historical-period-conflict', 'Sales already exist in this period.');
   }
+  if (guard.periods.length >= 1000) {
+    throw new SalesError('resource-exhausted', 'Historical period capacity reached.');
+  }
+}
+
+function verifyHistoricalSale(previous, eventId, cafeId, period, row, reserved) {
+  if (!previous) return false;
+  if (!reserved || previous.type !== 'sale' || previous.cafeId !== cafeId ||
+      previous.schemaVersion !== 1 || previous.historicalSource !== period.source) {
+    throw new SalesError('historical-period-conflict', 'Historical transaction belongs to another reservation.');
+  }
+  if (!row.menuId || previous.eventId !== eventId || previous.payloadHash !== hash([period.source, row])) {
+    throw new SalesError('historical-transaction-conflict', 'Source transaction values conflict.');
+  }
+  if (previous.historicalSourceId != null && previous.historicalSourceId !== row.sourceId) {
+    throw new SalesError('historical-transaction-conflict', 'Stored source transaction identity conflicts.');
+  }
+  return true;
+}
+
+async function readDatasetDocuments(tx, paths) {
+  const records = [];
+  // Keep every bounded batch in the caller's existing transaction snapshot.
+  for (let offset = 0; offset < paths.length; offset += 100) {
+    records.push(...await tx.getMany(paths.slice(offset, offset + 100)));
+  }
+  return records;
+}
+
+async function inspectHistoricalSales(tx, cafeId, period, rows) {
+  const {guard, reserved} = await historicalAdmission(tx, cafeId, period);
+  if (!reserved) requireHistoricalAvailability(guard, await tx.historicalSalesOverlap(cafeId, period));
+  const ids = rows.map(row => historicalSaleId(cafeId, period.source, row.sourceId));
+  const records = await readDatasetDocuments(tx, ids.map(id => `cafes/${cafeId}/sales_events/${id}`));
+  return rows.map((row, index) =>
+    verifyHistoricalSale(records[index], ids[index], cafeId, period, row, reserved));
+}
+
+// The dataset row handler owns the authenticated transaction and receipt read.
+async function importHistoricalSale(tx, actor, period, row, {timestamp, observe}) {
+  const {cafeId, uid, generation} = actor;
+  const path = id => `cafes/${cafeId}/sales_events/${id}`;
+  const eventId = historicalSaleId(cafeId, period.source, row.sourceId);
+  const payloadHash = hash([period.source, row]);
+  const {guard, reserved} = await historicalAdmission(tx, cafeId, period);
+  const previous = await tx.get(path(eventId));
+  if (verifyHistoricalSale(previous, eventId, cafeId, period, row, reserved)) return eventId;
   if (!reserved && (await tx.historicalSalesOverlap(cafeId, period)).length) {
     throw new SalesError('historical-period-conflict', 'Sales already exist in this period.');
   }
@@ -294,6 +336,7 @@ async function importHistoricalSale(tx, actor, period, row, {timestamp, observe}
     quantity: row.quantity, unitPriceSen: row.unitPriceSen, unitCostSen: null,
     revenueSen: row.quantity * row.unitPriceSen, grossProfitSen: null,
     businessDate: row.businessDate, createdAt: timestamp(), historicalSource: period.source,
+    historicalSourceId: row.sourceId,
   });
   return eventId;
 }
@@ -967,3 +1010,8 @@ module.exports.menuConfiguration = menuConfiguration;
 module.exports.historicalPeriod = historicalPeriod;
 module.exports.validateHistoricalSale = validateHistoricalSale;
 module.exports.importHistoricalSale = importHistoricalSale;
+module.exports.historicalSaleId = historicalSaleId;
+
+module.exports.inspectHistoricalSales = inspectHistoricalSales;
+
+module.exports.readDatasetDocuments = readDatasetDocuments;

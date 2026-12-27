@@ -17,9 +17,13 @@ import java.util.Locale
 class MainActivity : FlutterActivity() {
     private companion object {
         const val DATASET_REQUEST = 4401
-        const val MAX_DATASET_BYTES = 256 * 1024
+        const val DATASET_SAVE = 4402
+        const val MAX_CSV_BYTES = 256 * 1024
+        const val MAX_XLSX_BYTES = 1024 * 1024
     }
 
+    private var workbookSelection = false
+    private var datasetSaveBytes: ByteArray? = null
     private var datasetResult: MethodChannel.Result? = null
     private var pendingInvitation: String? = null
     private var invitationDeadline = 0L
@@ -64,10 +68,33 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "velora/dataset_preview").setMethodCallHandler { call, result ->
             when {
-                call.method != "openCsv" -> result.notImplemented()
+                call.method !in setOf("openCsv", "openDataset", "saveDataset") -> result.notImplemented()
                 datasetResult != null -> result.error("busy", null, null)
+                call.method == "saveDataset" -> {
+                    val bytes = call.argument<ByteArray>("bytes")
+                    val name = call.argument<String>("name")
+                    if (bytes == null || bytes.isEmpty() || bytes.size > MAX_XLSX_BYTES ||
+                        name == null || !name.matches(Regex("[a-zA-Z0-9_-]{1,100}\\.xlsx"))) {
+                        result.error("type", null, null)
+                    } else {
+                        datasetResult = result
+                        datasetSaveBytes = bytes
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                                putExtra(Intent.EXTRA_TITLE, name)
+                            }, DATASET_SAVE)
+                        } catch (_: ActivityNotFoundException) {
+                            finishDataset(result) { it.error("unavailable", null, null) }
+                        } catch (_: SecurityException) {
+                            finishDataset(result) { it.error("unavailable", null, null) }
+                        }
+                    }
+                }
                 else -> {
                     datasetResult = result
+                    workbookSelection = call.method == "openDataset"
                     try {
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
@@ -125,51 +152,74 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != DATASET_REQUEST) return
+        if (requestCode != DATASET_REQUEST && requestCode != DATASET_SAVE) return
         val pending = datasetResult ?: return
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) {
-            datasetResult = null
-            pending.success(null)
+            finishDataset(pending) { it.success(null) }
             return
         }
+        if (requestCode == DATASET_SAVE) {
+            val bytes = datasetSaveBytes
+            Thread {
+                try {
+                    require(uri.scheme == "content" && bytes != null)
+                    contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes) }
+                        ?: throw IOException()
+                    runOnUiThread { finishDataset(pending) { it.success(true) } }
+                } catch (_: IOException) {
+                    runOnUiThread { finishDataset(pending) { it.error("unavailable", null, null) } }
+                } catch (_: RuntimeException) {
+                    runOnUiThread { finishDataset(pending) { it.error("unavailable", null, null) } }
+                }
+            }.start()
+            return
+        }
+        val allowWorkbook = workbookSelection
         Thread {
             try {
-                val bytes = readCsv(uri)
-                runOnUiThread { finishCsv(pending) { it.success(bytes) } }
+                val (bytes, xlsx) = readDataset(uri, allowWorkbook)
+                runOnUiThread {
+                    finishDataset(pending) { it.success(if (allowWorkbook) mapOf("bytes" to bytes, "xlsx" to xlsx) else bytes) }
+                }
             } catch (error: IllegalArgumentException) {
                 val code = when (error.message) {
                     "type" -> "type"
                     "size" -> "size"
                     else -> "unavailable"
                 }
-                runOnUiThread { finishCsv(pending) { it.error(code, null, null) } }
+                runOnUiThread { finishDataset(pending) { it.error(code, null, null) } }
             } catch (_: IOException) {
-                runOnUiThread { finishCsv(pending) { it.error("unavailable", null, null) } }
+                runOnUiThread { finishDataset(pending) { it.error("unavailable", null, null) } }
             } catch (_: RuntimeException) {
-                runOnUiThread { finishCsv(pending) { it.error("unavailable", null, null) } }
+                runOnUiThread { finishDataset(pending) { it.error("unavailable", null, null) } }
             }
         }.start()
     }
 
-    private fun finishCsv(pending: MethodChannel.Result, reply: (MethodChannel.Result) -> Unit) {
+    private fun finishDataset(pending: MethodChannel.Result, reply: (MethodChannel.Result) -> Unit) {
         if (datasetResult !== pending) return
         datasetResult = null
+        datasetSaveBytes = null
         reply(pending)
     }
 
-    private fun readCsv(uri: Uri): ByteArray {
+    private fun readDataset(uri: Uri, allowWorkbook: Boolean): Pair<ByteArray, Boolean> {
         require(uri.scheme == "content") { "type" }
-        val name = contentResolver.query(
+        val (name, advertisedSize) = contentResolver.query(
             uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null
         )?.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
             val size = cursor.getColumnIndex(OpenableColumns.SIZE)
-            require(size < 0 || cursor.isNull(size) || cursor.getLong(size) <= MAX_DATASET_BYTES) { "size" }
             val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (column < 0) null else cursor.getString(column)
-        }
-        require(name?.lowercase(Locale.ROOT)?.endsWith(".csv") == true) { "type" }
+            (if (column < 0) null else cursor.getString(column)) to
+                (if (size < 0 || cursor.isNull(size)) null else cursor.getLong(size))
+        } ?: throw IOException()
+        val label = name?.lowercase(Locale.ROOT).orEmpty()
+        val xlsx = label.endsWith(".xlsx")
+        require(label.endsWith(".csv") || (allowWorkbook && xlsx)) { "type" }
+        val maxBytes = if (xlsx) MAX_XLSX_BYTES else MAX_CSV_BYTES
+        require(advertisedSize == null || advertisedSize <= maxBytes) { "size" }
         return contentResolver.openInputStream(uri)?.use { input ->
             val output = ByteArrayOutputStream()
             val buffer = ByteArray(8192)
@@ -177,16 +227,17 @@ class MainActivity : FlutterActivity() {
                 val count = input.read(buffer)
                 if (count < 0) break
                 if (count == 0) throw IOException()
-                require(count <= MAX_DATASET_BYTES - output.size()) { "size" }
+                require(count <= maxBytes - output.size()) { "size" }
                 output.write(buffer, 0, count)
             }
-            output.toByteArray()
+            output.toByteArray() to xlsx
         } ?: throw IOException()
     }
 
     override fun onDestroy() {
         datasetResult?.error("unavailable", null, null)
         datasetResult = null
+        datasetSaveBytes = null
         super.onDestroy()
     }
 }

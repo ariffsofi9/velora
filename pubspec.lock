@@ -113,6 +113,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.3.5+2"
+  csv_plus:
+    dependency: transitive
+    description:
+      name: csv_plus
+      sha256: f8dbd3e505dba9e6bb176ab3cb47ef10a7dab6725f1c13dc5c13b92395dd63c3
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.13.3"
+  excel_plus:
+    dependency: "direct main"
+    description:
+      name: excel_plus
+      sha256: c7a0f6b75b3e7c9704a4347deef917db35411e583f5cf22cb153f098155aab15
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.29.4"
   fake_async:
     dependency: transitive
     description:
@@ -461,6 +477,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.0"
+  petitparser:
+    dependency: transitive
+    description:
+      name: petitparser
+      sha256: "91bd59303e9f769f108f8df05e371341b15d59e995e6806aefab827b58336675"
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.0.2"
   platform:
     dependency: transitive
     description:
@@ -634,6 +658,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
+  xml:
+    dependency: transitive
+    description:
+      name: xml
+      sha256: "67f0aff7be013d107995e9b75bf4e7f2c3ef2dfdb2c8e68024bba0a7fd5756a4"
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.0.1"
   yaml:
     dependency: transitive
     description:
@@ -643,5 +675,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.10.0 <4.0.0"
+  dart: ">=3.11.4 <4.0.0"
   flutter: ">=3.38.0"
