@@ -572,4 +572,6 @@ Local Flexible Prepare implementation includes selection, readiness, estimated c
 
 Stage 2 passed 38 targeted backend and 49 Flutter checks with zero issues in two analyzed Dart files. No production defect was established. Live advisory quality remains unverified.
 
+Stage 3 photo and expiry checks passed 8/8, with zero issues in three analyzed files. No deterministic accuracy defect was established. Fresh SM01 and BA01 quality, latency and human scores remain pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

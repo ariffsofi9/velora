@@ -616,4 +616,6 @@ Retain full-recipe compatibility and collect separate production and physical ac
 
 Before live BA01, verify authoritative historical receipt coverage, current Malaysia business month, eligible stock, Owner authority, quota and telemetry. Preserve original input hashes and independent human scoring. Keep the existing prompt and openai/gpt-oss-20b configuration.
 
+Seek separate approval for a serial one-attempt SM01 and one-attempt BA01 pilot. Reconcile historical recovery, BA01 receipt coverage, current qualifying stock, Owner access, cache and quota headroom, and ticket-correlated telemetry before dispatch. Stop on uncertainty and preserve independent review.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

@@ -710,4 +710,6 @@ Owner subsets must be nonempty canonical ingredient selections from the current 
 
 Forecasts require 14 observed days and a latest observation within seven days. Exclude unfinished today and validated reversals, and leave missing dates unfilled. Groq selects valid references only. Revenue and cost estimates do not establish actual profit.
 
+Preserve exact and reviewed bilingual ingredient matching, no fuzzy substitution, expired-stock exclusion, and near-expiry preference only for exact ties among eligible batch-ready Prepare recommendations. Business AI accepts verified references only.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

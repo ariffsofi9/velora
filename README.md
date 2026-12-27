@@ -579,4 +579,6 @@ Owners can change ingredient selection in the Prepare sheet for one configured b
 
 Insights combines recorded sales and deterministic seven-day forecasts. Business AI selects from verified recommendations. Live advisory qualification remains pending.
 
+Saved menu names retain their stored culinary identity across English and Malay. Catalog photos use verified identities and preserve the existing missing-photo fallback.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

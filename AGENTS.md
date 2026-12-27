@@ -612,4 +612,6 @@ Flexible Prepare is implemented locally. Keep Worker and APK release separate fr
 
 Keep Business AI grounded in canonical Owner-only evidence. Preserve the Groq prompt and model until live baseline evidence is available.
 
+Stage 3 keeps generation frozen until independent fresh SM01 and BA01 evidence is captured. Keep exact alias, expiry safety and image fallback rules.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

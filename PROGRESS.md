@@ -18722,4 +18722,6 @@ The 200-test shared backend suite passed. A focused rerun also verified atomic i
 
 Stage 2 evidence is in %TEMP%/VELORA-BusinessAI-Stage2-20261227-112240-640. All four pinned BA01 files matched. Offline BA01 contains 66 November and 100 December records. Egg Salad Toast requires eight eggs for four servings, with five in the snapshot. The mocked advisory result passed reference and authority checks. It is separate from BA01 provider or reviewer evidence.
 
+Stage 3 verified seven pinned SM01 and BA01 input hashes. On Malaysia date 2026-12-27, the pinned 10 New Cafe and 28 Existing Cafe stock rows had no expired or undated entries. This describes offline files. Photo checks passed 7/7 and expiry tie-break passed 1/1. Evidence is in %TEMP%/VELORA-AI-Stage3-20261227-112704-380.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

@@ -711,4 +711,6 @@ Subset requests add an explicit flag to the existing stock plan. SQLite persists
 
 Business AI v2 builds bounded canonical monthly context and validates opaque recommendation references before binding settlement to the ticket. Forecasting runs separately in Dart using Moving Average and Linear Regression.
 
+Smart Menu and Business AI V2 independently resolve to openai/gpt-oss-20b through the structured request builder. The retained legacy promotion branch also references that model. Dashboard recommendations and Sales Forecast are deterministic.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
