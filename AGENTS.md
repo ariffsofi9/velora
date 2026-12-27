@@ -614,4 +614,6 @@ Keep Business AI grounded in canonical Owner-only evidence. Preserve the Groq pr
 
 Stage 3 keeps generation frozen until independent fresh SM01 and BA01 evidence is captured. Keep exact alias, expiry safety and image fallback rules.
 
+Stage 4 preserves the frozen provider, cache, quota and recovery behavior. Keep live timing and production quota claims gated on authenticated evidence.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

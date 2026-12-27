@@ -18724,4 +18724,6 @@ Stage 2 evidence is in %TEMP%/VELORA-BusinessAI-Stage2-20261227-112240-640. All 
 
 Stage 3 verified seven pinned SM01 and BA01 input hashes. On Malaysia date 2026-12-27, the pinned 10 New Cafe and 28 Existing Cafe stock rows had no expired or undated entries. This describes offline files. Photo checks passed 7/7 and expiry tie-break passed 1/1. Evidence is in %TEMP%/VELORA-AI-Stage3-20261227-112704-380.
 
+Stage 4 evidence is in %TEMP%/VELORA-AI-Stage4-20261227-113028-647. Seven pinned case files matched. The transport suite completed 109/109 after the intentional 181-second legacy cooldown fixture. This includes the 13 Smart Menu cases checked separately. Provider terminal telemetry measures upstream transport duration only. Validation, persistence, end-to-end application, cache-hit and recovery latency lack separate measured production evidence.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

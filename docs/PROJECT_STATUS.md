@@ -574,4 +574,6 @@ Stage 2 passed 38 targeted backend and 49 Flutter checks with zero issues in two
 
 Stage 3 photo and expiry checks passed 8/8, with zero issues in three analyzed files. No deterministic accuracy defect was established. Fresh SM01 and BA01 quality, latency and human scores remain pending.
 
+Stage 4 passed 95 quota tests, six targeted backend reliability tests, 13 Smart Menu transport tests and three preview-cache tests. Scoped Dart analysis found zero issues. No compatible production defect required a source change.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

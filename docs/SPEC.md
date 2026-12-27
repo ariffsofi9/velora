@@ -712,4 +712,6 @@ Forecasts require 14 observed days and a latest observation within seven days. E
 
 Preserve exact and reviewed bilingual ingredient matching, no fuzzy substitution, expired-stock exclusion, and near-expiry preference only for exact ties among eligible batch-ready Prepare recommendations. Business AI accepts verified references only.
 
+The quota is a maximum of 20 committed successes in a server-timed fixed 24-hour window anchored at first success. Smart Menu and the promotion purpose used by Business AI V2 share it with retained recipe routes. A separate Malaysia-day cap of 20 admitted provider attempts and issuance fences can block generation before the success counter is exhausted. Status-only recovery does not charge another success.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

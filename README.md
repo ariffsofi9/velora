@@ -581,4 +581,6 @@ Insights combines recorded sales and deterministic seven-day forecasts. Business
 
 Saved menu names retain their stored culinary identity across English and Malay. Catalog photos use verified identities and preserve the existing missing-photo fallback.
 
+Smart Menu and Business AI recover previously committed output by original ticket. The retained Discover preview cache is a separate feature and is not an active suggestion cache for either flow.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

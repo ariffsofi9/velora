@@ -690,4 +690,6 @@ Keep Stage 2 offline qualification within the existing 12 milestones. AI Baselin
 
 Keep the 12 milestones and separate frozen baseline, optimization and comparative evaluation. After independent baseline review, consider only evidence-supported prompt guidance or reviewed aliases; keep physical acceptance deferred.
 
+Keep baseline, optimization and comparative evaluation separate in the existing 12 milestones. Fresh SM01 and BA01 remain pending. Smartphone and tablet acceptance remains deferred.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

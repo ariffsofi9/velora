@@ -618,4 +618,6 @@ Before live BA01, verify authoritative historical receipt coverage, current Mala
 
 Seek separate approval for a serial one-attempt SM01 and one-attempt BA01 pilot. Reconcile historical recovery, BA01 receipt coverage, current qualifying stock, Owner access, cache and quota headroom, and ticket-correlated telemetry before dispatch. Stop on uncertainty and preserve independent review.
 
+Before the separately approved SM01 and BA01 pilot, verify current Owner and workspace, sales and usable stock, cache or receipt state, success and attempt headroom, and ticket-correlated telemetry. Allow one provider attempt per case, in series. Stop on uncertainty and recover only the original ticket.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
