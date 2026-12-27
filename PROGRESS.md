@@ -18720,4 +18720,6 @@ The prior formal classification and v2 proposal were cancelled before implementa
 
 The 200-test shared backend suite passed. A focused rerun also verified atomic insufficient-stock rejection. The journal validator accepts the subset boolean only on the recipe stock-out request. Affected Flutter suites passed 324/324. Final Prepare rerun passed 62/62 and the final expanded Owner editor fixture passed 1/1. Scoped analysis reported zero issues. Verified 979 protected hashes and 17 backup copies.
 
+Stage 2 evidence is in %TEMP%/VELORA-BusinessAI-Stage2-20261227-112240-640. All four pinned BA01 files matched. Offline BA01 contains 66 November and 100 December records. Egg Salad Toast requires eight eggs for four servings, with five in the snapshot. The mocked advisory result passed reference and authority checks. It is separate from BA01 provider or reviewer evidence.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

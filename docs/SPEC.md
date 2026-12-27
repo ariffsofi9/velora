@@ -708,4 +708,6 @@ Selected unresolved rows require linking. Deselected rows are omitted on save. E
 
 Owner subsets must be nonempty canonical ingredient selections from the current registered menu and use its configured yield. The server validates stock and deductions. The cost shown is an estimate from verified Owner rates, and unknown rates remain unknown.
 
+Forecasts require 14 observed days and a latest observation within seven days. Exclude unfinished today and validated reversals, and leave missing dates unfilled. Groq selects valid references only. Revenue and cost estimates do not establish actual profit.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

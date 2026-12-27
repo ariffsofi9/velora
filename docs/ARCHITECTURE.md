@@ -709,4 +709,6 @@ The editor filters deselected ingredients before sending the existing menu save 
 
 Subset requests add an explicit flag to the existing stock plan. SQLite persists the original request and recovery observes the bound receipt. Full-recipe requests retain their existing shape.
 
+Business AI v2 builds bounded canonical monthly context and validates opaque recommendation references before binding settlement to the ticket. Forecasting runs separately in Dart using Moving Average and Linear Regression.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

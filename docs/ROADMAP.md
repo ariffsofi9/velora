@@ -686,4 +686,6 @@ Keep the 12-milestone plan, separate AI baseline and optimization, and defer pho
 
 Flexible Prepare remains within the existing milestone structure. Fresh AI baseline, production release and physical acceptance remain pending.
 
+Keep Stage 2 offline qualification within the existing 12 milestones. AI Baseline Evaluation remains separate from Optimization and Comparative Evaluation. Fresh SM01, live BA01 and physical acceptance remain pending or deferred as previously approved.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

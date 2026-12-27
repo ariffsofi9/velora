@@ -610,4 +610,6 @@ Keep Smart Menu v1 and use Owner-controlled draft selection. Temporary Prepare o
 
 Flexible Prepare is implemented locally. Keep Worker and APK release separate from source qualification.
 
+Keep Business AI grounded in canonical Owner-only evidence. Preserve the Groq prompt and model until live baseline evidence is available.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

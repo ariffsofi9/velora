@@ -577,4 +577,6 @@ Add/Edit Menu supports selecting ingredients before saving. Batch availability a
 
 Owners can change ingredient selection in the Prepare sheet for one configured batch. Staff retain the standard recipe flow.
 
+Insights combines recorded sales and deterministic seven-day forecasts. Business AI selects from verified recommendations. Live advisory qualification remains pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
