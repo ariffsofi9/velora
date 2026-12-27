@@ -714,4 +714,8 @@ Preserve exact and reviewed bilingual ingredient matching, no fuzzy substitution
 
 The quota is a maximum of 20 committed successes in a server-timed fixed 24-hour window anchored at first success. Smart Menu and the promotion purpose used by Business AI V2 share it with retained recipe routes. A separate Malaysia-day cap of 20 admitted provider attempts and issuance fences can block generation before the success counter is exhausted. Status-only recovery does not charge another success.
 
+Run the two gated cases serially with at most one provider attempt each. Verify actual identity, eligible stock, receipt and quota state before each dispatch. BA01 also requires authoritative historical-sales coverage.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

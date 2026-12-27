@@ -583,4 +583,8 @@ Saved menu names retain their stored culinary identity across English and Malay.
 
 Smart Menu and Business AI recover previously committed output by original ticket. The retained Discover preview cache is a separate feature and is not an active suggestion cache for either flow.
 
+Fresh Smart Menu and Business AI pilot results remain pending. Stage 5 verified offline inputs and the production Worker, and requires an authenticated Owner session for live evidence.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

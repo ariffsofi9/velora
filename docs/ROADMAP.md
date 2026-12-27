@@ -692,4 +692,8 @@ Keep the 12 milestones and separate frozen baseline, optimization and comparativ
 
 Keep baseline, optimization and comparative evaluation separate in the existing 12 milestones. Fresh SM01 and BA01 remain pending. Smartphone and tablet acceptance remains deferred.
 
+Retain the 12-milestone Master Plan. Baseline measurement precedes any optimization or comparative evaluation. Physical acceptance remains deferred.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

@@ -616,4 +616,8 @@ Stage 3 keeps generation frozen until independent fresh SM01 and BA01 evidence i
 
 Stage 4 preserves the frozen provider, cache, quota and recovery behavior. Keep live timing and production quota claims gated on authenticated evidence.
 
+Stage 5 stopped before dispatch pending authenticated Owner preflight. Keep both baseline configurations frozen.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

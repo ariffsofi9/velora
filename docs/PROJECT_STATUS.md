@@ -576,4 +576,8 @@ Stage 3 photo and expiry checks passed 8/8, with zero issues in three analyzed f
 
 Stage 4 passed 95 quota tests, six targeted backend reliability tests, 13 Smart Menu transport tests and three preview-cache tests. Scoped Dart analysis found zero issues. No compatible production defect required a source change.
 
+Stage 5 initiated zero provider attempts. No response, settlement or latency was measured. Authenticated SM01 and BA01 preflight remains open.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

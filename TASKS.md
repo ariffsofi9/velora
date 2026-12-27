@@ -620,4 +620,8 @@ Seek separate approval for a serial one-attempt SM01 and one-attempt BA01 pilot.
 
 Before the separately approved SM01 and BA01 pilot, verify current Owner and workspace, sales and usable stock, cache or receipt state, success and attempt headroom, and ticket-correlated telemetry. Allow one provider attempt per case, in series. Stop on uncertainty and recover only the original ticket.
 
+Use the authenticated Owner app to complete SM01 and BA01 preflight. Reconcile any original pending ticket by status only. Capture independent review and observed timings before proposing an optimization under neutral configuration identifiers.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

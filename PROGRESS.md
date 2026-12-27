@@ -18726,4 +18726,8 @@ Stage 3 verified seven pinned SM01 and BA01 input hashes. On Malaysia date 2026-
 
 Stage 4 evidence is in %TEMP%/VELORA-AI-Stage4-20261227-113028-647. Seven pinned case files matched. The transport suite completed 109/109 after the intentional 181-second legacy cooldown fixture. This includes the 13 Smart Menu cases checked separately. Provider terminal telemetry measures upstream transport duration only. Validation, persistence, end-to-end application, cache-hit and recovery latency lack separate measured production evidence.
 
+Stage 5 verified all seven pinned inputs and the release APK. Worker 76 remains active on deployment 7527f43a-a85e-4b8b-b636-7e08fb3ab771. No authorized Android device was visible. No new live output or reviewer score was produced.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

@@ -715,4 +715,8 @@ Smart Menu and Business AI V2 independently resolve to openai/gpt-oss-20b throug
 
 The retained 12-hour Discover preview key binds project, user, workspace, Owner, role, membership generation, business type and locale. Business AI stores pending receipt identity only. Original-ticket recovery checks canonical scope and request identity.
 
+Read-only Stage 5 verification confirmed Worker 76 at 100% with the qualified module and 18 runtime bindings. Cloudflare configuration readback does not establish application membership or quota state.
+
+Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
