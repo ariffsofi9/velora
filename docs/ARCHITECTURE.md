@@ -705,4 +705,8 @@ Android Gradle obtains release metadata from Flutter. The failed isolated build 
 
 Stage 1 verified the existing route from the menu editor through the bound ticket, Groq request, strict result validator and workspace-only matching. The client keeps the original post-dispatch HTTP 401 ticket for authenticated status-only recovery. Menu persistence and confirmed Prepare remain separate from generation and stock is not deducted by matching.
 
+The editor filters deselected ingredients before sending the existing menu save payload. Prepare still validates the full registered recipe.
+
+Subset requests add an explicit flag to the existing stock plan. SQLite persists the original request and recovery observes the bound receipt. Full-recipe requests retain their existing shape.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

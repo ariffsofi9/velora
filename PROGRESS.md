@@ -18714,4 +18714,10 @@ Corrected APK: C:\Users\23000/Downloads/VELORA-V45-SMART-MENU-RECOVERY.apk. SHA2
 
 Stage 1 evidence is in `%TEMP%/VELORA-SmartMenu-Stage1-20261227-020859-852`. The three pinned SM01 aligned snapshots matched their SHA256 values. Mocked qualification passed 18 existing backend cases plus one new SM01 case and 18 targeted Flutter cases. Three Dart files analyzed without issues. SM02 historical offline matching evidence remains scoped to its one positive match and three abstentions. No live provider output or culinary score was produced.
 
+Owner-reported recovery showed matched Chicken Breast 150 g, Bread Slices 2 pcs and Butter 10 g. Unresolved rows were garlic powder 1 g, Parmesan cheese 5 g, olive oil 5 ml, salt 1 g and black pepper 1 g. Coverage was 3/8 (37.5%) and measures inventory matching only. The screenshot files and ticket correlation were unavailable in this batch. Preserve the authored SM01 fixture and prior offline results.
+
+The prior formal classification and v2 proposal were cancelled before implementation. Existing recovery observations and authored SM01 evidence remain in the record. Prepare currently checks full recipe length, ordered identities and quantities. Scoped Dart analysis passed with zero issues, and the existing Owner menu lifecycle widget fixture passed 1/1. Selection-specific interaction coverage remains pending.
+
+The 200-test shared backend suite passed. A focused rerun also verified atomic insufficient-stock rejection. The journal validator accepts the subset boolean only on the recipe stock-out request. Affected Flutter suites passed 324/324. Final Prepare rerun passed 62/62 and the final expanded Owner editor fixture passed 1/1. Scoped analysis reported zero issues. Verified 979 protected hashes and 17 backup copies.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

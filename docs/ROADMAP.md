@@ -682,4 +682,8 @@ Keep the existing 12-milestone Master Plan. Smartphone and tablet physical accep
 
 AI Stage 1 adds offline Smart Menu qualification within the existing 12-milestone Master Plan. AI Baseline Evaluation remains separate from AI Optimization & Comparative Evaluation. Preserve the original baseline, optional weight fine-tuning as a separate decision, and deferred dataset import, image catalog and physical acceptance work.
 
+Keep the 12-milestone plan, separate AI baseline and optimization, and defer phone and tablet acceptance. Prepare overrides await transaction approval.
+
+Flexible Prepare remains within the existing milestone structure. Fresh AI baseline, production release and physical acceptance remain pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

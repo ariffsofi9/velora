@@ -1242,129 +1242,144 @@ void main() {
     },
   );
 
-  test(
-    'isolated Cook Now persists before dispatch and reconciles after restart',
-    () async {
-      final f = Fixture();
-      addTearDown(f.close);
-      final store = journal_test.store(
-        journal_test.FakeTransactionalJournalEngine(),
-      );
-      const key = 'isolated-recipe-test-0001';
-      const operation = 'recipe-stock-out';
-      const items = [
-        {'itemId': 'rice', 'expectedVersion': 1, 'quantity': 500, 'unit': 'g'},
-      ];
-      const requirements = [
-        {'quantity': '0.25', 'unit': 'kg'},
-      ];
-      final expected = {
-        'expectedCafeId': 'cafe',
-        'expectedMembershipGeneration': 0,
-        'idempotencyKey': key,
-        'ingredients': encodeRecipeStockItems(items),
-        'portions': 2,
-        'requirements': jsonEncode(requirements),
-      };
-      final receipt = {
-        'cafeId': 'cafe',
-        'operationId': key,
-        'adjusted': true,
-        'results': [
+  for (final subset in [false, true]) {
+    test(
+      'Cook Now persists exact request before dispatch and reconciles after restart (subset: $subset)',
+      () async {
+        final f = Fixture();
+        addTearDown(f.close);
+        final store = journal_test.store(
+          journal_test.FakeTransactionalJournalEngine(),
+        );
+        const key = 'isolated-recipe-test-0001';
+        const operation = 'recipe-stock-out';
+        const items = [
           {
             'itemId': 'rice',
-            'version': 2,
+            'expectedVersion': 1,
             'quantity': 500,
             'unit': 'g',
-            'resultingQuantity': 1500,
           },
-        ],
-      };
-      final adapter = f.adapter(
-        guardedStore: store,
-        enableIsolatedRecipeStockOut: true,
-      );
-      f.client = FakeClient((sent) async {
-        final body = jsonDecode((sent as http.Request).body);
-        if (sent.url.path == '/inventory/recipe-stock-out') {
-          expect(body, expected);
-          final record = await adapter.journal!.load(
-            'velora-spark-test',
-            'owner',
-            operation,
-            key,
-          );
-          expect(record?.state, 'dispatched');
-          return response({
-            'error': 'unavailable',
-            'outcomeUnknown': true,
-          }, status: 503);
-        }
-        expect(sent.url.path, '/inventory/reconcile');
-        expect(body, {'operation': operation, 'request': expected});
-        return response({'state': 'committed', 'result': receipt});
-      });
-      final dispatcher = f.adapter(
-        guardedStore: store,
-        enableIsolatedRecipeStockOut: true,
-      );
-      Future<Map<String, Object>> deduct(
-        WorkspaceInventoryTransport transport,
-        String id,
-      ) => transport.deductRecipe(
-        operationId: id,
-        ingredients: items,
-        portions: 2,
-        requirements: requirements,
-      );
-      await expectLater(
-        deduct(dispatcher, key),
-        throwsA(
-          isA<InventoryHttpsFailure>().having(
-            (e) => e.outcomeUnknown,
-            'unknown',
-            true,
-          ),
-        ),
-      );
-      final restarted = f.adapter(
-        guardedStore: store,
-        enableIsolatedRecipeStockOut: true,
-      );
-      await expectLater(
-        deduct(restarted, 'isolated-recipe-test-0002'),
-        throwsA(
-          isA<InventoryHttpsFailure>().having(
-            (e) => e.code,
-            'code',
-            'inventory-operation-pending',
-          ),
-        ),
-      );
-      expect(
-        await restarted.confirmOperation(
-          operation,
-          key,
-          allowGuardedObservation: true,
-        ),
-        receipt,
-      );
-      expect(await restarted.pendingInventory(), isEmpty);
-      expect(f.client.requests.map((request) => request.url.path), [
-        '/inventory/recipe-stock-out',
-        '/inventory/reconcile',
-      ]);
-      expect(
-        () => f.adapter(
+        ];
+        const requirements = [
+          {'quantity': '0.25', 'unit': 'kg'},
+        ];
+        final expected = {
+          'expectedCafeId': 'cafe',
+          'expectedMembershipGeneration': 0,
+          'idempotencyKey': key,
+          'ingredients': encodeRecipeStockItems(items),
+          'portions': 2,
+          if (!subset) 'requirements': jsonEncode(requirements),
+          if (subset) ...{
+            'menuId': 'rice-menu',
+            'expectedMenuVersion': 3,
+            'subset': true,
+          },
+        };
+        final receipt = {
+          'cafeId': 'cafe',
+          'operationId': key,
+          'adjusted': true,
+          'results': [
+            {
+              'itemId': 'rice',
+              'version': 2,
+              'quantity': 500,
+              'unit': 'g',
+              'resultingQuantity': 1500,
+            },
+          ],
+        };
+        final adapter = f.adapter(
           guardedStore: store,
           enableIsolatedRecipeStockOut: true,
-          project: HttpsWorkspaceInventory.realProject,
-          endpointProject: HttpsWorkspaceInventory.realProject,
-        ),
-        throwsA(isA<InventoryHttpsFailure>()),
-      );
-    },
-  );
+        );
+        f.client = FakeClient((sent) async {
+          final body = jsonDecode((sent as http.Request).body);
+          if (sent.url.path == '/inventory/recipe-stock-out') {
+            expect(body, expected);
+            final record = await adapter.journal!.load(
+              'velora-spark-test',
+              'owner',
+              operation,
+              key,
+            );
+            expect(record?.state, 'dispatched');
+            return response({
+              'error': 'unavailable',
+              'outcomeUnknown': true,
+            }, status: 503);
+          }
+          expect(sent.url.path, '/inventory/reconcile');
+          expect(body, {'operation': operation, 'request': expected});
+          return response({'state': 'committed', 'result': receipt});
+        });
+        final dispatcher = f.adapter(
+          guardedStore: store,
+          enableIsolatedRecipeStockOut: true,
+        );
+        Future<Map<String, Object>> deduct(
+          WorkspaceInventoryTransport transport,
+          String id,
+        ) => transport.deductRecipe(
+          operationId: id,
+          ingredients: items,
+          portions: 2,
+          requirements: subset ? null : requirements,
+          menuId: subset ? 'rice-menu' : null,
+          expectedMenuVersion: subset ? 3 : null,
+          subset: subset,
+        );
+        await expectLater(
+          deduct(dispatcher, key),
+          throwsA(
+            isA<InventoryHttpsFailure>().having(
+              (e) => e.outcomeUnknown,
+              'unknown',
+              true,
+            ),
+          ),
+        );
+        final restarted = f.adapter(
+          guardedStore: store,
+          enableIsolatedRecipeStockOut: true,
+        );
+        await expectLater(
+          deduct(restarted, 'isolated-recipe-test-0002'),
+          throwsA(
+            isA<InventoryHttpsFailure>().having(
+              (e) => e.code,
+              'code',
+              'inventory-operation-pending',
+            ),
+          ),
+        );
+        expect(
+          await restarted.confirmOperation(
+            operation,
+            key,
+            allowGuardedObservation: true,
+          ),
+          receipt,
+        );
+        expect(await restarted.pendingInventory(), isEmpty);
+        expect(f.client.requests.map((request) => request.url.path), [
+          '/inventory/recipe-stock-out',
+          '/inventory/reconcile',
+        ]);
+        expect(
+          () => f.adapter(
+            guardedStore: store,
+            enableIsolatedRecipeStockOut: true,
+            project: HttpsWorkspaceInventory.realProject,
+            endpointProject: HttpsWorkspaceInventory.realProject,
+          ),
+          throwsA(isA<InventoryHttpsFailure>()),
+        );
+      },
+    );
+  }
 
   test(
     'REAL Cook Now observes a lost response with deduction disabled',

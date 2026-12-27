@@ -738,6 +738,16 @@ void main() {
 
       expect(missingFlour, findsOneWidget);
       expect(missingCream, findsOneWidget);
+
+      final flourToggle = find.descendant(
+        of: missingFlour,
+        matching: find.byType(Checkbox),
+      );
+      expect(tester.widget<Checkbox>(flourToggle).value, isTrue);
+      await tap(flourToggle, 'Deselect unresolved Flour');
+      expect(tester.widget<Checkbox>(flourToggle).value, isFalse);
+      await tap(flourToggle, 'Reselect unresolved Flour');
+      expect(tester.widget<Checkbox>(flourToggle).value, isTrue);
       if (_v43Evidence.isNotEmpty) {
         await tester.ensureVisible(missingFlour);
         await _evidence(tester, 'missing-ingredients');
@@ -825,6 +835,17 @@ void main() {
       expect(missingCream, findsNothing);
       expect(value('Quantity'), '1');
       expect(mutations, isEmpty);
+
+      final matchedToggle = find.byType(Checkbox).last;
+      expect(tester.widget<Checkbox>(matchedToggle).value, isTrue);
+      await tap(matchedToggle, 'Deselect the only matched ingredient');
+      await tap(
+        find.widgetWithText(FilledButton, 'Save Menu'),
+        'Reject empty ingredient selection',
+      );
+      expect(find.text('Add at least one ingredient.'), findsOneWidget);
+      expect(mutations, isEmpty);
+      await tap(matchedToggle, 'Reselect matched ingredient');
 
       // Start a separate draft and submit a manual quantity and price.
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();

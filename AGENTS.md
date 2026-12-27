@@ -606,4 +606,8 @@ The Android recovery release uses canonical version `1.0.0+45` and matching isol
 
 AI Stage 1 is locally qualified within scoped offline evidence. Preserve the frozen Smart Menu prompt, provider configuration and recorded baseline. Controlled live SM01 requires separate Owner approval and reconciled provider-attempt and quota evidence.
 
+Keep Smart Menu v1 and use Owner-controlled draft selection. Temporary Prepare overrides require separate transaction approval.
+
+Flexible Prepare is implemented locally. Keep Worker and APK release separate from source qualification.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

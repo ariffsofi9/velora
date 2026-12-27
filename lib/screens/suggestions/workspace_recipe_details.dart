@@ -10,6 +10,8 @@ import '../../core/localization/recipe_title.dart';
 import 'widgets_suggestions/discover_recipe_thumbnail.dart';
 
 import '../../logic/inventory_business_date.dart';
+import '../../logic/inventory_quantity_codec.dart';
+import '../../services/business_insights_service.dart';
 import '../../logic/inventory_expiry_policy.dart';
 import '../../logic/recipe_stock_preview.dart';
 import '../../models/inventory_item.dart';
@@ -28,7 +30,8 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     this.metadata,
     this.cookNow,
     this.onCooked,
-  }) : _menu = null;
+  }) : _menu = null,
+       readPreparationCosts = null;
 
   const WorkspaceRecipeDetails._menuPreparation({
     super.key,
@@ -38,6 +41,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     required this.isCurrent,
     required this.cookNow,
     required this.onCooked,
+    required this.readPreparationCosts,
     required ({
       String id,
       String cafeId,
@@ -58,6 +62,8 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     required bool Function() isCurrent,
     WorkspaceInventoryTransport? cookNow,
     VoidCallback? onCooked,
+    Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)?
+    readPreparationCosts,
   }) {
     final menuId = registeredMenu['menuId'];
     final cafeId = registeredMenu['cafeId'];
@@ -88,6 +94,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
       isCurrent: isCurrent,
       cookNow: cookNow,
       onCooked: onCooked,
+      readPreparationCosts: readPreparationCosts,
       menu: (
         id: menuId as String,
         cafeId: cafeId as String,
@@ -115,6 +122,8 @@ class WorkspaceRecipeDetails extends StatefulWidget {
   final Widget? metadata;
   final WorkspaceInventoryTransport? cookNow;
   final VoidCallback? onCooked;
+  final Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)?
+  readPreparationCosts;
 
   @override
   State<WorkspaceRecipeDetails> createState() => _WorkspaceRecipeDetailsState();
@@ -765,6 +774,11 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
       _changes,
       transport?.currentSession()?.workspace,
     ]);
+    final excluded = <String>{};
+    final rates = widget.readPreparationCosts?.call(
+      recipe.ingredients.map((row) => row.itemId),
+    );
+    rates?.ignore();
     String? operationId;
     String? submittedPlan;
     String? feedback;
@@ -795,7 +809,26 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
             final hasAccess = current();
             final now = DateTime.now();
             final stock = widget.inventory.value;
-            final portions = _portions;
+            final ownerOverride =
+                menu != null &&
+                transport?.currentSession()?.workspace.isOwner == true;
+            final subset = excluded.isNotEmpty;
+            final portions = subset ? menu!.servingYield : _portions;
+            final selected = recipe.ingredients
+                .where((row) => !excluded.contains(row.itemId))
+                .toList();
+            final requirements = selected
+                .map(
+                  (row) => {
+                    'itemId': row.itemId,
+                    'quantity': row.quantity.toString(),
+                    'unit': row.unit,
+                  },
+                )
+                .toList();
+            final preparation = subset && selected.isNotEmpty
+                ? SavedRecipeContent.menuPreparation(recipe.title, requirements)
+                : recipe;
 
             final theme = Theme.of(context);
             final colors = theme.colorScheme;
@@ -816,15 +849,18 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
 
             final ready =
                 hasAccess &&
-                widget.recipe.ingredients.isNotEmpty &&
+                selected.isNotEmpty &&
+                (!subset || ownerOverride) &&
                 widget.recipe.missingIngredients.isEmpty &&
-                rows?.every(
-                      (row) => row.status == RecipeAvailability.available,
-                    ) ==
-                    true;
+                rows != null &&
+                rows.indexed.every(
+                  (entry) =>
+                      excluded.contains(recipe.ingredients[entry.$1].itemId) ||
+                      entry.$2.status == RecipeAvailability.available,
+                );
 
             final plan = enabled && ready
-                ? recipeStockOutPlan(recipe, stock, now, portions)
+                ? recipeStockOutPlan(preparation, stock, now, portions)
                 : null;
             final planKey = plan == null
                 ? null
@@ -842,16 +878,16 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
               }
               if (!uncertain) {
                 final latest = recipeStockOutPlan(
-                  recipe,
+                  preparation,
                   widget.inventory.value,
                   DateTime.now(),
-                  _portions,
+                  portions,
                 );
                 if (latest == null ||
                     plan == null ||
                     planKey !=
                         jsonEncode([
-                          _portions,
+                          portions,
                           latest.ingredients,
                           latest.requirements,
                         ])) {
@@ -881,6 +917,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                     requirements: menu == null ? plan.requirements : null,
                     menuId: menu?.id,
                     expectedMenuVersion: menu?.version,
+                    subset: subset,
                   );
                 } else if (await transport!.confirmOperation(
                       'recipe-stock-out',
@@ -1029,7 +1066,8 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                         enabled:
                                             !_cooking &&
                                             !uncertain &&
-                                            !finished,
+                                            !finished &&
+                                            !subset,
                                       ),
                                     ],
                                   ),
@@ -1056,7 +1094,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                   ),
                                   const SizedBox(height: 8),
                                   if (rows != null)
-                                    for (final row in rows)
+                                    for (final (index, row) in rows.indexed)
                                       Padding(
                                         padding: const EdgeInsets.symmetric(
                                           vertical: 7,
@@ -1065,6 +1103,39 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
+                                            if (ownerOverride)
+                                              Checkbox(
+                                                key: ValueKey((
+                                                  'prepare-ingredient',
+                                                  recipe
+                                                      .ingredients[index]
+                                                      .itemId,
+                                                )),
+                                                value: !excluded.contains(
+                                                  recipe
+                                                      .ingredients[index]
+                                                      .itemId,
+                                                ),
+                                                onChanged:
+                                                    _cooking ||
+                                                        uncertain ||
+                                                        finished
+                                                    ? null
+                                                    : (include) {
+                                                        final id = recipe
+                                                            .ingredients[index]
+                                                            .itemId;
+                                                        setSheetState(() {
+                                                          if (include == true) {
+                                                            excluded.remove(id);
+                                                          } else {
+                                                            excluded.add(id);
+                                                            _portions = menu
+                                                                .servingYield;
+                                                          }
+                                                        });
+                                                      },
+                                              ),
                                             Expanded(
                                               flex: 5,
                                               child: CatalogIngredientText(
@@ -1090,6 +1161,15 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                                     ms
                                                         ? 'Ada: $available'
                                                         : 'Available: $available',
+                                                  if (!excluded.contains(
+                                                        recipe
+                                                            .ingredients[index]
+                                                            .itemId,
+                                                      ) &&
+                                                      row.shortage != null)
+                                                    ms
+                                                        ? 'Tambah stok: ${row.shortage}'
+                                                        : 'Restock: ${row.shortage}',
                                                   if (row.status !=
                                                       RecipeAvailability
                                                           .available)
@@ -1124,6 +1204,52 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                           ],
                                         ),
                                       ),
+                                  if (subset)
+                                    Text(
+                                      ms
+                                          ? 'Bahan dipilih berbeza daripada resipi standard.'
+                                          : 'Selected ingredients differ from the standard recipe.',
+                                      style: small,
+                                    ),
+                                  if (ownerOverride && rates != null)
+                                    FutureBuilder<
+                                      Map<String, IngredientPurchaseCost>
+                                    >(
+                                      future: rates,
+                                      builder: (context, snapshot) {
+                                        final costs = snapshot.data;
+                                        final estimate = costs == null
+                                            ? null
+                                            : estimateMenuIngredientCost(
+                                                requirements: selected.map(
+                                                  (row) => (
+                                                    itemId: row.itemId,
+                                                    quantity: row.quantity
+                                                        .toString(),
+                                                    unit: row.unit,
+                                                    stockUnit:
+                                                        stock?[row.itemId]
+                                                            ?.unit,
+                                                  ),
+                                                ),
+                                                rates: costs,
+                                                yield: portions,
+                                              );
+                                        final value = estimate == null
+                                            ? (ms
+                                                  ? 'Tidak tersedia'
+                                                  : 'Unavailable')
+                                            : businessMoneyLabel(
+                                                estimate.batchSen,
+                                              );
+                                        return Text(
+                                          ms
+                                              ? 'Anggaran kos penyediaan: $value'
+                                              : 'Estimated preparation cost: $value',
+                                          style: small,
+                                        );
+                                      },
+                                    ),
                                   if (!ready || (enabled && plan == null)) ...[
                                     const SizedBox(height: 8),
                                     _statusLine(

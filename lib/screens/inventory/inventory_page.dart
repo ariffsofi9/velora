@@ -1803,6 +1803,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         access: access,
         isCurrent: current,
         cookNow: transport,
+        readPreparationCosts: workspace.isOwner
+            ? widget.readPurchaseCosts
+            : null,
       );
 
       await showModalBottomSheet<void>(
@@ -4082,6 +4085,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
   Map<String, InventoryItem> _currentStock = const {};
   final _missing = <({String name, num quantity, String unit})>[];
   final _resolvedMissing = <String, String>{};
+  final _excludedIds = <String>{};
+  final _excludedMissing = <String>{};
   bool _matchBusy = false;
   bool _ingredientsAutoFilled = false;
   bool _initialPhotoLookup = false;
@@ -4102,8 +4107,10 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
         !_quantities.containsKey(id);
   }
 
-  bool _unresolved(Map<String, InventoryItem> stock) =>
-      _missing.any((row) => _missingNeedsLink(row, stock));
+  bool _unresolved(Map<String, InventoryItem> stock) => _missing.any(
+    (row) =>
+        !_excludedMissing.contains(row.name) && _missingNeedsLink(row, stock),
+  );
 
   String _text(String en, String ms) =>
       Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
@@ -4455,6 +4462,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
           ..clear()
           ..addAll(suggestion.missingIngredients);
         _resolvedMissing.clear();
+        _excludedIds.clear();
+        _excludedMissing.clear();
         _ingredientsAutoFilled = true;
         for (final item in suggestion.ingredients) {
           _quantities[item.itemId] = TextEditingController(
@@ -4621,6 +4630,69 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     );
   }
 
+  void _toggleSelection(Set<String> excluded, String key) {
+    setState(() {
+      if (!excluded.remove(key)) excluded.add(key);
+    });
+  }
+
+  Widget _selectionCheckbox({
+    required bool selected,
+    required String label,
+    required VoidCallback toggle,
+  }) => Tooltip(
+    message: '${_text('Include ingredient', 'Sertakan bahan')}: $label',
+    child: Checkbox(
+      value: selected,
+      onChanged: _saving || _matchBusy || !widget.isCurrent()
+          ? null
+          : (_) => toggle(),
+    ),
+  );
+
+  String? _draftAvailability(String id, Map<String, InventoryItem>? stock) {
+    if (_excludedIds.contains(id)) return _text('Deselected', 'Tidak dipilih');
+    final quantity = num.tryParse(_quantities[id]!.text.trim());
+    final yieldCount = int.tryParse(_yield.text.trim());
+    final unit = _units[id]!;
+    if (quantity == null ||
+        quantity > 1000000 ||
+        yieldCount == null ||
+        !_validQuantity(_quantities[id]!.text.trim(), unit)) {
+      return null;
+    }
+    final SavedRecipeIngredient ingredient;
+    try {
+      ingredient = SavedRecipeIngredient.parse({
+        'itemId': id,
+        'quantity': quantity,
+        'unit': unit,
+      });
+    } on FormatException {
+      return _text('Stock unavailable', 'Stok tidak tersedia');
+    }
+    final row = checkRecipeStock(
+      ingredient,
+      stock,
+      DateTime.now(),
+      portions: yieldCount,
+      allowUnitNormalization: true,
+    );
+    return switch (row.status) {
+      RecipeAvailability.available => _text('Available', 'Tersedia'),
+      RecipeAvailability.missing => _text(
+        'Missing inventory record',
+        'Rekod inventori tiada',
+      ),
+      RecipeAvailability.insufficient => _text(
+        'Restock ${row.shortage} for this batch',
+        'Tambah stok ${row.shortage} untuk kelompok ini',
+      ),
+      RecipeAvailability.expired => _text('Stock expired', 'Stok tamat tempoh'),
+      _ => _text('Stock unavailable', 'Stok tidak tersedia'),
+    };
+  }
+
   Future<void> _save(Map<String, InventoryItem> stock) async {
     if (_saving ||
         _matchBusy ||
@@ -4631,7 +4703,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       return;
     }
 
-    if (_quantities.isEmpty) {
+    if (_quantities.keys.every(_excludedIds.contains)) {
       setState(
         () => _error = _text(
           'Add at least one ingredient.',
@@ -4643,6 +4715,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
 
     final requirements = <BusinessJson>[];
     for (final entry in _quantities.entries) {
+      if (_excludedIds.contains(entry.key)) continue;
       final item = stock[entry.key];
       final unit = _units[entry.key]!;
       if (item == null || !_compatibleUnits(item.unit, unit)) {
@@ -4849,6 +4922,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                           ),
                         TextFormField(
                           controller: _yield,
+                          onChanged: (_) => setState(() {}),
                           validator: (value) {
                             final yield = int.tryParse(value?.trim() ?? '');
                             return yield != null && yield >= 1 && yield <= 20
@@ -4893,6 +4967,16 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                               key: ValueKey(('missing', row.name)),
                               isExpanded: true,
                               decoration: InputDecoration(
+                                prefixIcon: _selectionCheckbox(
+                                  selected: !_excludedMissing.contains(
+                                    row.name,
+                                  ),
+                                  label: row.name,
+                                  toggle: () => _toggleSelection(
+                                    _excludedMissing,
+                                    row.name,
+                                  ),
+                                ),
                                 labelText:
                                     '${_text('Missing', 'Tiada')}: ${row.name}',
                                 helperText: [row.quantity, row.unit].join(' '),
@@ -4912,6 +4996,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                               onChanged:
                                   !ready ||
                                       _matchBusy ||
+                                      _excludedMissing.contains(row.name) ||
                                       _quantities.length >= 10
                                   ? null
                                   : (id) {
@@ -4984,6 +5069,18 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                             ),
                                       ),
                                     ),
+                                    _selectionCheckbox(
+                                      selected: !_excludedIds.contains(
+                                        entry.key,
+                                      ),
+                                      label:
+                                          stock[entry.key]?.name ??
+                                          _text('Ingredient', 'Bahan'),
+                                      toggle: () => _toggleSelection(
+                                        _excludedIds,
+                                        entry.key,
+                                      ),
+                                    ),
                                     IconButton(
                                       tooltip: _text('Remove', 'Buang'),
                                       onPressed: () {
@@ -4991,6 +5088,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                           entry.key,
                                         );
                                         _units.remove(entry.key);
+                                        _excludedIds.remove(entry.key);
                                         setState(() {});
 
                                         WidgetsBinding.instance
@@ -5004,6 +5102,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                 ),
                                 TextFormField(
                                   controller: entry.value,
+                                  enabled: !_excludedIds.contains(entry.key),
+                                  onChanged: (_) => setState(() {}),
                                   validator: (value) =>
                                       _validQuantity(
                                         value?.trim() ?? '',
@@ -5021,12 +5121,10 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                   decoration: InputDecoration(
                                     labelText: _text('Quantity', 'Kuantiti'),
                                     suffixText: _units[entry.key],
-                                    helperText: stock[entry.key]?.quantity == 0
-                                        ? _text(
-                                            'Out of stock for preparation',
-                                            'Stok habis untuk penyediaan',
-                                          )
-                                        : null,
+                                    helperText: _draftAvailability(
+                                      entry.key,
+                                      ready ? stock : null,
+                                    ),
                                     helperMaxLines: 2,
                                   ),
                                 ),

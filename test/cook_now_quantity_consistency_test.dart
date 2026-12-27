@@ -9,6 +9,10 @@ import 'package:velora/models/inventory_item.dart';
 import 'package:velora/models/saved_recipe.dart';
 import 'package:velora/screens/suggestions/workspace_recipe_details.dart';
 
+import 'workspace_inventory_https_transport_test.dart' show Fixture;
+import 'platform_journal_store_test.dart'
+    show FakeTransactionalJournalEngine, store;
+
 void main() {
   group('AI Batch 05B Smart Restock', () {
     final target = DateTime.utc(2026, 12, 26);
@@ -466,6 +470,67 @@ void main() {
 
       expect(label, findsNothing);
     });
+
+    testWidgets(
+      'Owner Prepare toggles a draft selection and its batch estimate',
+      (tester) async {
+        final transport = Fixture();
+        addTearDown(transport.close);
+        final inventory = ValueNotifier<Map<String, InventoryItem>?>(
+          stock(500),
+        );
+        final access = ValueNotifier(true);
+        addTearDown(inventory.dispose);
+        addTearDown(access.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: WorkspaceRecipeDetails.menuPreparation(
+              registeredMenu: menu(null),
+              inventory: inventory,
+              access: access,
+              isCurrent: () => true,
+              cookNow: transport.adapter(
+                enableIsolatedRecipeStockOut: true,
+                guardedStore: store(FakeTransactionalJournalEngine()),
+              ),
+              readPreparationCosts: (_) async => {
+                'flour': IngredientPurchaseCost.parse({
+                  'amountSen': 200,
+                  'quantity': '100',
+                  'unit': 'g',
+                }),
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final prepare = find.text('Prepare');
+        await tester.scrollUntilVisible(prepare, 150);
+        await tester.tap(prepare);
+        await tester.pumpAndSettle();
+        final toggle = find.byKey(
+          const ValueKey(('prepare-ingredient', 'flour')),
+        );
+        await tester.ensureVisible(toggle);
+        expect(tester.widget<Checkbox>(toggle).value, isTrue);
+        expect(
+          find.text('Estimated preparation cost: RM 10.00'),
+          findsOneWidget,
+        );
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(tester.widget<Checkbox>(toggle).value, isFalse);
+        expect(
+          find.text('Selected ingredients differ from the standard recipe.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Estimated preparation cost: Unavailable'),
+          findsOneWidget,
+        );
+        expect(inventory.value!['flour']!.quantity, 500);
+      },
+    );
 
     testWidgets('open Menu review hides confirmation after authority loss', (
       tester,

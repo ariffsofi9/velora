@@ -704,4 +704,8 @@ Required release artifact metadata is `com.example.velora` version `1.0.0+45`, b
 
 Smart Menu stores requirements per serving. The configured batch yield scales requirements for readiness and preparation. Insufficient inventory does not shrink the required amounts. Missing or ambiguous identities remain subject to Owner review. The authored Chicken Toast fixture checks 2 pcs bread, 100 g chicken and 20 g lettuce per serving with mocked output.
 
+Selected unresolved rows require linking. Deselected rows are omitted on save. Empty selection is invalid. Derive batch shortages from verified usable stock and preserve unknown stock.
+
+Owner subsets must be nonempty canonical ingredient selections from the current registered menu and use its configured yield. The server validates stock and deductions. The cost shown is an estimate from verified Owner rates, and unknown rates remain unknown.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

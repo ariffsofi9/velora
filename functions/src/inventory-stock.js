@@ -160,7 +160,7 @@ async function resolveActiveMembership(transaction, uid, qualification) {
       'Workspace ownership is inconsistent.',
     );
   }
-  return {cafeId, generation: activeMembershipGeneration(mapping, member, uid, cafeId, ownerUid)};
+  return {cafeId, ownerUid, generation: activeMembershipGeneration(mapping, member, uid, cafeId, ownerUid)};
 }
 
 function hash(value) {
@@ -451,7 +451,9 @@ function recipeInput(data) {
   if (menuBased && (!validId(menuId) || menuId.length > 123 || !menuId.isWellFormed() ||
       /[%\\]/.test(menuId) || /^__.*__$/.test(menuId) || !positive(expectedMenuVersion) ||
       Object.hasOwn(payload, 'requirements'))) invalid('Invalid menu operation.');
-  if (Object.keys(payload).length !== (menuBased ? 5 : 4) || typeof idempotencyKey !== 'string' ||
+  const subset = Object.hasOwn(payload, 'subset');
+  if (subset && (!menuBased || payload.subset !== true)) invalid('Invalid menu selection.');
+  if (Object.keys(payload).length !== (menuBased ? 5 + Number(subset) : 4) || typeof idempotencyKey !== 'string' ||
       !/^[A-Za-z0-9_-]{16,128}$/.test(idempotencyKey) || !positive(portions) || portions > 20) {
     invalid('Invalid recipe operation.');
   }
@@ -479,7 +481,7 @@ function recipeInput(data) {
   });
   if (amounts && amounts.length !== items.length) invalid('Invalid ingredient count.');
   return {episode, idempotencyKey, portions, items,
-    ...(menuBased ? {menu: {menuId, expectedMenuVersion}} : {})};
+    ...(menuBased ? {menu: {menuId, expectedMenuVersion, ...(subset ? {subset: true} : {})}} : {})};
 }
 
 function planRecipeStock(item, row, cafeId, businessDate) {
@@ -523,8 +525,11 @@ async function recipeStockOut({auth, data, store, timestamp, now = Date.now, obs
   if (qualify && !ownerUid) throw new InventoryStockError('permission-denied', 'Recipe qualification is restricted.');
   const qualification = ownerUid ? {cafeId: episode.expectedCafeId, ownerUid} : undefined;
   return store.runTransaction(async transaction => {
-    const {cafeId, generation} = await resolveActiveMembership(transaction, uid, qualification);
+    const {cafeId, ownerUid: activeOwner, generation} = await resolveActiveMembership(transaction, uid, qualification);
     assertMutationEpisode(episode, cafeId, generation, InventoryStockError);
+    if (menu?.subset && activeOwner !== uid) {
+      throw new InventoryStockError('permission-denied', 'Only the Owner can modify the preparation selection.');
+    }
     const prefix = `cafes/${cafeId}`;
     const operationHash = hash(`recipe-stock-out.v1\0${uid}\0${cafeId}\0${idempotencyKey}`);
     const receiptPath = `${prefix}/recipe_stock_receipts/${operationHash}`;
@@ -562,11 +567,17 @@ async function recipeStockOut({auth, data, store, timestamp, now = Date.now, obs
       }
       if (registered.configuration !== 'registered' || registered.state !== 'active' ||
           registered.version !== menu.expectedMenuVersion ||
-          registered.ingredientRequirements.length !== items.length) {
+          (menu.subset ? registered.servingYield !== portions ||
+            registered.ingredientRequirements.length <= items.length :
+            registered.ingredientRequirements.length !== items.length)) {
         throw new InventoryStockError('aborted', 'Menu changed or is unavailable.');
       }
+      const selected = new Set(items.map(row => row.itemId));
+      const requirements = menu.subset ? registered.ingredientRequirements.filter(
+        row => selected.has(row.itemId)) : registered.ingredientRequirements;
+      if (requirements.length !== items.length) invalid('Invalid menu ingredient selection.');
       rows = items.map((row, index) => {
-        const requirement = registered.ingredientRequirements[index];
+        const requirement = requirements[index];
         const requiredBase = recipeRequirementBase(requirement) * portions;
         if (row.itemId !== requirement.itemId || !sameRecipeStockUnit(row.unit, requirement.unit) ||
             !positive(requiredBase) || row.quantity * scale(row.unit) !== requiredBase) {

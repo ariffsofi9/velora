@@ -1221,6 +1221,7 @@ class WorkspaceInventoryTransport
     List<Map<String, String>>? requirements,
     String? menuId,
     int? expectedMenuVersion,
+    bool subset = false,
   }) async {
     _requirePolicy();
     if ((!supportsRecipeStockOut &&
@@ -1247,10 +1248,13 @@ class WorkspaceInventoryTransport
       'ingredients': encoded,
       'menuId': ?menuId,
       'expectedMenuVersion': ?expectedMenuVersion,
+      if (subset) 'subset': true,
       'portions': ?portions,
       if (requirements != null) 'requirements': jsonEncode(requirements),
     };
-    if ((menuBased &&
+    if ((subset &&
+            (!menuBased || currentSession()?.workspace.isOwner != true)) ||
+        (menuBased &&
             (!supportsRecipeStockOut ||
                 _firestore != null ||
                 menuId == null ||

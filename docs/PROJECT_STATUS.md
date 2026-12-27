@@ -566,4 +566,8 @@ Worker 76 (`fc64541e-df75-4f79-8a73-df96301fe357`) serves 100% on deployment `75
 
 AI Stage 1 local results were 18 existing backend tests, one new authored SM01 fixture and 18 targeted Flutter tests, all passing. Scoped analysis reported zero issues. No production behavior was changed. Live Smart Menu quality, live recovery and physical acceptance remain open.
 
+Owner draft selection and deterministic batch stock guidance are implemented locally. Temporary Prepare overrides and fresh SM01 remain pending.
+
+Local Flexible Prepare implementation includes selection, readiness, estimated cost, transport and receipt recovery. Worker deployment and physical acceptance remain pending.
+
 <!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->

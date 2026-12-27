@@ -41,6 +41,7 @@ const _fields = <String, List<String>>{
     'requirements',
     'menuId',
     'expectedMenuVersion',
+    'subset',
   ],
   'create': [
     'idempotencyKey',
@@ -140,7 +141,14 @@ String mutationJournalCanonicalJson(
           'expectedMembershipGeneration',
         ].contains(key),
       ) ||
-      request.values.any((v) => v is! String && v is! int) ||
+      request.entries.any(
+        (entry) =>
+            entry.value is! String &&
+            entry.value is! int &&
+            !(operation == 'recipe-stock-out' &&
+                entry.key == 'subset' &&
+                entry.value == true),
+      ) ||
       !_id(request['expectedCafeId']) ||
       !_int(request['expectedMembershipGeneration']) ||
       !_id(request['idempotencyKey']) ||
@@ -156,6 +164,7 @@ String mutationJournalCanonicalJson(
       'movementUnit',
       'menuId',
       'expectedMenuVersion',
+      'subset',
     ].contains(key),
   );
   if (required.any((key) => !request.containsKey(key))) _bad();
@@ -164,6 +173,10 @@ String mutationJournalCanonicalJson(
     final menuBased =
         request.containsKey('menuId') ||
         request.containsKey('expectedMenuVersion');
+    if (request.containsKey('subset') &&
+        (!menuBased || request['subset'] != true)) {
+      _bad();
+    }
     if (menuBased) {
       final id = request['menuId'];
       final portions = request['portions'];

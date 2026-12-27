@@ -2809,6 +2809,41 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
   assert.equal(Object.keys(snapshot).filter(key => key.includes('/inventory_movements/')).length, 5);
   assert.equal(Object.keys(snapshot).filter(key => key.includes('/activities/')).length, 5);
   assert.equal(Object.keys(snapshot).filter(key => key.includes('/sales_events/')).length, 1);
+
+  const selected = {...ingredients[1], expectedVersion: 2};
+  const subset = {
+    ...f.context, idempotencyKey: 'menu-subset-batch-0001',
+    menuId: 'batch', expectedMenuVersion: 1, portions: menu.servingYield,
+    subset: true, ingredients: JSON.stringify([selected]),
+  };
+  const submit = data => f.call('/inventory/recipe-stock-out', data);
+  assert.equal((await submit({...subset, portions: 1})).status, 409);
+  assert.equal((await submit({...subset, ingredients: '[]'})).status, 400);
+  assert.equal((await submit({...subset, ingredients: JSON.stringify([selected, selected])})).status, 400);
+  assert.equal((await submit({...subset, ingredients: JSON.stringify([{...selected, itemId: 'foreign'}])})).status, 400);
+  assert.equal((await f.call('/inventory/recipe-stock-out', subset, {uid: 'staff'})).status, 403);
+  assert.equal((await submit({...subset, expectedCafeId: 'other'})).status, 409);
+  assert.equal((await submit({...subset, expectedMenuVersion: 2})).status, 409);
+  assert.equal((await submit(subset)).status, 200);
+  assert.equal((await submit(subset)).body.adjusted, false);
+
+  const recovered = await f.call('/inventory/reconcile', {operation: 'recipe-stock-out', request: subset});
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.body.state, 'committed');
+  assert.deepEqual(recovered.body.result.results.map(row => row.itemId), [selected.itemId]);
+  const other = {...ingredients[0], expectedVersion: 2};
+  assert.equal((await submit({...subset, ingredients: JSON.stringify([other])})).status, 409);
+  const afterSubset = f.fake.snapshot();
+  assert.equal(afterSubset[paths[0]].quantity, snapshot[paths[0]].quantity);
+  assert.equal(afterSubset[paths[1]].quantity, snapshot[paths[1]].quantity - selected.quantity);
+  assert.deepEqual(afterSubset['cafes/cafe/sales_events/menu_batch'], snapshot['cafes/cafe/sales_events/menu_batch']);
+
+  f.fake.replace(paths[1], {...afterSubset[paths[1]], quantity: selected.quantity - 1});
+  const beforeFailure = f.fake.snapshot();
+  const rejected = await submit({...subset, idempotencyKey: 'menu-subset-batch-0002',
+    ingredients: JSON.stringify([{...selected, expectedVersion: 3}])});
+  assert.notEqual(rejected.status, 200);
+  assert.deepEqual(f.fake.snapshot(), beforeFailure);
 });
 
 
