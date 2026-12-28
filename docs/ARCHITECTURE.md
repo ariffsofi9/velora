@@ -1227,3 +1227,112 @@ Checkpoint: 2026-12-28 03:21:26 +08:00
 Focused acceptance does not establish measured AI accuracy,
 live Dataset round-trip qualification or final system acceptance.
 No additional regression, deployment or APK rebuild was performed.
+
+### Milestone 06 live eligibility - 28 December 2026
+
+For baseline evidence, read existing point and query data through the authorized Firebase administrative session and attribute Android Owner continuity separately. Original historical receipt verification uses the original canonical menu and payload identity. A current active menu with the same display name does not bind historic sales to it. Existing quota, provider-attempt, cache and ticket contracts are preserved.
+
+### Smart Menu result delivery repair
+
+The Android Smart Menu transport owns the original ticket while Find Match is in flight. After an uncertain transport failure, one existing status call can surface a committed result without the resumeIssued option. The same session fence, authority revision, strict result parser and draft stale-response check continue to apply. Current matching still uses the existing trusted inventory and deterministic canonical identities.
+
+## Smart Menu Single-Action Simplification
+
+Previous implementation exposed different visible labels for generation and pending-result recovery.
+
+Current implementation uses Find Match / Cari Padanan in both states, preserving the existing state-dependent handlers.
+
+Affected application file: lib/screens/inventory/inventory_page.dart.
+
+Internal ticket recovery, secure transport, Groq dispatch, Smart Cache, quota accounting, Firestore and SQLite contracts remain unchanged.
+
+The Owner approved all eight initial R2 physical checks. Final smartphone and tablet release acceptance and live ticket-to-provider correlation remain open. R2 reused the archived REAL Android release arguments. Android Build Tools 37.0.0 verified the v2 signature and printed the certificate digest on stdout under V2 Signer. Verification compared the complete normalized signer sets.
+
+The active quota allows 20 committed successes per workspace over a fixed 24-hour window from the first success. A separate 20-attempt Malaysia-day limit and issuance safeguards apply. Receipt reads do not dispatch or charge again.
+
+REAL Worker provider logs emit groq-dispatch-initiated, groq-transport-terminal and groq-success-committed. Cloudflare event payloads expose source.event, source.feature, source.lifecycleRef, source.attemptRef and source.timestamp. Filter the API by event and lifecycleRef without the source prefix, and by $metadata.service and $workers.scriptVersion.id. Join the SHA-256 hex of UTF-8 JSON ["groq-lifecycle",ticketId] to lifecycleRef, dispatch to terminal by attemptRef, and the invocation by $metadata.requestId. Query bounds are Unix milliseconds in UTC, source.timestamp is ISO UTC, and MYT is UTC+08. Persisted invocation and Worker logs are enabled at 100% configured sampling, with traces disabled. Logs are best-effort.
+
+The controlled SM01 readback captures the original-ticket reference set, inventory and registered menu fingerprints, plus both quota counters. The approved run captured those pre-action values at 11:27:41 MYT. Reconcile them against the correlated Worker events and original receipt after the Android action.
+
+## Milestone 06 consolidated baseline
+
+The consolidated baseline readback corroborated the active Worker request settings: Groq openai/gpt-oss-20b, temperature 0.2, low reasoning, excluded reasoning output and 1,024 completion tokens for Smart Menu and Business AI v2. These two routes omit response_format and retain strict JSON parsers. The retained recipe compatibility path uses JSON-object mode and 4,096 completion tokens. Discover Smart Cache remains a 12-hour compatibility path. Current Smart Menu and Business AI recovery uses the original ticket. The 20-success workspace window starts at the first commit, while the separate 20-attempt day resets at Malaysia midnight.
+
+M07A verified businessDemandForecasts in lib/services/business_insights_service.dart. It requires at least 14 observations with recent, complete coverage. It selects by expanding one-step validation over the final 20% of observed days, then MAE, RMSE and Moving Average on a full tie. House Latte Moving Average won validation MAE at all three frozen origins with 4, 6 and 7 validation targets. Regression had lower MAE on their separate seven-day holdouts. This is an observed ranking difference across horizons, with no implementation defect demonstrated. Dashboard and Insights continue consuming the same forecast output. Smart Prepare, Smart Restock and other existing consumers remain preserved.
+
+SM01 point-in-time inventory comparison uses canonical ordering of typed Firestore fields and compares document versions. All ten complete records matched at the two recorded timestamps. The prior unordered JSON field representation changed its digest when the key order changed. Offline BA03 route checks verified Staff denial before evidence reads and Owner withholding when sales coverage is incomplete, with no ticket, outbound call or write.
+
+SM01 reconciliation joins the trusted workspace digest and original ticket lifecycle reference before attributing invocation, dispatch, transport, validation or receipt events. A same-window post-commit HTTP 401 lifecycle with a different workspace digest was excluded.
+
+Smart Menu previously reconciled selected transport failures automatically and deferred pending or post-dispatch HTTP 401 responses to another Find Match interaction. The scoped transport now observes the original ticket once on these paths and on uncertain provider timeout, with resumeIssued omitted. A post-dispatch 401 retains a status-only binding. Session, revision, draft, receipt validation and explicit same-ticket admission safeguards remain. Smart Menu pending state retains its existing in-memory session scope. SQLite mutation recovery is separate.
+
+Post-repair qualification must fingerprint the local candidate and retain the existing app package, signing continuity, real runtime configuration and session/receipt contracts. Live correlation requires the candidate APK identity, canonical workspace, original ticket lifecycle reference, transport attempt reference and Worker invocation. Measure Android action-to-result separately from provider transport and mark automatic recovery unobserved when the result returns directly.
+
+SM01-R1 was built with the recorded REAL release arguments from an isolated hash-verified copy of the current checkout, including the already-qualified uncommitted Smart Menu repair. Repair source and targeted tests matched the retained qualification copy. Compiled repair markers passed in armeabi-v7a, arm64-v8a and x86_64. The APK package, signer, version code and Android compatibility declarations match accepted R2.
+
+Menu Details previously compared a captured map by object identity against a refreshed catalog. Details and the editor now use the confirmed menu ID, version and state, and observe completed catalog reads. Refresh start leaves the last confirmed rows available to the open route. The editor and nested photo picker retain the active Owner, captured workspace revision and exact coordinator guard. Save Menu retains its expected-version transaction check.
+
+Android main awaits Firebase initialization before runApp. The isolated evaluation build skipped Flutter plugin preparation and lacked GeneratedPluginRegistrant.java. Accepted R2 DEX contains Firebase Core, Firebase Auth and SharedPreferences markers absent from the evaluation DEX. Both artifacts contain the same Flutter asset path set. Startup and authentication source were preserved.
+
+Build 46 startup packaging evidence is retained separately from the earlier evaluation APK. The SM01-R1 preflight compared typed canonical item IDs, names, quantities, units and expiry. Current Worker deployment verification remains open after the PowerShell Cloudflare request returned HTTP 403.
+
+The current Smart Menu matcher normalizes exact ingredient names and reviewed aliases, requires a unique canonical inventory identity and compatible unit family, and separates unmatched rows from linked IDs. The editor applies validated links and preserves unresolved rows for Owner review. The offline replay linked Chicken Breast 150 g, Bread Slices 2 pcs and Lettuce Leaves 30 g against the frozen Evaluation inventory.
+
+### Insights UI/UX refinement R3 - 2026-12-28 13:43:47
+
+- MODIFY: Existing monthly revenue chart presentation.
+- REPLACE: Revenue bars with a line chart and selectable points using the existing custom painter.
+- Reason: Improve readability of recorded monthly sales trends without introducing new dependencies.
+- KEEP: Actual revenue values, date gaps, zero and negative revenue, date selection, responsive layout and existing theme.
+- REMOVE: Inventory Movements from the main Insights Sales presentation only.
+- Reason: Reduce repeated information and visual clutter in the main Sales page.
+- KEEP: Both existing secondary movement presentation references, inventory records, stock history and backend aggregation.
+- MODIFY: English/Malay insufficient-data forecast guidance now explains the 14-day sales requirement and seven-day demand estimate.
+- KEEP: Existing forecast message prefixes and widget test assertions.
+- LOCK: Forecast algorithms, eligibility rules, sales calculations, Business AI, Dashboard, Inventory, Smart Menu, authorization and workspace isolation.
+- ADD/CANCEL/MERGE: None.
+- Affected source: lib/screens/suggestions/business_insights_page.dart
+- Verification: Scoped static analysis and existing Insights regression suite passed.
+- Previous attempt: 68 passed and 6 failed because the revised forecast wording removed text expected by existing widget tests. Scoped rollback verified 7/7.
+- Resolution: Preserve existing bilingual insufficient-data prefixes while improving the explanatory text. No test assertions weakened or removed.
+- Risk: Android visual acceptance and actual secondary movement access remain pending.
+- Build 46 retained. No APK rebuild, live generation, Firebase mutation or backend deployment.
+- Milestone 06 remains ACTIVE and PARTIAL. Existing frozen evaluation evidence and outstanding live qualification requirements remain unchanged.
+- GitHub synchronization pending authorization.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-UI-20261228-134021
+
+### Business AI single-action refinement - 2026-12-28 13:48:29
+
+- MODIFY: Business AI recommendation interaction.
+- REMOVE: Separate Check original result button.
+- MERGE: Generation and original-ticket recovery into the existing primary action.
+- ADD: One bounded status-only check when the initial generation returns pending.
+- KEEP: Existing promotion journal, ticket identity, result validation, workspace isolation, Owner authorization, duplicate request protection and quota rules.
+- KEEP: No automatic retry of quota-rejected generation.
+- KEEP: Existing service, REST endpoints, Groq configuration, Firebase and backend architecture.
+- MODIFY: Existing widget test interaction contract for single-action delivery.
+- KEEP: Provider action sequence, malformed-result, quota, stale-response and authority assertions.
+- Test limitation: Replacement-workspace UI test confirms no automatic dispatch or stale result display; explicit empty-journal recovery interaction is no longer exposed by the UI.
+- Affected files: lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart
+- Verification: Scoped analysis and existing Insights regression suite passed.
+- LOCK: Insights R3 line chart, Forecast algorithms, Sales, Inventory, Dashboard, Smart Menu and unrelated functionality.
+- Milestone 06 remains ACTIVE and PARTIAL.
+- Pending: Android acceptance, live AI qualification and independent review.
+- No APK rebuild, live provider call, Firebase mutation, deployment, commit or push.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Business-AI-Single-Action-20261228-134806-877
+
+## M06 Consolidated Checkpoint - 2026-12-28 14:21 MYT
+
+- KEEP existing Flutter, Firebase, Firestore, Cloudflare Workers,
+  Groq, SQLite and Shared Preferences architecture.
+- No architecture or security changes in this checkpoint.
+- Smart Menu automatic matching and quantity/unit handling
+  passed reported functional acceptance.
+- Business AI single-action refinement reuses the existing
+  journal and recovery contract; backend unchanged.
+- Forecast model selection remains KEEP and LOCK.
+- Cloudflare rest-api deployment metadata and live tail access
+  were verified; historical telemetry query returned HTTP 403.
+- Legacy Gemini and DeepSeek secret bindings were observed.
+  Binding presence does not establish active provider usage.
+  Cleanup remains subject to approval and dependency verification.

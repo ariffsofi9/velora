@@ -1226,3 +1226,111 @@ Checkpoint: 2026-12-28 03:21:26 +08:00
 Focused acceptance does not establish measured AI accuracy,
 live Dataset round-trip qualification or final system acceptance.
 No additional regression, deployment or APK rebuild was performed.
+
+### Milestone 06 live eligibility - 28 December 2026
+
+The controlled BA01 case requires receipt-backed reporting-month observations qualified against canonical menu identities, distinct from a complete query over a partial imported ledger. Mark unverified original transactions unknown. Evaluate both cases in their pinned English locale. Metrics require a fresh controlled attempt and independent review where the rubric calls for judgment.
+
+### Smart Menu result delivery repair
+
+An uncertain Smart Menu delivery may trigger one bounded read of the original ticket while the same workspace authorization remains valid. It must omit resumeIssued and preserve unresolved tickets for manual recovery. Completed results receive existing strict validation. Genuine missing or ambiguous inventory remains unresolved for Owner review. Generation and receipt recovery do not register or deduct stock.
+
+## Smart Menu Single-Action Simplification
+
+Smart Menu exposes Find Match in English and Cari Padanan in Malay for generation and pending-result continuation.
+
+Existing internal recovery, busy-state protection, replacement confirmation, missing-ingredient resolution, quantity and unit validation, authorization and secure Save Menu behavior remain required.
+
+No new page, API, dependency, provider or storage contract is introduced.
+
+R2 compiled Find Match and Cari Padanan into all three supported ABIs and retained the existing Insights, Menu and Dataset routes. The Owner approved all eight initial R2 physical checks. Final smartphone and tablet release acceptance and controlled live ingredient accuracy, quantity accuracy, Save Menu and quota verification remain open.
+
+Use deterministic fixture quantities only for contract testing. Keep selected unresolved rows blocking Save Menu. During the controlled live run, verify the original ticket, exact per-serving values, configured yield, one success charge and no inventory deduction on save.
+
+Controlled SM01 measures provider dispatch from one matched dispatch and transport terminal pair and verifies settlement against the original receipt and counter deltas. On ambiguous delivery, stop and observe the original ticket through status only with resumeIssued omitted or false. Keep the existing Chicken Toast at yield 3. Save Menu qualification requires a separate approved case.
+
+The approved SM01 action is one Find Match tap on the original English Chicken Toast draft, for generation only. Record observed response latency from the Owner action to usable result, and measure provider transport separately. Compare actual ingredient links, unresolved rows, units, per-serving quantities and yield with the pinned case and record culinary review separately.
+
+## Milestone 06 consolidated baseline
+
+Use the original approved cases and scoring rules. Report authored Smart Menu fixture accuracy, historical provider events, current live results and independent judgments separately. Compare the seven-day forecast models on identical chronological holdouts, leave unknown observations outside the scored set and withhold MAPE when any scored actual is zero. Keep Naive Forecast evaluation-only. Maintain generation-only SM01 and leave any persistence qualification to a separate approved case.
+
+Forecast selection remains Moving Average versus Linear Regression using chronological one-step validation and MAE then RMSE, with Moving Average winning a full tie. Keep the seven-day Malaysia-date forecast, early-month prior coverage, omission of missing days, zero-quantity ledger rejection, reversal reconciliation and finite nonnegative predictions. Naive Forecast is evaluation-only. The independent seven-day candidate stayed offline. Pending live AI and independent human review remain required under the approved workflow.
+
+Milestone 06 closure requires original SM01 settlement and observed metrics, authoritative BA01 coverage and case eligibility or explicit Owner scope resolution, exact scoring decisions on descriptive overlays, and independent review. Compare SM01 inventory using canonical typed records and document versions. Distinguish BA03 Staff denial and Owner insufficient-data withholding from advisory-quality assessment. Leave reviewer scores blank until independent review.
+
+A reported Android recovery instruction is delivery evidence. Require original-ticket and workspace correlation before assigning a provider outcome, and verify the status-only path before recovery. Keep the registered Chicken Toast and the draft preserved.
+
+Smart Menu exposes only Find Match or Cari Padanan with one loading state. When eligible, observe the original ticket once without resuming issuance and apply a valid committed result to the same draft. Keep unresolved operations guarded and allow same-ticket continuation only on the existing explicit authorized path. Keep unresolved selected ingredients subject to Save Menu validation.
+
+Score post-repair Smart Menu against the same frozen Chicken Toast reference in a distinct evaluation. Separate canonical matching, exact amount and unit comparison, missing-ingredient handling, Android delivery and human culinary judgment. An alternative BA01 requires a distinct case identity, frozen authoritative complete evidence and explicit Owner approval. Preserve the original case findings and withheld data semantics.
+
+SM01-R1 uses the frozen Chicken Toast reference under a distinct evaluation identity. Before any live action, verify the candidate hash, Android preflight, compatible Worker, canonical stock, pending-ticket safety and quota headroom. Require separate live approval. Preserve the original SM01, BA01 coverage gate and independent review. Record direct versus automatically reconciled delivery and keep Save Menu outside this case.
+
+A confirmed same-workspace catalog refresh with the same menu identity, version and state preserves authorized Menu Details and editing. A confirmed absent or changed menu and stale or lost authority disable old interactions. Keep Smart Menu single-action receipt reconciliation, Save Menu validation, permission checks and version fencing.
+
+An Android evaluation artifact requires generated native registration and packaged Firebase Core, Firebase Auth and preferences plugins before startup qualification. Preserve normal Firebase initialization, first-frame rendering and authenticated session restoration. Require device launch evidence before controlled Smart Menu evaluation.
+
+For Build 46 SM01-R1, require a current compatible Worker, verified Android continuity, typed canonical stock, safe ticket state and separate explicit approval for one Find Match. Keep Chicken Toast evaluation generation-only and preserve the registered yield-three menu.
+
+SM01-R1 matching qualification requires the original receipt, verified workspace and canonical stock snapshot for the observed action. The eight-row replay is deterministic fixture evidence. Preserve unresolved ingredient handling, stock integrity, workspace isolation and Save Menu validation.
+
+### Insights UI/UX refinement R3 - 2026-12-28 13:43:47
+
+- MODIFY: Existing monthly revenue chart presentation.
+- REPLACE: Revenue bars with a line chart and selectable points using the existing custom painter.
+- Reason: Improve readability of recorded monthly sales trends without introducing new dependencies.
+- KEEP: Actual revenue values, date gaps, zero and negative revenue, date selection, responsive layout and existing theme.
+- REMOVE: Inventory Movements from the main Insights Sales presentation only.
+- Reason: Reduce repeated information and visual clutter in the main Sales page.
+- KEEP: Both existing secondary movement presentation references, inventory records, stock history and backend aggregation.
+- MODIFY: English/Malay insufficient-data forecast guidance now explains the 14-day sales requirement and seven-day demand estimate.
+- KEEP: Existing forecast message prefixes and widget test assertions.
+- LOCK: Forecast algorithms, eligibility rules, sales calculations, Business AI, Dashboard, Inventory, Smart Menu, authorization and workspace isolation.
+- ADD/CANCEL/MERGE: None.
+- Affected source: lib/screens/suggestions/business_insights_page.dart
+- Verification: Scoped static analysis and existing Insights regression suite passed.
+- Previous attempt: 68 passed and 6 failed because the revised forecast wording removed text expected by existing widget tests. Scoped rollback verified 7/7.
+- Resolution: Preserve existing bilingual insufficient-data prefixes while improving the explanatory text. No test assertions weakened or removed.
+- Risk: Android visual acceptance and actual secondary movement access remain pending.
+- Build 46 retained. No APK rebuild, live generation, Firebase mutation or backend deployment.
+- Milestone 06 remains ACTIVE and PARTIAL. Existing frozen evaluation evidence and outstanding live qualification requirements remain unchanged.
+- GitHub synchronization pending authorization.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-UI-20261228-134021
+
+### Business AI single-action refinement - 2026-12-28 13:48:29
+
+- MODIFY: Business AI recommendation interaction.
+- REMOVE: Separate Check original result button.
+- MERGE: Generation and original-ticket recovery into the existing primary action.
+- ADD: One bounded status-only check when the initial generation returns pending.
+- KEEP: Existing promotion journal, ticket identity, result validation, workspace isolation, Owner authorization, duplicate request protection and quota rules.
+- KEEP: No automatic retry of quota-rejected generation.
+- KEEP: Existing service, REST endpoints, Groq configuration, Firebase and backend architecture.
+- MODIFY: Existing widget test interaction contract for single-action delivery.
+- KEEP: Provider action sequence, malformed-result, quota, stale-response and authority assertions.
+- Test limitation: Replacement-workspace UI test confirms no automatic dispatch or stale result display; explicit empty-journal recovery interaction is no longer exposed by the UI.
+- Affected files: lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart
+- Verification: Scoped analysis and existing Insights regression suite passed.
+- LOCK: Insights R3 line chart, Forecast algorithms, Sales, Inventory, Dashboard, Smart Menu and unrelated functionality.
+- Milestone 06 remains ACTIVE and PARTIAL.
+- Pending: Android acceptance, live AI qualification and independent review.
+- No APK rebuild, live provider call, Firebase mutation, deployment, commit or push.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Business-AI-Single-Action-20261228-134806-877
+
+## M06 Consolidated Checkpoint - 2026-12-28 14:21 MYT
+
+- Smart Menu: menu-first ingredient generation, automatic
+  matching, quantity/unit auto-fill and missing-item review.
+- Functional acceptance in cafe alip does not replace
+  formal evaluation using the frozen VELORA Evaluation dataset.
+- Save Menu must preserve required-field validation,
+  ingredient resolution and secure persistence.
+- Business AI remains Owner-only, advisory and grounded
+  in qualified sales and inventory evidence.
+- No automatic stock, sales or financial mutation from AI advice.
+- Forecast remains based on the verified existing selector.
+- Original seven evaluation cases and independent review
+  requirements remain mandatory.
+- No new functional requirements or cancelled features
+  introduced by this checkpoint.

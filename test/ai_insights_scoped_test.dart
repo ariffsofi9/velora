@@ -401,19 +401,22 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Check original result'));
-        await tester.pumpAndSettle();
-        expect(
-          find.text('No recoverable recommendation available.'),
-          findsOneWidget,
-        );
+        expect(find.text('Check original result'), findsNothing);
+        expect(button, findsOneWidget);
+        expect(find.text('Fixture stew'), findsNothing);
         expect(calls, ['issue', 'generate']);
         return;
       }
       generate.complete();
       await tester.pumpAndSettle();
-      expect(find.text('Fixture stew'), findsNothing);
+
+      expect(
+        find.text(tablet ? 'Semak keputusan asal' : 'Check original result'),
+        findsNothing,
+      );
+
       if (scenario == 'quota') {
+        expect(find.text('Fixture stew'), findsNothing);
         expect(
           find.text('AI quota or provider capacity unavailable.'),
           findsOneWidget,
@@ -425,7 +428,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
         expect(calls, ['issue', 'generate']);
-        await tester.tap(find.text('Check original result'));
+        await tester.tap(button);
         await tester.pumpAndSettle();
         expect(
           find.text('No recoverable recommendation available.'),
@@ -434,10 +437,7 @@ void main() {
         expect(calls, ['issue', 'generate', 'status']);
         return;
       }
-      await tester.tap(
-        find.text(tablet ? 'Semak keputusan asal' : 'Check original result'),
-      );
-      await tester.pumpAndSettle();
+      // The original tap performs one status-only recovery.
       expect(calls, ['issue', 'generate', 'status']);
       if (malformed) {
         expect(find.text('Fixture stew'), findsNothing);
@@ -446,7 +446,7 @@ void main() {
           findsOneWidget,
         );
         malformed = false;
-        await tester.tap(find.text('Check original result'));
+        await tester.tap(button);
         await tester.pumpAndSettle();
         expect(calls, ['issue', 'generate', 'status', 'status']);
       }

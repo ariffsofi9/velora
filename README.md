@@ -1095,3 +1095,108 @@ Checkpoint: 2026-12-28 03:21:26 +08:00
 Focused acceptance does not establish measured AI accuracy,
 live Dataset round-trip qualification or final system acceptance.
 No additional regression, deployment or APK rebuild was performed.
+
+### Milestone 06 live eligibility - 28 December 2026
+
+The accepted Android package is Velora 1.0.apk, version 1.0.0+45. The next controlled action is an English Chicken Toast draft in VELORA Evaluation under the verified Owner. Confirm the draft and its pending state without generating. Business AI remains gated on the Existing Cafe original ledger coverage.
+
+### Smart Menu result delivery repair
+
+Find Match normally displays the generated ingredients when the response arrives. If delivery is interrupted after dispatch, the app can display a completed receipt found by one automatic status check. Recover Ingredients remains available if the result cannot be settled. The confirmed repair affects delivery, and the reported unmatched ingredient result remains uncorrelated.
+
+The locally qualified Smart Menu candidate is available at C:/Users/23000/Downloads/Velora 1.0.apk. Physical acceptance remains pending.
+
+## Smart Menu Single-Action Simplification
+
+Smart Menu uses Find Match / Cari Padanan to obtain ingredient suggestions and continue pending requests through the existing secure recovery mechanism.
+
+Users review matched ingredients, resolve missing ingredients and verify quantities before saving.
+
+Existing Groq integration, quota enforcement and menu validation are preserved. Physical acceptance remains pending.
+
+R2 is available at C:/Users/23000/Downloads/Velora 1.0 - Smart Menu Single Action.apk. The retained Velora 1.0.apk is a separate artifact. The Owner approved all eight initial checks on R2. Final smartphone and tablet release acceptance remains open.
+
+Local Chicken Toast fixtures verify canonical matching and exact quantity conversion. Controlled live matching, Save Menu and quota outcomes remain pending.
+
+For the next SM01 gate, confirm the signed-in verified Owner, VELORA Evaluation and the English Chicken Toast draft on R2. Before a separately approved Find Match, capture current stock, ticket availability and quota counters. Observe generation only. The active registered Chicken Toast already has yield 3, so leave Save Menu untouched.
+
+The 28 December 2026 SM01 backend refresh passed after the Owner confirmed the R2 session and English Chicken Toast draft. The Owner received the instruction for the single approved Find Match tap. Keep the draft open for settlement verification.
+
+## Milestone 06 consolidated baseline
+
+Milestone 06 has an external consolidated baseline record at %TEMP%/VELORA-M06-Consolidated-20261228-113514-329. Before any further SM01 action, report whether the previously instructed single tap occurred and provide the Android result and Malaysia time if available. Keep the draft open and leave Save Menu untouched. Independent reviewers use the frozen original review pack once outputs are available.
+
+The approved workflow uses Codex Light, existing accepted R2 and local technical verification for independent development. Routine APK builds and physical acceptance move to Milestone 11. Final smartphone and tablet acceptance remains mandatory. The frozen Milestone 06 inputs and results remain separate from M07A evidence. SM01 outcome and independent review remain pending. BA01 live is deferred pending authoritative receipt coverage.
+
+For Milestone 06 closure, report whether the approved SM01 tap occurred. Provide the Malaysia time and Android outcome if it did. Keep the original English Chicken Toast draft and leave Find Match, Recover Ingredients and Save Menu untouched during reconciliation. The existing independent reviewer workbook stays frozen. The companion case evidence is in %TEMP%/VELORA-M06-Closure-20261228-115421-137/reviewer-evidence.csv.
+
+For the unresolved SM01 recovery instruction, provide the approximate tap time in MYT and exact Android message. Keep the draft open and leave Recover Ingredients, Find Match and Save Menu untouched.
+
+The locally verified Smart Menu refinement keeps one Find Match or Cari Padanan action and one Finding ingredients state. The same tap can apply an authorized committed receipt after interrupted delivery. An unresolved match retains its state and shows concise feedback. Accepted Android R2 remains the previous artifact. This batch did not build or physically qualify a replacement.
+
+Milestone 06 closure materials separate the original SM01 incident, the locally verified repair and a proposed post-repair Android run. Accepted R2 remains the pre-repair artifact. The closure companion provides the proposed build exception, evaluation steps and reviewer handoff. No new Android action is authorized.
+
+SM01-R1 evaluation APK: C:/Users/23000/Downloads/Velora 1.0 - Smart Menu Evaluation.apk. Package com.example.velora, version 1.0.0+45, 77297616 bytes, SHA256 2D57C75984630475A89627FA88C179F6D9DA3AB26837244D775AFF2CB4DDDF5A. Release APK Signature Scheme v2 and R2 signer D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D verified. Install only as an Android update to the verified accepted R2 and preserve app data. Confirm launch, verified Owner, VELORA Evaluation, English and the unsaved pinned Chicken Toast draft. Verify Find Match is the only generation action and report pending state before interacting. Leave Find Match and Save Menu untouched.
+
+The local Inventory Menu repair keeps a verified registered menu open across an equivalent catalog refresh. Confirmed removal, a changed menu version or authority loss still disables stale interactions. The reported physical Android bottom-sheet trigger remains unconfirmed. Use targeted local verification for this change and retain the existing APKs.
+
+The evaluation APK with SHA256 2D57C75984630475A89627FA88C179F6D9DA3AB26837244D775AFF2CB4DDDF5A is blocked by missing native startup plugins. Use the verified offline plugin preparation step in the next PowerShell Gradle build. Leave existing installs and pending data intact during qualification.
+
+Build 46 (1.0.0+46) passed all seven initial Android checks per the Owner. Evaluation APK: C:/Users/23000/Downloads/Velora 1.0 - Build 46-20261228-131018.apk. Recorded SHA256 D6A0AA243FD089ED849DD838C5D9D9BD80143DB92263AD99C643CF775B179C36. Leave Find Match and Save Menu untouched during preflight.
+
+Build 46 displayed Chicken Toast ingredients directly per the Owner. The displayed stock classifications differ from the pinned Evaluation inventory. Keep the draft and use the action time and workspace displayed on Android for read-only reconciliation.
+
+### Insights UI/UX refinement R3 - 2026-12-28 13:43:47
+
+- MODIFY: Existing monthly revenue chart presentation.
+- REPLACE: Revenue bars with a line chart and selectable points using the existing custom painter.
+- Reason: Improve readability of recorded monthly sales trends without introducing new dependencies.
+- KEEP: Actual revenue values, date gaps, zero and negative revenue, date selection, responsive layout and existing theme.
+- REMOVE: Inventory Movements from the main Insights Sales presentation only.
+- Reason: Reduce repeated information and visual clutter in the main Sales page.
+- KEEP: Both existing secondary movement presentation references, inventory records, stock history and backend aggregation.
+- MODIFY: English/Malay insufficient-data forecast guidance now explains the 14-day sales requirement and seven-day demand estimate.
+- KEEP: Existing forecast message prefixes and widget test assertions.
+- LOCK: Forecast algorithms, eligibility rules, sales calculations, Business AI, Dashboard, Inventory, Smart Menu, authorization and workspace isolation.
+- ADD/CANCEL/MERGE: None.
+- Affected source: lib/screens/suggestions/business_insights_page.dart
+- Verification: Scoped static analysis and existing Insights regression suite passed.
+- Previous attempt: 68 passed and 6 failed because the revised forecast wording removed text expected by existing widget tests. Scoped rollback verified 7/7.
+- Resolution: Preserve existing bilingual insufficient-data prefixes while improving the explanatory text. No test assertions weakened or removed.
+- Risk: Android visual acceptance and actual secondary movement access remain pending.
+- Build 46 retained. No APK rebuild, live generation, Firebase mutation or backend deployment.
+- Milestone 06 remains ACTIVE and PARTIAL. Existing frozen evaluation evidence and outstanding live qualification requirements remain unchanged.
+- GitHub synchronization pending authorization.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-UI-20261228-134021
+
+### Business AI single-action refinement - 2026-12-28 13:48:29
+
+- MODIFY: Business AI recommendation interaction.
+- REMOVE: Separate Check original result button.
+- MERGE: Generation and original-ticket recovery into the existing primary action.
+- ADD: One bounded status-only check when the initial generation returns pending.
+- KEEP: Existing promotion journal, ticket identity, result validation, workspace isolation, Owner authorization, duplicate request protection and quota rules.
+- KEEP: No automatic retry of quota-rejected generation.
+- KEEP: Existing service, REST endpoints, Groq configuration, Firebase and backend architecture.
+- MODIFY: Existing widget test interaction contract for single-action delivery.
+- KEEP: Provider action sequence, malformed-result, quota, stale-response and authority assertions.
+- Test limitation: Replacement-workspace UI test confirms no automatic dispatch or stale result display; explicit empty-journal recovery interaction is no longer exposed by the UI.
+- Affected files: lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart
+- Verification: Scoped analysis and existing Insights regression suite passed.
+- LOCK: Insights R3 line chart, Forecast algorithms, Sales, Inventory, Dashboard, Smart Menu and unrelated functionality.
+- Milestone 06 remains ACTIVE and PARTIAL.
+- Pending: Android acceptance, live AI qualification and independent review.
+- No APK rebuild, live provider call, Firebase mutation, deployment, commit or push.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Business-AI-Single-Action-20261228-134806-877
+
+## M06 Consolidated Checkpoint - 2026-12-28 14:21 MYT
+
+- Latest physically tested candidate: Build 46, version 1.0.0+46.
+- Initial Android acceptance: 7/7 passed.
+- Smart Menu functional acceptance in cafe alip: 7/7 passed.
+- Business AI functional acceptance: 2/7 passed, five pending.
+- Save Menu disabled defect remains unresolved.
+- Latest Insights UI and Business AI single-action refinements
+  are locally verified but are not included in Build 46.
+- Final release and consolidated smartphone/tablet acceptance
+  remain pending.

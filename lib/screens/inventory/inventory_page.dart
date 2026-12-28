@@ -1393,6 +1393,7 @@ class _WorkspaceMenuContent extends StatefulWidget {
 
 class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   final List<BusinessJson> _menus = [];
+  final _confirmedMenus = ValueNotifier<List<BusinessJson>>(const []);
   final _search = TextEditingController();
   BusinessJson? _cursor;
   ValueNotifier<Map<String, InventoryItem>?>? _detailsStock;
@@ -1422,6 +1423,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       widget.service.workspace.isActive &&
       widget.service.workspace.authorityRevision == revision;
 
+  bool _containsConfirmedMenu(BusinessJson menu) =>
+      _confirmedMenus.value.any(
+        (row) =>
+            row['menuId'] == menu['menuId'] &&
+            row['version'] == menu['version'] &&
+            row['state'] == menu['state'],
+      );
+
   @override
   void initState() {
     super.initState();
@@ -1439,6 +1448,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     widget.service.workspace.removeListener(_authorityChanged);
     widget.menuCreated?.removeListener(_menuCreated);
     widget.controller.removeListener(_tabChanged);
+    _confirmedMenus.dispose();
     super.dispose();
   }
 
@@ -1456,6 +1466,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     if (oldWidget.menuCreated != widget.menuCreated) {
       oldWidget.menuCreated?.removeListener(_menuCreated);
       widget.menuCreated?.addListener(_menuCreated);
+    }
+    if (!identical(oldWidget.coordinator, widget.coordinator)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _confirmedMenus.value = List.of(_confirmedMenus.value);
+      });
     }
   }
 
@@ -1492,6 +1507,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       _loaded = false;
       _failed = true;
     });
+    _confirmedMenus.value = const [];
   }
 
   Future<void> _load({bool reset = false, bool supersede = false}) async {
@@ -1544,6 +1560,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         _loading = false;
         _loaded = true;
       });
+      _confirmedMenus.value = List.unmodifiable(_menus);
     } catch (_) {
       if (!_current(revision) || request != _request) {
         return;
@@ -1631,12 +1648,22 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
   Future<void> _edit([BusinessJson? menu]) async {
     final coordinator = widget.coordinator;
+    final workspace = widget.service.workspace;
 
-    if (!_manage || _busy || coordinator == null) {
+    if (!_manage ||
+        _busy ||
+        coordinator == null ||
+        (menu != null && !_containsConfirmedMenu(menu))) {
       return;
     }
 
-    final revision = widget.service.workspace.authorityRevision;
+    final revision = workspace.authorityRevision;
+    bool current() =>
+        _current(revision) &&
+        identical(widget.service.workspace, workspace) &&
+        identical(widget.coordinator, coordinator) &&
+        _manage &&
+        (menu == null || _containsConfirmedMenu(menu));
     setState(() => _busy = true);
 
     try {
@@ -1652,8 +1679,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           expectedVersion: menu?['version'] as int?,
         ),
         ingredients: stream,
-        authority: widget.service.workspace,
-        isCurrent: () => _current(revision) && _manage,
+        authority: workspace,
+        isCurrent: current,
+        menuChanges: _confirmedMenus,
         ai: widget.ai,
         registerIngredient: widget.registerIngredient,
       );
@@ -1937,11 +1965,15 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     final stock = ValueNotifier(widget.stock);
     _detailsStock = stock;
     final workspace = widget.service.workspace;
+    bool isCurrent() =>
+        _current(revision) &&
+        identical(widget.service.workspace, workspace) &&
+        _containsConfirmedMenu(menu);
     final route = MaterialPageRoute<String>(
       builder: (context) => ListenableBuilder(
-        listenable: Listenable.merge([workspace, stock]),
+        listenable: Listenable.merge([workspace, stock, _confirmedMenus]),
         builder: (context, _) {
-          final current = _current(revision) && _menus.contains(menu);
+          final current = isCurrent();
           return _WorkspaceMenuDetails(
             menu: current ? menu : null,
             catalog: catalog,
@@ -1961,10 +1993,15 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     // The route remains subscribed to the snapshot during its exit transition.
     unawaited(route.completed.then((_) => stock.dispose()));
 
-    if (!_current(revision) || !_menus.contains(menu)) return;
+    if (!isCurrent()) return;
 
     if (action == 'prepare') {
-      await _openPreparation(menu);
+      for (final row in _menus) {
+        if (row['menuId'] == menu['menuId']) {
+          await _openPreparation(row);
+          break;
+        }
+      }
       return;
     }
 
@@ -4367,6 +4404,7 @@ class _WorkspaceMenuEditor extends StatefulWidget {
   final Stream<List<InventoryItem>> ingredients;
   final WorkspaceSession authority;
   final bool Function() isCurrent;
+  final Listenable? menuChanges;
   final SecureAiService? ai;
   final Future<void> Function()? registerIngredient;
   final SecureAiRecipe? suggestion;
@@ -4380,6 +4418,7 @@ class _WorkspaceMenuEditor extends StatefulWidget {
     required Stream<List<InventoryItem>> ingredients,
     required WorkspaceSession authority,
     required bool Function() isCurrent,
+    Listenable? menuChanges,
     SecureAiService? ai,
     Future<void> Function()? registerIngredient,
     SecureAiRecipe? suggestion,
@@ -4395,6 +4434,7 @@ class _WorkspaceMenuEditor extends StatefulWidget {
       ingredients: ingredients,
       authority: authority,
       isCurrent: isCurrent,
+      menuChanges: menuChanges,
       ai: ai,
       registerIngredient: registerIngredient,
       suggestion: suggestion,
@@ -4407,6 +4447,7 @@ class _WorkspaceMenuEditor extends StatefulWidget {
     required this.ingredients,
     required this.authority,
     required this.isCurrent,
+    this.menuChanges,
     this.ai,
     this.registerIngredient,
     this.suggestion,
@@ -4581,7 +4622,10 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
               }).toList();
 
               return ListenableBuilder(
-                listenable: widget.authority,
+                listenable: Listenable.merge([
+                  widget.authority,
+                  widget.menuChanges,
+                ]),
                 builder: (context, _) {
                   if (!widget.isCurrent()) {
                     return Padding(
@@ -4742,8 +4786,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     if (draftName.isNotEmpty && draftName != requestName) {
       setState(
         () => _error = _text(
-          'Enter "$requestName" as the menu name to recover its ingredients.',
-          'Masukkan "$requestName" sebagai nama menu untuk memulihkan bahannya.',
+          'Ingredients are still pending for "$requestName". Use that menu name.',
+          'Bahan untuk "$requestName" masih tertunda. Gunakan nama menu itu.',
         ),
       );
       return;
@@ -4837,8 +4881,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       setState(() {
         _error = unknown
             ? _text(
-                'Ingredients for "$requestName" are pending. Use Recover Ingredients to continue.',
-                'Bahan untuk "$requestName" masih tertunda. Gunakan Pulihkan Bahan untuk meneruskan.',
+                'Ingredients are still pending. Check your connection and try again later.',
+                'Bahan masih tertunda. Semak sambungan anda dan cuba lagi kemudian.',
               )
             : reason == 'quota-exhausted'
             ? _text(
@@ -4847,8 +4891,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
               )
             : reason == 'unavailable'
             ? _text(
-                'The previous request ended. You can auto-fill again.',
-                'Permintaan terdahulu telah tamat. Anda boleh mengisi bahan semula.',
+                'The previous match ended. You can try again.',
+                'Padanan terdahulu telah tamat. Anda boleh cuba semula.',
               )
             : reason == 'insufficient-data'
             ? _text(
@@ -4957,10 +5001,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
               : null,
           child: Text(
             _matchBusy
-                ? _text('Getting Ingredients...', 'Mendapatkan Bahan...')
-                : _pendingName == null
-                ? _text('Find Match', 'Cari Padanan')
-                : _text('Recover Ingredients', 'Pulihkan Bahan'),
+                ? _text('Finding ingredients...', 'Mencari bahan...')
+                : _text('Find Match', 'Cari Padanan'),
           ),
         ),
         if (_matchBusy)
@@ -5132,7 +5174,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     final theme = Theme.of(context);
 
     return ListenableBuilder(
-      listenable: widget.authority,
+      listenable: Listenable.merge([widget.authority, widget.menuChanges]),
       builder: (context, _) {
         if (!widget.isCurrent()) {
           return Padding(

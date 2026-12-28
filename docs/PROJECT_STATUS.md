@@ -1090,3 +1090,137 @@ Checkpoint: 2026-12-28 03:21:26 +08:00
 Focused acceptance does not establish measured AI accuracy,
 live Dataset round-trip qualification or final system acceptance.
 No additional regression, deployment or APK rebuild was performed.
+
+### Milestone 06 live eligibility - 28 December 2026
+
+SM01 backend eligibility advanced through verified Owner, case stock, quota, ticket and telemetry readback. Android draft continuity and single-dispatch approval are open. BA01 is blocked by insufficient and mismatched historical coverage. Production Worker and accepted APK identities are preserved. Fresh live samples and independent scores remain unavailable.
+
+### Smart Menu result delivery repair
+
+The Smart Menu interrupted-delivery defect is repaired and locally qualified. The observed unmatched result was not correlated with an authorized retained receipt. No matcher or backend defect was verified. Production Worker is unchanged and candidate physical acceptance remains pending.
+
+The locally qualified candidate is published with SHA256 872195C965FD6A8113EC382F6E7AAFEE6B3227A1CF06F916A1796C0BBD7B1D1F. Physical Android acceptance remains pending.
+
+## Smart Menu Single-Action Simplification
+
+Status: Smart Menu single-action R2 is technically qualified. The Owner approved all eight initial physical checks. Final smartphone and tablet release acceptance remains open.
+
+Targeted Flutter analysis and existing inventory and secure AI transport regression suites passed.
+
+Earlier Android evidence demonstrated successful explicit ingredient recovery. Save Menu blocking was consistent with selected unresolved ingredients.
+
+Part 06 pending: controlled live ingredient and quantity accuracy, successful menu saving and quota verification.
+
+The prior APK attempt stopped before release compilation. R2 built the qualified APK. Production deployment and GitHub synchronization were outside R2.
+
+R2 qualified APK: C:/Users/23000/Downloads/Velora 1.0 - Smart Menu Single Action.apk
+
+Package com.example.velora. Version 1.0.0, build 45. Size 78275805 bytes. SHA256 A90515E64D11E16383AA45C579D5E1A026331D1B6BC6F2CAD51673CF3A2937D9. The prior APK SHA256 remains 872195C965FD6A8113EC382F6E7AAFEE6B3227A1CF06F916A1796C0BBD7B1D1F. The complete signer set matches. Build Tools 37.0.0 exited 0 with empty stderr when verifying the prior APK. The old parser expected Signer #N while the tool emitted V2 Signer on stdout. The published copy passed signature and SHA256 verification. All 997 snapshot paths were accounted for, 989 protected hashes and four retained APK hashes matched, and the R1 138/138 regression result was reused. R2 evidence: C:/Users/23000/AppData/Local/Temp/VELORA-Smart-Menu-Single-Action-APK-20261228-095151-908/R2-20261228-095409-072.
+
+Part 05 and Part 06 local preparation passed 29 focused backend checks. Added a Chicken Toast fixture covering normalized names, exact g/kg conversion, discrete bread pieces and unresolved Garlic Powder. Reused 138/138 prior Flutter checks and clean analysis for the unchanged client. No production defect reproduced. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Smart-Menu-Accuracy-20261228-100328-381.
+
+On 28 December 2026 at 10:09:57 MYT, authenticated administrative readback verified active Owner authority in VELORA Evaluation. All ten eligible inventory rows and three active menus matched the pinned references. Chicken Toast was active with yield three. Five retained completed Owner tickets had receipts, with three successes and two provider rejections. Zero unexpired receiptless tickets could resume. The workspace had 20 committed successes and 20 Malaysia-day provider attempts remaining. Cloudflare confirmed Worker 36020fdc-1f2d-4a20-a72f-957daba75c23 at 100% traffic and returned recent invocation telemetry. The filtered queries returned zero provider dispatch or terminal events. Ticket correlation and the current Android Owner session and draft remain open. Part 06 is NO-GO for dispatch.
+
+SM01 telemetry gate follow-up: all five retained original tickets joined to one invocation, one provider dispatch and one matching transport terminal each on three earlier Worker versions. Three HTTP 200 results had committed success events and receipts. Two HTTP failures matched provider-rejected receipts and had no success-commit event. Two successes also logged post-commit account lookup failures. Matching-window tests reproduced the earlier message-field miss and succeeded with the event field. Worker 36020fdc-1f2d-4a20-a72f-957daba75c23 remains at 100% and its module contains the instrumentation. Current-Worker end-to-end observation remains pending. Classification: READY FOR CONTROLLED OBSERVATION. Find Match: NO-GO pending Android continuity, fresh checks and explicit approval. Evidence: %TEMP%/VELORA-SM01-Telemetry-20261228-101457-694.
+
+At 10:19:19 MYT on 28 December 2026, the SM01 readback verified Owner authority, all three pinned references, ten eligible stock rows and three matching active menu registrations. Five retained tickets were terminal with receipts, and none could resume. Success and provider headroom each stood at 20, with issuance headroom of 40 Owner and 60 workspace and no lock or transition. Cloudflare confirmed the frozen Worker at 100% and returned ten invocation events. The Owner later confirmed R2 continuity and approved one generation-only tap. At 11:27:41 MYT the fresh backend gate passed with 20 successes and 20 provider attempts available and zero resumable tickets. Active Worker telemetry was accessible. The single-tap instruction was issued. At 11:28:25 MYT the observation showed zero new tickets and zero counter delta. Android action and settlement remain unverified.
+
+## Milestone 06 consolidated baseline
+
+Consolidated Milestone 06 at 11:35 MYT on 28 December 2026: no new SM01 ticket or provider event was observed, quota deltas were zero, the ten eligible stock rows matched the pre-action projection and the registered menu fingerprint matched. The raw inventory fingerprint differed and did not establish full-record equality. The Android tap remains unconfirmed. BA01 verified 17/66 November and 10/100 December original commitments, all using original menu IDs distinct from active case IDs. The remaining 139 outcomes are unknown. December had ten ledger sales and zero reversals. Five historical tickets correlated across earlier Worker versions, with three commits and two rejections. Forecast errors were reproduced on 84/84 frozen holdouts: Naive MAE/RMSE/MAPE 1.8214/2.2861/35.0851%, Moving Average 1.5228/1.9494/20.0186%, Linear Regression 1.1662/1.3785/17.9520%, and production selection 1.3726/1.9058/15.9531%. Controlled live results and independent review remain open. Evidence: %TEMP%/VELORA-M06-Consolidated-20261228-113514-329.
+
+M07A independent forecast qualification is complete under FULL LOCK. Seven targeted tests passed. Original forecasts matched at all three House Latte origins. The independent synthetic comparison covered 105/105 finite nonnegative predictions per policy across five patterns and 15 origins. Current and seven-day validation candidate both scored MAE 2.0134, RMSE 4.3280 and MAPE 11.2756%, with 7 Moving Average selections, 8 Linear Regression selections and one adjacent switch each. The candidate fell back at 10 origins and made identical choices on the 5 eligible origins, with 400 extra reference predictor calls across the test. No separate representative business dataset was available. A single synthetic outlier switched selection and raised the seven-day total from 70 to 152.6386. KEEP production selection. Baseline files, 991 protected paths and ten APK hashes were verified. Evidence and rollback are at %TEMP%/VELORA-M07A-20261228-114353-144. SM01 tap status and independent review remain open. BA01 live stays deferred with 139 historical outcomes unknown.
+
+Milestone 06 closure remains PARTIAL. SM02 objective scoring is complete with one exact link, 3/3 abstentions and exact 1 pcs. SM03 and SM04 retained fixture evidence is mapped, with exact overlay rubric clarification still required. BA03 passed two scoped offline route checks. At 11:54 MYT there was no new original-run SM01 ticket, quota delta or additional observed provider event. Full canonical stock and document versions matched across the prior comparison. Owner tap disposition remains open. BA01 remains deferred with 27 verified original commitments, 139 unknown and a canonical menu identity discrepancy. No independent reviewer scores. Evidence and rollback: %TEMP%/VELORA-M06-Closure-20261228-115421-137.
+
+At 12:07 MYT on 28 December 2026, the Owner-confirmed SM01 tap and Android recovery instruction were recorded. The verified Owner in VELORA Evaluation still had the same five known Smart Menu tickets, no additional ticket or receipt, and zero workspace attempt and success counter deltas since the baseline. A Cloudflare lifecycle with a post-commit account lookup failure had a different workspace digest and was excluded. SM01 root cause and settlement remain unverified. Evidence and rollback: %TEMP%/VELORA-SM01-Outcome-20261228-120723-223.
+
+Owner-authorized post-baseline Smart Menu refinement locally passed 16 scoped Flutter tests and targeted analysis. Identified client gaps were manual-continuation wording and no same-tap observation for pending or post-dispatch HTTP 401 responses. Updated the existing editor, transport and two existing test files. Original SM01 remains uncorrelated and live outcome unverified. Existing R2 and Worker are preserved. Evidence and rollback: %TEMP%/VELORA-Smart-Menu-Repair-20261228-121156-235.
+
+Milestone 06 closure preparation complete with mandatory gates open. The post-baseline Smart Menu repair retains 16/16 targeted checks and clean analysis. Original SM01 remains uncorrelated with its approval consumed. The proposed post-repair qualification is pending an approved targeted APK exception and separate live approval. BA01 alternative is blocked by lack of authoritative complete input coverage and requires explicit approval. Independent review remains open.
+
+SM01-R1 evaluation APK: C:/Users/23000/Downloads/Velora 1.0 - Smart Menu Evaluation.apk. Package com.example.velora, version 1.0.0+45, 77297616 bytes, SHA256 2D57C75984630475A89627FA88C179F6D9DA3AB26837244D775AFF2CB4DDDF5A. Release APK Signature Scheme v2 and R2 signer D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D verified. Build and technical checks passed. Installation, physical preflight and live qualification remain pending. Retained R2, frozen baseline and M07A are preserved. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-SM01-R1-APK-20261228-123221-946.
+
+Confirmed local Menu refresh regression reproduced before repair. Three scoped Menu widget tests and targeted static analysis passed with the repair, including same-workspace refresh, removal and authority invalidation. The physical bottom-sheet trigger remains unconfirmed. Smart Menu, existing APKs and frozen evidence were preserved. Milestone 06 remains PARTIAL. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Menu-Unavailable-20261228-123710-808.
+
+Owner reported persistent blank launch on the evaluation APK. Confirmed missing generated Android plugin registration and startup plugin class markers. Offline lockfile-enforced preparation reproduced the accepted registrant byte for byte. Device exception and replacement launch remain unverified. Evidence and scoped rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Startup-Packaging-20261228-125146-635.
+
+Build 46 initial Android acceptance: 7/7 passed and explicitly approved by the Owner. At 13:19:48 MYT on 28 December 2026, Firebase verified the active Owner in VELORA Evaluation, all ten pinned eligible stock rows, 20 success and 20 provider-attempt headroom, and five known completed tickets with no resumable tickets. Cloudflare readback returned HTTP 403. Live SM01-R1 remains blocked before dispatch.
+
+Build 46 direct delivery was reported by the Owner. At 13:22:27 MYT, authenticated readback found five known Evaluation tickets, no new ticket or receipt and zero admitted-attempt and success counts for the current windows. Offline replay of the eight reported rows matched the three expected ingredients and left the other five unresolved. Three focused backend tests passed. Runtime cause and workspace attribution remain unverified. Cloudflare HTTP 403 remains open.
+
+### Insights UI/UX refinement R3 - 2026-12-28 13:43:47
+
+- MODIFY: Existing monthly revenue chart presentation.
+- REPLACE: Revenue bars with a line chart and selectable points using the existing custom painter.
+- Reason: Improve readability of recorded monthly sales trends without introducing new dependencies.
+- KEEP: Actual revenue values, date gaps, zero and negative revenue, date selection, responsive layout and existing theme.
+- REMOVE: Inventory Movements from the main Insights Sales presentation only.
+- Reason: Reduce repeated information and visual clutter in the main Sales page.
+- KEEP: Both existing secondary movement presentation references, inventory records, stock history and backend aggregation.
+- MODIFY: English/Malay insufficient-data forecast guidance now explains the 14-day sales requirement and seven-day demand estimate.
+- KEEP: Existing forecast message prefixes and widget test assertions.
+- LOCK: Forecast algorithms, eligibility rules, sales calculations, Business AI, Dashboard, Inventory, Smart Menu, authorization and workspace isolation.
+- ADD/CANCEL/MERGE: None.
+- Affected source: lib/screens/suggestions/business_insights_page.dart
+- Verification: Scoped static analysis and existing Insights regression suite passed.
+- Previous attempt: 68 passed and 6 failed because the revised forecast wording removed text expected by existing widget tests. Scoped rollback verified 7/7.
+- Resolution: Preserve existing bilingual insufficient-data prefixes while improving the explanatory text. No test assertions weakened or removed.
+- Risk: Android visual acceptance and actual secondary movement access remain pending.
+- Build 46 retained. No APK rebuild, live generation, Firebase mutation or backend deployment.
+- Milestone 06 remains ACTIVE and PARTIAL. Existing frozen evaluation evidence and outstanding live qualification requirements remain unchanged.
+- GitHub synchronization pending authorization.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-UI-20261228-134021
+
+### Business AI single-action refinement - 2026-12-28 13:48:29
+
+- MODIFY: Business AI recommendation interaction.
+- REMOVE: Separate Check original result button.
+- MERGE: Generation and original-ticket recovery into the existing primary action.
+- ADD: One bounded status-only check when the initial generation returns pending.
+- KEEP: Existing promotion journal, ticket identity, result validation, workspace isolation, Owner authorization, duplicate request protection and quota rules.
+- KEEP: No automatic retry of quota-rejected generation.
+- KEEP: Existing service, REST endpoints, Groq configuration, Firebase and backend architecture.
+- MODIFY: Existing widget test interaction contract for single-action delivery.
+- KEEP: Provider action sequence, malformed-result, quota, stale-response and authority assertions.
+- Test limitation: Replacement-workspace UI test confirms no automatic dispatch or stale result display; explicit empty-journal recovery interaction is no longer exposed by the UI.
+- Affected files: lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart
+- Verification: Scoped analysis and existing Insights regression suite passed.
+- LOCK: Insights R3 line chart, Forecast algorithms, Sales, Inventory, Dashboard, Smart Menu and unrelated functionality.
+- Milestone 06 remains ACTIVE and PARTIAL.
+- Pending: Android acceptance, live AI qualification and independent review.
+- No APK rebuild, live provider call, Firebase mutation, deployment, commit or push.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Business-AI-Single-Action-20261228-134806-877
+
+## M06 Consolidated Checkpoint - 2026-12-28 14:21 MYT
+
+### Verified progress
+
+- Build 46 initial Android acceptance: 7/7 PASS.
+- Smart Menu functional acceptance, cafe alip: 7/7 PASS.
+- Save Menu: disabled after reported missing-item resolution.
+  New-menu persistence remains unverified.
+- Business AI: page and quota display PASS; five checks pending.
+- Insights UI refinement: 74/74 targeted tests passed.
+- Business AI single-action refinement: 74/74 targeted tests passed.
+- Both latest refinements remain outside Build 46.
+- Cloudflare deployment metadata and live tail access verified.
+- Historical telemetry query HTTP 403 remains unresolved.
+
+### M06 evaluation
+
+- SM01, SM02, BA02 and BA03: PARTIAL.
+- SM03 and SM04: BLOCKED pending exact-case evidence.
+- BA01: DEFERRED; 139 historical transactions unresolved.
+- Independent reviewer pack prepared and verified.
+- Seven original cases and original evidence hashes preserved.
+- Independent scores and adjudication remain pending.
+
+Reviewer pack:
+C:\Users\23000\Downloads\VELORA-M06-Reviewer-Pack-20261228-142159
+
+Build 46 SHA256:
+D6A0AA243FD089ED849DD838C5D9D9BD80143DB92263AD99C643CF775B179C36
+
+No new source implementation, backend deployment, Firebase
+cleanup or APK rebuild in this documentation batch.

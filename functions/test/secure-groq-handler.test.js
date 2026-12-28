@@ -3555,6 +3555,26 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
 
 
 
+  test('Smart Menu Chicken Toast preserves requirements across compatible units and missing stock', () => {
+    const context = smart.smartMenuContext({cafeId: 'a', menuName: 'Chicken Toast', inventory: [
+      {...stock('chicken', 'Chicken Breast', 'kg'), quantity: 0.18},
+      {...stock('bread', 'Bread Slices', 'pcs'), quantity: 4},
+      {...stock('butter', 'Butter', 'kg'), quantity: 0.02},
+    ]});
+    const result = smart.validateSmartMenuOutput({ingredients: [
+      {name: ' CHICKEN   BREAST ', quantity: 150, unit: 'g'},
+      {name: 'Bread Slices', quantity: 2, unit: 'pcs'},
+      {name: 'Butter', quantity: 15, unit: 'g'},
+      {name: 'Garlic Powder', quantity: 1, unit: 'g'},
+    ]}, context);
+    assert.deepEqual(result.ingredients, [
+      {itemId: 'chicken', quantity: 0.15, unit: 'kg'},
+      {itemId: 'bread', quantity: 2, unit: 'pcs'},
+      {itemId: 'butter', quantity: 0.015, unit: 'kg'},
+    ]);
+    assert.deepEqual(result.missingIngredients, [{name: 'Garlic Powder', quantity: 1, unit: 'g'}]);
+  });
+
   test('Smart Menu invalid provider output is classified', async () => {
     await assert.rejects(smart.requestGroqSmartMenu({
       context: context(latteStock),

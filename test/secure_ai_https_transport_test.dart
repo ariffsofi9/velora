@@ -228,11 +228,37 @@ void main() {
       return jsonDecode((request as http.Request).body) as Map<String, dynamic>;
     }
 
+    test(
+      'returns the original committed result after interrupted delivery',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+        f.client.handle = (request) async {
+          final body = payload(request);
+          final action = body['action'] as String;
+          actions.add(action);
+          if (action == 'issue') return response(envelope('issued'));
+          expect(body['ticketId'], ticketId);
+          if (action == 'generate') throw http.ClientException('response lost');
+          expect(body.containsKey('resumeIssued'), isFalse);
+          return response(envelope('completed', result: result()));
+        };
+
+        final match = await f.transport.matchMenu(f.w, 'Omelette');
+        expect(match.ingredients.single.itemId, 'milk');
+        expect(match.ingredients.single.quantityLabel, '0.125');
+        expect(match.missingIngredients, hasLength(3));
+        expect(actions, ['issue', 'generate', 'status']);
+        expect(f.transport.pendingMenuName(f.w), isNull);
+      },
+    );
+
     test('binds issue, one generate and receipt-only recovery', () async {
       final f = _Fixture(real: true);
       final actions = <String>[];
       final dispatch = Completer<http.StreamedResponse>();
       final started = Completer<void>();
+      var observedStatus = 0;
       f.client.handle = (request) async {
         final body = payload(request);
         final action = body['action'] as String;
@@ -243,11 +269,14 @@ void main() {
           'expectedMembershipGeneration': 7,
           'menuName': 'Omelette',
           if (action != 'issue') 'ticketId': ticketId,
-          if (action == 'status') 'resumeIssued': true,
+          if (action == 'status' && observedStatus > 0) 'resumeIssued': true,
         });
         if (action == 'generate') {
           started.complete();
           return dispatch.future;
+        }
+        if (action == 'status' && observedStatus++ == 0) {
+          return response(envelope('pending'));
         }
         return response(
           action == 'issue'
@@ -274,7 +303,7 @@ void main() {
       final recreated = f.build();
       expect(recreated.pendingMenuName(f.w), 'Omelette');
       final recovered = await recreated.matchMenu(f.w, 'Omelette');
-      expect(actions, ['issue', 'generate', 'status']);
+      expect(actions, ['issue', 'generate', 'status', 'status']);
       expect(recovered.ingredients.single.quantityLabel, '0.125');
       expect(recovered.ingredients.single.itemId, 'milk');
       expect(recovered.missingIngredients.map((row) => row.name), [
@@ -297,12 +326,14 @@ void main() {
           actions.add(action);
           if (action == 'issue') return response(envelope('issued'));
           expect(body['ticketId'], ticketId);
-          if (action == 'generate')
+          if (action == 'generate') {
             return response({'error': 'unauthenticated'}, status: 401);
+          }
           expect(action, 'status');
           expect(body.containsKey('resumeIssued'), isFalse);
-          if (!authorized)
+          if (!authorized) {
             return response({'error': 'unauthenticated'}, status: 401);
+          }
           return response(envelope('completed', result: result()));
         };
         for (var i = 0; i < 2; i++) {
@@ -316,9 +347,32 @@ void main() {
         final recovered = await f.transport.matchMenu(f.w, 'Omelette');
         expect(recovered.ingredients.single.itemId, 'milk');
         expect(f.transport.pendingMenuName(f.w), isNull);
-        expect(actions, ['issue', 'generate', 'status', 'status']);
+        expect(actions, ['issue', 'generate', 'status', 'status', 'status']);
       },
     );
+
+    test('applies a committed receipt on the same tap after HTTP 401', () async {
+      final f = _Fixture(real: true);
+      final actions = <String>[];
+      f.client.handle = (request) async {
+        final body = payload(request);
+        final action = body['action'] as String;
+        actions.add(action);
+        if (action == 'issue') return response(envelope('issued'));
+        expect(body['ticketId'], ticketId);
+        if (action == 'generate') {
+          return response({'error': 'unauthenticated'}, status: 401);
+        }
+        expect(action, 'status');
+        expect(body.containsKey('resumeIssued'), isFalse);
+        return response(envelope('completed', result: result()));
+      };
+
+      final matched = await f.transport.matchMenu(f.w, 'Omelette');
+      expect(matched.ingredients.single.itemId, 'milk');
+      expect(f.transport.pendingMenuName(f.w), isNull);
+      expect(actions, ['issue', 'generate', 'status']);
+    });
 
     test(
       'resumes only the same ticket after authenticated issued status',
@@ -332,6 +386,10 @@ void main() {
           if (action == 'issue') return response(envelope('issued'));
           expect(body['ticketId'], ticketId);
           if (action == 'status') {
+            if (actions.length == 3) {
+              expect(body.containsKey('resumeIssued'), isFalse);
+              return response(envelope('pending'));
+            }
             expect(body['resumeIssued'], true);
             return response({...envelope('issued')}..remove('ticketId'));
           }
@@ -349,7 +407,7 @@ void main() {
         final recovered = await f.transport.matchMenu(f.w, 'Omelette');
         expect(recovered.ingredients, hasLength(1));
         expect(f.transport.pendingMenuName(f.w), isNull);
-        expect(actions, ['issue', 'generate', 'status', 'generate']);
+        expect(actions, ['issue', 'generate', 'status', 'status', 'generate']);
       },
     );
 
@@ -379,7 +437,7 @@ void main() {
     );
 
     test(
-      'pending status recovers an all-missing receipt without redispatch',
+      'pending generation automatically applies an all-missing receipt',
       () async {
         final f = _Fixture(real: true);
         final actions = <String>[];
@@ -396,17 +454,13 @@ void main() {
             return response(envelope('pending'));
           }
 
+          expect(action, 'status');
+          expect(payload(request)['ticketId'], ticketId);
+          expect(payload(request).containsKey('resumeIssued'), isFalse);
           return response(
             envelope('completed', result: {...result(), 'ingredients': []}),
           );
         };
-
-        await expectLater(
-          f.transport.matchMenu(f.w, 'Omelette'),
-          throwsA(failure(code: 'unavailable', unknown: true)),
-        );
-
-        expect(f.transport.pendingMenuName(f.w), 'Omelette');
 
         final recovered = await f.transport.matchMenu(f.w, 'Omelette');
 
@@ -432,6 +486,8 @@ void main() {
                 ? envelope('issued')
                 : action == 'generate'
                 ? envelope('pending')
+                : actions.length == 3
+                ? envelope('pending')
                 : envelope('unavailable'),
           );
         };
@@ -449,7 +505,7 @@ void main() {
         );
 
         expect(f.transport.pendingMenuName(f.w), isNull);
-        expect(actions, ['issue', 'generate', 'status']);
+        expect(actions, ['issue', 'generate', 'status', 'status']);
       },
     );
 

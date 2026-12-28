@@ -1128,3 +1128,104 @@ Checkpoint: 2026-12-28 03:21:26 +08:00
 Focused acceptance does not establish measured AI accuracy,
 live Dataset round-trip qualification or final system acceptance.
 No additional regression, deployment or APK rebuild was performed.
+
+### Milestone 06 live eligibility - 28 December 2026
+
+Milestone 06 remains at the controlled live gate. Read-only Owner, workspace and quota readback was qualified for both cases. Keep the accepted Android build and current configuration locked. Require current Android Owner continuity and separate explicit approval for SM01 and, after settlement and authoritative coverage, BA01. Hold Milestone 07 and Milestone 09.
+
+### Smart Menu result delivery repair
+
+Smart Menu may make one status-only check of the original ticket after an uncertain generation delivery error. The check must omit resumeIssued and use the current Owner episode and existing validation. Preserve explicit recovery, matching rules, prompts, quota and authority. The live baseline still requires separate approval and fresh evidence.
+
+The locally qualified candidate is published to Downloads. Physical acceptance remains pending. The prior accepted APK remains backed up and verified.
+
+## Smart Menu Single-Action Simplification
+
+- MODIFY: Use Find Match / Cari Padanan for both Smart Menu action states.
+- REMOVE: User-facing Recover Ingredients terminology.
+- REPLACE: Expired-request guidance with the same Find Match action.
+- MERGE: Visible generation and recovery labels only.
+- KEEP: Existing pending-ticket recovery and secure result validation.
+- LOCK: Save Menu validation, authorization, quota enforcement and unrelated UI/UX.
+
+- R2 APK build and technical verification passed. The Owner approved all eight initial R2 physical checks. Keep controlled Part 06 and final smartphone and tablet release acceptance open.
+
+KEEP Smart Menu production source, prompt, validator, Save Menu and recovery contracts. Part 05 has local fixture evidence. Part 06 live qualification requires explicit Owner approvals.
+
+SM01 telemetry is READY FOR CONTROLLED OBSERVATION. Historical ticket joins are verified across earlier Worker versions. Require current Android Owner and pinned-draft continuity, fresh counters and separate generation approval. Keep the registered Chicken Toast untouched.
+
+Milestone 06 remains open. The Owner approved one generation-only SM01 tap and the instruction was issued. Confirm whether it occurred before giving another instruction. Reuse any still-unused approval after a fresh transient gate. Observe an uncertain original ticket by status only. BA01 requires authoritative historical receipts, original menu identity reconciliation, prior settlement and separate approval. The Owner approved consolidating routine APK builds and physical acceptance at Milestone 11. Routine acceptance is deferred. Final smartphone and tablet acceptance remains mandatory. Continue independent Codex Light qualification against the frozen baseline. M07A retains the existing production forecast selector. Milestone 06 remains PARTIAL and Milestone 07 is neither globally complete nor released. BA01 live remains deferred until authoritative sales coverage is established. Defer separate Save Menu persistence qualification to Final System Qualification.
+
+Milestone 06 Final Baseline Evaluation Closure is current. Preserve completed M07A and KEEP and LOCK production forecast selection. Hold all remaining Milestone 07 work. The single SM01 authorization stays limited to the original action. Confirm its Android disposition before any further instruction. Keep BA01 live deferred, independent review open, separate Save Menu persistence at Final System Qualification, and routine build and physical acceptance at Milestone 11.
+
+The Owner confirmed the SM01 Find Match tap and reported an Android recovery instruction. The single-tap authorization is consumed. Keep the draft open and hold recovery until the original ticket and dispatch safety are verified.
+
+Owner-authorized Smart Menu corrective refinement is locally qualified. Keep Find Match and Cari Padanan as the single actions and reconcile the original ticket internally. Preserve existing status authorization and never allow automatic issued-ticket continuation. Keep original SM01 unresolved and its approval consumed. Milestone 06 remains PARTIAL and Milestone 07 on hold.
+
+Milestone 06 closure preparation keeps the original SM01 action consumed. Require new identifying evidence before further live readback. A distinct post-repair evaluation requires an explicit targeted APK exception and separate approval for one generation. Keep all remaining Milestone 07 work on hold.
+
+The Owner approved and this batch used one evaluation-only APK exception for SM01-R1. Preserve accepted R2, frozen M06 and completed M07A. Keep installation and physical preflight pending, with any live generation subject to a fresh gate and separate explicit approval. The original SM01 approval remains consumed.
+
+For scoped VELORA repairs, start from the observed path and existing fixture, reproduce the failure, apply the smallest verified source change, run affected tests and analysis, then update the six mandatory documents together. Reuse qualified evidence. Keep routine builds and final physical acceptance at Milestone 11 and preserve existing approval gates.
+
+For an isolated Android release copy, prepare Flutter native plugin metadata offline with the enforced lockfile before running the existing Gradle wrapper. Require the generated registrant and startup plugin evidence in the APK. Preserve R2, the failed evaluation artifact, and the latest qualified source.
+
+Owner approved Build 46 initial Android acceptance at 7/7. SM01-R1 remains blocked for dispatch until fresh Worker compatibility and separate single-action approval are established. The original SM01 approval remains consumed.
+
+Build 46 direct Find Match delivery is Owner-reported. Keep SM01-R1 unqualified until its receipt and workspace are correlated. Preserve the canonical matcher and do not repeat generation for this observation.
+
+### Insights UI/UX refinement R3 - 2026-12-28 13:43:47
+
+- MODIFY: Existing monthly revenue chart presentation.
+- REPLACE: Revenue bars with a line chart and selectable points using the existing custom painter.
+- Reason: Improve readability of recorded monthly sales trends without introducing new dependencies.
+- KEEP: Actual revenue values, date gaps, zero and negative revenue, date selection, responsive layout and existing theme.
+- REMOVE: Inventory Movements from the main Insights Sales presentation only.
+- Reason: Reduce repeated information and visual clutter in the main Sales page.
+- KEEP: Both existing secondary movement presentation references, inventory records, stock history and backend aggregation.
+- MODIFY: English/Malay insufficient-data forecast guidance now explains the 14-day sales requirement and seven-day demand estimate.
+- KEEP: Existing forecast message prefixes and widget test assertions.
+- LOCK: Forecast algorithms, eligibility rules, sales calculations, Business AI, Dashboard, Inventory, Smart Menu, authorization and workspace isolation.
+- ADD/CANCEL/MERGE: None.
+- Affected source: lib/screens/suggestions/business_insights_page.dart
+- Verification: Scoped static analysis and existing Insights regression suite passed.
+- Previous attempt: 68 passed and 6 failed because the revised forecast wording removed text expected by existing widget tests. Scoped rollback verified 7/7.
+- Resolution: Preserve existing bilingual insufficient-data prefixes while improving the explanatory text. No test assertions weakened or removed.
+- Risk: Android visual acceptance and actual secondary movement access remain pending.
+- Build 46 retained. No APK rebuild, live generation, Firebase mutation or backend deployment.
+- Milestone 06 remains ACTIVE and PARTIAL. Existing frozen evaluation evidence and outstanding live qualification requirements remain unchanged.
+- GitHub synchronization pending authorization.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-UI-20261228-134021
+
+### Business AI single-action refinement - 2026-12-28 13:48:29
+
+- MODIFY: Business AI recommendation interaction.
+- REMOVE: Separate Check original result button.
+- MERGE: Generation and original-ticket recovery into the existing primary action.
+- ADD: One bounded status-only check when the initial generation returns pending.
+- KEEP: Existing promotion journal, ticket identity, result validation, workspace isolation, Owner authorization, duplicate request protection and quota rules.
+- KEEP: No automatic retry of quota-rejected generation.
+- KEEP: Existing service, REST endpoints, Groq configuration, Firebase and backend architecture.
+- MODIFY: Existing widget test interaction contract for single-action delivery.
+- KEEP: Provider action sequence, malformed-result, quota, stale-response and authority assertions.
+- Test limitation: Replacement-workspace UI test confirms no automatic dispatch or stale result display; explicit empty-journal recovery interaction is no longer exposed by the UI.
+- Affected files: lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart
+- Verification: Scoped analysis and existing Insights regression suite passed.
+- LOCK: Insights R3 line chart, Forecast algorithms, Sales, Inventory, Dashboard, Smart Menu and unrelated functionality.
+- Milestone 06 remains ACTIVE and PARTIAL.
+- Pending: Android acceptance, live AI qualification and independent review.
+- No APK rebuild, live provider call, Firebase mutation, deployment, commit or push.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Business-AI-Single-Action-20261228-134806-877
+
+## M06 Consolidated Checkpoint - 2026-12-28 14:21 MYT
+
+- KEEP the existing 12-milestone Master Plan.
+- M06 remains CURRENT / PARTIAL.
+- Separate functional acceptance from formal AI evaluation.
+- Preserve original criteria, frozen evidence and pending live requirements.
+- Use Inspect, Implement, Verify, Document, Next.
+- Avoid repeated audits, tests and routine APK rebuilds.
+- Pure PowerShell workflow while Codex tokens are unavailable.
+- FULL LOCK unrelated UI/UX, functionality and security.
+- Do not weaken Save Menu validation without confirmed diagnosis.
+- No production deployment or GitHub push without approval.

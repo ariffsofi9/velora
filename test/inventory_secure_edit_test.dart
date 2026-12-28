@@ -710,6 +710,7 @@ void main() {
 
       expect(mutations, isEmpty);
       expect(find.text('Find Match'), findsOneWidget);
+      expect(find.text('Recover Ingredients'), findsNothing);
 
       expect(find.widgetWithText(TextFormField, 'Quantity'), findsNothing);
 
@@ -722,7 +723,7 @@ void main() {
       await tester.pump();
       await tester.tap(autoFill);
       await tester.pump();
-      final loading = find.widgetWithText(TextButton, 'Getting Ingredients...');
+      final loading = find.widgetWithText(TextButton, 'Finding ingredients...');
       expect(tester.widget<TextButton>(loading).onPressed, isNull);
       await _evidence(tester, 'smart-menu-matching');
       await tester.tap(loading);
@@ -798,6 +799,7 @@ void main() {
       await advance('Malay dark draft');
       final malayAutoFill = find.text('Cari Padanan');
       expect(malayAutoFill, findsOneWidget);
+      expect(find.text('Pulihkan Bahan'), findsNothing);
       expect(
         Theme.of(tester.element(malayAutoFill)).brightness,
         Brightness.dark,
@@ -947,6 +949,16 @@ void main() {
       );
 
       expect(find.text('Updated Soup'), findsOneWidget);
+
+      await tap(
+        find.byKey(const ValueKey('menu-add')),
+        'Editor opened before authority loss',
+      );
+      expect(find.widgetWithText(FilledButton, 'Save Menu'), findsOneWidget);
+      workspace.suspendAuthority();
+      await advance('Editor authority revoked');
+      expect(find.text('Menu unavailable.'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Save Menu'), findsNothing);
 
       expect(mutations, ['create', 'update', 'archive', 'restore']);
 
@@ -1515,6 +1527,9 @@ void main() {
         var receiptVisible = false;
         var interruptRecovery = false;
         Completer<void>? holdImport;
+        final menuRefresh = ValueNotifier(0);
+        addTearDown(menuRefresh.dispose);
+        var menuRemoved = false;
 
         Future<void> advance(String stage) async {
           for (var turn = 0; turn < 12; turn++) {
@@ -1606,7 +1621,7 @@ void main() {
               'schemaVersion': 1,
               'cafeId': workspace.cafeId,
               'menus': [
-                {
+                if (!menuRemoved) {
                   'menuId': 'menu-1',
                   'cafeId': workspace.cafeId,
                   'configuration': 'registered',
@@ -1697,6 +1712,16 @@ void main() {
           expect(source.subscriptions, greaterThan(0));
         }
 
+        Future<void> refreshMenus(String stage) async {
+          final previousReads = modes.length;
+          await tester.runAsync(() async {
+            menuRefresh.value++;
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          });
+          await advance(stage);
+          expect(modes.length, previousReads + 1, reason: stage);
+        }
+
         try {
           final fixtureApp = DefaultAssetBundle(
             bundle: _CatalogTestAssetBundle(),
@@ -1714,6 +1739,7 @@ void main() {
                     repository: repository,
                     menuService: service,
                     menuCoordinator: coordinator,
+                    menuCreated: menuRefresh,
                     datasetImport: DatasetImportCoordinator(
                       service: service,
                       journal: engine,
@@ -2203,6 +2229,14 @@ void main() {
           await tester.tap(find.text('Synthetic Soup'));
           await advance('Menu details opened');
 
+          await refreshMenus('Same-workspace catalog refreshed');
+          malayTablet.value = true;
+          await advance('Open details rebuilt after refresh');
+          expect(find.text('Synthetic Soup'), findsOneWidget);
+          expect(find.text('Menu tidak tersedia.'), findsNothing);
+          malayTablet.value = false;
+          await advance('Details returned to English');
+
           expect(find.text('Check Stock & Prepare'), findsOneWidget);
           expect(
             find.text('Menu costing'),
@@ -2257,7 +2291,15 @@ void main() {
 
             expect(nameField, findsOneWidget);
 
+            await refreshMenus('Same menu refreshed with editor open');
+            await verifyEditor('Edit Menu');
+            menuRemoved = true;
+            await refreshMenus('Menu removal confirmed with editor open');
+            expect(find.text('Menu unavailable.'), findsOneWidget);
+            expect(find.widgetWithText(FilledButton, 'Save Menu'), findsNothing);
             await closeModal();
+            menuRemoved = false;
+            await refreshMenus('Fixture menu restored to catalog');
 
             // Normalize navigation if details remain open.
             if (find.text('Check Stock & Prepare').evaluate().isNotEmpty) {

@@ -228,7 +228,11 @@ class SecureAiHttpsTransport
     }
     state.busy = true;
     var generationDispatched = false;
-    Future<Map<String, dynamic>> request(String action, {String? id}) async {
+    Future<Map<String, dynamic>> request(
+      String action, {
+      String? id,
+      bool allowIssued = false,
+    }) async {
       if (workspace.authorityRevision != revision) throw _error('aborted');
       final raw = await _call(
         '/ai/smart-menu',
@@ -237,8 +241,7 @@ class SecureAiHttpsTransport
           'action': action,
           'menuName': name,
           'ticketId': ?id,
-          if (action == 'status' && pending?.statusOnly != true)
-            'resumeIssued': true,
+          if (action == 'status' && allowIssued) 'resumeIssued': true,
         },
         session,
         onDispatch: () {
@@ -252,6 +255,51 @@ class SecureAiHttpsTransport
         throw const FormatException();
       }
       return raw;
+    }
+
+    Future<Map<String, dynamic>?> observeCompleted(String id) async {
+      try {
+        final observed = await request('status', id: id);
+        return observed['status'] == 'completed' ? observed : null;
+      } on SecureAiHttpsException {
+        return null;
+      } on FormatException {
+        return null;
+      }
+    }
+
+    Future<Map<String, dynamic>> generate(String id) async {
+      try {
+        final response = await request('generate', id: id);
+        if (response.length == 4 && response['status'] == 'pending') {
+          return await observeCompleted(id) ?? response;
+        }
+        return response;
+      } on SecureAiHttpsException catch (failure) {
+        if (!generationDispatched) rethrow;
+        if (failure.code == 'unauthenticated') {
+          state.pendingMenu = (
+            id: id,
+            name: name,
+            session: session,
+            statusOnly: true,
+          );
+          final recovered = await observeCompleted(id);
+          if (recovered != null) return recovered;
+          throw _error(failure.code, unknown: true);
+        }
+        if (failure.outcomeUnknown &&
+            const {
+              'unavailable',
+              'deadline-exceeded',
+              'data-loss',
+              'provider-timeout',
+            }.contains(failure.code)) {
+          final recovered = await observeCompleted(id);
+          if (recovered != null) return recovered;
+        }
+        rethrow;
+      }
     }
 
     try {
@@ -271,16 +319,20 @@ class SecureAiHttpsTransport
           session: session,
           statusOnly: false,
         );
-        raw = await request('generate', id: id);
+        raw = await generate(id);
       } else {
         // A fresh, authenticated status read can follow a temporary authority
         // suspension in the same session. The in-flight response stays fenced.
-        raw = await request('status', id: pending.id);
+        raw = await request(
+          'status',
+          id: pending.id,
+          allowIssued: !pending.statusOnly,
+        );
         if (!pending.statusOnly &&
             raw.length == 4 &&
             raw['status'] == 'issued') {
           // Admission atomically grants dispatch to at most one caller.
-          raw = await request('generate', id: pending.id);
+          raw = await generate(pending.id);
         }
       }
       if (raw.length == 4 && raw['status'] == 'pending') {
@@ -372,18 +424,6 @@ class SecureAiHttpsTransport
             ),
       );
     } on SecureAiHttpsException catch (error) {
-      if (generationDispatched && error.code == 'unauthenticated') {
-        final ticket = state.pendingMenu;
-        if (ticket != null) {
-          state.pendingMenu = (
-            id: ticket.id,
-            name: ticket.name,
-            session: ticket.session,
-            statusOnly: true,
-          );
-        }
-        throw _error(error.code, unknown: true);
-      }
       if (generationDispatched &&
           !error.outcomeUnknown &&
           error.code != 'already-exists' &&

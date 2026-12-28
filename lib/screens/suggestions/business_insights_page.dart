@@ -449,13 +449,23 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       _recommendationResult = null;
     });
     try {
-      final response = await coordinator.businessRecommendation(
+      var response = await coordinator.businessRecommendation(
         recover: recover,
         requirePage: () {
           if (!current()) throw const BusinessInsightsFailure('session');
         },
       );
       if (!current()) return;
+
+      if (!recover && response['status'] == 'pending') {
+        response = await coordinator.businessRecommendation(
+          recover: true,
+          requirePage: () {
+            if (!current()) throw const BusinessInsightsFailure('session');
+          },
+        );
+        if (!current()) return;
+      }
       setState(() {
         _recommendationStatus = response['status'] as String;
         final result = response['result'];
@@ -542,8 +552,8 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       if (status != null && status != 'completed')
         Text(switch (status) {
           'pending' => _label(
-            'Outcome pending. Check the original result.',
-            'Hasil belum pasti. Semak keputusan asal.',
+            'Outcome pending. Tap Generate recommendation to check again.',
+            'Hasil belum pasti. Tekan Jana cadangan untuk semak semula.',
           ),
           'insufficient-data' => _label(
             'Insufficient qualified evidence.',
@@ -558,8 +568,8 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             'Tiada cadangan yang boleh dipulihkan.',
           ),
           _ => _label(
-            'Recommendation unavailable. Check the original result if a request was sent.',
-            'Cadangan tidak tersedia. Semak keputusan asal jika permintaan telah dihantar.',
+            'Recommendation unavailable. Tap Generate recommendation to continue.',
+            'Cadangan tidak tersedia. Tekan Jana cadangan untuk meneruskan.',
           ),
         }),
       if (result != null) ...[
@@ -594,18 +604,10 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         spacing: 8,
         children: [
           FilledButton(
-            onPressed: _recommendationBusy || status == 'pending'
-                ? null
-                : () => _requestRecommendation(recover: false),
-            child: Text(_label('Generate recommendation', 'Jana cadangan')),
-          ),
-          TextButton(
             onPressed: _recommendationBusy
                 ? null
-                : () => _requestRecommendation(recover: true),
-            child: Text(
-              _label('Check original result', 'Semak keputusan asal'),
-            ),
+                : () => _requestRecommendation(recover: status == 'pending'),
+            child: Text(_label('Generate recommendation', 'Jana cadangan')),
           ),
         ],
       ),
@@ -1119,8 +1121,8 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     if (forecasts.isEmpty) {
       return _notice(
         _label(
-          'Insufficient recent sales data. At least 14 recorded sales days per menu are required.',
-          'Data jualan terkini tidak mencukupi. Sekurang-kurangnya 14 hari jualan direkodkan diperlukan bagi setiap menu.',
+          'Insufficient recent sales data. Record sales on at least 14 days for each menu to estimate demand for the next 7 days.',
+          'Data jualan terkini tidak mencukupi. Rekod jualan sekurang-kurangnya 14 hari bagi setiap menu untuk menganggarkan permintaan 7 hari akan datang.',
         ),
       );
     }
@@ -1526,7 +1528,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                     if (widget.mainDestination) ...[
                                       if (_selectedSection == 0) ...[
                                         ..._salesSections(data),
-                                        _inventorySection(data),
                                       ] else if (_selectedSection == 1)
                                         _section(
                                           _label(
@@ -2336,8 +2337,8 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
             const SizedBox(height: 8),
             Text(
               widget.ms
-                  ? 'Tekan bar untuk melihat hasil jualan.'
-                  : 'Tap a bar to view recorded revenue.',
+                  ? 'Tekan titik untuk melihat hasil jualan.'
+                  : 'Tap a point to view recorded revenue.',
               style: style,
             ),
             Text(
@@ -2389,33 +2390,45 @@ class _BusinessRevenuePainter extends CustomPainter {
       canvas.drawLine(Offset(0, position), Offset(size.width, position), grid);
     }
 
-    final baseline = y(0);
     final slot = size.width / values.length;
+    final line = Paint()
+      ..color = barColor
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+
+    final point = Paint()..color = barColor;
+    Offset? previous;
 
     for (var i = 0; i < values.length; i++) {
       final value = values[i];
-      if (value == null) continue;
 
-      final end = y(value.toDouble());
-      final top = end < baseline ? end : baseline;
-      final bottom = end > baseline ? end : baseline;
-      final left = slot * i + slot * 0.2;
-      final right = slot * i + slot * 0.8;
-
-      final paint = Paint()
-        ..color = selected == null || selected == i
-            ? barColor
-            : barColor.withAlpha(115);
-
-      if (value == 0) {
-        canvas.drawLine(
-          Offset(left, baseline),
-          Offset(right, baseline),
-          paint..strokeWidth = 2,
-        );
-      } else {
-        canvas.drawRect(Rect.fromLTRB(left, top, right, bottom), paint);
+      if (value == null) {
+        previous = null;
+        continue;
       }
+
+      final current = Offset(slot * (i + 0.5), y(value.toDouble()));
+
+      if (previous != null) {
+        canvas.drawLine(previous, current, line);
+      }
+
+      canvas.drawCircle(current, selected == i ? 4.0 : 2.5, point);
+
+      if (selected == i) {
+        canvas.drawCircle(
+          current,
+          6,
+          Paint()
+            ..color = barColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
+
+      previous = current;
     }
   }
 

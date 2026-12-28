@@ -1204,3 +1204,125 @@ Checkpoint: 2026-12-28 03:21:26 +08:00
 Focused acceptance does not establish measured AI accuracy,
 live Dataset round-trip qualification or final system acceptance.
 No additional regression, deployment or APK rebuild was performed.
+
+### Milestone 06 live eligibility - 28 December 2026
+
+Continue Milestone 06 at the SM01 Android Owner and single-dispatch gates. BA01 requires authoritative receipt-backed reporting coverage and a separate approval after SM01 settlement. Freeze both outcomes and scores before Milestone 07. Keep Milestone 09 on hold.
+
+### Smart Menu result delivery repair
+
+Complete physical acceptance of the scoped Smart Menu delivery candidate before resuming the separately authorized Milestone 06 live baseline. Milestone 07 remains gated on valid baseline evidence. Milestone 09 remains on hold.
+
+## Smart Menu Single-Action Simplification
+
+Current checkpoint: Smart Menu single-action R2 APK technically qualified.
+
+Remaining sequence:
+1. Physical Android acceptance.
+2. Ingredient matching accuracy qualification.
+3. Smart Menu save and controlled live qualification.
+4. GitHub and documentation synchronization.
+5. Milestone 06 - AI Baseline Evaluation.
+6. Milestone 07 - AI Optimization and Comparative Evaluation.
+7. Milestone 09 - Full Image Catalog Replacement (on hold).
+8. Milestone 10 - Final System Qualification and Cleanup.
+9. Milestone 11 - Final APK and Physical Acceptance.
+10. Milestone 12 - Final FYP Handover.
+
+Earlier separate recovery-label plans are superseded. Unrelated approved milestones remain unchanged.
+
+R2 APK build and technical verification are complete. The Owner approved all eight initial R2 physical checks. Final smartphone and tablet release acceptance remains a separate milestone. Ingredient matching, quantity accuracy, live Save Menu and quota qualification follow. AI Baseline Evaluation and Optimization remain upcoming.
+
+Next, verify the current Android Owner session and English Chicken Toast draft, clear the telemetry gate and obtain separate approval for one controlled generation. Save Menu has its own approval gate. Confirm exact stored recipe requirements, receipt and quota deltas, and unchanged stock before broader AI evaluation.
+
+Milestone 06 remains open. Complete a separately approved generation-only SM01 observation after Android continuity and fresh read-only gates. Hold Milestone 07 until the mandatory baseline evidence is complete. Any persistence qualification needs a separately approved case that preserves the registered Chicken Toast and pinned dataset.
+
+Milestone 06 awaits the outcome of the single approved SM01 Android action following Owner continuity confirmation and a fresh backend pass. Settle the generation-only case before preparing a separate persistence qualification. Milestone 07 remains on hold pending mandatory baseline evidence.
+
+## Milestone 06 consolidated baseline
+
+The Owner approved consolidating routine APK builds and routine physical acceptance at Milestone 11. Final smartphone and tablet acceptance remains mandatory. Keep all twelve milestones, accepted R2, local verification and essential live AI evaluation. Milestone 06 remains PARTIAL. M07A independent qualification is complete with KEEP production forecast selection. Milestone 07 is neither globally complete nor released. Defer BA01 live until authoritative sales coverage is established and separate Save Menu persistence qualification until Final System Qualification.
+
+The Owner directed completion of Milestone 06 before any further Milestone 07 work. Completed M07A and the KEEP forecast decision are preserved. Keep all twelve milestones. Reserve routine builds and physical acceptance for Milestone 11 with final smartphone and tablet acceptance mandatory. Separate Save Menu persistence qualification remains deferred to Final System Qualification.
+
+Milestone 06 remains PARTIAL at original-ticket reconciliation after the reported SM01 tap. The existing generation approval has been consumed. Milestone 07 remains on hold.
+
+The authorized Smart Menu corrective refinement is locally verified outside the frozen baseline. Preserve Milestone 06 PARTIAL, independent review, BA01 coverage and Milestone 07 hold. Routine APK builds and physical acceptance remain deferred to Milestone 11. Separate Save Menu persistence qualification remains deferred to Final System Qualification.
+
+Preserve all twelve milestones. Milestone 06 remains PARTIAL and Milestone 07 remains on hold. Routine APK builds and physical acceptance stay at Milestone 11. Any earlier evaluation-only APK requires an explicit scoped Owner exception and does not alter final smartphone and tablet acceptance.
+
+The approved SM01-R1 evaluation APK exception is built and technically verified. Routine rebuild and final phone/tablet acceptance stay at Milestone 11. Preserve all twelve milestones, Milestone 06 PARTIAL, Milestone 07 ON HOLD and M07A KEEP and LOCK.
+
+The scoped Inventory Menu refresh repair is locally verified. Keep the simplified workflow of reproduction, targeted qualification and one documentation sync. Preserve the 12 milestones, Milestone 06 PARTIAL, Milestone 07 ON HOLD and M07A KEEP and LOCK. Routine APK builds and final smartphone/tablet acceptance stay at Milestone 11.
+
+Milestone 06 remains ACTIVE and PARTIAL. All later milestones stay ON HOLD. Replacement evaluation packaging uses the existing PowerShell and Gradle wrapper workflow, followed by startup preflight. Preserve the twelve milestones, accepted R2 and completed M07A.
+
+Milestone 06 remains ACTIVE and PARTIAL. Milestones 07 through 12 remain on hold. Build 46 initial Android acceptance is complete. SM01-R1 still requires current Worker verification and separate live approval. Final device acceptance remains at Milestone 11.
+
+Milestone 06 is ACTIVE and PARTIAL. Treat the Build 46 delivery report as pending live correlation. Hold later milestones and preserve all twelve Master Plan milestones.
+
+### Insights UI/UX refinement R3 - 2026-12-28 13:43:47
+
+- MODIFY: Existing monthly revenue chart presentation.
+- REPLACE: Revenue bars with a line chart and selectable points using the existing custom painter.
+- Reason: Improve readability of recorded monthly sales trends without introducing new dependencies.
+- KEEP: Actual revenue values, date gaps, zero and negative revenue, date selection, responsive layout and existing theme.
+- REMOVE: Inventory Movements from the main Insights Sales presentation only.
+- Reason: Reduce repeated information and visual clutter in the main Sales page.
+- KEEP: Both existing secondary movement presentation references, inventory records, stock history and backend aggregation.
+- MODIFY: English/Malay insufficient-data forecast guidance now explains the 14-day sales requirement and seven-day demand estimate.
+- KEEP: Existing forecast message prefixes and widget test assertions.
+- LOCK: Forecast algorithms, eligibility rules, sales calculations, Business AI, Dashboard, Inventory, Smart Menu, authorization and workspace isolation.
+- ADD/CANCEL/MERGE: None.
+- Affected source: lib/screens/suggestions/business_insights_page.dart
+- Verification: Scoped static analysis and existing Insights regression suite passed.
+- Previous attempt: 68 passed and 6 failed because the revised forecast wording removed text expected by existing widget tests. Scoped rollback verified 7/7.
+- Resolution: Preserve existing bilingual insufficient-data prefixes while improving the explanatory text. No test assertions weakened or removed.
+- Risk: Android visual acceptance and actual secondary movement access remain pending.
+- Build 46 retained. No APK rebuild, live generation, Firebase mutation or backend deployment.
+- Milestone 06 remains ACTIVE and PARTIAL. Existing frozen evaluation evidence and outstanding live qualification requirements remain unchanged.
+- GitHub synchronization pending authorization.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-UI-20261228-134021
+
+### Business AI single-action refinement - 2026-12-28 13:48:29
+
+- MODIFY: Business AI recommendation interaction.
+- REMOVE: Separate Check original result button.
+- MERGE: Generation and original-ticket recovery into the existing primary action.
+- ADD: One bounded status-only check when the initial generation returns pending.
+- KEEP: Existing promotion journal, ticket identity, result validation, workspace isolation, Owner authorization, duplicate request protection and quota rules.
+- KEEP: No automatic retry of quota-rejected generation.
+- KEEP: Existing service, REST endpoints, Groq configuration, Firebase and backend architecture.
+- MODIFY: Existing widget test interaction contract for single-action delivery.
+- KEEP: Provider action sequence, malformed-result, quota, stale-response and authority assertions.
+- Test limitation: Replacement-workspace UI test confirms no automatic dispatch or stale result display; explicit empty-journal recovery interaction is no longer exposed by the UI.
+- Affected files: lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart
+- Verification: Scoped analysis and existing Insights regression suite passed.
+- LOCK: Insights R3 line chart, Forecast algorithms, Sales, Inventory, Dashboard, Smart Menu and unrelated functionality.
+- Milestone 06 remains ACTIVE and PARTIAL.
+- Pending: Android acceptance, live AI qualification and independent review.
+- No APK rebuild, live provider call, Firebase mutation, deployment, commit or push.
+- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Business-AI-Single-Action-20261228-134806-877
+
+## M06 Consolidated Checkpoint - 2026-12-28 14:21 MYT
+
+- KEEP 01-05: completed and locked.
+- KEEP 08: Unified Dataset Development and Deployment completed.
+- KEEP Insights Packaging Repair: approved and locked.
+- CURRENT 06: AI Baseline Evaluation, PARTIAL.
+  Completed: offline qualification, dataset preparation,
+  ground truth, forecast metrics, reviewer pack preparation
+  and Smart Menu functional acceptance.
+  Pending: exact-case evidence, independent scoring,
+  formal live evaluation, final evidence freeze and synchronization.
+- 07: AI Optimization and Comparative Evaluation, PARTIAL.
+  M07A forecast selection verified and locked.
+  Remaining scope on hold.
+- 09: Full Image Catalog Replacement, ON HOLD.
+- 10: Final System Qualification and Cleanup.
+  Retain unresolved Save Menu defect for diagnosis and repair.
+- 11: Final APK and smartphone/tablet physical acceptance.
+- 12: Final FYP Handover.
+
+No new milestones. No renumbering. No pending evaluation
+requirement is cancelled by this checkpoint.
