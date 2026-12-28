@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:velora/logic/ai_reset_helper.dart';
 import 'package:velora/logic/groq_service.dart';
 import 'package:velora/logic/suggestion_helper.dart';
 import 'package:velora/models/inventory_item.dart';
@@ -78,17 +77,6 @@ void main() {
     expect(RecipeParser.ingredients(recipes.last['content']!), ['Bread']);
     expect(RecipeParser.why(recipes.last['content']!), 'Use bread.');
   });
-
-  test(
-    'Application counter reset matches local midnight, including year end',
-    () {
-      final info = AiResetHelper.getResetInfo(
-        now: DateTime(2026, 12, 31, 23, 30),
-      );
-      expect(info['countdown'], '0h 30m');
-      expect(info['timeText'], contains('00:00 local time'));
-    },
-  );
 
   test('Local restock logic remains available without an AI provider', () {
     final item = InventoryItem(

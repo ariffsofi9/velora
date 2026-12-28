@@ -1200,3 +1200,9 @@ Build 46 displayed Chicken Toast ingredients directly per the Owner. The display
   are locally verified but are not included in Build 46.
 - Final release and consolidated smartphone/tablet acceptance
   remain pending.
+
+Inventory/Menu now retains its navigation through a same-workspace authority pause. Menu data clears while online authority is unavailable and reloads when it returns. The locally verified repair awaits physical Android confirmation. Build 46 remains the accepted prior artifact.
+
+The latest local stability repair remains qualified and Build 46 remains preserved. M10 removed an unused local-midnight quota helper. The account and workspace reset is in planning only. The accepted APK and frozen FYP evidence remain separate from eventual reset execution.
+
+M10 verified source and documentation are approved for GitHub synchronization. The proposed account and workspace reset is blocked pending writer freeze, ownership review and restoration qualification. Build 46 remains the retained physical artifact.

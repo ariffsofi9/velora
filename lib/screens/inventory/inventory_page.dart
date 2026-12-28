@@ -717,7 +717,7 @@ class _InventoryPageState extends State<InventoryPage> {
 
         if (widget.stockAction != null ||
             service == null ||
-            !widget.workspaceSession.isActive ||
+            !widget.workspaceSession.canReadCached ||
             !identical(service.workspace, widget.workspaceSession)) {
           return _buildContent(context, constraints.maxWidth);
         }
@@ -1475,7 +1475,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   }
 
   void _tabChanged() {
-    if (_started || widget.controller.index != 1) return;
+    if (_started ||
+        widget.controller.index != 1 ||
+        !widget.service.workspace.isActive) {
+      return;
+    }
     _started = true;
     unawaited(_load(reset: true));
   }
@@ -1490,6 +1494,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     final revision = widget.service.workspace.authorityRevision;
 
     if (revision == _revision && widget.service.workspace.isActive) {
+      _tabChanged();
       return;
     }
 
@@ -1499,6 +1504,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     if (!mounted) return;
 
     setState(() {
+      _started = false;
       _inactive = false;
       _menus.clear();
       _search.clear();
@@ -2805,7 +2811,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (_loading || _busy) const LinearProgressIndicator(),
-                    if (_failed) ...[
+                    if (!widget.service.workspace.isActive)
+                      Text(
+                        _text(
+                          'Verified online workspace required.',
+                          'Ruang kerja dalam talian yang disahkan diperlukan.',
+                        ),
+                      )
+                    else if (_failed) ...[
                       Text(
                         _text(
                           'Unable to load menus.',

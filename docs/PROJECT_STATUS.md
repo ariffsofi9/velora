@@ -1224,3 +1224,9 @@ D6A0AA243FD089ED849DD838C5D9D9BD80143DB92263AD99C643CF775B179C36
 
 No new source implementation, backend deployment, Firebase
 cleanup or APK rebuild in this documentation batch.
+
+Confirmed source defects: Inventory switched to its standalone branch during authority suspension, and Home could omit the shared service if initialized during temporary unavailability. Scoped tests reproduced Menu tab disappearance before repair and verified recovery and authority fences after repair. No Save Menu defect reproduced. Build 46 Home and Inventory files match the pre-repair snapshot, while current Insights source differs. The physical trigger for the reported Android incidents remains unverified. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-M06-Stability-20261228-145917-043.
+
+M10 is CURRENT and open. Removed lib/logic/ai_reset_helper.dart and its obsolete assertion in test/groq_migration_test.dart. Five affected tests and scoped analysis passed. Latest stability repair remains locally verified with ten targeted checks. Read-only inventory found five Auth identities and four workspaces, with orphan references and one admitted ticket with expired lease. No reset executed. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-M10-20261228-150944-411.
+
+M10 read-only reset preparation captured five Auth accounts and 883 Firestore documents in four workspaces. Ownership basis supports 872 provisional candidates and 11 remain on review hold. DPAPI encrypted snapshots and manifest passed a local decrypt-and-compare check. No restoration drill or writer freeze occurred. The admitted AI ticket has an expired lease and no committed result in the captured receipt. Dispatch and device-local recovery remain unverified. Reset remains blocked.

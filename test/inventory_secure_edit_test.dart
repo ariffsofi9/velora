@@ -1836,19 +1836,30 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.text('Archived Menus'), findsOneWidget);
             workspace.suspendAuthority();
+            await tester.pump();
+            expect(find.widgetWithText(Tab, 'Menu'), findsOneWidget);
+            expect(
+              find.text('Verified online workspace required.'),
+              findsOneWidget,
+            );
+            expect(find.text('Synthetic Soup'), findsNothing);
             await tester.tap(
               find.widgetWithText(
                 CheckedPopupMenuItem<String>,
                 'Archived Menus',
               ),
             );
-            workspace.resumeAuthority();
+            await tester.runAsync(() async {
+              workspace.resumeAuthority();
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+            });
             await tester.pumpAndSettle();
             expect(find.text('Archived Menus'), findsNothing);
-            expect(routes.length, initialRequests);
             expect(engine.commits, initialCommits);
-            await tester.tap(find.text('Retry'));
             await advance('Catalog reloaded after authority checks');
+            expect(routes.length, greaterThan(initialRequests));
+            expect(modes, everyElement('active'));
+            expect(find.text('Synthetic Soup'), findsOneWidget);
 
             await tester.tap(options);
             await advance('Owner dataset download option');

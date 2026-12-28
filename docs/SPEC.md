@@ -1334,3 +1334,9 @@ SM01-R1 matching qualification requires the original receipt, verified workspace
   requirements remain mandatory.
 - No new functional requirements or cancelled features
   introduced by this checkpoint.
+
+Keep same-workspace navigation during a transient authorization pause while withholding protected live Menu and Insights data and preventing mutations. Genuine workspace or account replacement and membership loss retain their existing authority fences. Keep Save Menu validation. Supplementary SM03 fixtures scored three abstentions for collision, absence and incompatible unit. SM04 fixture matched 150 ml to 0.15 L and withheld the pieces mismatch. Original SM03 and SM04 stay BLOCKED pending exact case evidence.
+
+Reset approval requires exact-ID inventory, an ownership and orphan review, verified restorable backups, a restoration drill, pending-operation reconciliation and separate execution authorization. Preserve required historical recipe readers and all frozen evaluation. Original SM03 and SM04 remain blocked with supplementary evidence preserved. BA01 coverage and independent review remain mandatory. Save Menu remains pending physical qualification.
+
+For a full account and workspace reset, require encrypted recoverable Auth and typed Firestore backups, verified isolated restoration, effective writer freeze, a fresh exact-ID manifest, explicit ownership review and pending operation reconciliation. Preserve original SM01 and SM01-R1 evidence, BA01 historical coverage, original SM03/SM04 requirements, independent review and frozen forecasts.

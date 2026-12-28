@@ -319,8 +319,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_businessInsightsEnabled &&
         restOrigin &&
         project == HttpsWorkspaceInventory.realProject &&
-        workspace.isActive &&
-        currentSession() != null) {
+        workspace.canReadCached) {
       WorkspaceSession? currentBusinessWorkspace() {
         if (_realInventoryRevision != session.revision ||
             !identical(widget.workspaceSession, workspace) ||

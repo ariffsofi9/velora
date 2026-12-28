@@ -1326,3 +1326,9 @@ Milestone 06 is ACTIVE and PARTIAL. Treat the Build 46 delivery report as pendin
 
 No new milestones. No renumbering. No pending evaluation
 requirement is cancelled by this checkpoint.
+
+Historical stability checkpoint: Milestone 06 was CURRENT and PARTIAL. Build 46, frozen evaluation evidence and completed M07A KEEP and LOCK remain preserved.
+
+Master Plan checkpoint: M01–M05 COMPLETED and LOCKED, M06 PARTIAL and FROZEN, M07 PARTIAL and FROZEN with M07A completed and locked, M08 COMPLETED, M09 HOLD, and M10 CURRENT for System Stabilization and Final Cleanup. M11 covers the final APK, phone/tablet acceptance and remaining mandatory live evaluation. M12 covers final evaluation closure and FYP handover. Preserve all twelve milestones.
+
+M10 remains current. Preserve the 12 milestones, M06 and M07 PARTIAL and FROZEN, original evaluation and independent review gaps, accepted APKs, and final APK and physical qualification at Milestone 11. No destructive reset approval is active.

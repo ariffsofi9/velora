@@ -1336,3 +1336,9 @@ The current Smart Menu matcher normalizes exact ingredient names and reviewed al
 - Legacy Gemini and DeepSeek secret bindings were observed.
   Binding presence does not establish active provider usage.
   Cleanup remains subject to approval and dependency verification.
+
+Home now constructs the compatible Business Insights service for an attached cache-readable workspace, independent of transient online authority. Requests still require the exact current workspace, verified Firebase user, matching session and active authority. Inventory keeps the tab shell during Limited Offline Mode, clears protected menu rows and fences outstanding requests on suspension, and reloads the selected Menu tab after revalidation. The Insights page retains its existing authority listener and reload path.
+
+Server quota resetAt is authoritative. Removed lib/logic/ai_reset_helper.dart, which only had a self-test and reflected a retired local-calendar quota. Keep historical provider labels in recipe/history parsers, the inert legacy recipe service tested for fail-closed compatibility, standalone inventory compatibility, and Groq-only production dispatch. The reset plan includes nested records, account and workspace references, avatars and local recovery dependencies.
+
+The reset inventory includes typed Firestore paths and descendants, UID-keyed profiles and avatars, canonical memberships, invitation references, stock and sales ledgers, dataset rows, AI tickets/receipts and usage. Account-specific preferences and SQLite journals are handled only after settlement or verified preservation. Preserve Firestore Rules, indexes, infrastructure, bundled catalogs and providers.

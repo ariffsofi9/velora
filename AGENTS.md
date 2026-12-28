@@ -1229,3 +1229,9 @@ Build 46 direct Find Match delivery is Owner-reported. Keep SM01-R1 unqualified 
 - FULL LOCK unrelated UI/UX, functionality and security.
 - Do not weaken Save Menu validation without confirmed diagnosis.
 - No production deployment or GitHub push without approval.
+
+During temporary workspace authority suspension, keep the scoped Inventory/Menu navigation for the same cache-readable workspace and require active authority for online actions. Preserve intentional legacy and injected-stock compatibility paths. Continue targeted verification for Milestone 06.
+
+M10 System Stabilization and Final Cleanup is current. M01 through M05 are completed and locked. M06 and M07 are partial and frozen, with completed M07A locked. M08 is completed and M09 is on hold. Preserve mandatory live and independent evaluation. Full account/workspace reset requires a verified restoration drill and separate destructive approval.
+
+M10 reset preparation captured a provisional encrypted exact-ID manifest. Permanent deletion remains unauthorized. Require effective writer freeze, unresolved-operation evidence, a fresh manifest and an isolated restoration drill before requesting destructive approval.
