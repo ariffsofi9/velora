@@ -1235,3 +1235,11 @@ During temporary workspace authority suspension, keep the scoped Inventory/Menu 
 M10 System Stabilization and Final Cleanup is current. M01 through M05 are completed and locked. M06 and M07 are partial and frozen, with completed M07A locked. M08 is completed and M09 is on hold. Preserve mandatory live and independent evaluation. Full account/workspace reset requires a verified restoration drill and separate destructive approval.
 
 M10 reset preparation captured a provisional encrypted exact-ID manifest. Permanent deletion remains unauthorized. Require effective writer freeze, unresolved-operation evidence, a fresh manifest and an isolated restoration drill before requesting destructive approval.
+
+M10 remains current. Provisional reset execution excludes the evaluation dependency hold, seven invitation security counters and the expired admitted ticket and receipt. Require approved portable recovery custody, an isolated restoration drill, writer freeze and a fresh manifest before destructive approval.
+
+Build 47 R2 has 13/14 Owner-reported Android checks passed and locked. Save Menu remains the sole reported failure. The scoped unresolved-link repair passed local qualification. Physical retest remains pending.
+
+M06/M07 easy evidence consolidation is complete. Keep both milestones PARTIAL and FROZEN, M07A completed and locked, M10 current, and Firebase reset on hold. Preserve all seven original cases and mandatory reviewer requirements.
+
+M10 synchronization covers the qualified Save Menu repair, its existing regression and the six mandatory documents. Repository artifact review retained the tracked Wrangler cache because it has an unrelated local change and existing ignore coverage. Firebase reset remains HOLD.

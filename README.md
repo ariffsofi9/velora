@@ -1206,3 +1206,11 @@ Inventory/Menu now retains its navigation through a same-workspace authority pau
 The latest local stability repair remains qualified and Build 46 remains preserved. M10 removed an unused local-midnight quota helper. The account and workspace reset is in planning only. The accepted APK and frozen FYP evidence remain separate from eventual reset execution.
 
 M10 verified source and documentation are approved for GitHub synchronization. The proposed account and workspace reset is blocked pending writer freeze, ownership review and restoration qualification. Build 46 remains the retained physical artifact.
+
+The M10 final readiness review classified all eleven ownership holds. Four orphan UID-keyed application profiles are provisional candidates and seven unattributable invitation counters are retained. Reset remains blocked. Do not clear Android data or replay pending operations.
+
+Build 47 R2 is com.example.velora 1.0.0+47, min SDK 24 and target SDK 36, with arm64-v8a, armeabi-v7a and x86_64. Retained artifact SHA256 1404D31AE43B434050A7CA8FC72862BE824F3D03D995166E948043253E0D171E. The repair is local and requires a later approved physical retest.
+
+Frozen forecast and matching results and their comparative limits are consolidated in PROJECT_STATUS. Build 47 R2 remains 13/14 Owner-reported physical checks with Save Menu awaiting a physical retest of the locally verified M10 repair. No additional device, live or release qualification occurred.
+
+Build 47 R2 remains 13/14 Owner-reported physical checks. The accepted APK is preserved and the locally verified Save Menu repair awaits physical retest.

@@ -1230,3 +1230,35 @@ Confirmed source defects: Inventory switched to its standalone branch during aut
 M10 is CURRENT and open. Removed lib/logic/ai_reset_helper.dart and its obsolete assertion in test/groq_migration_test.dart. Five affected tests and scoped analysis passed. Latest stability repair remains locally verified with ten targeted checks. Read-only inventory found five Auth identities and four workspaces, with orphan references and one admitted ticket with expired lease. No reset executed. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-M10-20261228-150944-411.
 
 M10 read-only reset preparation captured five Auth accounts and 883 Firestore documents in four workspaces. Ownership basis supports 872 provisional candidates and 11 remain on review hold. DPAPI encrypted snapshots and manifest passed a local decrypt-and-compare check. No restoration drill or writer freeze occurred. The admitted AI ticket has an expired lease and no committed result in the captured receipt. Dispatch and device-local recovery remain unverified. Reset remains blocked.
+
+M10 reset review recorded 876 provisional Firestore candidates before execution holds, with 256 Firestore records and three Auth accounts held for evaluation or pending operation. This leaves 620 Firestore records and two Auth accounts provisionally in scope, with seven security counters kept. The admitted ticket has an expired lease and a matching workspace lock, with no committed result. Auth configuration was encrypted and verified locally. Portable recovery and isolated restore remain blocked.
+
+Build 47 R2 physical acceptance is 13/14 per Owner. The sole Save Menu failure has one locally reproduced blocking path. The affected widget test reproduced the unresolved state on the prior implementation and passed with explicit existing-row association. Scoped analysis reported no issues. The exact device path remains unverified. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-B47-SaveMenu-20261228-155614-303.
+
+### Consolidated M06 baseline and M07 comparison
+
+| Model | MAE | RMSE | MAPE |
+| --- | ---: | ---: | ---: |
+| naive | 1.8214 | 2.2861 | 35.0851% |
+| moving-average | 1.5228 | 1.9494 | 20.0186% |
+| linear-regression | 1.1662 | 1.3785 | 17.9520% |
+| production-selected | 1.3726 | 1.9058 | 15.9531% |
+
+Frozen synthetic forecast: 84 positive targets/model, 12 chronological menu-origin splits, seven-day horizon, zero excluded and zero zero-demand targets. MAE averages absolute error, RMSE is the square root of mean squared error, and MAPE averages absolute percentage error. No generalization to real demand.
+
+| Reference model | MAE reduction | RMSE reduction | MAPE reduction (percentage points) |
+| --- | ---: | ---: | ---: |
+| naive | 0.4488 (24.64%) | 0.3803 (16.64%) | 19.1319 (54.53%) |
+| moving-average | 0.1502 (9.86%) | 0.0436 (2.24%) | 4.0655 (20.31%) |
+| linear-regression | -0.2064 (-17.70%) | -0.5273 (-38.25%) | 1.9989 (11.13%) |
+
+Comparison is reference minus current selector; percent is that difference divided by the reference. Negative values show higher error for the current selector. M07A used a separate five-pattern synthetic cohort, with identical 105 predictions per policy and 400 additional predictor calls for the candidate. KEEP current selection.
+
+Matcher corpus (23 labelled fixtures): 10 TP, 0 FP, 0 FN and 13 expected abstentions. Precision, recall and F1 are 1.0 within this corpus. SM02 is separate, with 1/1 bilingual link and 3/3 abstentions, 1 pcs exact. SM01 authored quantities 2 pcs bread, 100 g chicken, and 20 g lettuce link 3/3. Retained conversion fixture qualified g/kg, pcs and unresolved garlic. These fixtures measure matching, not Groq culinary accuracy. BA02 and BA03 deterministic checks cover withholding, unknown profit, and the Owner/Staff boundary. REL01 covers server 24-hour success window, separate Malaysia-day cap, isolation and same-ticket recovery. Current live cache avoidance and settlement remain open.
+
+Historical provider fetch-to-terminal and Worker invocation wall time, earlier Worker versions:
+providerMs n=5, mean=384.8, median=523, range=120 to 601 ms
+workerWallMs n=5, mean=4496.8, median=4598, range=3830 to 4957 ms
+Five joined tickets, three committed successes and two provider rejections. Android tap-to-result, tokens and cost remain unavailable. Evidence: original M06 forecast-metrics.csv, cloudflare-evidence.json and baseline-results.md; M07A selection-analysis.json; frozen reviewer pack.
+
+M10 final synchronization rechecked the encrypted snapshot of 883 Firestore records and five Auth accounts. The historical manifest has 620 Firestore and two Auth provisional candidates, 256 Firestore and three Auth holds, and seven retained security counters. Current targeted readback still found an expired admitted ticket and receipt. The full live manifest remains provisional.

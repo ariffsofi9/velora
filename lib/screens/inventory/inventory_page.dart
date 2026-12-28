@@ -4518,6 +4518,20 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
         !_excludedMissing.contains(row.name) && _missingNeedsLink(row, stock),
   );
 
+  bool _canLinkMissing(String name, String unit, InventoryItem item) {
+    if (!_compatibleUnits(item.unit, unit) ||
+        _excludedIds.contains(item.id) ||
+        _resolvedMissing.entries.any(
+          (entry) => entry.key != name && entry.value == item.id,
+        )) {
+      return false;
+    }
+    final draftUnit = _units[item.id];
+    return draftUnit == null
+        ? _quantities.length < 10
+        : _compatibleUnits(item.unit, draftUnit);
+  }
+
   String _text(String en, String ms) =>
       Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 
@@ -5390,8 +5404,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                               ),
                               items: [
                                 for (final item in stock.values)
-                                  if (_compatibleUnits(item.unit, row.unit) &&
-                                      !_quantities.containsKey(item.id))
+                                  if (_canLinkMissing(row.name, row.unit, item))
                                     DropdownMenuItem(
                                       value: item.id,
                                       child: Text(
@@ -5403,8 +5416,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                               onChanged:
                                   !ready ||
                                       _matchBusy ||
-                                      _excludedMissing.contains(row.name) ||
-                                      _quantities.length >= 10
+                                      _excludedMissing.contains(row.name)
                                   ? null
                                   : (id) {
                                       if (id == null || !widget.isCurrent()) {
@@ -5412,10 +5424,17 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                       }
                                       final item = stock[id];
                                       if (item == null ||
-                                          !_compatibleUnits(
-                                            item.unit,
+                                          !_canLinkMissing(
+                                            row.name,
                                             row.unit,
+                                            item,
                                           )) {
+                                        return;
+                                      }
+                                      if (_quantities.containsKey(id)) {
+                                        setState(() {
+                                          _resolvedMissing[row.name] = id;
+                                        });
                                         return;
                                       }
                                       final proposed = SecureAiIngredient(
@@ -5496,6 +5515,9 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                         );
                                         _units.remove(entry.key);
                                         _excludedIds.remove(entry.key);
+                                        _resolvedMissing.removeWhere(
+                                          (_, id) => id == entry.key,
+                                        );
                                         setState(() {});
 
                                         WidgetsBinding.instance

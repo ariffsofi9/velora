@@ -817,11 +817,17 @@ void main() {
       expect(missingCream, findsOneWidget);
       expect(aiTransport.names, ['Synthetic Soup']);
 
+      await tap(find.text('Add Ingredient'), 'Select Milk before resolving Cream');
+      await tap(find.text('Milk (L)'), 'Add Milk to the current draft');
+      await enter('Quantity', '0.04');
       await tap(missingCream, 'Compatible mapping opened');
       await tap(find.text('Milk').last, 'Compatible mapping selected');
       expect(missingFlour, findsOneWidget);
       expect(missingCream, findsNothing);
-      expect(value('Quantity'), '0.03');
+      expect(value('Quantity'), '0.04');
+      expect(tester.widget<FilledButton>(blockedSave).onPressed, isNull);
+      await tap(flourToggle, 'Exclude the remaining unresolved ingredient');
+      expect(tester.widget<FilledButton>(blockedSave).onPressed, isNotNull);
       expect(value('Menu Name'), 'Synthetic Soup');
       expect(value('Selling Price (RM)'), '5.50');
       expect(mutations, isEmpty);

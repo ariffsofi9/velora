@@ -1332,3 +1332,11 @@ Historical stability checkpoint: Milestone 06 was CURRENT and PARTIAL. Build 46,
 Master Plan checkpoint: M01–M05 COMPLETED and LOCKED, M06 PARTIAL and FROZEN, M07 PARTIAL and FROZEN with M07A completed and locked, M08 COMPLETED, M09 HOLD, and M10 CURRENT for System Stabilization and Final Cleanup. M11 covers the final APK, phone/tablet acceptance and remaining mandatory live evaluation. M12 covers final evaluation closure and FYP handover. Preserve all twelve milestones.
 
 M10 remains current. Preserve the 12 milestones, M06 and M07 PARTIAL and FROZEN, original evaluation and independent review gaps, accepted APKs, and final APK and physical qualification at Milestone 11. No destructive reset approval is active.
+
+M10 remains CURRENT. Preserve all twelve milestones, M06 and M07 PARTIAL and FROZEN, locked M07A, Build 46 and mandatory physical and independent evaluation. Final reset is blocked pending backup portability, restore verification and controlled post-freeze reconciliation.
+
+M10 remains current. Preserve all twelve milestones and the 13 accepted Build 47 R2 checks. Save Menu requires physical verification of the locally qualified repair. M06 and M07 remain PARTIAL and FROZEN. Firebase reset remains HOLD.
+
+M01–M05 completed and locked; M06 and M07 partial and frozen, with M07A completed and locked; M08 completed; M09 hold; M10 current; M11 final APK, phone/tablet acceptance and mandatory live evaluation; M12 evaluation closure and handover. Easy M06/M07 calculations are consolidated. Live cases and independent scoring remain required.
+
+M10 remains CURRENT. M06 and M07 remain PARTIAL and FROZEN and M07A remains completed and locked. Keep all twelve milestones and the physical Save Menu and original evaluation gates. Firebase full reset remains HOLD.
