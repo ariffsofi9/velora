@@ -807,6 +807,9 @@ const photoIds = new Set(["americano","apple_crumble","ayam_goreng","ayam_goreng
 const menuReads = ['get', 'list'];
 const menuWrites = ['create', 'update', 'archive', 'restore'];
 const menuRoute = operation => `/workspace-menu/${operation}`;
+const photoRead = menuRoute('photo-read');
+const photoWrite = menuRoute('photo-write');
+const photoReconcile = menuRoute('photo-reconcile');
 function exportDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
     Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
@@ -977,8 +980,8 @@ async function readDatasetExport(store, uid, data, clock) {
   return result;
 }
 
-export const menuReadRoutes = Object.freeze([...menuReads.map(menuRoute), menuRoute('status'), importStatus, importPreflight, exportRead]);
-export const menuRoutes = Object.freeze([...menuReadRoutes, ...menuWrites.map(menuRoute), importRow]);
+export const menuReadRoutes = Object.freeze([...menuReads.map(menuRoute), menuRoute('status'), photoRead, importStatus, importPreflight, exportRead]);
+export const menuRoutes = Object.freeze([...menuReadRoutes, ...menuWrites.map(menuRoute), photoWrite, photoReconcile, importRow]);
 
 export const salesRoutes = Object.freeze([
   '/sales/record',
@@ -1075,6 +1078,9 @@ export function createSalesHttp({
           ({auth, data}) => service.readMenu(auth.uid, operation, data)]),
         ...menuWrites.map(operation => [menuRoute(operation),
           ({auth, data}) => service.mutateMenu(auth.uid, operation, data)]),
+        [photoRead, ({auth, data}) => service.menuPhoto(auth.uid, 'photo-read', data)],
+        [photoWrite, ({auth, data}) => service.menuPhoto(auth.uid, 'photo-write', data)],
+        [photoReconcile, ({auth, data}) => service.menuPhoto(auth.uid, 'photo-reconcile', data)],
         [menuRoute('status'), ({auth, data}) => {
           if (Object.keys(data).length !== 2 || !Object.hasOwn(data, 'operation') ||
               !Object.hasOwn(data, 'original')) {
@@ -1132,6 +1138,7 @@ export function createSalesHttp({
     return createAuthenticatedJsonHttp({
       ...common,
       verifyIdentity,
+      ...(path === photoWrite ? {maxRequestBytes: 48 * 1024} : {}),
       routes,
     })(request);
   };

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -438,27 +439,90 @@ class DatasetPreview {
     );
   }
 
+  static bool isImportSourceIdentifier(String value) =>
+      RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$').hasMatch(value);
+
+  static bool _validHistoricalDate(String value, String today) {
+    final parsed = DateTime.tryParse('${value}T00:00:00Z');
+    return parsed != null &&
+        value.length == 10 &&
+        parsed.toIso8601String().substring(0, 10) == value &&
+        value.compareTo(today) <= 0;
+  }
+
+  static void validateHistoricalPeriod(
+    HistoricalImportPeriod period, {
+    DateTime? now,
+  }) {
+    final today = malaysiaBusinessDate(now ?? DateTime.now());
+    if (!isImportSourceIdentifier(period.source) ||
+        !_validHistoricalDate(period.start, today) ||
+        !_validHistoricalDate(period.end, today) ||
+        period.start.compareTo(period.end) > 0) {
+      throw const FormatException('historical-period');
+    }
+  }
+
+  static HistoricalImportPeriod historicalPeriodForDates(
+    String source,
+    Iterable<String> dates, {
+    DateTime? now,
+  }) {
+    final today = malaysiaBusinessDate(now ?? DateTime.now());
+    String? start;
+    String? end;
+    for (final date in dates) {
+      if (!_validHistoricalDate(date, today)) {
+        throw const FormatException('historical-period');
+      }
+      if (start == null || date.compareTo(start) < 0) start = date;
+      if (end == null || date.compareTo(end) > 0) end = date;
+    }
+    if (start == null || end == null) {
+      throw const FormatException('empty');
+    }
+    final period = (source: source, start: start, end: end);
+    validateHistoricalPeriod(period, now: now);
+    return period;
+  }
+
+  static HistoricalImportPeriod historicalCsvPeriod(
+    Uint8List bytes,
+    String source,
+  ) {
+    if (bytes.isEmpty || bytes.length > maxBytes) {
+      throw const FormatException('size');
+    }
+    final text = utf8.decode(bytes);
+    final rows = _parse(text.startsWith('\uFEFF') ? text.substring(1) : text);
+    if (rows.length < 2) throw const FormatException('empty');
+    final index = rows.first.$2
+        .map(_header)
+        .toList()
+        .indexWhere(
+          (name) => name == 'business date' || name == 'tarikh perniagaan',
+        );
+    if (index < 0) throw const FormatException('headers');
+    return historicalPeriodForDates(
+      source,
+      rows.skip(1).map((row) {
+        if (row.$2.length != rows.first.$2.length) {
+          throw const FormatException('columns');
+        }
+        return row.$2[index].trim();
+      }),
+    );
+  }
+
   static DatasetPreview readHistoricalSales(
     Uint8List bytes, {
     required HistoricalImportPeriod period,
     required Iterable<({String id, String name})> menus,
     DateTime? now,
   }) {
-    final today = malaysiaBusinessDate(now ?? DateTime.now());
-    bool date(String value) {
-      final parsed = DateTime.tryParse('${value}T00:00:00Z');
-      return parsed != null &&
-          value.length == 10 &&
-          parsed.toIso8601String().substring(0, 10) == value &&
-          value.compareTo(today) <= 0;
-    }
-
-    if (!RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$').hasMatch(period.source) ||
-        !date(period.start) ||
-        !date(period.end) ||
-        period.start.compareTo(period.end) > 0) {
-      throw const FormatException('historical-period');
-    }
+    final checkedAt = now ?? DateTime.now();
+    validateHistoricalPeriod(period, now: checkedAt);
+    final today = malaysiaBusinessDate(checkedAt);
     if (bytes.isEmpty || bytes.length > maxBytes) {
       throw const FormatException('size');
     }
@@ -554,7 +618,7 @@ class DatasetPreview {
         final quantity = int.tryParse(amount);
         final price = values[ImportField.price] ?? '';
         final revenue = values[ImportField.revenue] ?? '';
-        if (!date(day) ||
+        if (!_validHistoricalDate(day, today) ||
             !RegExp(r'^[0-9]+$').hasMatch(amount) ||
             quantity == null ||
             quantity < 1 ||
@@ -680,9 +744,11 @@ class DatasetPreview {
     final ingredients = sheets['Ingredients'] ?? const <Map<String, String>>[];
     final menuRows = sheets['Menus'] ?? const <Map<String, String>>[];
     final sales = sheets['Sales History'] ?? const <Map<String, String>>[];
-    if ((period != null) != sales.isNotEmpty ||
-        !RegExp(r'^[a-z0-9][a-z0-9._-]{0,63}$').hasMatch(namespace)) {
-      throw const FormatException('xlsx');
+    if (!isImportSourceIdentifier(namespace)) {
+      throw const FormatException('dataset-source');
+    }
+    if ((period != null) != sales.isNotEmpty) {
+      throw const FormatException('historical-period');
     }
     final ingredientIds = <String, String>{};
     final menuIds = <String, String>{};
@@ -1053,34 +1119,9 @@ class DatasetRegistrationPlan {
     );
   }
 
-  Future<DatasetRegistrationPlan> withCatalogMenuPhotos(
-    Future<String?> Function(String, Iterable<String>) match, {
+  DatasetRegistrationPlan withCatalogIngredientPhotos(
     String? Function(String)? matchIngredient,
-  }) async {
-    final names = {
-      for (final ingredient in newIngredients)
-        ingredient.rowNumber: ingredient._configuration.name,
-    };
-    final menus = <DatasetMenuRegistration>[];
-    for (final menu in newMenus) {
-      final configuration = menu._configuration;
-      final photo =
-          configuration['photoId'] ??
-          await match(
-            configuration['menuName'] as String,
-            menu.ingredients.map(
-              (link) => link.existingItemId == null
-                  ? names[link.newIngredientRow]!
-                  : existingIngredients[link.existingItemId]!.name,
-            ),
-          );
-      menus.add(
-        DatasetMenuRegistration._(menu.rowNumber, {
-          ...configuration,
-          'photoId': photo,
-        }, menu.ingredients),
-      );
-    }
+  ) {
     return DatasetRegistrationPlan._(
       existingIngredients: existingIngredients,
       newIngredients: [
@@ -1091,7 +1132,7 @@ class DatasetRegistrationPlan {
             photoReference: matchIngredient?.call(row._configuration.name),
           ),
       ],
-      newMenus: menus,
+      newMenus: newMenus,
       historicalSales: historicalSales,
       period: period,
       sourceIdentity: sourceIdentity,
@@ -1719,11 +1760,13 @@ class DatasetImportCoordinator extends ChangeNotifier {
     required this.service,
     required this.journal,
     required this.projectId,
+    this.sourceDigest,
   });
 
   final BusinessInsightsService service;
   final TransactionalJournalEngine journal;
   final String projectId;
+  final FutureOr<String> Function(String)? sourceDigest;
   bool _busy = false;
   int? _sessionRevision;
   bool _running = false;
@@ -1756,8 +1799,17 @@ class DatasetImportCoordinator extends ChangeNotifier {
     registration: true,
   );
 
-  Future<DatasetImportResult?> startRecovery(String datasetId) =>
-      _start((progress) => recover(datasetId, onProgress: progress));
+  Future<DatasetImportResult?> startRecovery(
+    String datasetId, {
+    bool resumeUndispatched = false,
+  }) => _start(
+    (progress) => recover(
+      datasetId,
+      resumeUndispatched: resumeUndispatched,
+      onProgress: progress,
+    ),
+    registration: resumeUndispatched,
+  );
 
   Future<DatasetImportResult?> _start(
     Future<DatasetImportResult> Function(void Function(DatasetImportResult))
@@ -1805,6 +1857,32 @@ class DatasetImportCoordinator extends ChangeNotifier {
   }
 
   bool get _stopDispatch => _running && _registration && _cancelRequested;
+
+  Future<String> portableSource(Uint8List bytes) async {
+    final revision = _workspace.authorityRevision;
+    _check(revision);
+    final hash = sourceDigest;
+    if (hash == null) throw const FormatException('dataset-source');
+    Future<String> digest(String input) async {
+      final result = await hash(input);
+      _check(revision);
+      if (_importDigest.stringMatch(result) != result) {
+        throw const FormatException('dataset-source');
+      }
+      return result;
+    }
+
+    // The existing Android digest channel accepts at most 16 KiB of text.
+    const blockSize = 12000;
+    final blocks = StringBuffer('velora-portable-dataset-v1:');
+    for (var start = 0; start < bytes.length; start += blockSize) {
+      final end = (start + blockSize).clamp(0, bytes.length);
+      blocks.write(
+        await digest(base64Encode(Uint8List.sublistView(bytes, start, end))),
+      );
+    }
+    return digest(blocks.toString());
+  }
 
   WorkspaceSession get _workspace => service.workspace;
 
@@ -2281,7 +2359,21 @@ class DatasetImportCoordinator extends ChangeNotifier {
     for (final row in snapshot.rows) {
       _check(revision);
       if (execute && _stopDispatch) break;
-      final observed = await _observe(snapshot, row, revision);
+      _DatasetImportReceipt observed;
+      try {
+        observed = await _observe(snapshot, row, revision);
+      } on BusinessInsightsFailure catch (failure) {
+        _check(revision);
+        if (!execute ||
+            _stopDispatch ||
+            !const {
+              'request-timeout',
+              'network-failure',
+            }.contains(failure.code)) {
+          rethrow;
+        }
+        observed = await _observe(snapshot, row, revision);
+      }
       if (observed.datasetId != datasetId ||
           (snapshot.admission != null &&
               observed.operationKey !=
@@ -2464,6 +2556,41 @@ class DatasetImportCoordinator extends ChangeNotifier {
         receipt: committedReceipt,
         conflict: conflict,
       );
+      if (snapshot.isMixed &&
+          !conflict &&
+          !_stopDispatch &&
+          outcome.state == DatasetRowState.outcomeUnknown) {
+        try {
+          final recovered = await _observe(snapshot, row, revision);
+          _check(revision);
+          if (recovered.datasetId != datasetId ||
+              recovered.operationKey != key) {
+            throw const BusinessInsightsFailure('stale-import');
+          }
+          if (recovered.status == 'committed') {
+            outcome = (
+              state: DatasetRowState.committed,
+              createdId: recovered.createdId,
+            );
+            await _saveOutcome(
+              address,
+              key,
+              outcome,
+              revision,
+              receipt: recovered,
+            );
+            observedRows.add(row.number);
+          }
+        } on BusinessInsightsFailure catch (failure) {
+          _check(revision);
+          if (!const {
+            'request-timeout',
+            'network-failure',
+          }.contains(failure.code)) {
+            rethrow;
+          }
+        }
+      }
       publish(row.number, outcome);
       if (outcome.state == DatasetRowState.committed) {
         committedRows.add(row.key);

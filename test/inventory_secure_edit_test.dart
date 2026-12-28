@@ -20,6 +20,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/logic/dataset_preview.dart';
 import 'package:http/http.dart' as http;
+import 'package:image/image.dart' as img;
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/inventory_item.dart';
@@ -297,6 +298,103 @@ Future<void> _evidence(WidgetTester tester, String name) async {
 }
 
 void main() {
+  test(
+    'Menu photo restart observes a compact receipt before another mutation',
+    () async {
+      final workspace = menu_home.e8Session();
+      addTearDown(workspace.dispose);
+      final engine = journal.FakeTransactionalJournalEngine();
+      final storage = journal.store(engine);
+      final thumbnail = img.encodeJpg(img.Image(width: 256, height: 256));
+      var uploads = 0;
+      menu_business.BusinessJson? descriptor;
+      final client = menu_mock.MockClient((request) async {
+        final body = Map.of(
+          menu_business.businessObject(jsonDecode(request.body)),
+        );
+        if (request.url.path == '/workspace-menu/photo-write') {
+          expect(++uploads, 1);
+          expect(body.remove('jpeg'), base64Encode(thumbnail));
+          descriptor = body;
+          expect(engine.values.values.single, isNot(contains('jpeg')));
+          return http.Response(
+            '{"error":"unavailable","outcomeUnknown":true}',
+            503,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        expect(request.url.path, '/workspace-menu/photo-reconcile');
+        expect(body, descriptor);
+        return http.Response(
+          jsonEncode({
+            'schemaVersion': 1,
+            'cafeId': workspace.cafeId,
+            'menuId': 'menu-photo',
+            'photoVersion': 1,
+            'status': 'committed',
+            'hasCustomPhoto': true,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      addTearDown(client.close);
+      final service = menu_business.BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: () => workspace,
+        transport: menu_business.BusinessInsightsTransport(
+          client: client,
+          origin: Uri.https('fixture.invalid'),
+          freshToken: () async => 'synthetic-token',
+          requireCurrent: workspace.requireActive,
+        ),
+      );
+      menu_business.WorkspaceMenuCoordinator coordinator() =>
+          menu_business.WorkspaceMenuCoordinator(
+            service: service,
+            journal: menu_journal.WorkspaceMenuJournal(
+              store: storage,
+              projectId: 'velora-73222',
+              workspace: workspace,
+            ),
+          );
+      Future<menu_business.BusinessJson> upload(
+        menu_business.WorkspaceMenuCoordinator coordinator,
+      ) => coordinator.mutatePhoto(
+        menuId: 'menu-photo',
+        expectedVersion: 1,
+        photoVersion: 0,
+        thumbnail: thumbnail,
+      );
+      await expectLater(
+        upload(coordinator()),
+        throwsA(
+          isA<menu_business.BusinessInsightsFailure>().having(
+            (error) => error.outcomeUnknown,
+            'unknown outcome',
+            true,
+          ),
+        ),
+      );
+      final restarted = coordinator();
+      expect(await restarted.hasPendingPhoto(), isTrue);
+      await expectLater(
+        upload(restarted),
+        throwsA(
+          isA<menu_business.BusinessInsightsFailure>().having(
+            (error) => error.code,
+            'code',
+            'pending-operation',
+          ),
+        ),
+      );
+      expect((await restarted.reconcilePhoto())?['status'], 'committed');
+      expect(await restarted.hasPendingPhoto(), isFalse);
+      expect(uploads, 1);
+      expect(await restarted.journal.pending(), isNull);
+    },
+  );
+
   testWidgets(
     'Purchase cost distinguishes an explicit zero from missing input',
     (tester) async {
@@ -434,7 +532,7 @@ void main() {
 
           expect(
             configuration['menuName'],
-            operation == 'create' ? 'Synthetic Soup' : 'Updated Soup',
+            operation == 'create' ? 'Synthetic Soup' : 'Cappuccino',
           );
 
           expect(
@@ -443,6 +541,8 @@ void main() {
           );
 
           expect(configuration['servingYield'], 2);
+          expect(configuration.containsKey('photoId'), isFalse);
+          expect(configuration.containsKey('jpeg'), isFalse);
           expect(configuration['categoryId'], 'food');
           expect(configuration['sellingPriceBasis'], 'per_serving');
 
@@ -817,7 +917,10 @@ void main() {
       expect(missingCream, findsOneWidget);
       expect(aiTransport.names, ['Synthetic Soup']);
 
-      await tap(find.text('Add Ingredient'), 'Select Milk before resolving Cream');
+      await tap(
+        find.text('Add Ingredient'),
+        'Select Milk before resolving Cream',
+      );
       await tap(find.text('Milk (L)'), 'Add Milk to the current draft');
       await enter('Quantity', '0.04');
       await tap(missingCream, 'Compatible mapping opened');
@@ -888,6 +991,7 @@ void main() {
       expect(find.text('Synthetic Soup'), findsOneWidget);
 
       await tap(find.text('Synthetic Soup'), 'Created menu details');
+      expect(find.byIcon(Icons.restaurant_menu_outlined), findsWidgets);
       await _evidence(tester, 'menu-details-cost-status');
 
       await tap(find.byTooltip('Manage Menu'), 'Owner menu opened');
@@ -895,7 +999,7 @@ void main() {
       await tap(find.text('Edit Menu'), 'Update editor opened');
       await _evidence(tester, 'edit-menu');
 
-      await enter('Menu Name', 'Updated Soup');
+      await enter('Menu Name', 'Cappuccino');
       await enter('Selling Price (RM)', '6.50');
 
       tester.testTextInput.hide();
@@ -907,10 +1011,21 @@ void main() {
       );
 
       await verifyCommitted('update', 2);
-      expect(find.text('Updated Soup'), findsOneWidget);
+      expect(find.text('Cappuccino'), findsOneWidget);
       expect(find.text('Synthetic Soup'), findsNothing);
 
-      await tap(find.text('Updated Soup'), 'Updated menu details');
+      await tap(find.text('Cappuccino'), 'Updated menu details');
+      expect(find.byIcon(Icons.restaurant_menu_outlined), findsWidgets);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/recipe_catalog/photos/cappuccino.webp',
+        ),
+        findsNothing,
+      );
 
       await tap(find.byTooltip('Manage Menu'), 'Owner menu opened');
       expect(find.text('Deactivate').hitTestable(), findsOneWidget);
@@ -923,7 +1038,7 @@ void main() {
       await verifyCommitted('archive', 3);
 
       expect(records['menu-1']!['state'], 'archived');
-      expect(find.text('Updated Soup'), findsNothing);
+      expect(find.text('Cappuccino'), findsNothing);
 
       await tap(find.byTooltip('Menu options'), 'Filter menu opened');
       await tap(
@@ -931,7 +1046,7 @@ void main() {
         'Inactive list',
       );
 
-      await tap(find.text('Updated Soup'), 'Inactive menu details');
+      await tap(find.text('Cappuccino'), 'Inactive menu details');
 
       expect(find.text('Check Stock & Prepare'), findsNothing);
 
@@ -946,7 +1061,7 @@ void main() {
       await verifyCommitted('restore', 4);
 
       expect(records['menu-1']!['state'], 'active');
-      expect(find.text('Updated Soup'), findsNothing);
+      expect(find.text('Cappuccino'), findsNothing);
 
       await tap(find.byTooltip('Menu options'), 'Filter menu reopened');
       await tap(
@@ -954,7 +1069,7 @@ void main() {
         'Active list restored',
       );
 
-      expect(find.text('Updated Soup'), findsOneWidget);
+      expect(find.text('Cappuccino'), findsOneWidget);
 
       await tap(
         find.byKey(const ValueKey('menu-add')),
@@ -1040,6 +1155,10 @@ void main() {
         final documents = [dairy, pantry, produce, ...detailStock('Dairy')];
         final source = _Source(documents, updates: updates.stream);
         var reads = 0;
+        var photoReads = 0;
+        final jpeg = base64Encode(
+          img.encodeJpg(img.Image(width: 256, height: 256)),
+        );
         final rows = [
           ('Iced Latte', 'iced_latte', 'milk'),
           ('Matcha Latte', 'matcha_latte', 'milk'),
@@ -1051,6 +1170,23 @@ void main() {
           ('Ghost Soup', 'ghost_soup', 'ghost'),
         ];
         final client = menu_mock.MockClient((request) async {
+          if (request.url.path == '/workspace-menu/photo-read') {
+            photoReads++;
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['menuId'], 'iced_latte');
+            expect(body['photoVersion'], 1);
+            return http.Response(
+              jsonEncode({
+                'schemaVersion': 1,
+                'cafeId': workspace.cafeId,
+                'menuId': 'iced_latte',
+                'photoVersion': 1,
+                'jpeg': jpeg,
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
           reads++;
           expect(request.url.path, '/workspace-menu/list');
           return http.Response(
@@ -1069,6 +1205,10 @@ void main() {
                     'servingYield': 2,
                     'version': 1,
                     'photoId': row.$2,
+                    if (row.$2 == 'iced_latte') ...{
+                      'photoVersion': 1,
+                      'hasCustomPhoto': true,
+                    },
                     if (row.$3 != 'ghost')
                       'categoryId': row.$3 == 'chocolate' ? 'food' : 'beverage',
                     'ingredientRequirements': [
@@ -1237,6 +1377,17 @@ void main() {
             find.descendant(of: tile, matching: find.byType(ClipOval));
         expect(tester.getSize(photo(latte)), tester.getSize(photo(matcha)));
         expect(tester.getSize(photo(latte)).width, tablet ? 101 : 94);
+        final customImage = find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image is MemoryImage,
+        );
+        expect(
+          find.descendant(of: latte, matching: customImage),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: matcha, matching: customImage),
+          findsNothing,
+        );
         // One serving is possible even though the configured batch is short.
         expect(
           find.descendant(of: latte, matching: find.byType(Text)),
@@ -1319,6 +1470,7 @@ void main() {
         );
         expect(source.subscriptions, 1);
         expect(reads, 1);
+        expect(photoReads, 1);
         final suffix = tablet ? 'tablet-ms-dark' : 'phone-en-light';
         final details = find.byKey(const ValueKey('workspace-menu-details'));
         final readiness = find.byKey(const ValueKey('menu-details-readiness'));
@@ -1366,6 +1518,15 @@ void main() {
           136,
         );
         expect(find.text('Iced Latte').hitTestable(), findsOneWidget);
+        expect(
+          find.descendant(of: details, matching: customImage),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: details, matching: find.byTooltip('Manage Menu')),
+          findsNothing,
+        );
+        expect(photoReads, 1);
         expect(sticky, findsNothing);
         expect(find.text('RM 5.00'), findsOneWidget);
         final footerPosition = tester.getRect(footer);
@@ -1575,6 +1736,35 @@ void main() {
             expect(owner, isTrue);
             final requestData =
                 jsonDecode(request.body) as Map<String, dynamic>;
+            if (request.url.path == '/dataset-import/preflight') {
+              final manifest = requestData['manifest'] as Map<String, dynamic>;
+              final ingredients = manifest['i'] as List;
+              final menus = manifest['m'] as List;
+              final sales = manifest['s'] as List;
+              final period = manifest['p'] as List;
+              expect(ingredients, hasLength(50));
+              expect(menus, hasLength(35));
+              expect(sales, hasLength(276));
+              expect(period.first, manifest['n']);
+              expect(period[1], '2026-09-29');
+              final rows = [
+                for (final row in ingredients) 'ingredient:${row[0]}',
+                for (final row in menus) 'menu:${row[0]}',
+                for (final row in sales) 'sale:${row[0]}',
+              ];
+              return http.Response(
+                jsonEncode({
+                  'schemaVersion': 1,
+                  'datasetId': 'a' * 64,
+                  'rows': [
+                    for (final (index, row) in rows.indexed)
+                      [row, 'a', index.toRadixString(16).padLeft(64, '0')],
+                  ],
+                }),
+                200,
+                headers: {'content-type': 'application/json'},
+              );
+            }
             final row = requestData['row'] as String;
             final submitted = request.url.path == '/dataset-import/row';
             if (!submitted && interruptRecovery && row == 'ingredient:Cocoa') {
@@ -1627,20 +1817,21 @@ void main() {
               'schemaVersion': 1,
               'cafeId': workspace.cafeId,
               'menus': [
-                if (!menuRemoved) {
-                  'menuId': 'menu-1',
-                  'cafeId': workspace.cafeId,
-                  'configuration': 'registered',
-                  'state': mode,
-                  'menuName': 'Synthetic Soup',
-                  'sellingPriceSen': 500,
-                  'servingYield': 2,
-                  'version': 1,
-                  'photoId': null,
-                  'ingredientRequirements': [
-                    {'itemId': 'item-a', 'unit': 'L', 'quantity': '1'},
-                  ],
-                },
+                if (!menuRemoved)
+                  {
+                    'menuId': 'menu-1',
+                    'cafeId': workspace.cafeId,
+                    'configuration': 'registered',
+                    'state': mode,
+                    'menuName': 'Synthetic Soup',
+                    'sellingPriceSen': 500,
+                    'servingYield': 2,
+                    'version': 1,
+                    'photoId': null,
+                    'ingredientRequirements': [
+                      {'itemId': 'item-a', 'unit': 'L', 'quantity': '1'},
+                    ],
+                  },
               ],
               'nextCursor': null,
             }),
@@ -1750,6 +1941,7 @@ void main() {
                       service: service,
                       journal: engine,
                       projectId: 'synthetic-project',
+                      sourceDigest: journal.store(engine).sha256,
                     ),
                     stockAdjuster: _UnsubmittedStockAdjuster(),
                     movementReader: EmptyHistoryMovementReader(),
@@ -1974,34 +2166,31 @@ void main() {
               // production decoder isolate.
               await tester.runAsync(() async {
                 await tester.tap(find.text('Import Dataset'));
-                await Future<void>.delayed(const Duration(milliseconds: 500));
               });
-              await advance('Supported workbook decoded');
+              for (
+                var poll = 0;
+                poll < 40 && find.text('Dataset preview').evaluate().isEmpty;
+                poll++
+              ) {
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 250)),
+                );
+                await tester.pump();
+              }
+              await advance('Supported workbook previewed automatically');
               expect(picks, 4);
-              expect(
-                find.text('Dataset source'),
-                findsOneWidget,
-                reason: tester
-                    .widgetList<Text>(find.byType(Text))
-                    .map((text) => text.data)
-                    .join(' | '),
-              );
-              final fields = tester.widgetList<TextField>(
-                find.descendant(
-                  of: find.byType(AlertDialog),
-                  matching: find.byType(TextField),
-                ),
-              );
-              expect(
-                fields.map((field) => field.decoration?.labelText),
-                containsAll(['Catalog source identifier', 'Source identifier']),
-              );
-              await tester.tap(find.text('Cancel'));
-              await advance('Workbook selection cancelled before admission');
+              expect(find.text('Dataset preview'), findsOneWidget);
+              expect(find.text('Dataset source'), findsNothing);
               expect(
                 routes.where((path) => path.startsWith('/dataset-import/')),
-                isEmpty,
+                ['/dataset-import/preflight'],
               );
+              expect(engine.commits, initialCommits);
+              routes.remove('/dataset-import/preflight');
+              await tester.tap(find.text('Review registration'));
+              await advance('Workbook confirmation');
+              expect(find.text('Confirm Import'), findsOneWidget);
+              await closeModal();
             }
             selection = 'csv';
             await tester.tap(options);
@@ -2154,10 +2343,7 @@ void main() {
             }
             csv = large.toString();
             await openMalayPreview();
-            expect(
-              find.textContaining('Pendaftaran melebihi 64 KiB'),
-              findsOneWidget,
-            );
+            expect(find.textContaining('Import terlalu besar'), findsOneWidget);
             expect(find.text('Semak pendaftaran'), findsNothing);
             await tester.tap(find.text('Tutup'));
             await advance('Oversized preview closed');
@@ -2313,7 +2499,10 @@ void main() {
             menuRemoved = true;
             await refreshMenus('Menu removal confirmed with editor open');
             expect(find.text('Menu unavailable.'), findsOneWidget);
-            expect(find.widgetWithText(FilledButton, 'Save Menu'), findsNothing);
+            expect(
+              find.widgetWithText(FilledButton, 'Save Menu'),
+              findsNothing,
+            );
             await closeModal();
             menuRemoved = false;
             await refreshMenus('Fixture menu restored to catalog');

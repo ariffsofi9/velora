@@ -370,6 +370,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             service: businessService,
             journal: store.engine,
             projectId: project,
+            sourceDigest: store.sha256,
           );
         }
         _workspaceMenuCoordinator = WorkspaceMenuCoordinator(

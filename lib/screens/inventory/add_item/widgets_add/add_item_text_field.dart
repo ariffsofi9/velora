@@ -126,14 +126,14 @@ class InventoryFormPhoto extends StatefulWidget {
     required this.category,
     required this.nameController,
     required this.enabled,
-    required this.onChanged,
+    this.onChanged,
   });
 
   final String reference;
   final String category;
   final TextEditingController nameController;
   final bool enabled;
-  final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onChanged;
 
   @override
   State<InventoryFormPhoto> createState() => _InventoryFormPhotoState();
@@ -174,7 +174,10 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final ms = Localizations.localeOf(context).languageCode == 'ms';
-    final hasPhoto = widget.reference.isNotEmpty;
+    final reference = widget.onChanged == null
+        ? catalogPhoto ?? widget.reference
+        : widget.reference;
+    final hasPhoto = reference.isNotEmpty;
 
     var photoLabel = hasPhoto
         ? (ms ? 'Foto item' : 'Item photo')
@@ -182,14 +185,14 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
 
     if (hasPhoto && catalog != null) {
       for (final item in catalog.items) {
-        if (item.hasPhoto && item.photoReference == widget.reference) {
+        if (item.hasPhoto && item.photoReference == reference) {
           photoLabel = item.displayName(ms ? 'ms' : 'en');
           break;
         }
       }
     }
     final canBrowse = catalog?.items.any((item) => item.hasPhoto) ?? false;
-    final hasAction = hasPhoto || canBrowse;
+    final hasAction = widget.onChanged != null && (hasPhoto || canBrowse);
     final action = hasPhoto
         ? (ms ? 'Tukar foto' : 'Change photo')
         : (ms ? 'Tambah foto' : 'Add photo');
@@ -370,7 +373,7 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
               ),
         ),
       );
-      if (mounted && value != null) widget.onChanged(value);
+      if (mounted && value != null) widget.onChanged?.call(value);
     }
 
     final tile = Container(
@@ -388,7 +391,7 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
         border: Border.all(color: colors.outlineVariant),
       ),
       child: InventoryItemPhoto(
-        reference: widget.reference,
+        reference: reference,
         fallback: Center(
           child: Icon(
             inventoryCategoryIcon(widget.category),

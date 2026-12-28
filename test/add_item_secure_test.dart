@@ -201,17 +201,17 @@ void main() {
       catalog.search('coffee beans', workspaceType: 'cafe').first.id,
       'coffee-beans',
     );
-    for (final id in [
-      'matcha-powder',
-      'oat-milk',
-      'croissant',
-      'caramel-syrup',
+    for (final (id, hasPhoto) in [
+      ('matcha-powder', true),
+      ('oat-milk', false),
+      ('croissant', true),
+      ('caramel-syrup', false),
     ]) {
       final hit = catalog
           .search(id.replaceAll('-', ' '), workspaceType: 'cafe')
           .first;
       expect(hit.id, id);
-      expect(hit.hasPhoto, isFalse);
+      expect(hit.hasPhoto, hasPhoto);
     }
     expect(
       catalog.search('ba', workspaceType: 'Beverage Shop').first.id,
@@ -361,7 +361,7 @@ void main() {
       expect(catalog.search('unlisted spice blend'), isEmpty);
       expect(catalog.search('c'), isEmpty);
       final photographed = catalog.items.where((item) => item.hasPhoto);
-      expect(photographed, hasLength(175));
+      expect(photographed, hasLength(183));
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final photoAssets = manifest.listAssets().where(
         (path) => path.startsWith('assets/inventory_catalog/photos/'),
@@ -387,7 +387,11 @@ void main() {
       expect(catalog.photoForName('beras'), isNotNull);
       expect(catalog.photoForName('krim putar'), isNotNull);
       expect(catalog.photoForName('yellowtail scad'), isNotNull);
-      expect(catalog.photoForName('budu'), isNull);
+      expect(
+        catalog.photoForName('budu'),
+        'https://velora.invalid/inventory-catalog/v1/fermented-fish-sauce',
+      );
+      expect(catalog.photoForName('unlisted spice blend'), isNull);
       expect(
         InventoryCatalog.photoAsset(
           'https://velora.invalid/inventory-catalog/v1/../fresh-milk',
@@ -469,63 +473,43 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a custom name can choose a catalog photo without adopting the catalog item',
-    (tester) async {
-      final creator = _Creator([
-        const WorkspaceInventoryCreateResult(itemId: 'custom', created: true),
-      ]);
-      await tester.pumpWidget(
-        DefaultAssetBundle(
-          bundle: _CatalogTestAssetBundle(),
-          child: _app(
-            creator: creator,
-            keyFactory: () => 'custom-catalog-photo',
-          ),
-        ),
-      );
-      await _openAndFill(tester);
-      await tester.enterText(find.byType(TextField).first, 'House blend');
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Add photo'));
-      await tester.tap(find.text('Add photo'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Choose from catalog'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Search catalog photos'),
-        'pisang',
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, 'Banana'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byType(TextField).first,
-        'House blend Reserve',
-      );
-      await tester.pumpAndSettle();
-      final save = find.text('Save Item');
-      await tester.ensureVisible(save);
-      await tester.tap(save);
-      await tester.pumpAndSettle();
-      final request = creator.requests.single;
-      expect(request.name, 'House blend Reserve');
-      expect(request.category, 'Meat');
-      expect(request.unit, 'kg');
-      expect(request.quantity, 4);
-      expect(
-        request.imageUrl,
-        'https://velora.invalid/inventory-catalog/v1/banana',
-      );
-    },
-  );
+  testWidgets('an unmatched custom ingredient saves with its placeholder', (
+    tester,
+  ) async {
+    final creator = _Creator([
+      const WorkspaceInventoryCreateResult(itemId: 'custom', created: true),
+    ]);
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _CatalogTestAssetBundle(),
+        child: _app(creator: creator, keyFactory: () => 'custom-catalog-photo'),
+      ),
+    );
+    await _openAndFill(tester);
+    await tester.enterText(find.byType(TextField).first, 'House blend');
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.set_meal_outlined), findsOneWidget);
+    expect(find.text('Add photo'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'House blend Reserve');
+    await tester.pumpAndSettle();
+    final save = find.text('Save Item');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final request = creator.requests.single;
+    expect(request.name, 'House blend Reserve');
+    expect(request.category, 'Meat');
+    expect(request.unit, 'kg');
+    expect(request.quantity, 4);
+    expect(request.imageUrl, isEmpty);
+  });
 
   for (final (width, theme) in [
     (320.0, AppTheme.dark),
     (430.0, AppTheme.light),
   ]) {
     testWidgets(
-      'photo catalog stays usable with the keyboard at width $width',
+      'automatic ingredient matching stays usable with the keyboard at width $width',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 640);
@@ -544,118 +528,95 @@ void main() {
         );
         await tester.tap(find.text('Open Add Item'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Add photo'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Choose from catalog'));
-        await tester.pumpAndSettle();
-        final search = find.widgetWithText(TextField, 'Search catalog photos');
-        await tester.enterText(search, 'pisang');
+        final name = find.byType(TextField).first;
+        await tester.enterText(name, 'pisang');
         tester.view.viewInsets = const FakeViewPadding(bottom: 260);
         await tester.pumpAndSettle();
         final banana = find.widgetWithText(ListTile, 'Banana');
-        expect(search.hitTestable(), findsOneWidget);
-        expect(banana.hitTestable(), findsOneWidget);
+        expect(name.hitTestable(), findsOneWidget);
+        await tester.ensureVisible(banana);
+        await tester.tap(banana.hitTestable());
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(name).controller!.text, 'Banana');
+        expect(find.text('Add photo'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
   }
 
-  for (final restorePhoto in [false, true]) {
-    testWidgets(
-      'catalog applies defaults and saves the chosen photo, restore=$restorePhoto',
-      (tester) async {
-        final creator = _Creator([
-          const WorkspaceInventoryCreateResult(
-            itemId: 'created',
-            created: true,
-          ),
-        ]);
-        await tester.pumpWidget(
-          DefaultAssetBundle(
-            bundle: _CatalogTestAssetBundle(),
-            child: _app(
-              creator: creator,
-              keyFactory: () => 'catalog-create-key',
-            ),
-          ),
-        );
-        await _openAndFill(tester);
-        final fields = find.byType(TextField);
-        await tester.ensureVisible(fields.first);
-        await tester.tap(fields.first);
-        await tester.enterText(fields.first, 'susu');
-        await tester.pumpAndSettle();
-        expect(
-          tester.widget<TextField>(fields.first).focusNode!.hasFocus,
-          isTrue,
-        );
-        await tester.tap(find.widgetWithText(ListTile, 'Fresh Milk'));
-        await tester.pumpAndSettle();
+  testWidgets(
+    'catalog applies defaults and saves a photo without manual selection',
+    (tester) async {
+      final creator = _Creator([
+        const WorkspaceInventoryCreateResult(itemId: 'created', created: true),
+      ]);
+      await tester.pumpWidget(
+        DefaultAssetBundle(
+          bundle: _CatalogTestAssetBundle(),
+          child: _app(creator: creator, keyFactory: () => 'catalog-create-key'),
+        ),
+      );
+      await _openAndFill(tester);
+      final fields = find.byType(TextField);
+      await tester.ensureVisible(fields.first);
+      await tester.enterText(fields.first, 'Unlisted spice blend');
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.set_meal_outlined), findsOneWidget);
+      await tester.tap(fields.first);
+      await tester.enterText(fields.first, 'susu');
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(fields.first).focusNode!.hasFocus,
+        isTrue,
+      );
+      await tester.tap(find.widgetWithText(ListTile, 'Fresh Milk'));
+      await tester.pumpAndSettle();
 
-        if (restorePhoto) {
-          final change = find.text('Change photo');
-          await tester.ensureVisible(change);
-          await tester.tap(change);
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Remove photo'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Add photo'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Cancel'));
-          await tester.pumpAndSettle();
-          expect(find.text('Add photo'), findsOneWidget);
-          await tester.tap(find.text('Add photo'));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text('Use catalog photo'));
-          await tester.pumpAndSettle();
-          expect(find.text('Change photo'), findsOneWidget);
-        }
+      expect(find.text('Add photo'), findsNothing);
+      expect(find.text('Change photo'), findsNothing);
 
-        final dropdowns = find.byType(AddItemDropdown);
-        expect(tester.widget<AddItemDropdown>(dropdowns.first).value, 'Dairy');
-        final unit = tester.widget<AddItemDropdown>(dropdowns.last);
-        expect(unit.value, 'L');
-        expect(unit.items, containsAll(InventoryCatalog.units));
-        expect(tester.widget<TextField>(fields.at(1)).controller!.text, '4');
-        expect(find.text('Suggested items'), findsNothing);
+      final dropdowns = find.byType(AddItemDropdown);
+      expect(tester.widget<AddItemDropdown>(dropdowns.first).value, 'Dairy');
+      final unit = tester.widget<AddItemDropdown>(dropdowns.last);
+      expect(unit.value, 'L');
+      expect(unit.items, containsAll(InventoryCatalog.units));
+      expect(tester.widget<TextField>(fields.at(1)).controller!.text, '4');
+      expect(find.text('Suggested items'), findsNothing);
 
-        final categoryMenu = find.descendant(
-          of: dropdowns.first,
-          matching: find.byType(DropdownButton<String>),
-        );
-        await tester.tap(categoryMenu);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Other').hitTestable().last);
-        await tester.pumpAndSettle();
+      final categoryMenu = find.descendant(
+        of: dropdowns.first,
+        matching: find.byType(DropdownButton<String>),
+      );
+      await tester.tap(categoryMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Other').hitTestable().last);
+      await tester.pumpAndSettle();
 
-        final unitMenu = find.descendant(
-          of: dropdowns.last,
-          matching: find.byType(DropdownButton<String>),
-        );
-        await tester.ensureVisible(unitMenu);
-        await tester.tap(unitMenu);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('pcs').hitTestable().last);
-        await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Save Item'));
-        await tester.tap(find.text('Save Item'));
-        await tester.pumpAndSettle();
+      final unitMenu = find.descendant(
+        of: dropdowns.last,
+        matching: find.byType(DropdownButton<String>),
+      );
+      await tester.ensureVisible(unitMenu);
+      await tester.tap(unitMenu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('pcs').hitTestable().last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save Item'));
+      await tester.tap(find.text('Save Item'));
+      await tester.pumpAndSettle();
 
-        final request = creator.requests.single;
-        expect(request.name, 'Fresh Milk');
-        expect(request.quantity, 4);
-        expect(request.expiryDate.day, 15);
-        expect(request.category, 'Other');
-        expect(request.unit, 'pcs');
-        expect(
-          request.imageUrl,
-          restorePhoto
-              ? 'https://velora.invalid/inventory-catalog/v1/fresh-milk'
-              : isEmpty,
-        );
-      },
-    );
-  }
+      final request = creator.requests.single;
+      expect(request.name, 'Fresh Milk');
+      expect(request.quantity, 4);
+      expect(request.expiryDate.day, 15);
+      expect(request.category, 'Other');
+      expect(request.unit, 'pcs');
+      expect(
+        request.imageUrl,
+        'https://velora.invalid/inventory-catalog/v1/fresh-milk',
+      );
+    },
+  );
 
   const quantityCases = [
     ('pcs', '1.5', '0', 0, 'pcs'),
@@ -688,7 +649,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(fields.first).controller!.text, 'susu');
       expect(find.text('Suggested items'), findsNothing);
-      expect(find.byIcon(Icons.set_meal_outlined), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName ==
+                  'assets/inventory_catalog/photos/fresh-milk.webp',
+        ),
+        findsWidgets,
+      );
 
       final dropdowns = find.byType(AddItemDropdown);
       final unitMenu = find.descendant(
@@ -729,7 +699,10 @@ void main() {
       expect(request.quantity, entry.$4);
       expect(request.unit, entry.$5);
       expect(request.expiryDate.day, 15);
-      expect(request.imageUrl, isEmpty);
+      expect(
+        request.imageUrl,
+        'https://velora.invalid/inventory-catalog/v1/fresh-milk',
+      );
     });
   }
   testWidgets(
@@ -1035,7 +1008,10 @@ void main() {
       final pending = Completer<WorkspaceInventoryCreateResult>();
       final creator = _Creator([pending.future]);
       await tester.pumpWidget(
-        _app(creator: creator, keyFactory: () => 'fixed-request-key'),
+        DefaultAssetBundle(
+          bundle: _CatalogTestAssetBundle(),
+          child: _app(creator: creator, keyFactory: () => 'fixed-request-key'),
+        ),
       );
       await _openAndFill(tester);
 
@@ -1052,7 +1028,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Open Add Item'), findsOneWidget);
       final request = creator.requests.single;
-      expect(request.imageUrl, '');
+      expect(
+        request.imageUrl,
+        'https://velora.invalid/inventory-catalog/v1/fresh-milk',
+      );
       expect(request.name, 'Fresh Milk');
       expect(request.category, 'Meat');
       expect(request.quantity, 4);

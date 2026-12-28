@@ -2,6 +2,7 @@ import 'package:velora/screens/suggestions/widgets_suggestions/discover_recipe_t
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:image/image.dart' as img;
 import 'package:velora/logic/inventory_quantity_codec.dart';
 import 'package:velora/logic/recipe_stock_preview.dart';
 
@@ -353,67 +354,58 @@ void main() {
       );
     }
 
-    testWidgets('registered photo follows stored catalog identity', (
-      tester,
-    ) async {
-      final photos = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
-      expect(photos.length, greaterThan(1));
-
-      final first = photos.entries.first;
-      final second = photos.entries.last;
-
-      final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(500));
-      final access = ValueNotifier(true);
-
-      addTearDown(inventory.dispose);
-      addTearDown(access.dispose);
-
-      Future<void> show(String? photoId) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            home: WorkspaceRecipeDetails.menuPreparation(
-              registeredMenu: menu(photoId),
-              inventory: inventory,
-              access: access,
-              isCurrent: () => true,
-            ),
-          ),
+    testWidgets(
+      'registered preparation shows the private photo or the placeholder',
+      (tester) async {
+        final photos = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
+        final legacyId = photos.keys.first;
+        final legacyAsset = await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(
+          legacyId,
         );
-        await tester.pumpAndSettle();
-      }
+        expect(legacyAsset, isNotNull);
+        final privatePhoto = img.encodeJpg(img.Image(width: 256, height: 256));
+        final inventory = ValueNotifier<Map<String, InventoryItem>?>(
+          stock(500),
+        );
+        final access = ValueNotifier(true);
+        addTearDown(inventory.dispose);
+        addTearDown(access.dispose);
 
-      Finder asset(String path) => find.byWidgetPredicate(
-        (widget) =>
-            widget is Image &&
-            widget.image is AssetImage &&
-            (widget.image as AssetImage).assetName == path,
-      );
+        Future<void> show({required bool custom}) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: WorkspaceRecipeDetails.menuPreparation(
+                registeredMenu: menu(legacyId),
+                inventory: inventory,
+                access: access,
+                isCurrent: () => true,
+                menuPhoto: custom ? () async => privatePhoto : null,
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
 
-      final firstPath = await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(
-        first.key,
-      );
-      final secondPath = await DiscoverRecipePhotoCatalog.resolveMenuPhotoId(
-        second.key,
-      );
-
-      expect(firstPath, isNotNull);
-      expect(secondPath, isNotNull);
-      expect(firstPath, isNot(secondPath));
-
-      await show(first.key);
-      expect(asset(firstPath!), findsOneWidget);
-
-      await show(second.key);
-      expect(asset(secondPath!), findsOneWidget);
-      expect(asset(firstPath), findsNothing);
-
-      await show(null);
-      expect(find.text('No menu photo'), findsOneWidget);
-      expect(asset(secondPath), findsNothing);
-
-      await show('unknown-catalog-photo');
-      expect(find.text('No menu photo'), findsOneWidget);
-    });
+        final catalogImage = find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName == legacyAsset,
+        );
+        final thumbnail = find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image is MemoryImage,
+        );
+        await show(custom: false);
+        expect(find.text('No menu photo'), findsOneWidget);
+        expect(catalogImage, findsNothing);
+        await show(custom: true);
+        expect(thumbnail, findsOneWidget);
+        expect(catalogImage, findsNothing);
+        await show(custom: false);
+        expect(thumbnail, findsNothing);
+        expect(find.text('No menu photo'), findsOneWidget);
+      },
+    );
 
     testWidgets('maximum servings follows live verified stock', (tester) async {
       final inventory = ValueNotifier<Map<String, InventoryItem>?>(stock(100));

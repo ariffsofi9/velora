@@ -701,6 +701,98 @@ void main() {
     });
   });
 
+  group('M08D-R7 Menu read', () {
+    test('transient read recovers with identical request', () async {
+      final bodies = <String>[];
+      late _BusinessReliabilityFixture f;
+
+      f = _BusinessReliabilityFixture((request, call) async {
+        bodies.add(request.body);
+
+        if (call == 1) {
+          return _reliabilityResponse(503, {'error': 'unavailable'});
+        }
+
+        return _reliabilityResponse(200, {
+          'schemaVersion': 1,
+          'cafeId': f.workspace.cafeId,
+          'menus': [],
+          'nextCursor': null,
+        });
+      });
+
+      addTearDown(f.close);
+
+      try {
+        final result = await f.service.readWorkspaceMenus();
+        expect(result['menus'], isEmpty);
+      } on reliability.BusinessInsightsFailure catch (failure) {
+        if (failure.code == 'temporary-read-failure' && bodies.length == 1) {
+          fail('M08D_EXPECTED_RED: missing Menu retry');
+        }
+        rethrow;
+      }
+
+      expect(f.routes, ['/workspace-menu/list', '/workspace-menu/list']);
+      expect(bodies[0], bodies[1]);
+    });
+
+    test('persistent transient failure stops after two attempts', () async {
+      final f = _BusinessReliabilityFixture((request, call) async {
+        return _reliabilityResponse(503, {'error': 'unavailable'});
+      });
+
+      addTearDown(f.close);
+
+      await expectLater(
+        f.service.readWorkspaceMenus(),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(f.routes, hasLength(2));
+    });
+
+    for (final rejection in [
+      (403, 'permission-denied'),
+      (401, 'unauthenticated'),
+      (503, 'data-loss'),
+    ]) {
+      test('${rejection.$2} is never retried', () async {
+        final f = _BusinessReliabilityFixture((request, call) async {
+          return _reliabilityResponse(rejection.$1, {'error': rejection.$2});
+        });
+
+        addTearDown(f.close);
+
+        await expectLater(
+          f.service.readWorkspaceMenus(),
+          throwsA(isA<reliability.BusinessInsightsFailure>()),
+        );
+
+        expect(f.routes, hasLength(1));
+      });
+    }
+
+    test('authority loss prevents retry dispatch', () async {
+      late _BusinessReliabilityFixture f;
+
+      f = _BusinessReliabilityFixture((request, call) async {
+        f.current = false;
+
+        return _reliabilityResponse(503, {'error': 'unavailable'});
+      });
+
+      addTearDown(f.close);
+
+      await expectLater(
+        f.service.readWorkspaceMenus(),
+        throwsA(isA<reliability.BusinessInsightsFailure>()),
+      );
+
+      expect(f.routes, hasLength(1));
+    });
+  });
+
   group('Workspace Menu Owner boundary qualification', () {
     test('stale Owner cannot request active Menu records', () async {
       final f = _BusinessReliabilityFixture(

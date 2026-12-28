@@ -43,12 +43,12 @@ Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local developme
 - Verified Owner and Staff share authorized workspace workflows; Owner manages membership and Menu mutations. Workspace identity is cafeId, not the business category.
 - Inventory includes item management, stock movements, history, expiry tracking and alerts. Limited Offline Mode is read-only; SQLite is not a full database backup.
 - Workspace Menu is integrated into Inventory: Create, Edit, Active/Inactive, Activate/Deactivate. Internal archive/restore operations and archived state retained. Dedicated Archive Page cancelled. Inactive menus excluded from preparation and active recommendations.
-- Registered Menu uses linked ingredients, batch yield, stored catalog photoId, live readiness and maximum servings. Cook Now uses confirmed portions and atomic deduction; no automatic revenue. Record Sale does not deduct stock again.
+- Registered Menu uses linked ingredients, batch yield, an optional private thumbnail, live readiness and maximum servings. Cook Now uses confirmed portions and atomic deduction; no automatic revenue. Record Sale does not deduct stock again.
 - Shared Recipe Details, Groq generation, existing Smart Cache and photo catalog retained. Fixed 24-hour successful-generation allowance of 20 per workspace, separate provider safeguards; final integrated qualification remains pending.
 - Business Insights V36 locked; deterministic seven-day demand forecasting implemented locally with Moving Average, Linear Regression, chronological evaluation, MAE/RMSE/applicable MAPE and insufficient-data handling.
 - Business-First Discover AI: Prepare, Promote, Restock and existing Explore New Recipes; trusted business context and integrated presentation pending. Near-expiry prioritization cancelled as strategy; source/production removal pending. Keep expiry safety and expired ingredient exclusion.
 - Dataset Import approved by project owner, not supervisor approval: Excel/CSV inventory and Menu, proposed standard template, validation, preview, duplicate detection and confirmation. Manual Add Item/Menu retained. Exact permissions, formats and persistence require design qualification. No live population authorized.
-- Custom Gallery upload approved but blocked by secure shared storage. No local path or public URL workaround.
+- Owner gallery photos for existing registered Menus use private Firestore thumbnails. Build 52 and production acceptance are pending.
 
 
 ## Detailed retained requirements
@@ -1348,3 +1348,749 @@ A compatible inventory item already in the draft may be explicitly linked to an 
 Closure matrix: EASY physical: confirm current Android workspace, tap time and outcome for SM01 reconciliation, plus Malay match label and BA02 withholding wording; no new call for these observations. MODERATE: exact SM03 and SM04 overlay mapping in offline fixtures; BA03 approved Owner explanation with actual evidence. DIFFICULT: correlate SM01/SM01-R1 receipt, latency and quota against frozen stock; establish BA01 authoritative coverage and menu identities before separate live approval; instrument an eligible cache read and preserve recovery/settlement. EXTERNAL: review the seven frozen cases with actual outputs and untouched score fields. These remain closure gates. Preserve evaluation-dependent accounts/workspaces and receipts from reset until settled or explicitly protected. Save Menu physical acceptance is a separate M10 requirement.
 
 Keep original SM01 and SM01-R1 stock and receipt lineage, BA01 canonical historical evidence and the associated accounts and workspaces on hold. Require portable recovery custody, isolated restore verification, pending-operation reconciliation, effective writer freeze, fresh exact-ID reconciliation and separate destructive approval.
+
+### M10 final Firebase reset gates
+
+Reset scope must exclude all held or unresolved records, seven invitation security counters, shared catalogs, Firebase configuration and infrastructure. A writer freeze must cover direct clients, Worker mutations, Auth sign-ups and administrative writers. Refresh the exact-ID manifest under that freeze. Once separately approved, delete version-matched descendants before parents and Auth after dependent records. Stop on drift or interruption, retain the freeze, and reconcile the exact residual scope before resuming.
+
+Approval of the cleanup objective authorizes no deletion on its own. The final exact-ID scope requires current ownership and version verification under an approved writer freeze, evidence and pending-operation exclusions, portable and rehearsed recovery, and separate destructive approval. This batch permits access only to `velora-73222`.
+
+### M10 Workspace-Only Cleanup
+
+Keep Auth identities, user profiles, profile avatars, user-level AI quota, seven security counters, shared catalogs and infrastructure. Exclude workspace evidence holds, unresolved operation dependencies and records lacking verified workspace linkage. Restore any authorized rollback from the verified typed workspace snapshot through the separately approved recovery plan.
+
+### M10 Selective Cleanup — Retain cafe alip
+
+Keep cafe alip at its original workspace ID with all required Owner and Staff relationships, data, quota and recovery records. Exact-match protection must be rechecked under the approved freeze. Account deletion is eligible only after current proof of no retained dependency and no unresolved hold. Stop on drift, overlap or partial failure.
+
+### M10 Selective Cleanup Phase 1
+
+For this Phase 1 only, the Owner waives portable custody and isolated restore rehearsal. Existing encrypted recovery is locally verified and has no demonstrated portable or isolated restore path. Reconcile changed eligible records against the retained backup after establishing the freeze. No deletion is authorized before approval of the final refreshed scope.
+
+### M10 Temporary Freeze Control Preflight
+
+Temporary freeze controls must preserve exact original settings and verify all client, Worker, Auth and privileged writers, including in-flight work. If the freeze cannot be established within the approved controls, stop before scope approval. If a future freeze fails before deletion, restore exact settings and verify readback. If deletion is partial, keep the freeze until the exact ledger is reconciled.
+
+### M10 Approved Maintenance Downtime
+
+A freeze verification must cover already accepted operations as well as newly submitted calls. Keep the existing encrypted backup and the approved portability and rehearsal waiver. Refresh the exact-ID scope only after verified coverage and request separate destructive approval afterwards.
+
+### M09 current development sequence
+
+M09 replacement scope is the existing inventory and recipe catalog manifests, attribution and photo directories. Keep canonical IDs, title and alias resolution, asset paths, sizing, rounded corners, borders and fallbacks. Use approved photographs with verified redistribution rights and required attribution. Automated Firebase cleanup is cancelled. Preserve historical records, encrypted backups and frozen evaluation evidence for Owner-managed cleanup outside the active development roadmap.
+
+### M08 Dataset Import Compatibility
+
+Keep the current workbook package allowlist, canonical columns, source identity, reference, date and quantity checks. Sales History uses the existing validated historical period and receipt-backed import flow. Legacy sheets, table parts and missing semantic fields require deliberate migration with verified values. Preserve duplicate prevention, workspace authorization and SQLite recovery.
+
+### M08 Dataset Portability and Import Reliability
+
+Portable CSV and unbound XLSX may be imported independently by authorized Owners using destination-local identifiers and deduplication. A versioned export remains workspace-bound and is rejected as a create plan. Before historical sales registration, show the destination, source, period and count and require explicit confirmation. Preserve workbook security, reference validation, exact finance, authorization and receipt-backed recovery.
+
+### Historical M09 image requirements before R6B
+
+Use exact catalog matches and existing placeholders. Menu photos are optional and no manual default selection is required. Preserve photo sizing, clipping, borders and fallback. Custom photos require destination cafe/menu ownership, current Owner mutation authority, authorized member reads, validated content, and atomic publication and recovery of the versioned reference. Portable imports carry catalog defaults only.
+
+### M09 Completion and Build 48 Provenance
+
+New ingredient registration and the Menu Editor provide automatic catalog images without a manual default picker. Unknown ingredients and menus use existing placeholders, and a missing image cannot prevent saving a valid menu. Existing Edit Item photo controls retain their behavior. Release provenance requires stable tracked source through compilation and verification.
+
+
+<!-- VELORA-B48-R2-CHECKPOINT-20261228 -->
+## M09 Image Requirements and Build 48 R2 Scope
+
+Build 48 R2 requirements:
+
+- Automatic ingredient image matching.
+- Automatic image matching during Smart Menu ingredient registration.
+- No manual photo picker in Add Item registration.
+- Existing Edit Item photo controls retained.
+- Automatic default menu images.
+- Existing placeholder for unmatched menu names.
+- Photo optional for otherwise valid menu saves.
+- Portable dataset imports use destination-scoped records and automatic catalog defaults.
+- Existing workspace-bound export protection remains enforced.
+
+Deferred and unimplemented requirements:
+
+- Owner custom menu photo upload.
+- Owner custom menu photo replacement.
+- Owner custom menu photo removal.
+- Authorized shared private custom image viewing.
+- Secure versioned custom image publication and recovery.
+
+These deferred requirements depend on an approved private workspace-scoped storage architecture.
+
+Preserve all existing Dashboard, Inventory/Menu navigation, Smart Menu, Business Insights, Business AI, forecasting, sales, Owner/Staff security, English/Malay, Light/Dark Mode and responsive Android functionality.
+
+Build 48 R2 is the current technically verified test candidate. Physical acceptance is required before final functionality approval.
+
+No iOS or Web release scope is introduced.
+<!-- END-VELORA-B48-R2-CHECKPOINT-20261228 -->
+
+### M08B Dataset Import Simplification
+
+An Owner selects a CSV or XLSX file, reviews validated records and confirms import into the active workspace. A workbook may provide Ingredients, Menus, Menu Ingredients and Sales History using supported sheet and column names. Re-selecting the byte-identical portable file derives the same source identity and uses the existing destination-specific duplicate and receipt rules. Cross-workspace references remain restricted to the destination and valid workbook-local links. Require actual quantities, expiry dates and applicable price basis. Leave omitted optional costs absent and never create sales rows from missing data. Historical sales leave stock unchanged.
+
+<!-- VELORA-M06A-SMART-MENU-CLOSURE-20261228 -->
+
+### M06A - Simplified Smart Menu Evaluation Closure
+
+Decision checkpoint: 28 December 2026.
+Owner approval: M06A simplified evaluation scope.
+
+This checkpoint supersedes earlier Smart Menu evaluation
+closure requirements only where explicitly stated.
+Historical plans, case assignments and evidence remain retained.
+
+- KEEP SM01 deterministic evidence: 3/3 canonical links
+  and exact per-serving quantities. Bread 2 pcs,
+  chicken 100 g and lettuce 20 g. Yield three requires
+  6 pcs, 300 g and 60 g.
+- KEEP SM02 objective evidence: one exact bilingual link,
+  precision/recall/F1 1.00, zero false links, three correct
+  abstentions and exact quantity of 1 pcs.
+- REPLACE the unresolved original SM03 overlay with revised
+  case SM03-R: retained Milk 150 ml ambiguity, absence and
+  incompatible piece-unit fixtures, 3/3 correct abstentions.
+  Preserve the held-out assignment.
+- REPLACE the unresolved original SM04 overlay with revised
+  case SM04-R: retained Milk 150 ml to Susu 0.15 L exact
+  match and incompatible piece-unit abstention, 2/2 correct
+  decisions. Preserve the development assignment.
+- Revised fixtures are supplementary historical evidence
+  adopted under the revised scope. They are not executions
+  of the original unresolved overlays. SM04-R does not
+  establish an exact volume-to-mass test result.
+- DEFER original SM01 live settlement. Original attributable
+  receipt, quota delta, provider dispatch and Android latency
+  remain unverified. Functional acceptance does not substitute
+  for the controlled original evaluation.
+- KEEP 15/15 passing Smart Menu transport tests from
+  VELORA-M06-SmartMenu-R2-20261228-180112.
+- The inventory widget test name filter returned exit code 79
+  because no tests matched. This is not an application test
+  failure and provides no additional passing widget evidence.
+- MERGE remaining independent assessments into one reviewer
+  session covering actual outputs, Malay label, revised cases,
+  relevance, completeness, quantity plausibility and adjudication.
+- No reviewer scores or new provider outputs are claimed.
+- LOCK all existing application source, UI/UX, functionality,
+  permissions, security and architecture.
+
+Status:
+M06A local technical evidence reconciliation is complete
+under the approved revised scope.
+Formal independent assessment remains pending.
+Original SM01 controlled live settlement remains deferred.
+M06 overall and M07 remain partial.
+No new tests, provider calls or live mutations are required
+for this documentation-only checkpoint.
+
+M08B remains locally qualified, with live Dataset Import
+and portability acceptance pending. Build 48 R2 retains
+its previously reported 18/20 physical acceptance.
+Custom Menu Image remains on hold.
+
+#### Evaluation requirements
+
+Adopt SM03-R and SM04-R under the approved revised evaluation
+scope. Retain original case definitions as historical records.
+Report exact links, quantities, abstentions and subjective
+assessment separately. Do not combine unrelated fixtures
+into an unsupported aggregate score.
+No functional requirement has been removed or weakened.
+
+<!-- VELORA-M06B-BUSINESS-AI-CLOSURE-20261228 -->
+
+### M06B - Simplified Business AI Evaluation Closure
+
+Decision checkpoint: 28 December 2026.
+Owner approval: M06B simplified evaluation scope.
+
+This checkpoint reconciles retained Business AI evidence
+and supersedes earlier closure requirements only where
+explicitly approved. Historical evaluation records and
+original development/held-out assignments remain retained.
+
+#### BA01 - Business recommendations
+
+KEEP the verified offline synthetic evaluation using
+100 December sales events. Retained evidence supports
+Prepare, Promote and Restock recommendation qualification
+and withholding when sales coverage is incomplete.
+
+DEFER the original controlled live BA01 evaluation.
+Historical evidence verified 17/66 November and 10/100
+December original commitments, with 139 unknown and
+no verified mapping to the current original case IDs.
+
+The synthetic offline evidence does not establish live
+production recommendation accuracy or authoritative sales
+coverage. No replacement live dataset is approved by
+this checkpoint.
+
+#### BA02 - Cold-start and insufficient data
+
+KEEP deterministic withholding when evidence is insufficient.
+No provider output is expected for this retained case.
+Unsupported sales, demand, quantities and financial claims
+must remain withheld.
+
+MERGE independent assessment of the actual Malay
+insufficient-data explanation into the consolidated
+reviewer session. No new reviewer score is claimed.
+
+#### BA03 - Incomplete coverage and authorization
+
+KEEP 2/2 retained offline route checks using real HTTP
+composition with in-memory fixtures.
+
+- Staff: HTTP 403 before advisory evidence reads.
+- Verified Owner: HTTP 200 insufficient-data.
+- Zero ticket creation, provider dispatch and writes
+  in both retained checks.
+
+Preserve workspace isolation, authorization, eligible
+inventory, expiry exclusion, canonical references,
+observed sales versus demand and unknown financial values.
+
+Staff advisory assessment remains not applicable.
+MERGE the remaining Owner explanation assessment into
+the consolidated reviewer session. An actual authorized
+Owner output or explicitly approved evaluation variant
+is still required where retained evidence is insufficient.
+
+#### Demand Forecast
+
+KEEP completed and locked M07A optimization.
+Retained original comparison used 84 predictions per model,
+12 chronological splits and zero exclusions.
+
+The M07A comparison retained 105 predictions per policy
+with identical results and 400 additional predictor calls
+for the alternative policy. Keep the existing selector.
+No new forecast optimization or repeated evaluation.
+
+#### Consolidated independent assessment
+
+Combine Smart Menu and Business AI independent assessment
+into one reviewer session while preserving case-level
+results, revised case identifiers and original assignments.
+
+Review actual available outputs for evidence fidelity,
+relevance, completeness, language clarity, quantity
+plausibility where applicable and appropriate withholding.
+
+Record unavailable evidence explicitly. Do not fabricate
+scores, substitute synthetic results for live results,
+or claim reviewer agreement without actual assessments.
+
+#### Status and scope
+
+M06B local technical evidence reconciliation is complete
+under the approved revised evaluation scope.
+
+M06A and M06B local reconciliation are complete.
+M06 overall remains partial because independent assessment
+and deferred original live evidence remain unresolved.
+M07 comparative and live reliability evidence remains partial.
+
+No application source, runtime functionality, architecture,
+security controls, permissions or UI/UX changes.
+
+M08B remains locally qualified with physical Dataset Import
+and portability acceptance pending.
+Build 48 R2 retains the previously reported 18/20 physical
+acceptance. Custom Menu Image remains on hold.
+
+No new tests, Groq calls, production mutations, deployments,
+APK builds or GitHub synchronization in this batch.
+
+#### Business AI evaluation requirements
+
+Retain the distinction between offline synthetic
+qualification, live production evidence and independent
+subjective assessment.
+
+Preserve BA01 original case definition and deferred status.
+Retain BA02 and BA03 deterministic results and consolidate
+remaining explanation assessment.
+
+No unsupported financial, demand or sales claims.
+No weakening of workspace isolation or Owner/Staff
+authorization. No functional requirement is removed.
+
+<!-- VELORA-M07B-AI-EVALUATION-CLOSURE-20261228 -->
+
+### M07B - Simplified AI Reliability and Comparative Evaluation Closure
+
+Decision checkpoint: 28 December 2026.
+Owner approval: M07B simplified evaluation scope.
+
+Preserve all original evidence, case identities, approved
+revised cases and historical development decisions.
+This checkpoint changes evaluation closure scope only.
+No runtime functionality or architecture is changed.
+
+#### Matching accuracy
+
+KEEP retained SM01 deterministic canonical matching
+and exact quantity evidence.
+
+KEEP SM02 bilingual matching, correct abstentions and
+exact quantity evidence.
+
+KEEP approved SM03-R and SM04-R revised fixtures under
+M06A. Preserve original unresolved overlays as historical
+records. Do not describe revised fixtures as executions
+of the original cases.
+
+Do not combine unrelated fixture populations into an
+unsupported aggregate accuracy score.
+
+#### AI reliability
+
+KEEP existing deterministic quota enforcement,
+authorization, workspace isolation, duplicate prevention,
+ticket handling and receipt recovery evidence.
+
+KEEP the latest 15/15 passing Smart Menu transport tests
+from VELORA-M06-SmartMenu-R2-20261228-180112.
+
+The retained transport evidence includes interrupted
+delivery recovery, post-dispatch HTTP 401 recovery,
+same-ticket handling, invalid response rejection,
+Staff denial and cross-workspace protection.
+
+Retain historical correlation evidence for five tickets.
+Historical correlation does not establish a fresh
+production run or a matched before/after experiment.
+
+#### Quota and cache
+
+KEEP existing quota and cache implementation unchanged.
+
+Retain deterministic quota control evidence and historical
+receipt correlation. Do not claim fresh live quota
+consumption or settlement from these local results.
+
+The retained 12-hour recipe compatibility cache is
+historical evidence for that specific cache path.
+Do not generalize its duration or effectiveness to every
+Smart Menu or Business AI request.
+
+DEFER fresh attributable live quota measurement,
+cache-hit dispatch avoidance measurement and controlled
+live recovery measurement.
+
+No additional provider call is authorized by this checkpoint.
+
+#### Response time
+
+KEEP existing historical telemetry and timing evidence
+in its original records.
+
+Distinguish provider fetch-to-terminal duration,
+Worker invocation duration and Android end-to-end latency.
+These are separate measurement boundaries.
+
+DEFER fresh Android end-to-end latency measurement,
+matched production before/after timing comparison,
+token consumption and provider cost measurements
+where attributable evidence is unavailable.
+
+Do not claim measured latency improvement, cost reduction
+or cache savings without comparable supporting evidence.
+
+#### Forecast comparison
+
+KEEP the completed original forecast comparison:
+84 predictions per model, 12 original chronological
+splits and zero exclusions.
+
+Retain the original MAE, RMSE and MAPE results with
+their original targets, model definitions and evaluation
+boundaries. Do not recalculate or replace historical
+values without the original evidence.
+
+KEEP M07A completed and locked.
+
+The retained M07A comparison used 105 predictions per
+policy, identical results and 400 additional predictor
+calls for the alternative policy.
+
+Retain the existing selector. Do not merge the original
+84-prediction comparison with the separate 105-prediction
+M07A experiment.
+
+#### Consolidated FYP evaluation
+
+MERGE retained Smart Menu, Business AI, forecast and
+reliability evidence into the consolidated FYP evaluation.
+
+Report separately:
+- Verified deterministic and offline results.
+- Historical production telemetry.
+- Accepted functional behavior.
+- Revised evaluation cases.
+- Deferred or unavailable fresh live measurements.
+- Independent subjective assessment.
+
+Preserve original evidence references and experimental
+boundaries. Do not invent reviewer scores, provider
+outputs, performance gains or statistical significance.
+
+Independent assessment remains pending and must use
+actual available evidence. Unavailable evidence must
+be explicitly recorded.
+
+#### Status
+
+M07B local technical evidence reconciliation is complete
+under the approved revised evaluation scope.
+
+M06A and M06B local reconciliation remain complete.
+M07A forecast optimization remains complete and locked.
+
+Original SM01 and BA01 controlled live evaluations
+remain deferred.
+
+Fresh live quota, cache efficiency, recovery and Android
+latency measurements remain deferred and unverified.
+
+Formal independent assessment remains pending.
+
+M06 and M07 overall evaluation are not fully completed.
+The approved local technical reconciliation work is
+complete; deferred measurements are not passing results.
+
+M08B remains locally qualified with physical Dataset
+Import and workspace portability acceptance pending.
+
+Build 48 R2 retains its previously reported 18/20
+physical acceptance. Custom Menu Image remains on hold.
+
+No new tests, provider calls, source modifications,
+production mutations, deployments, APK builds or
+GitHub synchronization are performed by this batch.
+
+#### Reliability and comparative evaluation requirements
+
+Preserve deterministic reliability controls and verified
+historical results.
+
+Separate offline matching accuracy, forecast metrics,
+historical production telemetry and live measurements.
+
+Report unavailable or deferred measurements explicitly.
+Do not claim cache savings, latency improvement, provider
+cost reduction or independent reviewer agreement without
+supporting evidence.
+
+No AI functionality, security requirement or approved
+system capability is removed or weakened.
+
+<!-- VELORA-M08C-R2-SIMPLE-RECOVERY-20261228 -->
+
+### M08C-R2 - Simple Dataset Import Recovery
+
+- MODIFY: Existing dataset import coordinator only.
+- REPLACE: Immediate interruption after recoverable status failures
+  with one additional read-only status request for network failure
+  or request timeout during active import.
+- MODIFY: Check the original receipt once after an uncertain mixed
+  row mutation acknowledgement. Continue only after verified commit.
+- KEEP: Durable dispatch CAS, operation identity, workspace authority,
+  dependency checks, cancellation and duplicate prevention.
+- KEEP: Unknown receipts and conflicts stop further unsafe dispatch.
+- KEEP: Existing UI/UX, APIs, backend, validation and Import History.
+- ADD: Automatic ingredient receipt recovery regression.
+- MODIFY: Three existing ingredient, menu and sale regression
+  expectations to reflect confirmed receipt recovery without replay.
+- Previous batch: 49 passed, 3 failed, 1 skipped; scoped rollback passed.
+- R2: Scoped analysis and dataset regression suite passed.
+  Exact results retained in regression-test.log.
+- The transient status retry branch has no new dedicated regression
+  in this batch; production behaviour remains unverified.
+- Build 49 Moka Cafe incident: 27/361 reported committed.
+  Actual production receipt count and incident cause remain unverified.
+- Next: Authorized APK build and physical Dataset Import acceptance.
+- Separate Menu loading diagnosis remains deferred.
+- No new source files, dependencies, APIs or architecture.
+- No deployment, Firebase mutation, GitHub push or APK rebuild.
+
+Receipt recovery must preserve committed records and prevent duplicate mutations.
+Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-M08C-R2-20261228-183026-746
+
+### M08D-R7 Menu Read and Dataset Preview
+
+- STATUS: Menu read resilience and Dataset Preview feedback locally qualified.
+- MODIFY: Existing Business Insights service with one bounded Menu read retry after 400 ms.
+- MODIFY: Existing Inventory page with bilingual Menu-specific preview failure feedback.
+- ADD: Six dedicated regression cases in the existing platform journal test file.
+- KEEP: Monthly Business Insights, strict validation, import sessions, committed records, receipts, duplicate protection and workspace authority.
+- KEEP: All unrelated UI/UX, functionality and architecture.
+- REMOVE / CANCEL / MERGE: None.
+- VERIFICATION: Missing retry reproduced, scoped static analysis and dedicated regression group passed.
+- HISTORICAL: R4 passed 140 existing regression tests before scoped rollback. R6 stopped before source modification.
+- LIMITATION: Production root cause and actual Android incident resolution remain unverified.
+- APK: Build 50 preserved. Build 51 approval pending.
+- GITHUB / FIREBASE / BACKEND: Unchanged.
+
+
+### Build 51 - M08D-R7 Technical Qualification
+
+- STATUS: Build 51 technically verified and published from the retained candidate without recompilation.
+- ADD: Android APK version 1.0.0+51 at C:\Users\23000\Downloads\Velora 1.0 - Build 51-20261228-191422-896.apk.
+- SHA256: 6B1E802593AA6BBDF3D8DC6B0557CCC5CE7A153C6018588B977301C0AF4C623E.
+- KEEP: Qualified M08D-R7 source, six dedicated regression passes, strict Menu validation, Dataset Import receipts and workspace security.
+- VERIFICATION: Original compilation, package, SDK, ABI, signature, 289 packaged asset paths and required plugins passed. Candidate hash, package and signature rechecked.
+- PRESERVATION: Owner confirmed five historical APKs were intentionally deleted outside the build command. Revised baseline of seven retained historical APKs verified against original hashes.
+- KEEP: All remaining APKs and unrelated application source.
+- REMOVE / CANCEL / REPLACE / MERGE: No application changes in this batch.
+- APK: Physical Android acceptance pending. Existing Android debug signing identity retained for compatibility.
+- LIMITATION: Production Menu loading and Dataset Preview incident resolution remain unverified.
+- M09: Parallel read-only preflight completed. Custom Menu image storage architecture remains pending approval. No billing activation or storage provisioning.
+- GITHUB / FIREBASE / BACKEND: Unchanged.
+- EVIDENCE: C:\Users\23000\AppData\Local\Temp\VELORA-B51-Finalize-20261228-192114-640.
+
+### M08E-R3 - Explicit Dataset Import Resume
+
+Checkpoint: VELORA-M08E-R3-EXPLICIT-RESUME-20261228
+
+- MODIFY: Existing DatasetImportCoordinator.startRecovery accepts
+  explicit resumeUndispatched, defaulting to false.
+- ADD: Owner-confirmed Resume Import within existing Import History.
+- ADD: Coordinator regressions for pending-row continuation,
+  receipt-only history, repeated Resume and uncertain-child protection.
+- KEEP: Original dataset identity, admission, operation keys,
+  journal, workspace authority and duplicate protection.
+- KEEP: All original recovery regressions.
+- KEEP: Hide remains presentation-only; Menu loading remains locked.
+- VERIFICATION: Scoped analysis and dataset/inventory suites passed.
+- Build 51 incident: 28/361 committed; Menu loading physically passed.
+- Original live interruption cause remains unconfirmed.
+- Resume cannot force replay of uncertain or rejected mutations.
+- Dedicated Resume UI interaction and live completion remain pending.
+- REMOVE / CANCEL / REPLACE / MERGE: None.
+- No new source files, pages, dependencies or infrastructure.
+- No deployment, Firebase mutation, APK rebuild or GitHub push.
+- M09 remains approved but not implemented; no billing activation.
+- Rollback evidence: C:\Users\23000\AppData\Local\Temp\VELORA-M08E-R3-20261228-193644-960
+
+### M09-R5 - Simplified Image Management
+
+Decision ID: VELORA-M09-R5-SIMPLIFIED-IMAGE-MANAGEMENT
+
+Historical decision. M09-R6B applies the revised scope below.
+
+- KEEP automatic ingredient catalog matching and existing
+  ingredient photo controls.
+- REPLACE registered Menu image priority:
+  previous Custom > Catalog > Placeholder;
+  revised Custom > Placeholder.
+- REMOVE automatic catalog presentation from registered
+  Menu only, during the subsequent implementation.
+- ADD optional Owner gallery photo upload, replacement
+  and removal after successful Menu registration.
+- KEEP Save Menu independent of image availability.
+- KEEP manual Menu registration, Smart Menu AI-assisted
+  registration and CSV/XLSX Dataset Import.
+- KEEP recipe photo catalog and active AI photo consumers.
+  Do not delete shared assets or catalog infrastructure.
+- KEEP Staff read-only access to Menu photos.
+- KEEP existing workspace isolation, authorization,
+  version checks, transaction receipts and recovery.
+- KEEP Firestore-only bounded custom thumbnail storage.
+- No billing activation, Firebase Storage, R2, new
+  dependencies or new infrastructure.
+- No global request-limit or journal-limit increase.
+- No unrelated UI/UX or functionality modifications.
+
+This decision superseded automatic registered Menu photos. See M09-R6B
+for the current implementation and release status.
+
+Acceptance requirements:
+1. Ingredients retain existing automatic images.
+2. Registered Menu without custom photo shows placeholder.
+3. Owner can upload, replace and remove Menu photo.
+4. Staff can view but cannot mutate Menu photo.
+5. Menu can be saved without a photo.
+6. Failed photo changes preserve confirmed prior state.
+7. Cross-workspace and stale-authority access is rejected.
+8. Dataset import and Smart Menu remain functional.
+9. Existing AI recipe photo consumers remain unchanged.
+10. No billing activation or new storage provider.
+
+### M09-R6A-R5 - Registered Menu Renderer Qualification
+
+Status: Locally implemented and targeted regression passed.
+
+R4 static analysis passed and regression reported 81
+passed, one skipped and one failed. The failed assertion
+at inventory_secure_edit_test.dart:919 required automatic
+Cappuccino catalog rendering, which the approved M09
+simplification superseded. R4 source was rolled back.
+
+R5 reconciles the exact affected assertion. Registered
+Cappuccino without a custom photo must display the
+existing placeholder and must not render the automatic
+Cappuccino catalog asset.
+
+MODIFY:
+- lib/screens/inventory/inventory_page.dart
+- test/inventory_secure_edit_test.dart
+
+REMOVE automatic registered Menu catalog rendering,
+asynchronous renderer state and unused listEquals import.
+
+REPLACE the superseded catalog assertion with positive
+placeholder and negative automatic-image assertions.
+
+KEEP all other Menu lifecycle assertions, Save Menu,
+archive/restore, workspace security, image geometry,
+ingredient images, AI recipe catalog and shared assets.
+
+At this checkpoint, assignment and editor wording remained open.
+M09-R6B supersedes that interim state.
+
+### M09-R6B registered Menu photo requirements
+
+Registered Menus show the confirmed Owner photo when present and the
+existing neutral placeholder otherwise. Upload, replacement and removal
+operate after Menu registration. Save Menu and dataset registration accept
+Menus with no photo. The existing Grid, Details, Editor and preparation sheet
+share the same photo policy, and Staff have view-only access to active Menu photos.
+Build 52 and REAL Worker 78 are the release candidates for confirming this
+contract on Android smartphones and tablets. Device acceptance remains pending.
+Private image content and references are excluded from portable datasets.
+Historical bundled catalog IDs remain readable for legacy compatibility.
+
+English and Malay feedback covers loading, confirmed changes and failures.
+A failed photo change preserves the last confirmed photo. An uncertain
+outcome requires explicit receipt reconciliation before another photo
+mutation. Workspace membership, expected Menu and photo versions, the
+existing account checks and strict thumbnail validation apply. Stock,
+ingredients, price, quota and existing operational receipts remain
+independent of photos. Ingredient catalog images, Edit Item controls and
+AI recipe catalog images remain supported.
+
+
+### M11A - Build 52 Smartphone Acceptance
+
+Decision ID: VELORA-M11A-B52-PHONE-ACCEPTANCE
+Date: 2026-12-28
+Evidence: User-confirmed physical acceptance report.
+
+- Build 52: com.example.velora, version 1.0.0+52.
+- APK SHA256: 2EBC0E19AB0EB717B641B47016CBFC619B047AEB9ABCF395CC173F00D2466B9F.
+- REAL Worker 78: previously verified at 100% production traffic.
+- Smartphone: 34 passed, 0 failed, 0 pending.
+- Tablet: 0 passed, 0 failed, 34 pending.
+- Observations: none reported.
+- Smartphone UI/UX and functionality are approved and locked.
+- Moka Cafe dataset: 361/361 rows committed, 50 ingredients,
+  35 registered Menus, 276 historical sales and 157 ingredient links.
+- Hide, View Progress and explicit Resume Import passed.
+- No duplicate committed rows reported.
+- Smart Menu and Business AI functional acceptance passed on smartphone.
+- Quantitative live AI evaluation and independent comparative evidence
+  remain pending.
+- Actual Firebase quota usage remains unverified.
+- No new feature development is authorized.
+- Final release remains pending tablet acceptance and approved GitHub
+  synchronization. Confirmed defects require scoped repair only.
+
+This checkpoint supersedes earlier pending smartphone acceptance
+and 28/361 dataset progress records without deleting historical evidence.
+
+**Requirements acceptance:** Smartphone checks passed for launch,
+workspace access, Dashboard, navigation, Inventory, Menu, ingredient
+images, Edit Item controls, preparation, Cook Now, optional custom
+Menu photos, Owner and Staff photo permissions, dataset recovery,
+Smart Menu, Business Insights, Business AI, English, Malay, Light Mode,
+Dark Mode and responsive layout. Tablet requirements remain pending.
+
+
+### M11C - Build 52 Full Physical Acceptance and Development Freeze
+
+Decision ID: VELORA-M11C-B52-FULL-PHYSICAL-ACCEPTANCE
+Date: 2026-12-28
+Evidence: User-confirmed smartphone and tablet physical acceptance.
+
+RELEASE CANDIDATE
+
+- Application: VELORA.
+- Package: com.example.velora.
+- Version: 1.0.0+52.
+- Accepted APK: Velora 1.0 - Build 52-20261228-204134-048.apk.
+- APK SHA256: 2EBC0E19AB0EB717B641B47016CBFC619B047AEB9ABCF395CC173F00D2466B9F.
+- Minimum SDK: 24. Target SDK: 36.
+- Existing APK signer preserved.
+- REAL Worker 78 previously verified at 100% production traffic.
+- Worker version: 52766d78-6311-4eac-bd5a-58d8b6c48286.
+- Deployment: bf5c38f2-293a-48f1-ac0c-a33e5770a852.
+- Previous rollback references: Worker 77 and Build 51.
+
+PHYSICAL ACCEPTANCE
+
+- Smartphone: 34 passed, 0 failed, 0 pending.
+- Tablet: 34 passed, 0 failed, 0 pending.
+- Combined: 68 passed, 0 failed, 0 pending.
+- Smartphone acceptance was individually reported.
+- Tablet acceptance was confirmed collectively by the user.
+- No physical defects were reported in these acceptance confirmations.
+- These are user-confirmed physical results, not automated test counts.
+
+ACCEPTED FUNCTIONALITY
+
+- Application launch, authentication and workspace access.
+- Dashboard, navigation, Inventory and registered Menu management.
+- Automatic ingredient images and existing Edit Item controls.
+- Optional Owner custom Menu photos and Staff read-only access.
+- Menu preparation, Cook Now and Save Menu.
+- Dataset import, receipt reconciliation and recovery.
+- Smart Menu, ingredient matching and missing ingredient handling.
+- Business Insights and Business AI functional behavior.
+- English, Malay, Light Mode, Dark Mode and responsive Android layouts.
+
+DATASET ACCEPTANCE
+
+- Moka Cafe: 361/361 registration rows committed.
+- 50 ingredients, 35 registered Menus, 276 historical sales.
+- 157 ingredient links are nested Menu configuration records.
+- No duplicate committed rows reported.
+- Preserve the completed dataset and existing receipts.
+- Do not repeat import or delete production data for acceptance.
+
+DEVELOPMENT FREEZE
+
+- LOCK all approved UI/UX, functionality, security and architecture.
+- KEEP Build 52 as the accepted final release candidate.
+- KEEP Groq-only AI, Firestore primary database and Worker REST API.
+- KEEP existing SQLite recovery and limited offline behavior.
+- KEEP automatic ingredient images and private custom Menu photos.
+- CANCEL further unapproved feature development and redesign.
+- KEEP automated production data cleanup cancelled.
+- Confirmed defects require scoped approval, repair and verification.
+- No APK rebuild is required solely for documentation updates.
+
+REMAINING RELEASE WORK
+
+- Quantitative live AI evaluation remains pending.
+- Independent comparative reviewer evidence remains pending.
+- Actual Firebase quota usage remains unverified.
+- Final GitHub synchronization and commit-specific ZIP remain pending.
+- Final release handover remains pending.
+- Functional acceptance does not establish comparative AI accuracy,
+  latency, token efficiency or production quota measurements.
+
+This decision supersedes earlier pending tablet acceptance statements.
+Historical acceptance records remain preserved.
+
+**Acceptance baseline:** All 34 smartphone checks and all 34 tablet
+checks are user-confirmed passed. Android smartphone and tablet
+requirements are accepted. Preserve approved requirements and existing
+scope exclusions. Research evaluation requirements remain distinct
+from functional acceptance.

@@ -28,6 +28,10 @@ class DatasetWorkbook {
       'http://schemas.openxmlformats.org/package/2006/content-types';
   static const _package = 'application/vnd.openxmlformats-';
   static const _spreadsheet = '${_package}officedocument.spreadsheetml.';
+  static final _tablePart = RegExp(r'^xl/tables/table[1-9][0-9]{0,2}\.xml$');
+  static final _tableRelations = RegExp(
+    r'^xl/worksheets/_rels/sheet[1-9][0-9]{0,2}\.xml\.rels$',
+  );
   static const _headers = <String, List<String>>{
     'Ingredients': [
       'ingredient source id',
@@ -69,6 +73,29 @@ class DatasetWorkbook {
     'purchase unit',
     'revenue',
   };
+  static const _sheetAliases = {
+    'inventory': 'Ingredients',
+    'menu': 'Menus',
+    'recipe ingredients': 'Menu Ingredients',
+  };
+  static const _columnAliases = {
+    'ingredient id': 'ingredient source id',
+    'ingredient name': 'ingredient',
+    'stock quantity': 'quantity',
+    'menu id': 'menu source id',
+    'servings': 'serving yield',
+    'selling price myr': 'selling price',
+  };
+
+  static String _label(String value) =>
+      value.trim().toLowerCase().replaceAll(RegExp(r'[\s_]+'), ' ');
+
+  static String _sheetName(String value) =>
+      _sheetAliases[_label(value)] ??
+      _headers.keys.firstWhere(
+        (name) => _label(name) == _label(value),
+        orElse: () => value,
+      );
   final Map<String, List<Map<String, String>>> sheets;
   final ({String cafeId, String start, String end})? exportScope;
 
@@ -278,10 +305,13 @@ class DatasetWorkbook {
         _invalid();
       }
       final result = <String, List<Map<String, String>>>{};
+      final missingFields = <String>[];
       ({String cafeId, String start, String end})? scope;
       var versionedSheets = 0;
       for (final entry in sheets.entries) {
         final sheet = book.tables[entry.key]!;
+        if (_label(entry.key) == 'readme') continue;
+        final name = _sheetName(entry.key);
         if (sheet.maxRows > 501 || sheet.maxColumns > 24) _invalid();
         final rows = sheet.rows;
         if (rows.isEmpty || !entry.value.contains(1)) _invalid();
@@ -316,24 +346,48 @@ class DatasetWorkbook {
           scope = candidate;
           versionedSheets++;
         }
-        final allowed = (exported ? _exportHeaders : _headers)[entry.key]!;
+        if (exported && name != entry.key) _invalid();
+        final allowed = (exported ? _exportHeaders : _headers)[name]!;
         final headings = <int, String>{};
         for (final (index, cell) in rows.first.indexed) {
           if (index == markerIndex) continue;
           if (cell?.value case final TextCellValue text) {
-            final name = text.value.toString().trim().toLowerCase();
-            if (!allowed.contains(name) || headings.containsValue(name)) {
+            final label = exported
+                ? text.value.toString().trim().toLowerCase()
+                : _label(text.value.toString());
+            if (!exported &&
+                name == 'Ingredients' &&
+                label == 'low stock threshold') {
+              if (headings.containsValue(label)) _invalid();
+              headings[index] = label;
+              continue;
+            }
+            final column = exported
+                ? label
+                : label == 'category'
+                ? (name == 'Ingredients'
+                      ? 'ingredient category'
+                      : 'menu category')
+                : _columnAliases[label] ?? label;
+            if (!allowed.contains(column) || headings.containsValue(column)) {
               _invalid();
             }
-            headings[index] = name;
+            headings[index] = column;
           } else if (cell?.value != null) {
             _invalid();
           }
         }
-        if (!allowed
-            .where((name) => exported || !_optional.contains(name))
-            .every(headings.values.contains)) {
-          _invalid();
+        final missing = allowed
+            .where(
+              (key) =>
+                  (exported || !_optional.contains(key)) &&
+                  !headings.containsValue(key),
+            )
+            .toList();
+        if (missing.isNotEmpty) {
+          if (exported) _invalid();
+          missingFields.add('$name: ${missing.join(', ')}');
+          continue;
         }
         final data = <Map<String, String>>[];
         for (final number in entry.value.where((number) => number > 1)) {
@@ -344,20 +398,24 @@ class DatasetWorkbook {
             if (value == null) continue;
             final heading = headings[index];
             if (heading == null) _invalid();
+            if (heading == 'low stock threshold') continue;
             row[heading] = _cell(heading, value, exported: exported);
           }
           if (row.values.any((value) => value.isNotEmpty)) {
             data.add(Map.unmodifiable(row));
           }
         }
-        if (data.isEmpty && !exported && entry.key != 'Sales History') {
+        if (data.isEmpty && !exported && name != 'Sales History') {
           _invalid();
         }
-        result[entry.key] = List.unmodifiable(data);
+        result[name] = List.unmodifiable(data);
+      }
+      if (missingFields.isNotEmpty) {
+        throw FormatException('xlsx-required-fields', missingFields.join('\n'));
       }
       final menus = result.containsKey('Menus');
       if (scope != null) {
-        if (versionedSheets != 4) _invalid();
+        if (versionedSheets != 4 || sheets.length != 4) _invalid();
         return DatasetWorkbook._(Map.unmodifiable(result), scope);
       }
       if (menus != result.containsKey('Menu Ingredients') ||
@@ -367,6 +425,9 @@ class DatasetWorkbook {
         _invalid();
       }
       return DatasetWorkbook._(Map.unmodifiable(result), null);
+    } on FormatException catch (error) {
+      if (error.message == 'xlsx-required-fields') rethrow;
+      _invalid();
     } on Exception {
       _invalid();
     } on ArgumentError {
@@ -553,7 +614,9 @@ class DatasetWorkbook {
         'xl/sharedStrings.xml',
         'xl/theme/theme1.xml',
       }.contains(name) ||
-      RegExp(r'^xl/worksheets/sheet[1-9][0-9]{0,2}\.xml$').hasMatch(name);
+      RegExp(r'^xl/worksheets/sheet[1-9][0-9]{0,2}\.xml$').hasMatch(name) ||
+      _tablePart.hasMatch(name) ||
+      _tableRelations.hasMatch(name);
 
   static (Map<String, Set<int>>, bool) _validatePackage(
     Map<String, Uint8List> parts,
@@ -617,6 +680,8 @@ class DatasetWorkbook {
         }
         final path = target.startsWith('/')
             ? target.substring(1)
+            : base == 'xl/worksheets/' && target.startsWith('../tables/')
+            ? 'xl/${target.substring(3)}'
             : '$base$target';
         final expected =
             allowed[path] ??
@@ -649,7 +714,6 @@ class DatasetWorkbook {
       'xl/sharedStrings.xml': '$_officeRel/sharedStrings',
       'xl/theme/theme1.xml': '$_officeRel/theme',
     }, 'xl/');
-    if (related.length != parts.length) _invalid();
     final typeRoot = root('[Content_Types].xml', 'Types', _contentNs);
     final overrides = <String>{};
     final defaults = <String>{};
@@ -658,7 +722,11 @@ class DatasetWorkbook {
       final content = value.getAttribute('ContentType');
       if (value.localName == 'Default') {
         final suffix = value.getAttribute('Extension');
-        if ((suffix == 'xml' && content == 'application/xml') ||
+        if ((suffix == 'xml' &&
+                const {
+                  'application/xml',
+                  '${_spreadsheet}sheet.main+xml',
+                }.contains(content)) ||
             (suffix == 'rels' &&
                 content == '${_package}package.relationships+xml')) {
           if (!defaults.add(suffix!)) _invalid();
@@ -681,6 +749,7 @@ class DatasetWorkbook {
         'docProps/core.xml' => '${_package}package.core-properties+xml',
         'docProps/app.xml' =>
           '${_package}officedocument.extended-properties+xml',
+        _ when _tablePart.hasMatch(path) => '${_spreadsheet}table+xml',
         _ when path.startsWith('xl/worksheets/') =>
           '${_spreadsheet}worksheet+xml',
         _ => _invalid(),
@@ -693,7 +762,18 @@ class DatasetWorkbook {
     }
     if (!related
         .where((name) => name.endsWith('.xml') && name != '[Content_Types].xml')
-        .every(overrides.contains)) {
+        .every(
+          (name) =>
+              overrides.contains(name) ||
+              (name == 'xl/workbook.xml' &&
+                  typeRoot.childElements.any(
+                    (entry) =>
+                        entry.localName == 'Default' &&
+                        entry.getAttribute('Extension') == 'xml' &&
+                        entry.getAttribute('ContentType') ==
+                            '${_spreadsheet}sheet.main+xml',
+                  )),
+        )) {
       _invalid();
     }
     final book = root('xl/workbook.xml', 'workbook', _sheetNs);
@@ -713,14 +793,18 @@ class DatasetWorkbook {
     final result = <String, Set<int>>{};
     final paths = <String>{};
     final sheetIds = <String>{};
+    final names = <String>{};
+    final tableNodes = <XmlElement>{};
+    var normalizedCells = false;
     for (final element in elements) {
       final name = element.getAttribute('name');
+      final canonical = _sheetName(name ?? '');
       final id = element.getAttribute('sheetId');
       final path = rels[element.getAttribute('id', namespaceUri: _officeRel)];
       if (element.namespaceUri != _sheetNs ||
           element.localName != 'sheet' ||
-          !_headers.containsKey(name) ||
-          result.containsKey(name) ||
+          (!_headers.containsKey(canonical) && _label(canonical) != 'readme') ||
+          !names.add(_label(canonical)) ||
           id == null ||
           !sheetIds.add(id) ||
           path == null ||
@@ -730,6 +814,36 @@ class DatasetWorkbook {
         _invalid();
       }
       final sheet = root(path, 'worksheet', _sheetNs);
+      final tables = sheet.findElements('tableParts', namespaceUri: _sheetNs);
+      if (tables.isNotEmpty) {
+        final node = tables.single;
+        final links = node.childElements.toList();
+        final relationPath = 'xl/worksheets/_rels/${path.split('/').last}.rels';
+        if (links.isEmpty ||
+            int.tryParse(node.getAttribute('count') ?? '') != links.length ||
+            !related.add(relationPath)) {
+          _invalid();
+        }
+        final tableLinks = relationships(relationPath, {
+          for (final part in parts.keys.where(_tablePart.hasMatch))
+            part: '$_officeRel/table',
+        }, 'xl/worksheets/');
+        final seen = <String>{};
+        for (final link in links) {
+          final target =
+              tableLinks[link.getAttribute('id', namespaceUri: _officeRel)];
+          if (link.localName != 'tablePart' ||
+              link.namespaceUri != _sheetNs ||
+              target == null ||
+              !seen.add(target) ||
+              !overrides.contains(target)) {
+            _invalid();
+          }
+          root(target, 'table', _sheetNs);
+        }
+        if (seen.length != tableLinks.length) _invalid();
+        tableNodes.add(node);
+      }
       final rows = <int>{};
       for (final row
           in sheet
@@ -761,6 +875,7 @@ class DatasetWorkbook {
                 'n',
                 's',
                 'inlineStr',
+                'str',
                 'd',
               }.contains(cell.getAttribute('t')) ||
               cell.innerText.length > 4096) {
@@ -781,6 +896,20 @@ class DatasetWorkbook {
             continue;
           }
           final raw = payload.single.innerText;
+          if (type == 'str') {
+            if (payload.single.childElements.isNotEmpty) _invalid();
+            cell.setAttribute('t', 'inlineStr');
+            cell.children
+              ..clear()
+              ..add(
+                XmlElement(XmlName.parts('is', prefix: cell.name.prefix), [], [
+                  XmlElement(XmlName.parts('t', prefix: cell.name.prefix), [], [
+                    XmlText(raw),
+                  ]),
+                ]),
+              );
+            normalizedCells = true;
+          }
           if (type == 's') {
             final index = int.tryParse(raw);
             if (index == null || index < 0 || index >= sharedStrings) {
@@ -810,27 +939,32 @@ class DatasetWorkbook {
       result[name!] = rows;
     }
     if (paths.length !=
-        rels.values.where((path) => path.startsWith('xl/worksheets/')).length) {
+            rels.values
+                .where((path) => path.startsWith('xl/worksheets/'))
+                .length ||
+        related.length != parts.length) {
       _invalid();
     }
     for (final node in docs.values) {
       for (final child in [node, ...node.descendants.whereType<XmlElement>()]) {
         if (const {
-          'f',
-          'formula',
-          'definedName',
-          'externalReference',
-          'externalReferences',
-          'hyperlink',
-          'hyperlinks',
-          'oleObject',
-          'drawing',
-          'legacyDrawing',
-          'tableParts',
-          'mergeCell',
-          'dataValidation',
-          'conditionalFormatting',
-        }.contains(child.localName)) {
+              'f',
+              'formula',
+              'definedName',
+              'externalReference',
+              'externalReferences',
+              'hyperlink',
+              'hyperlinks',
+              'oleObject',
+              'drawing',
+              'legacyDrawing',
+              'calculatedColumnFormula',
+              'totalsRowFormula',
+              'mergeCell',
+              'dataValidation',
+              'conditionalFormatting',
+            }.contains(child.localName) ||
+            (child.localName == 'tableParts' && !tableNodes.contains(child))) {
           _invalid();
         }
         if (child.namespaceUri == _sheetNs &&
@@ -838,6 +972,13 @@ class DatasetWorkbook {
             child.innerText.length > 4096) {
           _invalid();
         }
+      }
+    }
+    if (normalizedCells) {
+      for (final path in paths) {
+        parts[path] = Uint8List.fromList(
+          utf8.encode(docs[path]!.toXmlString()),
+        );
       }
     }
     return (

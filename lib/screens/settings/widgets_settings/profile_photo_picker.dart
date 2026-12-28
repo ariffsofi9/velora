@@ -11,7 +11,10 @@ typedef PickProfilePhoto = Future<Uint8List?> Function();
 Uint8List _processPhoto(Uint8List bytes) =>
     const ProfilePhotoProcessor().process(bytes);
 
-Future<Uint8List?> pickProfilePhoto() async {
+Uint8List _processMenuPhoto(Uint8List bytes) =>
+    const ProfilePhotoProcessor().process(bytes, menuThumbnail: true);
+
+Future<Uint8List?> pickProfilePhoto({bool menuThumbnail = false}) async {
   final file = await ImagePicker().pickImage(
     source: ImageSource.gallery,
     requestFullMetadata: false,
@@ -36,7 +39,10 @@ Future<Uint8List?> pickProfilePhoto() async {
     builder.add(chunk);
   }
 
-  return compute(_processPhoto, builder.takeBytes());
+  return compute(
+    menuThumbnail ? _processMenuPhoto : _processPhoto,
+    builder.takeBytes(),
+  );
 }
 
 /// Edits a photo draft only. Never writes to Firebase.

@@ -14,13 +14,14 @@ class ProfilePhotoException implements Exception {
 class ProfilePhotoProcessor {
   static const int maxInputBytes = 5 * 1024 * 1024;
   static const int maxOutputBytes = 100 * 1024;
+  static const int maxMenuPhotoBytes = 32 * 1024;
   static const int outputSize = 256;
   static const int maxPixels = 16000000;
   static const int maxDimension = 8192;
 
   const ProfilePhotoProcessor();
 
-  Uint8List process(Uint8List bytes) {
+  Uint8List process(Uint8List bytes, {bool menuThumbnail = false}) {
     if (bytes.isEmpty) {
       throw const ProfilePhotoException('Choose a valid image.');
     }
@@ -104,10 +105,18 @@ class ProfilePhotoProcessor {
         }
       }
 
-      for (final quality in [85, 75, 65, 55, 45]) {
+      final limit = menuThumbnail ? maxMenuPhotoBytes : maxOutputBytes;
+      for (final quality in [
+        85,
+        75,
+        65,
+        55,
+        45,
+        if (menuThumbnail) ...[35, 25, 15],
+      ]) {
         final encoded = img.encodeJpg(clean, quality: quality);
 
-        if (encoded.length <= maxOutputBytes) {
+        if (encoded.length <= limit) {
           return Uint8List.fromList(encoded);
         }
       }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync, sign, X509Certificate} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign, X509Certificate} from 'node:crypto';
 import {createApplication} from '../backend/application.mjs';
 import {createPreAuthSettlement} from '../backend/pre-auth-settlement.mjs';
 import {CERTIFICATE_URL, OAUTH_URL} from '../backend/google-http.mjs';
@@ -2325,6 +2325,55 @@ test('compact mixed dataset matches legacy identities and preserves original rec
   assert.equal(f.fake.snapshot()['cafes/cafe/inventory/item'].quantity, before['cafes/cafe/inventory/item'].quantity);
 });
 
+test('portable mixed dataset registers independently in two Owner workspaces', async () => {
+  const f = mixedDatasetFixture();
+  const original = f.fake.snapshot();
+  const branch = {expectedCafeId: 'branch', expectedMembershipGeneration: 7};
+  const link = {...original['user_cafe_memberships/owner'], cafeId: 'branch', uid: 'joiner'};
+  f.fake.replace('cafes/branch', {...original['cafes/cafe'], ownerUid: 'joiner'});
+  f.fake.replace('user_cafe_memberships/joiner', link);
+  f.fake.replace('cafes/branch/members/joiner', {...link, role: 'owner'});
+
+  const input = compactTestManifest(f.manifest);
+  const first = await f.preflight();
+  assert.equal(first.status, 200);
+  for (const row of first.body.rows) {
+    assert.equal((await f.child('row', first.body, row.row, input)).body.status, 'committed');
+  }
+  const beforeBranch = f.fake.snapshot();
+  const wireStart = f.wireCalls.length;
+  const call = (route, data) => f.call('/dataset-import/' + route,
+    {...branch, manifest: input, ...data}, {uid: 'joiner'});
+  const second = await call('preflight', {});
+  assert.equal(second.status, 200);
+  assert.deepEqual(second.body.rows.map(row => row[1]), ['a', 'a', 'a']);
+  const replies = [];
+  for (const [row, , operationKey] of second.body.rows) {
+    const ticket = {row, operationKey, datasetId: second.body.datasetId};
+    const committed = await call('row', ticket);
+    assert.equal(committed.body.status, 'committed');
+    assert.deepEqual((await call('status', ticket)).body, committed.body);
+    replies.push(committed.body);
+  }
+  assert.deepEqual((await call('preflight', {})).body.rows.map(row => row[1]), ['s', 's', 's']);
+  const afterBranch = f.fake.snapshot();
+  const inCafe = data => Object.entries(data).filter(([key]) => key.startsWith('cafes/cafe/'));
+  assert.deepEqual(inCafe(afterBranch), inCafe(beforeBranch));
+  assert.ok(f.wireCalls.slice(wireStart).every(({url, body}) =>
+    !decodeURIComponent(url).includes('/cafes/cafe') && !String(body).includes('/cafes/cafe')));
+  const ingredientId = replies[0].createdId;
+  const menuId = replies[1].createdId;
+  assert.ok(afterBranch['cafes/branch/inventory/' + ingredientId]);
+  assert.ok(Object.entries(afterBranch).some(([key, row]) =>
+    key.startsWith('cafes/branch/') && row.menuId === menuId && row.historicalSourceId === 'first'));
+  const foreign = structuredClone(f.manifest);
+  foreign.catalog.menus[0].ingredientRequirements = [
+    {itemId: 'item', itemName: 'Rice', itemUnit: 'kg', quantity: '1', unit: 'kg'},
+  ];
+  assert.equal((await f.preflight(foreign, {uid: 'joiner'}, branch)).status, 409);
+  assert.deepEqual(f.fake.snapshot(), afterBranch);
+});
+
 test('dataset export pages an Owner snapshot, preserves imported values and linked ledger events', async () => {
   const f = mixedDatasetFixture();
   const plan = (await f.preflight()).body;
@@ -3069,6 +3118,115 @@ function workspaceMenuRequest(f, patch = {}) {
     ingredientRequirements: [{itemId: 'item', quantity: '6.001', unit: 'kg'}],
     servingYield: 4, sellingPriceSen: 900, ...patch};
 }
+
+// A baseline 256-square JPEG with one DC and one AC symbol per block.
+// A long Huffman code makes the valid fixture exceed the normal Menu limit.
+function menuThumbnail(quantization = 1, dimension = 256) {
+  const segment = (marker, data) => Buffer.from([255, marker, (data.length + 2) >> 8,
+    (data.length + 2) & 255, ...data]);
+  const huffman = (selector) => [selector, ...Array(15).fill(0), 1, 0];
+  return Buffer.concat([
+    Buffer.from([255, 216]),
+    segment(219, [0, ...Array(64).fill(quantization)]),
+    segment(192, [8, dimension >> 8, dimension & 255, 1, 0, 3, 1, 17, 0, 2, 17, 0, 3, 17, 0]),
+    segment(196, [...huffman(0), ...huffman(16)]),
+    segment(218, [3, 1, 0, 2, 0, 3, 0, 0, 63, 0]),
+    Buffer.alloc(1024 * 3 * 4),
+    Buffer.from([255, 217]),
+  ]);
+}
+
+function menuPhotoDigest(jpeg) {
+  const sha256 = value => createHash('sha256').update(value).digest('hex');
+  return sha256('menu-photo-jpeg-v1:' + jpeg.match(/.{1,16000}/g).map(sha256).join(''));
+}
+
+test('REAL private Menu thumbnail lifecycle preserves Menu configuration and blocks unauthorized access', async () => {
+  const f = fixture({real: true, generation: 7});
+  const {body: {menuId}} = await f.call('/workspace-menu/create', workspaceMenuRequest(f, {photoId: 'cappuccino'}));
+  assert.ok(menuId);
+  const base = {...f.context, menuId};
+  const read = (photoVersion, options) => f.call('/workspace-menu/photo-read', {...base, photoVersion}, options);
+  const jpeg = menuThumbnail().toString('base64');
+  const request = (photoVersion, jpeg, patch = {}) => ({...base, expectedVersion: 1, photoVersion,
+    idempotencyKey: `menu-photo-key-0000${photoVersion}`,
+    contentHash: jpeg === null ? null : menuPhotoDigest(jpeg), jpeg, ...patch});
+  const write = (body, options) => f.call('/workspace-menu/photo-write', body, options);
+  const menuPath = `cafes/cafe/sales_events/menu_${menuId}`;
+  const before = f.fake.snapshot()[menuPath];
+  assert.equal((await read(0, {uid: 'staff'})).body.jpeg, null);
+  assert.equal((await read(0, {bearer: null})).status, 401);
+  assert.equal((await read(0, {bearer: f.token('staff', {email_verified: false})})).status, 401);
+  assert.equal((await write(request(0, jpeg), {uid: 'staff'})).status, 403);
+  assert.equal((await write(request(0, jpeg, {expectedCafeId: 'other'}))).status, 403);
+  assert.equal((await write(request(0, jpeg, {expectedMembershipGeneration: 6}))).status, 409);
+  assert.equal((await write(request(0, jpeg, {menuId: 'missing'}))).status, 404);
+  assert.equal((await write(request(0, jpeg, {expectedVersion: 2}))).status, 409);
+  const malformed = menuThumbnail();
+  malformed[malformed.length - 4] = 128;
+  for (const invalid of ['not-jpeg', malformed.toString('base64'),
+    menuThumbnail(1, 64).toString('base64'), Buffer.alloc(32769).toString('base64')]) {
+    assert.equal((await write(request(0, invalid))).status, 400);
+  }
+  assert.equal((await write(request(0, 'A'.repeat(49 * 1024)))).status, 413);
+  assert.equal((await write(request(0, jpeg))).body.status, 'committed');
+  assert.equal((await read(1, {uid: 'staff'})).body.jpeg, jpeg);
+  const listed = (await f.call('/workspace-menu/list', f.context, {uid: 'staff'})).body.menus[0];
+  assert.equal(listed.photoVersion, 1);
+  assert.equal(listed.hasCustomPhoto, true);
+  assert.equal(listed.photoId, 'cappuccino');
+  assert.equal(Object.hasOwn(listed, 'jpeg'), false);
+  assert.deepEqual(f.fake.snapshot()[menuPath], {...before, customPhotoVersion: 1, hasCustomPhoto: true});
+  assert.equal((await read(0)).status, 409);
+
+  const replacement = menuThumbnail(2).toString('base64');
+  assert.equal((await write(request(1, replacement, {expectedVersion: 2}))).status, 409);
+  assert.equal((await read(1)).body.jpeg, jpeg);
+  const candidates = [replacement, menuThumbnail(3).toString('base64')];
+  const outcomes = await Promise.all(candidates.map((candidate, index) =>
+    write(request(1, candidate, {idempotencyKey: `concurrent-photo-key-${index}`}))));
+  const winner = outcomes.findIndex(outcome => outcome.status === 200);
+  assert.equal(outcomes.filter(outcome => outcome.status === 200).length, 1);
+  assert.equal(outcomes[winner].body.photoVersion, 2);
+  assert.ok([409, 503].includes(outcomes[1 - winner].status));
+  assert.equal((await write(request(1, jpeg, {idempotencyKey: 'other-photo-owner-01'}))).status, 409);
+  assert.equal((await read(2)).body.jpeg, candidates[winner]);
+  const lifecycle = {...base, expectedVersion: 1, idempotencyKey: 'menu-photo-archive-01'};
+  assert.equal((await f.call('/workspace-menu/archive', lifecycle)).body.version, 2);
+  assert.equal((await read(2, {uid: 'staff'})).status, 403);
+  assert.equal((await read(2)).body.jpeg, candidates[winner]);
+  assert.equal((await f.call('/workspace-menu/restore', {...lifecycle, expectedVersion: 2,
+    idempotencyKey: 'menu-photo-restore-01'})).body.version, 3);
+  assert.equal((await write(request(2, null, {expectedVersion: 3}))).body.hasCustomPhoto, false);
+  assert.equal((await read(3)).body.jpeg, null);
+  assert.equal(f.fake.snapshot()[`cafes/cafe/menu_photos/${menuId}`].jpeg, null);
+  const memberPath = 'cafes/cafe/members/staff';
+  f.fake.replace(memberPath, {...f.fake.snapshot()[memberPath], status: 'inactive'});
+  assert.equal((await read(3, {uid: 'staff'})).status, 403);
+});
+
+test('REAL Menu thumbnail reconciliation distinguishes a lost commit from a fenced late write', async () => {
+  const f = fixture({real: true});
+  const {body: {menuId}} = await f.call('/workspace-menu/create', workspaceMenuRequest(f));
+  const jpeg = menuThumbnail().toString('base64');
+  const descriptor = {...f.context, menuId, photoVersion: 0, expectedVersion: 1,
+    idempotencyKey: 'menu-photo-lost-001', contentHash: menuPhotoDigest(jpeg)};
+  const reconcile = body => f.call('/workspace-menu/photo-reconcile', body);
+  const upload = body => f.call('/workspace-menu/photo-write', {...body, jpeg});
+  f.fake.commitModes.push('applied-lost');
+  assert.deepEqual(await upload(descriptor), {status: 503, body: {error: 'unavailable', outcomeUnknown: true}});
+  const observed = await reconcile(descriptor);
+  assert.equal(observed.body.status, 'committed');
+  assert.equal(observed.body.photoVersion, 1);
+  const delayed = {...descriptor, idempotencyKey: 'menu-photo-late-001', photoVersion: 1};
+  assert.equal((await reconcile(delayed)).body.status, 'cancelled');
+  assert.equal((await upload(delayed)).body.status, 'cancelled');
+  assert.equal((await reconcile(delayed)).body.status, 'cancelled');
+  const read = await f.call('/workspace-menu/photo-read', {...f.context, menuId, photoVersion: 1});
+  assert.equal(read.body.jpeg, jpeg);
+  assert.equal(Object.values(f.fake.snapshot()).filter(row => row.status === 'committed' &&
+    Object.hasOwn(row, 'payloadHash')).some(row => Object.hasOwn(row, 'jpeg')), false);
+});
 
 test('REAL Workspace Menu enforces authorization and validates workspace references before writes', async () => {
   const f = fixture({real: true, generation: 7, enableSavedRecipes: true});

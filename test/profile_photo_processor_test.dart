@@ -33,6 +33,25 @@ void main() {
     expectValidThumbnail(output);
   });
 
+  test('Menu photo uses the private thumbnail limit and strips metadata', () {
+    final detailed = img.Image(width: 256, height: 256);
+    var sample = 1;
+    for (final pixel in detailed) {
+      sample = (sample * 1664525 + 1013904223) & 0xffffffff;
+      pixel.setRgb(sample & 255, (sample >> 8) & 255, (sample >> 16) & 255);
+    }
+    final output = processor.process(
+      img.encodePng(detailed),
+      menuThumbnail: true,
+    );
+    expectValidThumbnail(output);
+    expect(
+      output.length,
+      lessThanOrEqualTo(ProfilePhotoProcessor.maxMenuPhotoBytes),
+    );
+    expect(img.decodeJpg(output)!.exif.isEmpty, isTrue);
+  });
+
   test('processes static WebP', () {
     final bytes = base64Decode(
       'UklGRh4AAABXRUJQVlA4TBEAAAAvC8ABAAdQqOJVpv+BiOh/AAA=',

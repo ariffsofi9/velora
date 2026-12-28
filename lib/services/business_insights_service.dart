@@ -2,10 +2,12 @@ import 'dart:math' as forecast_math;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import 'platform_journal_store.dart';
+import 'profile_photo_processor.dart';
 import 'workspace_session.dart';
 
 typedef BusinessJson = Map<String, Object?>;
@@ -116,6 +118,9 @@ class BusinessInsightsTransport {
     '/workspace-menu/archive',
     '/workspace-menu/restore',
     '/workspace-menu/status',
+    '/workspace-menu/photo-read',
+    '/workspace-menu/photo-write',
+    '/workspace-menu/photo-reconcile',
     '/dataset-import/status',
     '/dataset-import/preflight',
     '/dataset-import/row',
@@ -148,11 +153,14 @@ class BusinessInsightsTransport {
     }
 
     final datasetImport = route.startsWith('/dataset-import/');
+    final photoWrite = route == '/workspace-menu/photo-write';
     final mutation =
         (route == '/ai/promotion' && body['action'] != 'status') ||
         route == '/dataset-import/row' ||
         route == '/sales/record' ||
         route == '/sales/correct' ||
+        photoWrite ||
+        route == '/workspace-menu/photo-reconcile' ||
         route == '/workspace-menu/create' ||
         route == '/workspace-menu/update' ||
         route == '/workspace-menu/archive' ||
@@ -160,7 +168,9 @@ class BusinessInsightsTransport {
     final encoded = jsonEncode(body);
 
     if (utf8.encode(encoded).length >
-        (datasetImport ? datasetRequestMaxBytes : 8192)) {
+        (datasetImport
+            ? datasetRequestMaxBytes
+            : (photoWrite ? 48 * 1024 : 8192))) {
       throw const BusinessInsightsFailure('too-large');
     }
 
@@ -407,11 +417,13 @@ class WorkspaceMenuJournal {
   final PlatformJournalStore store;
   final String projectId;
   final WorkspaceSession workspace;
+  final bool photos;
 
   WorkspaceMenuJournal({
     required this.store,
     required this.projectId,
     required this.workspace,
+    this.photos = false,
   });
 
   static const _cleared = '{"cleared":true}';
@@ -421,15 +433,19 @@ class WorkspaceMenuJournal {
 
   String get _slot =>
       'journal/1/${_segment(projectId)}/${_segment(workspace.uid)}'
-      '/workspace-menu/${_segment(workspace.cafeId)}'
+      '/${photos ? 'workspace-menu-photo' : 'workspace-menu'}/${_segment(workspace.cafeId)}'
       '/${workspace.membershipGeneration}';
+
+  bool _acceptsOperation(Object? operation) => photos
+      ? operation == 'photo'
+      : const {'create', 'update', 'archive', 'restore'}.contains(operation);
 
   Future<String> claim(String operation, BusinessJson original) async {
     if (!workspace.isActive) {
       throw const BusinessInsightsFailure('session');
     }
 
-    if (!const {'create', 'update', 'archive', 'restore'}.contains(operation)) {
+    if (!_acceptsOperation(operation)) {
       throw const FormatException('Invalid Menu operation.');
     }
 
@@ -500,12 +516,7 @@ class WorkspaceMenuJournal {
     final original = businessObject(envelope['original']);
 
     if (envelope.length != 2 ||
-        !const {
-          'create',
-          'update',
-          'archive',
-          'restore',
-        }.contains(envelope['operation']) ||
+        !_acceptsOperation(envelope['operation']) ||
         original['expectedCafeId'] != workspace.cafeId ||
         original['expectedMembershipGeneration'] !=
             workspace.membershipGeneration) {
@@ -539,6 +550,9 @@ class BusinessInsightsService {
   final WorkspaceSession workspace;
   final WorkspaceSession? Function() currentWorkspace;
   final BusinessInsightsTransport transport;
+  final _photoCache = <(String, int), (DateTime, Future<Uint8List?>)>{};
+  Future<void> _photoReadTail = Future.value();
+  int? _photoAuthority;
 
   BusinessInsightsService({
     required this.workspace,
@@ -549,6 +563,73 @@ class BusinessInsightsService {
   void requireCurrent() {
     if (!workspace.isActive || !identical(workspace, currentWorkspace())) {
       throw const BusinessInsightsFailure('session');
+    }
+  }
+
+  Future<Uint8List?> readMenuPhoto(String menuId, int version) async {
+    requireCurrent();
+    final revision = workspace.authorityRevision;
+    if (_photoAuthority != revision) {
+      _photoCache.clear();
+      _photoAuthority = revision;
+    }
+    void check() {
+      requireCurrent();
+      if (workspace.authorityRevision != revision) {
+        throw const BusinessInsightsFailure('session');
+      }
+    }
+
+    final key = (menuId, version);
+    final cached = _photoCache[key];
+    final now = DateTime.now();
+    if (cached != null && now.isBefore(cached.$1)) {
+      final photo = await cached.$2;
+      check();
+      return photo;
+    }
+    Future<Uint8List?> fetch() async {
+      check();
+      final reply = await transport.post('/workspace-menu/photo-read', {
+        'expectedCafeId': workspace.cafeId,
+        'expectedMembershipGeneration': workspace.membershipGeneration,
+        'menuId': menuId,
+        'photoVersion': version,
+      }, requireEpisode: check);
+      check();
+      final jpeg = reply['jpeg'];
+      if (reply['cafeId'] != workspace.cafeId ||
+          reply['menuId'] != menuId ||
+          reply['photoVersion'] != version ||
+          !reply.containsKey('jpeg')) {
+        throw const FormatException('Invalid Menu photo response.');
+      }
+      if (jpeg == null) return null;
+      if (jpeg is! String || jpeg.length > 43692) {
+        throw const FormatException('Invalid Menu photo.');
+      }
+      final bytes = base64Decode(jpeg);
+      if (bytes.isEmpty ||
+          bytes.length > ProfilePhotoProcessor.maxMenuPhotoBytes) {
+        throw const FormatException('Invalid Menu photo size.');
+      }
+      return bytes;
+    }
+
+    // Leave the other per-user Worker slot available for interactive actions.
+    final request = _photoReadTail.then((_) => fetch());
+    _photoReadTail = request.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _photoCache.remove(key);
+    if (_photoCache.length >= 40) _photoCache.remove(_photoCache.keys.first);
+    _photoCache[key] = (now.add(const Duration(minutes: 2)), request);
+    try {
+      return await request;
+    } catch (_) {
+      if (identical(_photoCache[key]?.$2, request)) _photoCache.remove(key);
+      rethrow;
     }
   }
 
@@ -776,6 +857,55 @@ class BusinessInsightsService {
     BusinessJson? cursor,
     bool inactive = false,
   }) async {
+    requireCurrent();
+    final revision = workspace.authorityRevision;
+
+    void checkEpisode() {
+      requireCurrent();
+      if (inactive && !workspace.isOwner) {
+        throw const BusinessInsightsFailure('permission-denied');
+      }
+      if (revision != workspace.authorityRevision) {
+        throw const BusinessInsightsFailure('stale-session');
+      }
+    }
+
+    checkEpisode();
+    try {
+      final result = await _readWorkspaceMenusOnce(
+        cursor: cursor,
+        inactive: inactive,
+      );
+      checkEpisode();
+      return result;
+    } on BusinessInsightsFailure catch (failure) {
+      const retryable = {
+        'temporary-read-failure',
+        'request-timeout',
+        'network-failure',
+      };
+
+      if (!retryable.contains(failure.code) || failure.outcomeUnknown) {
+        rethrow;
+      }
+
+      checkEpisode();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      checkEpisode();
+
+      final result = await _readWorkspaceMenusOnce(
+        cursor: cursor,
+        inactive: inactive,
+      );
+      checkEpisode();
+      return result;
+    }
+  }
+
+  Future<BusinessJson> _readWorkspaceMenusOnce({
+    BusinessJson? cursor,
+    bool inactive = false,
+  }) async {
     final mode = inactive ? 'archived' : 'active';
 
     if (inactive && !workspace.isOwner) {
@@ -830,12 +960,19 @@ class BusinessInsightsService {
       final servings = menu['servingYield'];
       final ingredients = menu['ingredientRequirements'];
       final version = menu['version'];
+      final photoVersion = menu['photoVersion'];
 
       if (menu['cafeId'] != workspace.cafeId ||
           menu['configuration'] != 'registered' ||
           !const [null, 'food', 'beverage'].contains(menu['categoryId']) ||
           !const [null, 'per_serving'].contains(menu['sellingPriceBasis']) ||
           menu['state'] != mode ||
+          (photoVersion == null
+              ? menu.containsKey('hasCustomPhoto')
+              : photoVersion is! int ||
+                    photoVersion < 1 ||
+                    photoVersion > 9007199254740991 ||
+                    menu['hasCustomPhoto'] is! bool) ||
           id is! String ||
           id.isEmpty ||
           id.length > 123 ||
@@ -1699,6 +1836,13 @@ BusinessJson validateWorkspaceMenuReceipt(
 class WorkspaceMenuCoordinator {
   final BusinessInsightsService service;
   final WorkspaceMenuJournal journal;
+  late final _photoJournal = WorkspaceMenuJournal(
+    store: journal.store,
+    projectId: journal.projectId,
+    workspace: journal.workspace,
+    photos: true,
+  );
+  bool _photoBusy = false;
 
   bool _busy = false;
 
@@ -1716,6 +1860,115 @@ class WorkspaceMenuCoordinator {
     if (!service.workspace.isOwner ||
         service.workspace.authorityRevision != revision) {
       throw const BusinessInsightsFailure('session');
+    }
+  }
+
+  Future<bool> hasPendingPhoto() async {
+    final revision = service.workspace.authorityRevision;
+    _check(revision);
+    final pending = await _photoJournal.pending();
+    _check(revision);
+    return pending != null;
+  }
+
+  Future<BusinessJson?> reconcilePhoto() => _photoOperation((check) async {
+    final pending = await _photoJournal.pending();
+    if (pending == null) return null;
+    final request = businessObject(pending.envelope['original']);
+    final reply = await service.transport.post(
+      '/workspace-menu/photo-reconcile',
+      request,
+      requireEpisode: check,
+    );
+    _validatePhotoReceipt(reply, request);
+    check();
+    await _photoJournal.clearResolved(pending.hash);
+    check();
+    return reply;
+  });
+
+  Future<BusinessJson> mutatePhoto({
+    required String menuId,
+    required int expectedVersion,
+    required int photoVersion,
+    required Uint8List? thumbnail,
+  }) => _photoOperation((check) async {
+    if (thumbnail != null &&
+        (thumbnail.isEmpty ||
+            thumbnail.length > ProfilePhotoProcessor.maxMenuPhotoBytes)) {
+      throw const BusinessInsightsFailure('too-large');
+    }
+    final jpeg = thumbnail == null ? null : base64Encode(thumbnail);
+    String? digest;
+    if (jpeg != null) {
+      // Keep each native digest call within the existing journal bridge limit.
+      final parts = StringBuffer('menu-photo-jpeg-v1:');
+      for (var offset = 0; offset < jpeg.length; offset += 16000) {
+        parts.write(
+          await journal.store.sha256(
+            jpeg.substring(offset, min(offset + 16000, jpeg.length)),
+          ),
+        );
+        check();
+      }
+      digest = await journal.store.sha256(parts.toString());
+    }
+    check();
+    final request = <String, Object?>{
+      'expectedCafeId': service.workspace.cafeId,
+      'expectedMembershipGeneration': service.workspace.membershipGeneration,
+      'menuId': menuId,
+      'expectedVersion': expectedVersion,
+      'photoVersion': photoVersion,
+      'idempotencyKey': newBusinessOperationKey(),
+      'contentHash': digest,
+    };
+    final hash = await _photoJournal.claim('photo', request);
+    late final BusinessJson reply;
+    try {
+      check();
+      reply = await service.transport.post('/workspace-menu/photo-write', {
+        ...request,
+        'jpeg': jpeg,
+      }, requireEpisode: check);
+    } on _DefinitiveSalesRejection {
+      check();
+      await _photoJournal.clearResolved(hash);
+      rethrow;
+    }
+    _validatePhotoReceipt(reply, request);
+    check();
+    await _photoJournal.clearResolved(hash);
+    check();
+    return reply;
+  });
+
+  Future<T> _photoOperation<T>(Future<T> Function(void Function()) run) async {
+    if (_photoBusy) throw const BusinessInsightsFailure('busy');
+    final revision = service.workspace.authorityRevision;
+    void check() => _check(revision);
+    check();
+    _photoBusy = true;
+    try {
+      return await run(check);
+    } finally {
+      _photoBusy = false;
+    }
+  }
+
+  void _validatePhotoReceipt(BusinessJson reply, BusinessJson request) {
+    final committed = reply['status'] == 'committed';
+    if (reply['cafeId'] != request['expectedCafeId'] ||
+        reply['menuId'] != request['menuId'] ||
+        (!committed && reply['status'] != 'cancelled') ||
+        (committed &&
+            reply['hasCustomPhoto'] != (request['contentHash'] != null)) ||
+        reply['photoVersion'] !=
+            (request['photoVersion'] as int) + (committed ? 1 : 0)) {
+      throw const BusinessInsightsFailure(
+        'receipt-unresolved',
+        outcomeUnknown: true,
+      );
     }
   }
 
@@ -1949,7 +2202,7 @@ class WorkspaceMenuCoordinator {
     return {
       'menuName': name.trim(),
       'savedRecipeId': value['savedRecipeId'],
-      'photoId': value['photoId'],
+      if (value.containsKey('photoId')) 'photoId': value['photoId'],
       'ingredientRequirements': validated,
       'servingYield': servings,
       'sellingPriceSen': price,

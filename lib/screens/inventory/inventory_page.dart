@@ -1,7 +1,7 @@
 import '../../services/secure_ai_service.dart';
 import '../suggestions/workspace_recipe_details.dart';
 import 'dart:async';
-import '../suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
+import '../settings/widgets_settings/profile_photo_picker.dart';
 import '../../services/business_insights_service.dart';
 import '../../repositories/workspace_activity_repository.dart';
 import 'dart:math' as math;
@@ -1423,13 +1423,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       widget.service.workspace.isActive &&
       widget.service.workspace.authorityRevision == revision;
 
-  bool _containsConfirmedMenu(BusinessJson menu) =>
-      _confirmedMenus.value.any(
-        (row) =>
-            row['menuId'] == menu['menuId'] &&
-            row['version'] == menu['version'] &&
-            row['state'] == menu['state'],
-      );
+  bool _containsConfirmedMenu(BusinessJson menu) => _confirmedMenus.value.any(
+    (row) =>
+        row['menuId'] == menu['menuId'] &&
+        row['version'] == menu['version'] &&
+        row['state'] == menu['state'],
+  );
 
   @override
   void initState() {
@@ -1672,6 +1671,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         (menu == null || _containsConfirmedMenu(menu));
     setState(() => _busy = true);
 
+    var photoChanged = false;
     try {
       final stream = widget.watchIngredients();
 
@@ -1688,6 +1688,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         authority: workspace,
         isCurrent: current,
         menuChanges: _confirmedMenus,
+        photoCoordinator: coordinator,
+        onPhotoChanged: () => photoChanged = true,
         ai: widget.ai,
         registerIngredient: widget.registerIngredient,
       );
@@ -1702,6 +1704,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       }
 
       _notice('Menu saved.', 'Menu disimpan.');
+      photoChanged = false;
       await _load(reset: true, supersede: true);
     } catch (_) {
       if (_current(revision)) {
@@ -1711,6 +1714,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         );
       }
     } finally {
+      if (photoChanged && _current(revision)) {
+        await _load(reset: true, supersede: true);
+      }
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -1863,6 +1869,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         access: access,
         isCurrent: current,
         cookNow: transport,
+        menuPhoto: menu['hasCustomPhoto'] == true
+            ? () => widget.service.readMenuPhoto(
+                menu['menuId'] as String,
+                menu['photoVersion'] as int,
+              )
+            : null,
         readPreparationCosts: workspace.isOwner
             ? widget.readPurchaseCosts
             : null,
@@ -1982,6 +1994,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           final current = isCurrent();
           return _WorkspaceMenuDetails(
             menu: current ? menu : null,
+            service: widget.service,
             catalog: catalog,
             ingredients: current
                 ? _menuIngredients(menu, stock.value)
@@ -2078,13 +2091,20 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             title: Text(_text('Import History', 'Sejarah Import')),
             children: [
               if (current())
-                for (final id in saved)
+                for (final id in saved) ...[
                   SimpleDialogOption(
                     onPressed: () => Navigator.pop(dialogContext, id),
                     child: Text(
                       '${_text('Import', 'Import')} ${id.substring(0, 12)}',
                     ),
                   ),
+                  SimpleDialogOption(
+                    onPressed: () => Navigator.pop(dialogContext, 'resume:$id'),
+                    child: Text(
+                      '${_text('Resume Import', 'Sambung Import')} ${id.substring(0, 12)}',
+                    ),
+                  ),
+                ],
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(dialogContext),
                 child: Text(_text('Close', 'Tutup')),
@@ -2093,10 +2113,45 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           ),
         ),
       );
-      if (selection != null && current()) {
+      if (selection != null && mounted && current()) {
+        final resume = selection.startsWith('resume:');
+        final datasetId = resume ? selection.substring(7) : selection;
+        if (!saved.contains(datasetId)) return;
+
+        if (resume) {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => ListenableBuilder(
+              listenable: widget.service.workspace,
+              builder: (_, _) => AlertDialog(
+                title: Text(_text('Resume Import?', 'Sambung Import?')),
+                content: Text(
+                  _text(
+                    'Existing receipts will be checked. Only eligible remaining rows will be submitted. Committed rows are kept.',
+                    'Resit sedia ada akan disemak. Hanya baki baris yang layak akan dihantar. Baris yang disimpan dikekalkan.',
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: Text(_text('Cancel', 'Batal')),
+                  ),
+                  if (current())
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      child: Text(_text('Resume Import', 'Sambung Import')),
+                    ),
+                ],
+              ),
+            ),
+          );
+          if (confirmed != true || !mounted || !current()) return;
+        }
+
         await _showDatasetRun(
           coordinator,
-          () => coordinator.startRecovery(selection),
+          () =>
+              coordinator.startRecovery(datasetId, resumeUndispatched: resume),
         );
       }
     } catch (_) {
@@ -2299,101 +2354,28 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           workbook != null &&
           (workbook.sheets.containsKey('Ingredients') ||
               workbook.sheets.containsKey('Menus'));
-      if (historical && widget.datasetImport == null) {
+      final coordinator = widget.datasetImport;
+      if ((historical || workbook != null) && coordinator == null) {
         _notice(
-          'Historical sales import is unavailable.',
-          'Import jualan sejarah tidak tersedia.',
+          'Dataset import is unavailable.',
+          'Import dataset tidak tersedia.',
         );
         return;
       }
-      HistoricalImportPeriod? period;
-      var namespace = "";
-      if (historical || hasCatalog) {
-        var source = '', start = '', end = '';
-        period = await showDialog<HistoricalImportPeriod>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text(
-              hasCatalog
-                  ? _text('Dataset source', 'Sumber dataset')
-                  : _text('Historical sales period', 'Tempoh jualan sejarah'),
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (hasCatalog)
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: _text(
-                          'Catalog source identifier',
-                          'Pengecam sumber katalog',
-                        ),
-                        helperText: _text(
-                          'Reuse this identifier for later revisions.',
-                          'Guna semula pengecam ini untuk semakan akan datang.',
-                        ),
-                      ),
-                      onChanged: (value) => namespace = value.trim(),
-                    ),
-                  if (historical) ...[
-                    Text(
-                      _text(
-                        'Use the same source identifier for every file from this source. Dates are inclusive. Current inventory is unchanged.',
-                        'Gunakan pengecam sumber yang sama bagi semua fail daripada sumber ini. Kedua-dua tarikh disertakan. Inventori semasa tidak berubah.',
-                      ),
-                    ),
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: _text(
-                          'Source identifier',
-                          'Pengecam sumber',
-                        ),
-                      ),
-                      onChanged: (value) => source = value.trim(),
-                    ),
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: _text(
-                          'Start (YYYY-MM-DD)',
-                          'Mula (YYYY-MM-DD)',
-                        ),
-                      ),
-                      onChanged: (value) => start = value.trim(),
-                    ),
-                    TextField(
-                      decoration: InputDecoration(
-                        labelText: _text(
-                          'End (YYYY-MM-DD)',
-                          'Akhir (YYYY-MM-DD)',
-                        ),
-                      ),
-                      onChanged: (value) => end = value.trim(),
-                    ),
-                  ],
-                ],
+      final namespace = historical || workbook != null
+          ? await coordinator!.portableSource(bytes)
+          : '';
+      if (!current()) return;
+      final period = !historical
+          ? null
+          : workbook == null
+          ? DatasetPreview.historicalCsvPeriod(bytes, namespace)
+          : DatasetPreview.historicalPeriodForDates(
+              namespace,
+              workbook.sheets['Sales History']!.map(
+                (row) => row['business date'] ?? '',
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(_text('Cancel', 'Batal')),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, (
-                  source: source,
-                  start: start,
-                  end: end,
-                )),
-                child: Text(_text('Continue', 'Teruskan')),
-              ),
-            ],
-          ),
-        );
-        if (period == null || !current()) return;
-        if (!historical) period = null;
-        if (!hasCatalog && workbook != null) namespace = period!.source;
-      }
+            );
       final inventory = historical && !hasCatalog
           ? const <InventoryItem>[]
           : await widget.readDatasetInventory();
@@ -2405,10 +2387,29 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         final seen = <String>{};
         final cursors = <String>{};
         do {
-          final page = await service.readWorkspaceMenus(
-            cursor: cursor,
-            inactive: inactive,
-          );
+          final BusinessJson page;
+          try {
+            page = await service.readWorkspaceMenus(
+              cursor: cursor,
+              inactive: inactive,
+            );
+          } on BusinessInsightsFailure {
+            if (current()) {
+              _notice(
+                'Could not load workspace menus. Check your connection and try again.',
+                'Menu ruang kerja tidak dapat dimuatkan. Semak sambungan dan cuba lagi.',
+              );
+            }
+            return;
+          } on FormatException {
+            if (current()) {
+              _notice(
+                'The workspace menu list could not be checked completely.',
+                'Senarai menu ruang kerja tidak dapat disemak sepenuhnya.',
+              );
+            }
+            return;
+          }
           if (!current()) return;
           for (final raw in page['menus'] as List) {
             final menu = businessObject(raw);
@@ -2461,15 +2462,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
               menus: saleMenus,
             );
       if (!mounted || !current()) return;
-      final coordinator = widget.datasetImport;
       DatasetRegistrationPlan? plan;
       ConfirmableDatasetImport? bound;
       Map<int, String> blockers = const {};
       var oversized = false;
+      String? admissionError;
       try {
-        plan = await preview.registrationPlan().withCatalogMenuPhotos(
-          DiscoverRecipePhotoCatalog.matchMenuPhoto,
-          matchIngredient: catalog?.photoForName,
+        plan = preview.registrationPlan().withCatalogIngredientPhotos(
+          catalog?.photoForName,
         );
         if (!mounted || !current()) return;
         if (coordinator != null &&
@@ -2488,6 +2488,22 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         blockers = error.rows;
       } on BusinessInsightsFailure catch (error) {
         oversized = error.code == 'too-large';
+        if (!oversized) {
+          admissionError = switch (error.code) {
+            'historical-period-conflict' => _text(
+              'Sales already exist in this date range. Check Import History.',
+              'Jualan sudah wujud dalam julat tarikh ini. Semak Sejarah Import.',
+            ),
+            'historical-transaction-conflict' => _text(
+              'A sale in this file conflicts with a recorded sale.',
+              'Jualan dalam fail ini bercanggah dengan jualan yang direkodkan.',
+            ),
+            _ => _text(
+              'Could not verify this import. Try opening the file again.',
+              'Import ini tidak dapat disahkan. Cuba buka fail semula.',
+            ),
+          };
+        }
       }
       if (!mounted || !current()) return;
       final decisions = bound?.admissionDecisions ?? const <int, String>{};
@@ -2501,6 +2517,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             plan: plan,
             blockers: blockers,
             oversized: oversized,
+            admissionError: admissionError,
             canRegister: current() && bound != null && !requiresReview,
             decisions: decisions,
           ),
@@ -2517,6 +2534,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       final confirmedPlan = bound;
       final counts = plan!;
       final confirmedPeriod = period;
+      final destination = workspace.businessName?.trim();
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => ListenableBuilder(
@@ -2526,15 +2544,15 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
               _text('Confirm dataset import', 'Sahkan import dataset'),
             ),
             content: Text(
-              workbook != null
+              confirmedPeriod != null
                   ? _text(
-                      'Import the reviewed workbook? Rows commit separately. Omitted records are kept, and historical sales do not deduct stock.',
-                      'Import buku kerja yang disemak? Baris disimpan berasingan. Rekod yang tidak disertakan dikekalkan dan jualan sejarah tidak menolak stok.',
+                      'Import ${counts.historicalSales.length} historical sales for ${confirmedPeriod.start} through ${confirmedPeriod.end} into ${destination?.isNotEmpty == true ? destination : 'this workspace'}? Confirm only if these sales belong to this destination. Rows commit separately. Historical sales do not deduct stock.',
+                      'Import ${counts.historicalSales.length} rekod jualan sejarah bagi ${confirmedPeriod.start} hingga ${confirmedPeriod.end} ke ${destination?.isNotEmpty == true ? destination : 'ruang kerja ini'}? Sahkan hanya jika jualan ini milik destinasi ini. Baris disimpan berasingan. Jualan sejarah tidak menolak stok.',
                     )
-                  : confirmedPeriod != null
+                  : workbook != null
                   ? _text(
-                      'Reserve ${confirmedPeriod.start} through ${confirmedPeriod.end} for ${confirmedPeriod.source} and import ${counts.historicalSales.length} sales? Rows commit separately. Current inventory is unchanged.',
-                      'Tempah ${confirmedPeriod.start} hingga ${confirmedPeriod.end} untuk ${confirmedPeriod.source} dan import ${counts.historicalSales.length} jualan? Baris disimpan berasingan. Inventori semasa tidak berubah.',
+                      'Import the reviewed workbook? Rows commit separately. Omitted records are kept.',
+                      'Import buku kerja yang disemak? Baris disimpan berasingan. Rekod yang tidak disertakan dikekalkan.',
                     )
                   : _text(
                       'Register ${counts.newIngredients.length} new ingredients and ${counts.newMenus.length} new menus? Each row commits separately. Committed rows remain if other rows fail.',
@@ -2550,7 +2568,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                 onPressed: current()
                     ? () => Navigator.pop(dialogContext, true)
                     : null,
-                child: Text(_text('Register', 'Daftar')),
+                child: Text(
+                  workbook != null || historical
+                      ? _text('Confirm Import', 'Sahkan Import')
+                      : _text('Register', 'Daftar'),
+                ),
               ),
             ],
           ),
@@ -2605,6 +2627,18 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           'xlsx' => (
             'Choose a supported XLSX workbook with valid values and references.',
             'Pilih buku kerja XLSX yang disokong dengan nilai dan rujukan yang sah.',
+          ),
+          'xlsx-required-fields' => (
+            'Add these columns to the workbook:\n${error.source}',
+            'Tambah lajur ini pada buku kerja:\n${error.source}',
+          ),
+          'dataset-source' => (
+            'Could not identify this file. Try selecting it again.',
+            'Fail ini tidak dapat dikenal pasti. Cuba pilih semula.',
+          ),
+          'historical-period' => (
+            'Check the sales dates. Use YYYY-MM-DD with no future dates.',
+            'Semak tarikh jualan. Gunakan YYYY-MM-DD tanpa tarikh akan datang.',
           ),
           'workspace' => (
             'The workspace menu list could not be checked completely.',
@@ -2837,6 +2871,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
               Expanded(
                 child: _WorkspaceMenuCatalog(
                   key: ValueKey((_revision, _inactive)),
+                  service: widget.service,
                   grouped: grouped,
                   stock: widget.stock,
                   inactive: _inactive,
@@ -2877,12 +2912,14 @@ class _DatasetPreviewDialog extends StatelessWidget {
     required this.blockers,
     required this.oversized,
     required this.canRegister,
+    this.admissionError,
     this.decisions = const {},
   });
 
   final DatasetRegistrationPlan? plan;
   final Map<int, String> blockers;
   final bool oversized, canRegister;
+  final String? admissionError;
   final Map<int, String> decisions;
 
   final DatasetPreview? preview;
@@ -3043,20 +3080,21 @@ class _DatasetPreviewDialog extends StatelessWidget {
                             ),
                           ),
                         Text(
-                          oversized
-                              ? t(
-                                  'Registration exceeds 64 KiB. Prepare smaller CSV files and keep new ingredients with their dependent menus.',
-                                  'Pendaftaran melebihi 64 KiB. Sediakan fail CSV lebih kecil dan kekalkan bahan baharu bersama menu yang bergantung padanya.',
-                                )
-                              : canRegister
-                              ? t(
-                                  'Review the rows before confirming registration.',
-                                  'Semak baris sebelum mengesahkan pendaftaran.',
-                                )
-                              : t(
-                                  'Read-only preview. No records will be imported.',
-                                  'Pratonton baca sahaja. Tiada rekod akan diimport.',
-                                ),
+                          admissionError ??
+                              (oversized
+                                  ? t(
+                                      'This import is too large. Split the file and keep related rows together.',
+                                      'Import terlalu besar. Bahagikan fail dan kekalkan baris berkaitan bersama.',
+                                    )
+                                  : canRegister
+                                  ? t(
+                                      'Review the rows before confirming registration.',
+                                      'Semak baris sebelum mengesahkan pendaftaran.',
+                                    )
+                                  : t(
+                                      'Read-only preview. No records will be imported.',
+                                      'Pratonton baca sahaja. Tiada rekod akan diimport.',
+                                    )),
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Wrap(
@@ -3362,6 +3400,7 @@ class _DatasetRunDialog extends StatelessWidget {
 }
 
 class _WorkspaceMenuCatalog extends StatefulWidget {
+  final BusinessInsightsService service;
   final Map<(int, String), List<BusinessJson>> grouped;
   final Map<String, InventoryItem>? stock;
   final bool inactive, hasMore, unavailable, loading;
@@ -3373,6 +3412,7 @@ class _WorkspaceMenuCatalog extends StatefulWidget {
 
   const _WorkspaceMenuCatalog({
     super.key,
+    required this.service,
     required this.grouped,
     required this.stock,
     required this.inactive,
@@ -3511,7 +3551,12 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
           children: [
             ClipOval(
               child: _WorkspaceMenuPhoto(
-                photoId: menu['photoId'] as String?,
+                key: ObjectKey(menu),
+                service: widget.service,
+                menuId: menu['menuId'] as String,
+                photoVersion: menu['hasCustomPhoto'] == true
+                    ? menu['photoVersion'] as int
+                    : null,
                 size: photoSize,
                 circular: true,
               ),
@@ -3867,6 +3912,7 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
 
 class _WorkspaceMenuDetails extends StatefulWidget {
   const _WorkspaceMenuDetails({
+    required this.service,
     required this.menu,
     required this.catalog,
     required this.ingredients,
@@ -3876,6 +3922,7 @@ class _WorkspaceMenuDetails extends StatefulWidget {
     required this.costs,
   });
 
+  final BusinessInsightsService service;
   final BusinessJson? menu;
   final Future<InventoryCatalog> catalog;
   final List<_MenuIngredientView> ingredients;
@@ -4142,7 +4189,11 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
         Center(
           child: ClipOval(
             child: _WorkspaceMenuPhoto(
-              photoId: menu['photoId'] as String?,
+              service: widget.service,
+              menuId: menu['menuId'] as String,
+              photoVersion: menu['hasCustomPhoto'] == true
+                  ? menu['photoVersion'] as int
+                  : null,
               size: 136,
               circular: true,
             ),
@@ -4418,6 +4469,8 @@ class _WorkspaceMenuEditor extends StatefulWidget {
   final WorkspaceSession authority;
   final bool Function() isCurrent;
   final Listenable? menuChanges;
+  final WorkspaceMenuCoordinator? photoCoordinator;
+  final VoidCallback? onPhotoChanged;
   final SecureAiService? ai;
   final Future<void> Function()? registerIngredient;
   final SecureAiRecipe? suggestion;
@@ -4432,6 +4485,8 @@ class _WorkspaceMenuEditor extends StatefulWidget {
     required WorkspaceSession authority,
     required bool Function() isCurrent,
     Listenable? menuChanges,
+    WorkspaceMenuCoordinator? photoCoordinator,
+    VoidCallback? onPhotoChanged,
     SecureAiService? ai,
     Future<void> Function()? registerIngredient,
     SecureAiRecipe? suggestion,
@@ -4448,6 +4503,8 @@ class _WorkspaceMenuEditor extends StatefulWidget {
       authority: authority,
       isCurrent: isCurrent,
       menuChanges: menuChanges,
+      photoCoordinator: photoCoordinator,
+      onPhotoChanged: onPhotoChanged,
       ai: ai,
       registerIngredient: registerIngredient,
       suggestion: suggestion,
@@ -4461,6 +4518,8 @@ class _WorkspaceMenuEditor extends StatefulWidget {
     required this.authority,
     required this.isCurrent,
     this.menuChanges,
+    this.photoCoordinator,
+    this.onPhotoChanged,
     this.ai,
     this.registerIngredient,
     this.suggestion,
@@ -4484,10 +4543,13 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
   final Map<String, String> _units = {};
 
   String? _error;
-  String? _photoId;
-  bool _photoBusy = false;
   bool _saving = false;
-  bool _photoChanged = false;
+  bool _photoBusy = false;
+  bool _photoReady = false;
+  bool _photoPending = false;
+  bool _hasPhoto = false;
+  int _photoVersion = 0;
+  String? _photoMessage;
   Map<String, InventoryItem> _currentStock = const {};
   final _missing = <({String name, num quantity, String unit})>[];
   final _resolvedMissing = <String, String>{};
@@ -4495,7 +4557,6 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
   final _excludedMissing = <String>{};
   bool _matchBusy = false;
   bool _ingredientsAutoFilled = false;
-  bool _initialPhotoLookup = false;
   String? get _pendingName => widget.ai?.pendingMenuName(widget.authority);
 
   bool _compatibleUnits(String inventoryUnit, String proposedUnit) =>
@@ -4540,7 +4601,11 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     super.initState();
 
     final menu = widget.menu;
-    _photoId = menu?['photoId'] as String?;
+    _hasPhoto = menu?['hasCustomPhoto'] == true;
+    _photoVersion = menu?['photoVersion'] as int? ?? 0;
+    if (menu != null && widget.photoCoordinator != null) {
+      unawaited(_loadPhotoStatus());
+    }
     _categoryId = menu?['categoryId'] as String?;
     _pricePerServing =
         menu == null || menu['sellingPriceBasis'] == 'per_serving';
@@ -4606,198 +4671,6 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       return true;
     } on FormatException {
       return false;
-    }
-  }
-
-  Future<void> _choosePhoto() async {
-    if (_photoBusy || !widget.isCurrent()) return;
-
-    setState(() => _photoBusy = true);
-
-    try {
-      final assets = await DiscoverRecipePhotoCatalog.menuPhotoAssets();
-
-      if (!mounted || !widget.isCurrent()) return;
-
-      if (assets.isEmpty) {
-        setState(() {
-          _error = _text(
-            'Photo catalog unavailable.',
-            'Katalog gambar tidak tersedia.',
-          );
-        });
-        return;
-      }
-
-      final ids = assets.keys.toList()..sort();
-
-      final selected = await showModalBottomSheet<String>(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        showDragHandle: true,
-        builder: (sheetContext) {
-          var query = '';
-
-          return StatefulBuilder(
-            builder: (context, update) {
-              final filtered = ids.where((id) {
-                return id
-                    .replaceAll('_', ' ')
-                    .toLowerCase()
-                    .contains(query.toLowerCase().trim());
-              }).toList();
-
-              return ListenableBuilder(
-                listenable: Listenable.merge([
-                  widget.authority,
-                  widget.menuChanges,
-                ]),
-                builder: (context, _) {
-                  if (!widget.isCurrent()) {
-                    return Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Text(
-                        _text('Menu unavailable.', 'Menu tidak tersedia.'),
-                      ),
-                    );
-                  }
-
-                  return SizedBox(
-                    height: MediaQuery.sizeOf(context).height * .75,
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _text('Choose Photo', 'Pilih Gambar'),
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            decoration: InputDecoration(
-                              prefixIcon: const Icon(Icons.search),
-                              hintText: _text('Search photos', 'Cari gambar'),
-                            ),
-                            onChanged: (value) {
-                              update(() => query = value);
-                            },
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          Expanded(
-                            child: filtered.isEmpty
-                                ? Center(
-                                    child: Text(
-                                      _text(
-                                        'No matching photos.',
-                                        'Tiada gambar sepadan.',
-                                      ),
-                                    ),
-                                  )
-                                : GridView.builder(
-                                    gridDelegate:
-                                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                                          maxCrossAxisExtent: 150,
-                                          mainAxisExtent: 144,
-                                          crossAxisSpacing: AppSpacing.sm,
-                                          mainAxisSpacing: AppSpacing.sm,
-                                        ),
-                                    itemCount: filtered.length,
-                                    itemBuilder: (context, index) {
-                                      final id = filtered[index];
-                                      final name = id.replaceAll('_', ' ');
-
-                                      return Card(
-                                        clipBehavior: Clip.antiAlias,
-                                        child: InkWell(
-                                          onTap: () {
-                                            if (widget.isCurrent()) {
-                                              Navigator.pop(sheetContext, id);
-                                            }
-                                          },
-                                          child: Column(
-                                            children: [
-                                              Expanded(
-                                                child: SizedBox(
-                                                  width: double.infinity,
-                                                  child: Image.asset(
-                                                    assets[id]!,
-                                                    fit: BoxFit.cover,
-                                                    errorBuilder: (_, _, _) =>
-                                                        const Icon(
-                                                          Icons.restaurant_menu,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ),
-                                              Padding(
-                                                padding: const EdgeInsets.all(
-                                                  AppSpacing.sm,
-                                                ),
-                                                child: Text(
-                                                  name,
-                                                  maxLines: 2,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  textAlign: TextAlign.center,
-                                                  style: Theme.of(
-                                                    context,
-                                                  ).textTheme.bodySmall,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          );
-        },
-      );
-
-      if (!mounted ||
-          !widget.isCurrent() ||
-          selected == null ||
-          !assets.containsKey(selected)) {
-        return;
-      }
-
-      final title = await DiscoverRecipePhotoCatalog.menuTitleForPhotoId(
-        selected,
-      );
-
-      if (!mounted || !widget.isCurrent()) return;
-
-      setState(() {
-        _photoId = selected;
-        _photoChanged = true;
-
-        if (_name.text.trim().isEmpty && title != null) {
-          _name.text = title;
-        }
-
-        _error = null;
-      });
-    } catch (_) {
-      if (mounted && widget.isCurrent()) {
-        setState(() {
-          _error = _text(
-            'Unable to open photo catalog.',
-            'Katalog gambar tidak dapat dibuka.',
-          );
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _photoBusy = false);
     }
   }
 
@@ -4936,32 +4809,10 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     }
   }
 
-  Future<void> _prefillPhoto(Map<String, InventoryItem> stock) async {
-    final recipe = widget.suggestion!;
-    if (recipe.ingredients.any(
-      (item) => stock[item.itemId]?.unit != item.unit,
-    )) {
-      return;
-    }
-    final photo = await DiscoverRecipePhotoCatalog.matchMenuPhoto(
-      recipe.title,
-      [for (final item in recipe.ingredients) stock[item.itemId]!.name],
-    );
-    if (!mounted ||
-        !widget.isCurrent() ||
-        _photoChanged ||
-        _saving ||
-        _name.text.trim() != recipe.title ||
-        photo == null) {
-      return;
-    }
-    setState(() => _photoId = photo);
-  }
-
   Widget _photoSection() {
     final theme = Theme.of(context);
-    final enabled = !_photoBusy && !_matchBusy && widget.isCurrent();
-
+    final service = widget.photoCoordinator?.service;
+    final menuId = widget.menu?['menuId'] as String?;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -4972,47 +4823,172 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
-            _WorkspaceMenuPhoto(photoId: _photoId, size: 72),
+            _WorkspaceMenuPhoto(
+              key: ValueKey((menuId, _photoVersion)),
+              service: service,
+              menuId: menuId,
+              photoVersion: _hasPhoto ? _photoVersion : null,
+              size: 72,
+            ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: Text(
-                _photoId == null
-                    ? _text('No Photo', 'Tiada Gambar')
-                    : _text('Catalog Photo', 'Gambar Katalog'),
-                style: theme.textTheme.bodyMedium,
-              ),
+              child: menuId == null
+                  ? Text(
+                      _text(
+                        'Save the Menu first to add a photo.',
+                        'Simpan Menu dahulu untuk menambah gambar.',
+                      ),
+                    )
+                  : Wrap(
+                      children: [
+                        if (_photoPending)
+                          TextButton(
+                            onPressed: _photoBusy || _saving
+                                ? null
+                                : () => _changePhoto(reconcile: true),
+                            child: Text(
+                              _text(
+                                'Check photo status',
+                                'Semak status gambar',
+                              ),
+                            ),
+                          )
+                        else ...[
+                          TextButton(
+                            onPressed: _photoReady && !_photoBusy && !_saving
+                                ? () => _changePhoto()
+                                : null,
+                            child: Text(
+                              _hasPhoto
+                                  ? _text('Replace photo', 'Gantikan gambar')
+                                  : _text('Add photo', 'Tambah gambar'),
+                            ),
+                          ),
+                          if (_hasPhoto)
+                            TextButton(
+                              onPressed: _photoReady && !_photoBusy && !_saving
+                                  ? () => _changePhoto(remove: true)
+                                  : null,
+                              child: Text(
+                                _text('Remove photo', 'Buang gambar'),
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
             ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            OutlinedButton(
-              onPressed: enabled ? _choosePhoto : null,
-              child: Text(
-                _photoId == null
-                    ? _text('Choose Photo', 'Pilih Gambar')
-                    : _text('Replace Photo', 'Tukar Gambar'),
-              ),
-            ),
-            if (_photoId != null)
-              TextButton(
-                onPressed: enabled
-                    ? () => setState(() {
-                        _photoId = null;
-                        _photoChanged = true;
-                        _error = null;
-                      })
-                    : null,
-                child: Text(_text('Remove', 'Buang')),
-              ),
           ],
         ),
         if (_photoBusy) const LinearProgressIndicator(),
+        if (_photoMessage case final message?)
+          Text(message, style: theme.textTheme.bodySmall),
       ],
     );
+  }
+
+  Future<void> _loadPhotoStatus() async {
+    try {
+      final pending = await widget.photoCoordinator!.hasPendingPhoto();
+      if (!mounted || !widget.isCurrent()) return;
+      setState(() {
+        _photoPending = pending;
+        _photoReady = true;
+      });
+    } catch (_) {
+      if (!mounted || !widget.isCurrent()) return;
+      setState(
+        () => _photoMessage = _text(
+          'Photo status unavailable. Reopen this Menu to try again.',
+          'Status gambar tidak tersedia. Buka semula Menu ini untuk mencuba lagi.',
+        ),
+      );
+    }
+  }
+
+  Future<void> _changePhoto({
+    bool remove = false,
+    bool reconcile = false,
+  }) async {
+    final coordinator = widget.photoCoordinator;
+    final menu = widget.menu;
+    if (_photoBusy ||
+        _saving ||
+        !_photoReady ||
+        coordinator == null ||
+        menu == null ||
+        !widget.isCurrent()) {
+      return;
+    }
+    setState(() {
+      _photoBusy = true;
+      _photoMessage = null;
+    });
+    try {
+      final thumbnail = remove || reconcile
+          ? null
+          : await pickProfilePhoto(menuThumbnail: true);
+      if (!mounted ||
+          !widget.isCurrent() ||
+          (!remove && !reconcile && thumbnail == null)) {
+        return;
+      }
+      final receipt = reconcile
+          ? await coordinator.reconcilePhoto()
+          : await coordinator.mutatePhoto(
+              menuId: menu['menuId'] as String,
+              expectedVersion: menu['version'] as int,
+              photoVersion: _photoVersion,
+              thumbnail: thumbnail,
+            );
+      if (!mounted || !widget.isCurrent()) return;
+      final committed = receipt?['status'] == 'committed';
+      if (committed) widget.onPhotoChanged?.call();
+      setState(() {
+        if (committed && receipt!['menuId'] == menu['menuId']) {
+          _photoVersion = receipt['photoVersion'] as int;
+          _hasPhoto = receipt['hasCustomPhoto'] as bool;
+        }
+        _photoPending = false;
+        _photoMessage = committed
+            ? _text('Photo change confirmed.', 'Perubahan gambar disahkan.')
+            : _text(
+                'No photo change was saved.',
+                'Tiada perubahan gambar disimpan.',
+              );
+      });
+    } catch (error) {
+      var pending = true;
+      try {
+        pending = await coordinator.hasPendingPhoto();
+      } catch (_) {
+        // An unreadable journal cannot establish that another write is safe.
+      }
+      if (!mounted || !widget.isCurrent()) return;
+      final stale =
+          error is BusinessInsightsFailure &&
+          error.code == 'failed-precondition';
+      if (stale) widget.onPhotoChanged?.call();
+      setState(() {
+        _photoPending = pending;
+        _photoReady = !stale;
+        _photoMessage = pending
+            ? _text(
+                'Photo outcome is pending. Check photo status.',
+                'Keputusan gambar belum diketahui. Semak status gambar.',
+              )
+            : stale
+            ? _text(
+                'Menu or photo changed. Reopen this Menu.',
+                'Menu atau gambar telah berubah. Buka semula Menu ini.',
+              )
+            : _text(
+                'Photo could not be changed. Try again.',
+                'Gambar tidak dapat diubah. Cuba lagi.',
+              );
+      });
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
   }
 
   Widget _matchSection() {
@@ -5116,8 +5092,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
 
   Future<void> _save(Map<String, InventoryItem> stock) async {
     if (_saving ||
-        _matchBusy ||
         _photoBusy ||
+        _matchBusy ||
         _unresolved(stock) ||
         !widget.isCurrent() ||
         !_form.currentState!.validate()) {
@@ -5161,7 +5137,6 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       if (_categoryEdited || _categoryId != null) 'categoryId': _categoryId,
       if (_pricePerServing) 'sellingPriceBasis': 'per_serving',
       'servingYield': int.parse(_yield.text.trim()),
-      'photoId': _photoId,
       'savedRecipeId': widget.menu?['savedRecipeId'],
       'ingredientRequirements': requirements,
     };
@@ -5172,6 +5147,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       _error = null;
     });
     try {
+      if (!mounted || !widget.isCurrent()) return;
       await widget.submit(configuration);
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         Navigator.pop(context, true);
@@ -5220,15 +5196,6 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
 
             final ready = snapshot.hasData && !snapshot.hasError;
             _currentStock = ready ? stock : const {};
-            if (ready && widget.suggestion != null && !_initialPhotoLookup) {
-              _initialPhotoLookup = true;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted && widget.isCurrent()) {
-                  unawaited(_prefillPhoto(stock).catchError((Object _) {}));
-                }
-              });
-            }
-
             final editor = Center(
               heightFactor: 1,
               child: ConstrainedBox(
@@ -5636,7 +5603,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
               ),
             );
             return PopScope(
-              canPop: !_saving,
+              canPop: !_saving && !_photoBusy,
               child: AbsorbPointer(absorbing: _saving, child: editor),
             );
           },
@@ -5647,12 +5614,17 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
 }
 
 class _WorkspaceMenuPhoto extends StatefulWidget {
-  final String? photoId;
+  final BusinessInsightsService? service;
+  final String? menuId;
+  final int? photoVersion;
   final double size;
   final bool circular;
 
   const _WorkspaceMenuPhoto({
-    required this.photoId,
+    super.key,
+    this.service,
+    this.menuId,
+    this.photoVersion,
     required this.size,
     this.circular = false,
   });
@@ -5662,37 +5634,70 @@ class _WorkspaceMenuPhoto extends StatefulWidget {
 }
 
 class _WorkspaceMenuPhotoState extends State<_WorkspaceMenuPhoto> {
-  late Future<String?> _asset;
-
-  Future<String?> _resolve() {
-    final id = widget.photoId;
-
-    return id == null
-        ? Future<String?>.value()
-        : DiscoverRecipePhotoCatalog.resolveMenuPhotoId(id);
-  }
+  Uint8List? _bytes;
+  int _request = 0;
+  bool _loading = false;
 
   @override
   void initState() {
     super.initState();
-    _asset = _resolve();
+    _load();
   }
 
   @override
   void didUpdateWidget(covariant _WorkspaceMenuPhoto oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    if (oldWidget.photoId != widget.photoId) {
-      _asset = _resolve();
+    if (oldWidget.service != widget.service ||
+        oldWidget.menuId != widget.menuId ||
+        oldWidget.photoVersion != widget.photoVersion) {
+      _load();
     }
+  }
+
+  void _clear() {
+    if (_bytes case final bytes?) unawaited(MemoryImage(bytes).evict());
+    _bytes = null;
+  }
+
+  void _load() {
+    final request = ++_request;
+    final service = widget.service;
+    final menuId = widget.menuId;
+    final version = widget.photoVersion;
+    _clear();
+    _loading = service != null && menuId != null && version != null;
+    if (service == null || menuId == null || version == null) return;
+    final revision = service.workspace.authorityRevision;
+    unawaited(() async {
+      Uint8List? bytes;
+      try {
+        bytes = await service.readMenuPhoto(menuId, version);
+        service.requireCurrent();
+      } catch (_) {
+        bytes = null;
+      }
+      if (!mounted ||
+          request != _request ||
+          revision != service.workspace.authorityRevision) {
+        return;
+      }
+      setState(() {
+        _bytes = bytes;
+        _loading = false;
+      });
+    }());
+  }
+
+  @override
+  void dispose() {
+    _clear();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final ms = Localizations.localeOf(context).languageCode == 'ms';
-
-    Widget fallback() => Center(
+    final placeholder = Center(
       child: Icon(
         Icons.restaurant_menu_outlined,
         color: colors.onSurfaceVariant,
@@ -5713,26 +5718,26 @@ class _WorkspaceMenuPhotoState extends State<_WorkspaceMenuPhoto> {
             ? null
             : Border.all(color: colors.outlineVariant),
       ),
-      child: FutureBuilder<String?>(
-        key: ValueKey(widget.photoId),
-        future: _asset,
-        builder: (context, snapshot) {
-          final asset = snapshot.data;
-
-          if (snapshot.connectionState != ConnectionState.done ||
-              snapshot.hasError ||
-              asset == null) {
-            return fallback();
-          }
-
-          return Image.asset(
-            asset,
-            fit: BoxFit.cover,
-            semanticLabel: ms ? 'Gambar rujukan menu' : 'Menu reference photo',
-            errorBuilder: (_, _, _) => fallback(),
-          );
-        },
-      ),
+      child: _bytes != null
+          ? Image.memory(
+              _bytes!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => placeholder,
+            )
+          : _loading
+          ? Center(
+              child: SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  semanticsLabel:
+                      Localizations.localeOf(context).languageCode == 'ms'
+                      ? 'Memuatkan gambar Menu'
+                      : 'Loading Menu photo',
+                ),
+              ),
+            )
+          : placeholder,
     );
   }
 }

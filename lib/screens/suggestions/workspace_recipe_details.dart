@@ -1,4 +1,5 @@
 import 'package:velora/logic/inventory_quantity_display.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -31,6 +32,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     this.cookNow,
     this.onCooked,
   }) : _menu = null,
+       _menuPhoto = null,
        readPreparationCosts = null;
 
   const WorkspaceRecipeDetails._menuPreparation({
@@ -42,15 +44,10 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     required this.cookNow,
     required this.onCooked,
     required this.readPreparationCosts,
-    required ({
-      String id,
-      String cafeId,
-      int version,
-      int servingYield,
-      String? photoId,
-    })
-    menu,
+    required Future<Uint8List?> Function()? menuPhoto,
+    required ({String id, String cafeId, int version, int servingYield}) menu,
   }) : _menu = menu,
+       _menuPhoto = menuPhoto,
        bookmark = null,
        metadata = null;
 
@@ -62,6 +59,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     required bool Function() isCurrent,
     WorkspaceInventoryTransport? cookNow,
     VoidCallback? onCooked,
+    Future<Uint8List?> Function()? menuPhoto,
     Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)?
     readPreparationCosts,
   }) {
@@ -70,7 +68,6 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     final version = registeredMenu['version'];
     final servingYield = registeredMenu['servingYield'];
     final name = registeredMenu['menuName'];
-    final photoId = registeredMenu['photoId'];
     final requirements = registeredMenu['ingredientRequirements'];
     if (registeredMenu['configuration'] != 'registered' ||
         registeredMenu['state'] != 'active' ||
@@ -95,24 +92,18 @@ class WorkspaceRecipeDetails extends StatefulWidget {
       cookNow: cookNow,
       onCooked: onCooked,
       readPreparationCosts: readPreparationCosts,
+      menuPhoto: menuPhoto,
       menu: (
         id: menuId as String,
         cafeId: cafeId as String,
         version: version,
         servingYield: servingYield,
-        photoId: photoId is String ? photoId : null,
       ),
     );
   }
 
-  final ({
-    String id,
-    String cafeId,
-    int version,
-    int servingYield,
-    String? photoId,
-  })?
-  _menu;
+  final ({String id, String cafeId, int version, int servingYield})? _menu;
+  final Future<Uint8List?> Function()? _menuPhoto;
 
   final SavedRecipeContent recipe;
   final ValueListenable<Map<String, InventoryItem>?> inventory;
@@ -147,18 +138,30 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     _ingredientCatalog = InventoryCatalog.load(DefaultAssetBundle.of(context));
   }
 
-  Future<String?> _resolveRecipePhoto() {
-    final menu = widget._menu;
-    if (menu != null) {
-      final id = menu.photoId;
-      return id == null
-          ? Future<String?>.value()
-          : DiscoverRecipePhotoCatalog.resolveMenuPhotoId(id);
+  Future<ImageProvider?> _resolveRecipePhoto() async {
+    if (widget._menu != null) {
+      final bytes = await widget._menuPhoto?.call();
+      return bytes == null ? null : MemoryImage(bytes);
     }
-    return DiscoverRecipePhotoCatalog.resolve(widget.recipe.title);
+    final asset = await DiscoverRecipePhotoCatalog.resolve(widget.recipe.title);
+    return asset == null ? null : AssetImage(asset);
   }
 
-  late Future<String?> _recipePhoto = _resolveRecipePhoto();
+  late Future<ImageProvider?> _recipePhoto = _resolveRecipePhoto();
+
+  void _evictMenuPhoto() {
+    unawaited(
+      _recipePhoto.then<void>((provider) async {
+        if (provider is MemoryImage) await provider.evict();
+      }, onError: (Object _, StackTrace _) {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    if (widget._menuPhoto != null) _evictMenuPhoto();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant WorkspaceRecipeDetails oldWidget) {
@@ -174,7 +177,9 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     }
 
     if (oldWidget.recipe.title != widget.recipe.title ||
-        oldWidget._menu != widget._menu) {
+        oldWidget._menu != widget._menu ||
+        oldWidget._menuPhoto != widget._menuPhoto) {
+      if (oldWidget._menuPhoto != null) _evictMenuPhoto();
       _recipePhoto = _resolveRecipePhoto();
     }
   }
@@ -212,7 +217,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
       borderRadius: BorderRadius.circular(12),
       child: AspectRatio(
         aspectRatio: 16 / 9,
-        child: FutureBuilder<String?>(
+        child: FutureBuilder<ImageProvider?>(
           key: ValueKey(_recipePhoto),
           future: _recipePhoto,
           builder: (context, snapshot) {
@@ -229,22 +234,24 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       ingredient.name,
                   ],
                 );
-            final asset = widget._menu != null
+            final photo = widget._menu != null
                 ? snapshot.data
                 : (verifiedTitle.isEmpty ? null : snapshot.data);
 
             if (snapshot.connectionState != ConnectionState.done) {
               return const SizedBox.shrink();
             }
-            if (snapshot.hasError || asset == null) {
+            if (snapshot.hasError || photo == null) {
               return fallback();
             }
 
-            return Image.asset(
-              asset,
+            return Image(
+              image: photo,
               fit: BoxFit.cover,
               width: double.infinity,
-              semanticLabel: ms
+              semanticLabel: widget._menu != null
+                  ? (ms ? 'Gambar menu' : 'Menu photo')
+                  : ms
                   ? 'Gambar rujukan ${recipeTitleForDisplay(widget.recipe.title, 'ms')}'
                   : 'Reference photo of ${recipeTitleForDisplay(widget.recipe.title, 'en')}',
               frameBuilder: (context, child, frame, synchronous) {

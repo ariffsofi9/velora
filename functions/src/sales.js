@@ -404,6 +404,132 @@ function menuKey(value, max = 128) {
   return value;
 }
 
+const maxThumbnailBytes = 32 * 1024;
+const photoDigest = encoded => {
+  const chunks = [];
+  for (let offset = 0; offset < encoded.length; offset += 16000) {
+    chunks.push(createHash('sha256').update(encoded.slice(offset, offset + 16000)).digest('hex'));
+  }
+  return createHash('sha256').update('menu-photo-jpeg-v1:' + chunks.join('')).digest('hex');
+};
+
+// Accept the single-scan baseline JPEG emitted by the app. Decode entropy
+// symbols to validate the complete scan without allocating a pixel buffer.
+function validateMenuThumbnail(encoded) {
+  const invalid = () => fail('Invalid Menu photo.');
+  if (typeof encoded !== 'string' || encoded.length > 43692) invalid();
+  const bytes = Buffer.from(encoded, 'base64');
+  if (bytes.length > maxThumbnailBytes || bytes.toString('base64') !== encoded ||
+      bytes[0] !== 255 || bytes[1] !== 216) invalid();
+  const quant = new Set(), tables = new Map();
+  let offset = 2, frame;
+  while (offset + 4 <= bytes.length) {
+    if (bytes[offset++] !== 255) invalid();
+    const marker = bytes[offset++];
+    const length = bytes.readUInt16BE(offset);
+    const end = offset + length;
+    offset += 2;
+    if (length < 2 || end > bytes.length) invalid();
+    if (marker === 224) {
+      // Only the fixed JFIF header, without an embedded thumbnail.
+      if (length !== 16 || bytes.toString('ascii', offset, offset + 5) !== 'JFIF\x00' ||
+          bytes[end - 2] || bytes[end - 1]) invalid();
+    } else if (marker === 219) {
+      while (offset < end) {
+        const id = bytes[offset++];
+        if (id > 3 || offset + 64 > end || quant.has(id) ||
+            bytes.subarray(offset, offset + 64).includes(0)) invalid();
+        quant.add(id);
+        offset += 64;
+      }
+    } else if (marker === 192) {
+      if (frame || length !== 17 || bytes[offset] !== 8) invalid();
+      const height = bytes.readUInt16BE(offset + 1), width = bytes.readUInt16BE(offset + 3);
+      if (width !== 256 || height !== 256 || bytes[offset + 5] !== 3) invalid();
+      frame = new Map();
+      for (let i = offset + 6; i < end; i += 3) {
+        const id = bytes[i], h = bytes[i + 1] >> 4, v = bytes[i + 1] & 15;
+        if (frame.has(id) || ![1, 2].includes(h) || ![1, 2].includes(v) || bytes[i + 2] > 3) invalid();
+        frame.set(id, {h, v, quant: bytes[i + 2]});
+      }
+    } else if (marker === 196) {
+      while (offset < end) {
+        const id = bytes[offset++];
+        if (![0, 1, 2, 3, 16, 17, 18, 19].includes(id) || tables.has(id) || offset + 16 > end) invalid();
+        const counts = bytes.subarray(offset, offset + 16);
+        offset += 16;
+        const codes = new Map();
+        let code = 0;
+        for (let bits = 1; bits <= 16; bits++) {
+          code <<= 1;
+          for (let i = 0; i < counts[bits - 1]; i++, code++) {
+            if (offset >= end || code >= (1 << bits) - 1) invalid();
+            codes.set((1 << bits) | code, bytes[offset++]);
+          }
+        }
+        if (!codes.size) invalid();
+        tables.set(id, codes);
+      }
+    } else if (marker === 218) {
+      if (!frame || length !== 12 || bytes[offset++] !== 3 ||
+          bytes[end - 3] !== 0 || bytes[end - 2] !== 63 || bytes[end - 1] !== 0) invalid();
+      const components = new Set();
+      const scan = [];
+      for (; offset < end - 3; offset += 2) {
+        const id = bytes[offset], selector = bytes[offset + 1], component = frame.get(id);
+        const dc = tables.get(selector >> 4), ac = tables.get(16 | (selector & 15));
+        if (!component || components.has(id) || !quant.has(component.quant) || !dc || !ac) invalid();
+        components.add(id);
+        scan.push({...component, dc, ac});
+      }
+      offset = end;
+      let value, remaining = 0;
+      const bit = () => {
+        if (!remaining) {
+          if (offset >= bytes.length - 2) invalid();
+          value = bytes[offset++];
+          if (value === 255 && bytes[offset++] !== 0) invalid();
+          remaining = 8;
+        }
+        return (value >> --remaining) & 1;
+      };
+      const symbol = table => {
+        let code = 1;
+        for (let i = 0; i < 16; i++) {
+          code = (code << 1) | bit();
+          if (table.has(code)) return table.get(code);
+        }
+        invalid();
+      };
+      const skip = count => { for (let i = 0; i < count; i++) bit(); };
+      const units = 1024 / Math.max(...scan.map(c => c.h)) / Math.max(...scan.map(c => c.v));
+      for (let unit = 0; unit < units; unit++) {
+        for (const {h, v, dc, ac} of scan) for (let block = 0; block < h * v; block++) {
+          const dcSize = symbol(dc);
+          if (dcSize > 11) invalid();
+          skip(dcSize);
+          for (let coefficient = 1; coefficient < 64;) {
+            const runSize = symbol(ac);
+            if (runSize === 0) break;
+            const size = runSize & 15;
+            coefficient += (runSize >> 4) + 1;
+            if (coefficient > 64 || size > 10 || (size === 0 && runSize !== 240)) invalid();
+            skip(size);
+          }
+        }
+      }
+      const padding = (1 << remaining) - 1;
+      // The app encoder emits a stuffed 0xff fill byte on byte-aligned scans.
+      if (remaining === 0 && bytes[offset] === 255 && bytes[offset + 1] === 0) offset += 2;
+      if ((value & padding) !== padding || offset + 2 !== bytes.length ||
+          bytes[offset] !== 255 || bytes[offset + 1] !== 217) invalid();
+      return;
+    } else invalid();
+    offset = end;
+  }
+  invalid();
+}
+
 function menuConfiguration(p) {
   if (Object.hasOwn(p, 'categoryId') &&
       ![null, 'food', 'beverage'].includes(p.categoryId)) {
@@ -473,8 +599,11 @@ function publicMenu(menu, cafeId, menuId) {
         photoId: optionalId(menu.photoId, 'photo ID')};
     }
     if (!['active', 'archived'].includes(menu.menuState)) fail('Invalid menu state.');
+    const photoVersion = integer(menu.customPhotoVersion ?? 0, 0, Number.MAX_SAFE_INTEGER, 'photo version');
+    if (photoVersion && typeof menu.hasCustomPhoto !== 'boolean') fail('Invalid photo state.');
     return {...common, configuration: 'registered', ...menuConfiguration(menu),
       createdBy: menuKey(menu.createdBy), version: integer(menu.version, 1, Number.MAX_SAFE_INTEGER, 'version'),
+      ...(photoVersion ? {photoVersion, hasCustomPhoto: menu.hasCustomPhoto} : {}),
       state: menu.menuState};
   } catch {
     throw new SalesError('data-loss', 'Invalid persisted menu.');
@@ -510,6 +639,77 @@ function createSalesService({
 
   const menuPath = (cafeId, menuId) =>
     eventPath(cafeId, `menu_${menuId}`);
+
+  async function menuPhoto(uid, operation, data) {
+    const {episode, payload: p} = mutationEpisode(data, SalesError);
+    const read = operation === 'photo-read';
+    const observe = operation === 'photo-reconcile';
+    checkMenuFields(p, read ? ['menuId', 'photoVersion'] : [
+      'menuId', 'expectedVersion', 'photoVersion', 'idempotencyKey', 'contentHash',
+      ...(observe ? [] : ['jpeg']),
+    ]);
+    const menuId = menuKey(p.menuId, 123);
+    const photoVersion = integer(p.photoVersion, 0, Number.MAX_SAFE_INTEGER - Number(!read), 'photo version');
+    if (!read) {
+      integer(p.expectedVersion, 1, Number.MAX_SAFE_INTEGER, 'menu version');
+      if (typeof p.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(p.idempotencyKey) ||
+          !(p.contentHash === null || (typeof p.contentHash === 'string' && /^[a-f0-9]{64}$/.test(p.contentHash)))) {
+        fail('Invalid photo operation.');
+      }
+      if (!observe) {
+        if (p.jpeg !== null) validateMenuThumbnail(p.jpeg);
+        const digest = p.jpeg === null ? null : photoDigest(p.jpeg);
+        if (digest !== p.contentHash) fail('Invalid photo content.');
+      }
+    }
+    return store.runTransaction(async tx => {
+      const {cafeId, generation, role} = await authorizeSalesTransaction(tx, uid, episode, !read);
+      const path = menuPath(cafeId, menuId);
+      const stored = await tx.get(path);
+      if (!stored) missing();
+      const menu = publicMenu(stored, cafeId, menuId);
+      if (menu.configuration !== 'registered') missing();
+      if (read && menu.state === 'archived' && role !== 'owner') {
+        throw new SalesError('permission-denied', 'Access denied.');
+      }
+      const thumbnailPath = `cafes/${cafeId}/menu_photos/${menuId}`;
+      const result = {schemaVersion: 1, cafeId, menuId};
+      if (read) {
+        const version = menu.photoVersion ?? 0;
+        if (version !== photoVersion) throw new SalesError('failed-precondition', 'Photo changed.');
+        if (!menu.hasCustomPhoto) return {...result, photoVersion, jpeg: null};
+        const thumbnail = await tx.get(thumbnailPath);
+        if (thumbnail?.photoVersion !== photoVersion || typeof thumbnail.jpeg !== 'string' ||
+            thumbnail.jpeg.length > 43692) throw new SalesError('data-loss', 'Photo unavailable.');
+        return {...result, photoVersion, jpeg: thumbnail.jpeg};
+      }
+      const key = hash(['menu-photo-v1', cafeId, uid, generation, p.idempotencyKey]);
+      const receiptPath = `cafes/${cafeId}/menu_photo_receipts/${key}`;
+      const payloadHash = hash([menuId, p.expectedVersion, photoVersion, p.contentHash]);
+      const receipt = await tx.get(receiptPath);
+      if (receipt) {
+        if (receipt.payloadHash !== payloadHash || !['committed', 'cancelled'].includes(receipt.status)) {
+          conflict('Conflicting photo operation.');
+        }
+        return {...result, status: receipt.status, photoVersion: photoVersion + Number(receipt.status === 'committed'),
+          ...(receipt.status === 'committed' ? {hasCustomPhoto: p.contentHash !== null} : {})};
+      }
+      if (observe) {
+        // Fence a delayed original request before reporting that it did not commit.
+        tx.create(receiptPath, {payloadHash, status: 'cancelled', createdAt: timestamp()});
+        return {...result, status: 'cancelled', photoVersion};
+      }
+      if (menu.version !== p.expectedVersion || (menu.photoVersion ?? 0) !== photoVersion) {
+        throw new SalesError('failed-precondition', 'Menu or photo changed.');
+      }
+      const next = photoVersion + 1;
+      const hasCustomPhoto = p.jpeg !== null;
+      tx.set(thumbnailPath, {photoVersion: next, jpeg: p.jpeg});
+      tx.update(path, {customPhotoVersion: next, hasCustomPhoto});
+      tx.create(receiptPath, {payloadHash, status: 'committed', createdAt: timestamp()});
+      return {...result, status: 'committed', photoVersion: next, hasCustomPhoto};
+    });
+  }
 
   async function readMenu(uid, operation, data) {
     const {episode, payload: p} = mutationEpisode(data, SalesError);
@@ -649,6 +849,7 @@ function createSalesService({
         tx.create(path, {type: 'menu_identity', schemaVersion: 2, cafeId, menuId, ...update,
           createdAt: at, createdBy: uid});
       } else {
+        if (operation === 'update' && !Object.hasOwn(p, 'photoId')) delete update.photoId;
         tx.update(path, update);
       }
       tx.create(receiptPath, {type: 'menu_operation', schemaVersion: 1, cafeId,
@@ -941,6 +1142,7 @@ function createSalesService({
     status,
     mutateMenu,
     readMenu,
+    menuPhoto,
   });
 }
 
