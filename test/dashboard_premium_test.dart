@@ -62,14 +62,24 @@ void main() {
           expect(tester.getSize(notification), const Size.square(48));
           expect(find.text('2'), findsWidgets);
           expect(find.text(business), findsOneWidget);
-          expect(find.text(DashboardContent.greeting(DateTime.now(), name, ms: enlarged)), findsOneWidget);
+          expect(
+            find.text(
+              DashboardContent.greeting(DateTime.now(), name, ms: enlarged),
+            ),
+            findsOneWidget,
+          );
           expect(find.text('VELORA'), findsNothing);
           expect(find.text('Inventory Overview'), findsNothing);
           expect(find.byKey(const ValueKey('total-count')), findsOneWidget);
-          expect(find.byKey(const ValueKey('active-menu-count')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('active-menu-count')),
+            findsOneWidget,
+          );
           expect(find.byKey(const ValueKey('low-stock-count')), findsOneWidget);
           final start = tester.getTopLeft(greeting).dy;
-          final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+          final scrollable = tester.state<ScrollableState>(
+            find.byType(Scrollable),
+          );
           scrollable.position.jumpTo(24);
           await tester.pumpAndSettle();
           expect(tester.getTopLeft(greeting).dy, closeTo(start - 24, .01));
@@ -166,28 +176,34 @@ void main() {
     );
   }
 
-  testWidgets('Empty live inventory displays zero counts and guidance', (
-    tester,
-  ) async {
-    final db = dashboardFirestore();
-    await tester.pumpWidget(
-      _app(
-        DashboardPage(
-          workspaceSession: dashboardSession,
-          inventoryRepository: dashboardInventoryRepository(values: const []),
-          firestore: db,
-          onCheckNotifications: () {},
+  testWidgets(
+    'Empty live inventory displays zero ingredient and low-stock counts',
+    (tester) async {
+      final db = dashboardFirestore();
+      await tester.pumpWidget(
+        _app(
+          DashboardPage(
+            workspaceSession: dashboardSession,
+            inventoryRepository: dashboardInventoryRepository(values: const []),
+            firestore: db,
+            onCheckNotifications: () {},
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<Text>(find.byKey(const ValueKey('total-count'))).data,
-      '0',
-    );
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('total-count')), 150);
-    expect(find.text('No low-stock ingredients.'), findsOneWidget);
-  });
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const ValueKey('total-count'))).data,
+        '0',
+      );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('total-count')),
+        150,
+      );
+      expect(find.text('Ingredients'), findsOneWidget);
+      expect(find.text('Low Stock'), findsOneWidget);
+      expect(find.text('0'), findsNWidgets(2));
+    },
+  );
 
   testWidgets(
     'Inventory failure displays unavailable health, not zero statistics',
@@ -212,41 +228,35 @@ void main() {
     },
   );
 
-  testWidgets(
-    'All three summary metrics retain their contextual actions',
-    (tester) async {
-      var taps = 0;
-      await tester.pumpWidget(
-        _app(
-          DashboardContent(
-            totalItems: 6,
-            activeMenus: '2',
-            lowStock: 4,
-            notificationBell: const SizedBox(),
-            recentActivity: const SizedBox(),
-            briefing: const SizedBox(),
-            recommendations: const SizedBox(),
-            businessPerformance: const SizedBox(),
-            onInventoryTap: () => taps++,
-            onMenuTap: () => taps++,
-            onLowStockTap: () => taps++,
-
-          ),
+  testWidgets('All three summary metrics retain their contextual actions', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      _app(
+        DashboardContent(
+          totalItems: 6,
+          activeMenus: '2',
+          lowStock: 4,
+          notificationBell: const SizedBox(),
+          recentActivity: const SizedBox(),
+          briefing: const SizedBox(),
+          recommendations: const SizedBox(),
+          businessPerformance: const SizedBox(),
+          onInventoryTap: () => taps++,
+          onMenuTap: () => taps++,
+          onLowStockTap: () => taps++,
         ),
-      );
-      for (final key in [
-        'total-count',
-        'active-menu-count',
-        'low-stock-count',
-      ]) {
-        final target = find.byKey(ValueKey(key));
-        await tester.ensureVisible(target);
-        await tester.pumpAndSettle();
-        await tester.tap(target);
-      }
-      expect(taps, 3);
-    },
-  );
+      ),
+    );
+    for (final key in ['total-count', 'active-menu-count', 'low-stock-count']) {
+      final target = find.byKey(ValueKey(key));
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+    }
+    expect(taps, 3);
+  });
 
   testWidgets(
     'Header preserves the supplied full name and shows current date',

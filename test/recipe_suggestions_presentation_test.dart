@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
-import 'package:velora/screens/suggestions/suggestions_page.dart';
+import 'suggestions_page_fixture.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/recipe_suggestions_content.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/services/secure_ai_service.dart';

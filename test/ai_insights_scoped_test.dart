@@ -18,7 +18,7 @@ import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
 import 'package:velora/repositories/workspace_saved_recipe_repository.dart'
     as saved;
-import 'package:velora/screens/suggestions/suggestions_page.dart';
+import 'suggestions_page_fixture.dart';
 import 'package:velora/services/workspace_session.dart';
 import 'package:velora/services/secure_ai_service.dart'
     show SecureAiDailyQuota, SecureAiService;
@@ -26,11 +26,12 @@ import 'package:velora/screens/suggestions/widgets_suggestions/recipe_suggestion
 
 class _InsightsQuota extends Fake implements SecureAiService {
   int reads = 0;
+  int remaining = 17;
   @override
   Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session) async {
     expect(session.isOwner, isTrue);
     reads++;
-    return (dailyLimit: 20, remaining: 17, resetAt: null);
+    return (dailyLimit: 20, remaining: remaining, resetAt: null);
   }
 }
 
@@ -94,22 +95,15 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 
 void main() {
   for (final (tablet, scenario, title) in [
-    (
-      false,
-      'normal',
-      'explicit recommendation and receipt recovery on English phone',
-    ),
-    (
-      true,
-      'normal',
-      'explicit recommendation and receipt recovery on Malay tablet',
-    ),
+    (false, 'normal', 'manual advice and receipt recovery on English phone'),
+    (true, 'normal', 'manual advice and receipt recovery on Malay tablet'),
     (
       false,
       'malformed',
       'rejects malformed advisory and observes original receipt',
     ),
     (false, 'quota', 'shows quota rejection without automatic retry'),
+    (false, 'exhausted', 'disables generation with exhausted daily quota'),
     (
       false,
       'incomplete',
@@ -123,6 +117,28 @@ void main() {
     (false, 'insufficient', 'shows insufficient evidence without generating'),
   ]) {
     testWidgets('V47 $title', (tester) async {
+      final longSituation = tablet
+          ? List.filled(
+              4,
+              'Jualan direkodkan untuk tempoh ini. Bandingkan hasil jualan '
+              'dengan stok yang boleh digunakan sebelum memilih promosi.',
+            ).join(' ')
+          : List.filled(
+              4,
+              'Sales were recorded for this period. Compare recorded demand '
+              'with usable stock before selecting an offer for the next week.',
+            ).join(' ');
+      final longAction = tablet
+          ? List.filled(
+              3,
+              'Cadangkan diskaun 5% selama 7 hari dan semak hasilnya sebelum '
+              'meneruskan tawaran.',
+            ).join(' ')
+          : List.filled(
+              3,
+              'Consider a 10% offer for 7 days and review recorded sales '
+              'before continuing the promotion.',
+            ).join(' ');
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = tablet
           ? const Size(1024, 900)
@@ -139,10 +155,15 @@ void main() {
       var active = workspace;
       var malformed = scenario == 'malformed';
       final quota = _InsightsQuota();
+      if (scenario == 'exhausted') quota.remaining = 0;
       final engine = FakeTransactionalJournalEngine();
       final calls = <String>[];
       final ticket = List.filled(64, 'a').join();
+      final load = Completer<void>();
+      var cacheMatches = true;
+      var cacheUnavailable = false;
       final generate = Completer<void>();
+      final settle = Completer<void>();
       final staleResponseCancelled = Completer<void>();
       forecast02b.BusinessInsightsService makeService(
         WorkspaceSession workspace,
@@ -166,12 +187,32 @@ void main() {
               final action = data['action'] as String;
               calls.add(action);
               expect(data['resultVersion'], 2);
+              expect(data['adviceLocale'], tablet ? 'ms' : 'en');
+              expect(data['continuation'], true);
               expect(
                 data['expectedMembershipGeneration'],
                 workspace.membershipGeneration,
               );
               if (action == 'issue') {
-                if (scenario == 'insufficient') {
+                if (scenario == 'quota') {
+                  return http.StreamedResponse(
+                    Stream.value(utf8.encode('{"error":"resource-exhausted"}')),
+                    429,
+                    headers: {'content-type': 'application/json'},
+                  );
+                }
+                if (data['cachedContext'] == ticket) {
+                  if (cacheUnavailable) {
+                    return http.StreamedResponse(
+                      Stream.value(utf8.encode('{"error":"unavailable"}')),
+                      503,
+                      headers: {'content-type': 'application/json'},
+                    );
+                  }
+                  response['status'] = cacheMatches
+                      ? 'cache-match'
+                      : 'cache-miss';
+                } else if (scenario == 'insufficient') {
                   response['status'] = 'insufficient-data';
                 } else {
                   response.addAll({'status': 'issued', 'ticketId': ticket});
@@ -180,18 +221,14 @@ void main() {
                 expect(data['ticketId'], ticket);
                 if (action == 'generate') {
                   await generate.future;
-                  if (scenario == 'quota') {
-                    return http.StreamedResponse(
-                      Stream.value(
-                        utf8.encode('{"error":"resource-exhausted"}'),
-                      ),
-                      429,
-                      headers: {'content-type': 'application/json'},
-                    );
-                  }
                   response['status'] = 'pending';
                 }
-                if (action == 'status' || scenario == 'replacement') {
+                if (scenario == 'replacement' && action == 'settle') {
+                  await settle.future;
+                }
+                if (action == 'status' && scenario == 'malformed') {
+                  response['status'] = 'pending';
+                } else if (action == 'status' || action == 'settle') {
                   if (scenario == 'quota') {
                     response['status'] = 'unavailable';
                   } else {
@@ -203,17 +240,34 @@ void main() {
                         'month': month,
                         'provider': 'groq',
                         'recordedDays': 3,
+                        'businessDay': '$month-03',
+                        'locale': tablet ? 'ms' : 'en',
+                        'contextDigest': ticket,
+                        'advice': {
+                          'situation': scenario == 'normal'
+                              ? longSituation
+                              : 'Stew has recorded demand.',
+                          'outlook': 'Maintain a flexible menu.',
+                          'strategy': 'Feature stew when stock permits.',
+                          'actions': [
+                            scenario == 'normal'
+                                ? longAction
+                                : 'Check linked ingredients before opening.',
+                            if (scenario == 'normal')
+                              tablet
+                                  ? 'Semak stok dahulu.'
+                                  : 'Check stock first.',
+                          ],
+                          if (!tablet) 'reason': 'Readiness supports service.',
+                        },
                         'recommendations': [
-                          {
-                            'category': 'prepare',
-                            'menuId': 'menu-1',
-                            'menuName': 'Fixture stew',
-                            'menuVersion': 1,
-                            'recordedQuantity': 10,
-                            'recordedRevenueSen': 5000,
-                            'servings': malformed ? -1 : 2,
-                            'shortages': [],
-                          },
+                          if (!tablet)
+                            {
+                              'menuId': 'menu-1',
+                              'menuName': 'Fixture stew',
+                              'recordedQuantity': malformed ? -1 : 10,
+                              'ready': true,
+                            },
                         ],
                       },
                     });
@@ -222,6 +276,7 @@ void main() {
               }
             } else {
               expect(request.url.path, '/business-insights/read');
+              await load.future;
               response.addAll({
                 'coverage': {
                   'salesComplete': scenario != 'incomplete',
@@ -242,7 +297,7 @@ void main() {
             }
             final bytes = utf8.encode(jsonEncode(response));
             Stream<List<int>> responseBody = Stream.value(bytes);
-            if (scenario == 'replacement' && data['action'] == 'generate') {
+            if (scenario == 'replacement' && data['action'] == 'settle') {
               // Keep await-for cancellation on the widget test's fake clock.
               final stream = StreamController<List<int>>(
                 onCancel: () async {
@@ -284,6 +339,24 @@ void main() {
             ),
           );
       await tester.pumpWidget(page());
+      if (scenario == 'normal') {
+        await tester.tap(
+          find.widgetWithText(
+            ChoiceChip,
+            tablet ? 'AI Perniagaan' : 'Business AI',
+          ),
+        );
+        await tester.pump();
+        expect(calls, isEmpty);
+        load.complete();
+        await tester.pumpAndSettle();
+        expect(calls, isEmpty);
+        await tester.tap(
+          find.widgetWithText(ChoiceChip, tablet ? 'Jualan' : 'Sales'),
+        );
+      } else {
+        load.complete();
+      }
       await tester.pumpAndSettle();
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
@@ -332,27 +405,49 @@ void main() {
           tablet ? 'AI Perniagaan' : 'Business AI',
         ),
       );
-      await tester.pumpAndSettle();
-      expect(calls, isEmpty);
-      expect(find.textContaining('17/20'), findsOneWidget);
-      expect(quota.reads, 1);
+      await tester.pump();
+      await tester.pump();
       final button = find.widgetWithText(
         FilledButton,
         tablet ? 'Jana cadangan' : 'Generate recommendation',
       );
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(button, findsOneWidget);
+      if (scenario == 'exhausted') {
+        expect(tester.widget<FilledButton>(button).onPressed, isNull);
+        expect(calls, isEmpty);
+        return;
+      }
+      await tester.tap(button);
       await tester.tap(button);
       await tester.pump();
       await tester.pump();
+      if (scenario == 'quota') {
+        await tester.pumpAndSettle();
+        expect(calls, ['issue']);
+        expect(
+          find.text('AI quota or provider capacity unavailable.'),
+          findsOneWidget,
+        );
+        return;
+      }
       if (scenario == 'insufficient') {
         await tester.pumpAndSettle();
         expect(calls, ['issue']);
         expect(find.text('Insufficient qualified evidence.'), findsOneWidget);
         expect(find.text('Fixture stew'), findsNothing);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(calls, ['issue', 'issue']);
         return;
       }
-      expect(tester.widget<FilledButton>(button).onPressed, isNull);
       expect(calls, ['issue', 'generate']);
       if (scenario == 'replacement') {
+        generate.complete();
+        await tester.pump();
+        await tester.pump();
+        expect(calls, ['issue', 'generate', 'settle']);
         final replacement = WorkspaceSession.fromVerified(
           const CafeWorkspace(
             cafeId: 'replacement-cafe',
@@ -372,12 +467,12 @@ void main() {
           ),
         );
         await tester.pumpWidget(page(replacement: replacementCoordinator));
-        generate.complete();
+        settle.complete();
         await tester.pump();
         expect(staleResponseCancelled.isCompleted, isTrue);
         expect(find.text('Fixture stew'), findsNothing);
         expect(button, findsNothing);
-        expect(calls, ['issue', 'generate']);
+        expect(calls, ['issue', 'generate', 'settle']);
         final ownerReplacement = WorkspaceSession.fromVerified(
           const CafeWorkspace(
             cafeId: 'replacement-cafe',
@@ -404,9 +499,21 @@ void main() {
         expect(find.text('Check original result'), findsNothing);
         expect(button, findsOneWidget);
         expect(find.text('Fixture stew'), findsNothing);
-        expect(calls, ['issue', 'generate']);
+        expect(calls, ['issue', 'generate', 'settle']);
         return;
       }
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, tablet ? 'Jualan' : 'Sales'),
+      );
+      await tester.pump();
+      await tester.tap(
+        find.widgetWithText(
+          ChoiceChip,
+          tablet ? 'AI Perniagaan' : 'Business AI',
+        ),
+      );
+      await tester.pump();
+      expect(calls, ['issue', 'generate']);
       generate.complete();
       await tester.pumpAndSettle();
 
@@ -415,42 +522,123 @@ void main() {
         findsNothing,
       );
 
-      if (scenario == 'quota') {
-        expect(find.text('Fixture stew'), findsNothing);
-        expect(
-          find.text('AI quota or provider capacity unavailable.'),
-          findsOneWidget,
+      expect(calls, ['issue', 'generate', 'settle']);
+      if (malformed) {
+        expect(find.textContaining('Fixture stew'), findsNothing);
+        expect(find.text('Check recommendation status'), findsOneWidget);
+        malformed = false;
+        await tester.pumpWidget(const SizedBox.shrink());
+        final restarted = forecast02b.BusinessSalesCoordinator(
+          service: service,
+          journal: forecast02b.BusinessSalesJournal(
+            store: store(engine),
+            projectId: 'fixture',
+            workspace: workspace,
+          ),
         );
-        await tester.tap(find.widgetWithText(ChoiceChip, 'Sales'));
+        await tester.pumpWidget(page(replacement: restarted));
         await tester.pumpAndSettle();
-        expect(find.text('Monthly overview'), findsOneWidget);
         await tester.tap(find.widgetWithText(ChoiceChip, 'Business AI'));
         await tester.pumpAndSettle();
-        expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
-        expect(calls, ['issue', 'generate']);
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-        expect(
-          find.text('No recoverable recommendation available.'),
-          findsOneWidget,
-        );
-        expect(calls, ['issue', 'generate', 'status']);
+        expect(calls, ['issue', 'generate', 'settle', 'status', 'settle']);
+        expect(find.textContaining('Fixture stew'), findsOneWidget);
         return;
       }
-      // The original tap performs one status-only recovery.
-      expect(calls, ['issue', 'generate', 'status']);
-      if (malformed) {
-        expect(find.text('Fixture stew'), findsNothing);
-        expect(
-          find.textContaining('Recommendation unavailable.'),
-          findsOneWidget,
-        );
-        malformed = false;
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-        expect(calls, ['issue', 'generate', 'status', 'status']);
+      expect(
+        find.textContaining('Fixture stew'),
+        tablet ? findsNothing : findsOneWidget,
+      );
+      expect(
+        find.text(tablet ? 'Tinjauan Bulan Hadapan' : 'Next Month Outlook'),
+        findsOneWidget,
+      );
+      expect(longSituation.length, greaterThan(220));
+      expect(longAction.length, greaterThan(160));
+      expect(find.text(longSituation), findsOneWidget);
+      final actionText = find.textContaining(longAction);
+      expect(actionText, findsOneWidget);
+      expect(find.text(longAction), findsOneWidget);
+      if (!tablet) {
+        expect(find.text('Fixture stew · 10 units sold'), findsOneWidget);
+        expect(find.text('Fixture stew ? 10 units sold'), findsNothing);
       }
-      expect(find.text('Fixture stew'), findsOneWidget);
+      await tester.ensureVisible(actionText);
+      await tester.pumpAndSettle();
+      expect(actionText.hitTestable(), findsOneWidget);
+      expect(
+        find.textContaining(
+          tablet ? 'Semak stok dahulu.' : 'Check stock first.',
+        ),
+        findsOneWidget,
+      );
+      if (tablet) expect(find.text('Sebab'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, tablet ? 'Jualan' : 'Sales'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(
+          ChoiceChip,
+          tablet ? 'AI Perniagaan' : 'Business AI',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, ['issue', 'generate', 'settle', 'issue']);
+      expect(find.text(longSituation), findsOneWidget);
+      final again = find.widgetWithText(
+        FilledButton,
+        tablet ? 'Jana semula' : 'Generate again',
+      );
+      if (again.hitTestable().evaluate().isEmpty) {
+        await tester.drag(find.byType(ListView), const Offset(0, -650));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(again.hitTestable());
+      await tester.pumpAndSettle();
+      expect(calls, ['issue', 'generate', 'settle', 'issue', 'issue']);
+      expect(find.text(longSituation), findsOneWidget);
+      cacheMatches = false;
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, tablet ? 'Jualan' : 'Sales'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(
+          ChoiceChip,
+          tablet ? 'AI Perniagaan' : 'Business AI',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(calls, ['issue', 'generate', 'settle', 'issue', 'issue', 'issue']);
+      expect(find.text(longSituation), findsNothing);
+      expect(button, findsOneWidget);
+      cacheUnavailable = true;
+      await tester.tap(
+        find.widgetWithText(ChoiceChip, tablet ? 'Jualan' : 'Sales'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(
+          ChoiceChip,
+          tablet ? 'AI Perniagaan' : 'Business AI',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          tablet ? 'Cadangan tidak tersedia.' : 'Recommendation unavailable.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          tablet ? 'Semak status cadangan' : 'Check recommendation status',
+        ),
+        findsNothing,
+      );
+      expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+      expect(calls.where((action) => action == 'generate'), hasLength(1));
       workspace.suspendAuthority();
       await tester.pumpAndSettle();
       expect(find.text('Fixture stew'), findsNothing);
@@ -1259,11 +1447,46 @@ void _registerForecast02BTests() {
     List<Map<String, dynamic>> events, {
     bool complete = true,
     String month = '2026-12',
-  }) => forecast02b.businessDemandForecasts({
-    'month': month,
-    'coverage': {'salesComplete': complete},
-    'salesHistory': events,
-  }, now: now);
+    bool operatingDays = false,
+  }) => forecast02b.businessDemandForecasts(
+    {
+      'month': month,
+      'coverage': {'salesComplete': complete},
+      'salesHistory': events,
+    },
+    now: now,
+    useObservedOperatingDays: operatingDays,
+  );
+
+  test(
+    'Insights operating days retain per-menu zeroes and exclude unobserved days',
+    () {
+      final cancelled = sale(21, 4);
+      final otherMenu = {
+        ...sale(20, 2, id: 901),
+        'menuId': 'menu-tea',
+        'menuName': 'Tea',
+      };
+      final events = [
+        ...series((_) => 4, end: 19),
+        otherMenu,
+        cancelled,
+        reversal(cancelled),
+        sale(24, 4),
+        sale(now.day, 500, id: 902),
+      ];
+      final latte = run(
+        events,
+        operatingDays: true,
+      ).singleWhere((forecast) => forecast.menuId == 'menu-latte');
+      expect(latte.historical[date(20)], 0);
+      expect(latte.historical.containsKey(date(21)), isFalse);
+      expect(latte.historical.containsKey(date(22)), isFalse);
+      expect(latte.historical.containsKey(date(now.day)), isFalse);
+      expect(run(events, operatingDays: true, complete: false), isEmpty);
+      expect(run(events.take(5).toList(), operatingDays: true), isEmpty);
+    },
+  );
 
   group('V45 month boundary', () {
     final instant = DateTime.utc(2027, 1, 1, 16);

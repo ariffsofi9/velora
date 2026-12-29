@@ -3064,15 +3064,25 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
 
     const state = {
       context: context(),
+      providerTime: now,
       providerCalls: 0,
       reads: 0,
       invalidOutput: false,
       changeOnRead: null,
       changeAfterProvider: false,
+      diagnostics: [],
     };
 
     const lifecycle = domain.createPromotionLifecycle({
-      quota,
+      quota: {
+        ...quota,
+        dispatch: input => {
+          if (state.dispatchError) throw state.dispatchError;
+          return quota.dispatch(input);
+        },
+      },
+      observeProvider: event => state.diagnostics.push(event),
+      now: () => state.providerTime,
 
       requireAccount: async actor => {
         if (actor.uid !== uid ||
@@ -3087,6 +3097,7 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
         ba.equal(request.month, month);
 
         state.reads++;
+        if (state.failOnRead === state.reads) throw state.contextError;
 
         if (state.changeOnRead === state.reads) {
           state.context.inventory[0].data.quantity = 0;
@@ -3102,6 +3113,36 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
 
         const body = JSON.parse(request.body);
         const supplied = JSON.parse(body.messages[1].content);
+
+        if (supplied.locale) {
+          state.providerPrompt = body.messages[0].content;
+          state.providerContext = supplied;
+          ba.equal(body.response_format.type, 'json_object');
+          ba.deepEqual(body.response_format, {type: 'json_object'});
+          ba.equal(supplied.candidates, undefined);
+          ba.equal(supplied.daily[0].date, '2026-12-01');
+          ba.equal(supplied.menus[0].recordedQuantity, state.context.sales.menus[0].quantity);
+          const menu = supplied.menus[0];
+          const advice = {
+            situation: 'The featured meal has recorded demand.',
+            outlook: 'Keep preparation flexible next month.',
+            strategy: !menu.ready ? 'Resolve the shortage before promoting the meal.'
+              : menu.recordedQuantity >= 20 ? 'Feature the meal at the counter.'
+                : 'Test a small promotion to learn whether interest improves.',
+            reason: 'Stock readiness affects whether demand can be served.',
+            actions: ['Check linked ingredients before changing the offer.'],
+            references: [menu.reference],
+            ...state.advicePatch,
+          };
+          const choice = {
+            finish_reason: 'stop',
+            message: {content: JSON.stringify(advice)},
+            ...state.choicePatch,
+          };
+          return new Response(JSON.stringify({
+            choices: [choice],
+          }), {status: 200});
+        }
 
         ba.ok(Array.isArray(supplied.candidates));
 
@@ -3167,6 +3208,281 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
         store.snapshot().get(`ai_usage_workspaces/${cafeId}`),
     };
   }
+
+  bt('Business advice adapts to stock and reuses matching qualified context', async () => {
+    const {call, state} = setup();
+    const mode = {adviceLocale: 'en'};
+    const issued = await call('issue', undefined, mode);
+    const first = (await call('generate', issued.ticketId, mode)).result;
+    ba.equal(first.recommendations[0].recordedQuantity, 20);
+    ba.equal(first.recommendations[0].ready, true);
+    ba.deepEqual((await call('status', issued.ticketId, mode)).result, first);
+    const cached = {...mode, cachedContext: first.contextDigest};
+    ba.equal((await call('issue', undefined, cached)).status, 'cache-match');
+    ba.equal(state.providerCalls, 1);
+    state.context.inventory[0].data.quantity = 0;
+    const changed = await call('issue', undefined, cached);
+    ba.equal(changed.status, 'issued');
+    const second = (await call('generate', changed.ticketId, mode)).result;
+    ba.notEqual(first.advice.strategy, second.advice.strategy);
+    ba.notEqual(first.contextDigest, second.contextDigest);
+    ba.equal(second.recommendations[0].ready, false);
+    const original = context();
+    state.context.inventory[0] = original.inventory[0];
+    state.context.sales.menus[0].quantity = 12;
+    state.context.sales.daily[0].quantity -= 8;
+    const lowerDemand = await call('issue', undefined, cached);
+    ba.equal(lowerDemand.status, 'issued');
+    const third = (await call('generate', lowerDemand.ticketId, mode)).result;
+    ba.equal(third.recommendations[0].recordedQuantity, 12);
+    ba.notEqual(first.advice.strategy, third.advice.strategy);
+    ba.equal(state.providerCalls, 3);
+  });
+
+  bt('Business advice rejects unknown references', async () => {
+    for (const advicePatch of [{references: ['unknown']}]) {
+      const {call, state, usage} = setup();
+      state.advicePatch = advicePatch;
+      const mode = {adviceLocale: 'ms'};
+      const issued = await call('issue', undefined, mode);
+      await ba.rejects(call('generate', issued.ticketId, mode),
+        {code: 'failed-precondition'});
+      ba.equal(state.providerCalls, 1);
+      ba.equal(usage()?.successWindowCount, 0);
+    }
+  });
+
+  for (const [description, category, patch] of [
+    ['non-stop completion', 'response-envelope-invalid', {choicePatch: {finish_reason: 'content_filter'}}],
+    ['truncation', 'output-truncated', {choicePatch: {finish_reason: 'length'}}],
+    ['missing content', 'response-content-missing', {choicePatch: {message: {}}}],
+    ['refusal', 'response-content-invalid', {choicePatch: {message: {content: '{}', refusal: 'synthetic private refusal'}}}],
+    ['malformed JSON', 'json-invalid', {choicePatch: {message: {content: 'synthetic private malformed advice'}}}],
+    ['invalid advice object', 'schema-fields', {choicePatch: {message: {content: '[]'}}}],
+    ['incorrect actions type', 'schema-actions', {advicePatch: {actions: {text: 'Check the stock.'}}}],
+    ['non-text action', 'schema-text-type', {advicePatch: {actions: [{text: 'Check the stock.'}]}}],
+    ['incorrect text type', 'schema-text-type', {advicePatch: {situation: 42}}],
+    ['no usable advice', 'schema-text-empty', {choicePatch: {message: {
+      content: JSON.stringify({strategy: ' ', actions: ['', ' \t\r\n '], references: ['b1']}),
+    }}}],
+    ['oversized extracted content', 'response-content-invalid', {advicePatch: {reason: 'a'.repeat(8192)}}],
+    ['oversized serialized advice', 'response-content-invalid', {advicePatch: {reason: '✨'.repeat(2800)}}],
+    ['unsafe control character', 'schema-text-control', {advicePatch: {reason: 'Check\u0000stock.'}}],
+    ['incorrect references type', 'schema-references', {advicePatch: {references: {id: 'b1'}}}],
+    ['unknown menu', 'menu-reference-invalid', {advicePatch: {references: ['synthetic-private-unknown-menu']}}],
+  ]) {
+    bt('Bounded Business AI classifies synthetic invalid output: ' + description, async () => {
+      const f = setup();
+      Object.assign(f.state, patch);
+      const mode = {adviceLocale: 'en', continuation: true};
+      const issued = await f.call('issue', undefined, mode);
+
+      await ba.rejects(f.call('generate', issued.ticketId, mode),
+        error => error.code === 'failed-precondition' && error.reason === undefined);
+
+      const rejected = f.state.diagnostics.filter(
+        event => event.event === 'business-ai-output-rejected',
+      );
+      ba.equal(rejected.length, 1);
+      ba.equal(rejected[0].category, category);
+      ba.deepEqual(Object.keys(rejected[0]).sort(), [
+        'category', 'event', 'feature', 'lifecycleRef', 'timestamp', 'workspaceRef',
+      ]);
+      ba.doesNotMatch(JSON.stringify(rejected), /synthetic|Invented revenue/);
+      const receipt = f.store.snapshot().get('ai_generation_requests/' + issued.ticketId);
+      ba.equal(receipt.outcome, 'invalid-output');
+      ba.equal(receipt.pendingPromotionResult, undefined);
+      ba.equal(receipt.promotionResult, undefined);
+      ba.equal(f.usage().successWindowCount, 0);
+      ba.equal(f.usage().lock, null);
+      ba.equal((await f.call('status', issued.ticketId, mode)).status, 'unavailable');
+      ba.equal(f.state.providerCalls, 1);
+    });
+  }
+
+  for (const [instant, locale, businessDate, planningMonth] of [
+    ['2026-12-31T15:59:00Z', 'en', '2026-12-31', '2027-01'],
+    ['2026-12-31T16:00:00Z', 'ms', '2027-01-01', '2027-02'],
+  ]) {
+    bt('Bounded Business AI sends trusted planning dates in ' + locale, async () => {
+      const f = setup();
+      f.state.providerTime = Date.parse(instant);
+      const mode = {adviceLocale: locale, continuation: true};
+      const issued = await f.call('issue', undefined, mode);
+      ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+
+      const supplied = f.state.providerContext;
+      ba.equal(supplied.locale, locale);
+      ba.equal(supplied.month, '2026-12');
+      ba.equal(supplied.through, '2026-12-24');
+      ba.equal(supplied.currentBusinessDate, businessDate);
+      ba.equal(supplied.planningMonth, planningMonth);
+      ba.equal(supplied.menus[0].recordedQuantity, 20);
+      ba.equal(supplied.menus[0].servings, 5);
+      ba.equal(supplied.menus[0].maximumServings, 20);
+      ba.match(f.state.providerPrompt, /on or after.*planningMonth for Next Month Outlook/);
+      ba.match(f.state.providerPrompt, /cumulative sales.*recipe batch yield.*usable stock.*per menu record/);
+      ba.match(f.state.providerPrompt, /cannot establish production capacity or a shortage/);
+      ba.match(f.state.providerPrompt, /unsupported customer behavior, staffing levels or shifts, margins/);
+      ba.match(f.state.providerPrompt, /plain punctuation and put each distinct action in its own actions entry/);
+
+      const settled = await f.call('settle', issued.ticketId, mode);
+      ba.equal(settled.status, 'completed');
+      ba.equal(settled.result.schemaVersion, 2);
+      ba.equal(settled.result.locale, locale);
+      ba.equal(settled.result.businessDay, supplied.through);
+      ba.equal(f.state.providerCalls, 1);
+    });
+  }
+
+  bt('Bounded Business AI settles and recovers advice with legitimate numbers', async () => {
+    const f = setup();
+    const advice = {
+      situation: 'Use a 7-day review to assess recorded sales.',
+      outlook: 'Consider reviewing results on 15 January before extending the offer.',
+      strategy: 'Consider a 10% discount on a menu with usable stock.',
+      reason: 'A 2-week trial could show whether the offer is worth continuing.',
+      actions: ['1. Consider ordering 12 units for the trial.', '② Review the offer after 7 days.'],
+    };
+    f.state.advicePatch = advice;
+    const mode = {adviceLocale: 'en', continuation: true};
+    const issued = await f.call('issue', undefined, mode);
+    ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+    const settled = await f.call('settle', issued.ticketId, mode);
+    ba.equal(settled.status, 'completed');
+    ba.deepEqual(settled.result.advice, advice);
+    ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
+    ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.state.providerCalls, 1);
+  });
+
+  bt('Bounded Business AI settles complete flexible advice and reuses its cache digest', async () => {
+    const f = setup();
+    const situation = 'Recorded sales show a basis for testing a small promotion. ' +
+      'Review results over 14 days and compare them with the amount of stock used. '.repeat(3).trim();
+    const action = 'Try a 10% weekday offer for 7 days after checking stock. ' +
+      'Track the number of meals sold and review the results before renewing the offer. '.repeat(2).trim();
+    f.state.choicePatch = {message: {content: '  ```json\n' + JSON.stringify({
+      situation: situation.replace('promotion. ', 'promotion.\n'),
+      strategy: '  Test one offer at a time.  ',
+      actions: [' ', action, action, null, 'Review the results.'],
+      references: [' ', ' b1 ', 'b1', null],
+      ignored: 'Not part of the public advice.',
+    }) + '\n```  '}};
+    const mode = {adviceLocale: 'en', continuation: true};
+    const issued = await f.call('issue', undefined, mode);
+    ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+    const settled = await f.call('settle', issued.ticketId, mode);
+    ba.equal(settled.status, 'completed');
+    ba.ok(situation.length > 220);
+    ba.ok(action.length > 160);
+    ba.deepEqual(settled.result.advice, {
+      situation, outlook: '', strategy: 'Test one offer at a time.', reason: '',
+      actions: [action, 'Review the results.'],
+    });
+    ba.equal(settled.result.recommendations.length, 1);
+    ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
+    const cached = await f.call('issue', undefined, {...mode, cachedContext: settled.result.contextDigest});
+    ba.equal(cached.status, 'cache-match');
+
+    f.state.context.inventory[0].data.quantity = 0;
+    const beforeMiss = f.store.snapshot();
+    const miss = await f.call('issue', undefined, {...mode, cachedContext: settled.result.contextDigest});
+    ba.equal(miss.status, 'cache-miss');
+    ba.equal(miss.ticketId, undefined);
+    ba.deepEqual(f.store.snapshot(), beforeMiss);
+    ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.state.providerCalls, 1);
+
+    const manual = await f.call('issue', undefined, mode);
+    ba.equal(manual.status, 'issued');
+    ba.equal(f.state.providerCalls, 1);
+  });
+
+  bt('Bounded Business AI delivers advisory prose without optional actions or references', async () => {
+    const f = setup();
+    const strategy = 'Pertimbangkan promosi 5% selama 7 hari mengikut stok yang boleh digunakan.';
+    f.state.choicePatch = {message: {content: JSON.stringify({strategy, references: []})}};
+    const mode = {adviceLocale: 'ms', continuation: true};
+    const issued = await f.call('issue', undefined, mode);
+    ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+    const settled = await f.call('settle', issued.ticketId, mode);
+    ba.equal(settled.status, 'completed');
+    ba.equal(settled.result.advice.strategy, strategy);
+    ba.deepEqual(settled.result.advice.actions, []);
+    ba.deepEqual(settled.result.recommendations, []);
+    ba.equal(f.usage().successWindowCount, 1);
+  });
+
+  bt('Bounded Business AI normalizes harmless advisory whitespace', async () => {
+    const f = setup();
+    f.state.advicePatch = {
+      situation: '  Recorded demand remains steady.\nReview usable stock.  ',
+      actions: ['\tReview available stock.\r\nPlan a suitable promotion.  '],
+    };
+    const mode = {adviceLocale: 'en', continuation: true};
+    const issued = await f.call('issue', undefined, mode);
+    await f.call('generate', issued.ticketId, mode);
+    const settled = await f.call('settle', issued.ticketId, mode);
+    const recovered = await f.call('status', issued.ticketId, mode);
+    ba.ok(settled.result);
+    ba.deepEqual(recovered.result, settled.result);
+    ba.equal(settled.result.advice.situation,
+      'Recorded demand remains steady. Review usable stock.');
+    ba.deepEqual(settled.result.advice.actions,
+      ['Review available stock. Plan a suitable promotion.']);
+    ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.state.providerCalls, 1);
+  });
+
+  for (const [description, supplied, expected] of [
+    ['single action string', '  Check\nstock. ', ['Check stock.']],
+    ['extra actions and empty entries',
+      ['', 'Check stock.', ' \t ', 'Review demand.', 'Plan an offer.', 'Review the results.'],
+      ['Check stock.', 'Review demand.', 'Plan an offer.']],
+  ]) {
+    bt('Bounded Business AI settles normalized actions: ' + description, async () => {
+      const f = setup();
+      f.state.advicePatch = {actions: supplied, references: ' b1 '};
+      const mode = {adviceLocale: 'en', continuation: true};
+      const issued = await f.call('issue', undefined, mode);
+      ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+      const settled = await f.call('settle', issued.ticketId, mode);
+      ba.equal(settled.status, 'completed');
+      ba.deepEqual(settled.result.advice.actions, expected);
+      ba.equal(settled.result.recommendations.length, 1);
+      ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
+      ba.equal(f.usage().successWindowCount, 1);
+      ba.equal(f.state.providerCalls, 1);
+    });
+  }
+
+  bt('Bounded Business AI settles synthetic Malay advice and reuses it once', async () => {
+    const f = setup();
+    f.state.advicePatch = {
+      situation: 'Jualan yang direkodkan menunjukkan hidangan ini mendapat sambutan.',
+      outlook: 'Semak bekalan sebelum merancang penyediaan bulan depan.',
+      strategy: 'Tonjolkan hidangan yang sedia dijual di kaunter.',
+      actions: ['Periksa stok bahan sebelum memulakan promosi.'],
+      reason: 'Bekalan yang mencukupi membantu dapur memenuhi permintaan.',
+    };
+    const mode = {adviceLocale: 'ms', continuation: true};
+    const {ticketId} = await f.call('issue', undefined, mode);
+    ba.equal((await f.call('generate', ticketId, mode)).status, 'pending');
+    const {status, result} = await f.call('settle', ticketId, mode);
+    ba.equal(status, 'completed');
+    ba.equal(result.locale, 'ms');
+    ba.deepEqual(result.advice, f.state.advicePatch);
+    ba.equal(result.recommendations[0].recordedQuantity, 20);
+    ba.equal(result.recommendations[0].ready, true);
+    ba.deepEqual((await f.call('status', ticketId, mode)).result, result);
+    ba.equal((await f.call('issue', undefined, {
+      ...mode, cachedContext: result.contextDigest,
+    })).status, 'cache-match');
+    ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.state.providerCalls, 1);
+    ba.ok(f.state.diagnostics.every(event => event.event !== 'business-ai-output-rejected'));
+  });
 
   bt('Business AI V2 E2E: fixture qualifies three categories', () => {
     const result = domain.buildBusinessCandidates(context());
@@ -3261,6 +3577,37 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     const recovered = await f.call('status', issued.ticketId);
     ba.equal(recovered.status, 'unavailable');
   });
+
+  for (const stage of ['trusted-context-read', 'dispatch-transaction']) {
+    bt('Business AI logs a sanitized failure at ' + stage, async () => {
+      const f = setup();
+      const mode = {adviceLocale: 'en'};
+      const issued = await f.call('issue', undefined, mode);
+      const contextFailure = stage === 'trusted-context-read';
+      const error = new Error('synthetic private error details');
+      error.code = contextFailure ? 'unavailable' : 'synthetic-private-code';
+      if (contextFailure) {
+        f.state.failOnRead = f.state.reads + 2;
+        f.state.contextError = error;
+      } else {
+        f.state.dispatchError = error;
+      }
+
+      await ba.rejects(f.call('generate', issued.ticketId, mode),
+        received => received === error);
+      ba.deepEqual(f.state.diagnostics, [{
+        event: 'business-ai-pre-dispatch-failure',
+        stage,
+        category: contextFailure ? 'unavailable' : 'unknown',
+      }]);
+      ba.equal(f.state.providerCalls, 0);
+      ba.equal(f.usage().successWindowCount, 0);
+      ba.equal(f.usage().lock.ticketId, issued.ticketId);
+      const records = f.store.snapshot();
+      ba.equal(records.get('ai_generation_tickets/' + issued.ticketId).state, 'admitted');
+      ba.equal(records.get('ai_generation_requests/' + issued.ticketId).state, 'admitted');
+    });
+  }
 
   bt('Business AI V2 E2E: changed context prevents provider dispatch', async () => {
     const f = setup();
@@ -3905,4 +4252,87 @@ test('Groq telemetry sink failure leaves provider response and quota behavior in
   assert.equal((await f.generate(ticketId)).recipes.length, 1);
   assert.equal(f.calls(), 1);
   assert.equal((await f.q.inspectDailyQuota({auth: f.auth('a-staff-0'), expected})).remaining, 19);
+});
+
+// Offline diagnostic qualification without provider access.
+require('node:test').test('Business AI provider diagnostic bounds and redaction', async () => {
+  const assert = require('node:assert/strict');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+
+  const source = fs.readFileSync(
+    path.join(__dirname, '../src/secure-groq-handler.js'), 'utf8'
+  );
+
+  const start = source.indexOf('async function observeBusinessProviderError(');
+  const end = source.indexOf('async function requestGroqStructuredResult({', start);
+
+  assert.ok(start >= 0 && end > start);
+
+  const diagnostic = vm.runInNewContext(
+    source.slice(start, end) + '\nobserveBusinessProviderError;',
+    {Buffer, Set, Promise, JSON, setTimeout, clearTimeout}
+  );
+
+  const events = [];
+  const observe = (event, details) => events.push({event, details});
+  const signal = new AbortController().signal;
+  const secret = 'PRIVATE_TEST_SECRET_NOT_FOR_LOGGING';
+
+  const run = response => diagnostic(response, observe, signal);
+
+  await run(Response.json({
+    error: {
+      type: 'invalid_request_error',
+      code: 'json_validate_failed',
+      param: 'response_format',
+      message: secret,
+      failed_generation: secret,
+    },
+  }, {
+    status: 400,
+    headers: {'x-request-id': 'req_example12345'},
+  }));
+
+  assert.equal(events[0].details.providerErrorCode, 'json_validate_failed');
+  assert.equal(events[0].details.providerErrorParam, 'response_format');
+  assert.equal(events[0].details.providerRequestId, 'req_example12345');
+
+  await run(Response.json({
+    error: {type: secret, code: secret, param: secret, message: secret},
+  }, {status: 400, headers: {'x-request-id': secret}}));
+
+  assert.equal(events[1].details.providerErrorCode, 'unknown');
+  assert.equal(events[1].details.providerRequestId, undefined);
+
+  await run(new Response('x'.repeat(9000), {status: 400}));
+  assert.equal(events[2].details.diagnosticState, 'body-oversized');
+
+  await run(new Response('not json', {status: 400}));
+  assert.equal(events[3].details.diagnosticState, 'body-unrecognized');
+
+  await run(new Response(null, {status: 400}));
+  assert.equal(events[4].details.diagnosticState, 'body-unavailable');
+
+  await run(new Response(new ReadableStream({
+    pull() { return new Promise(() => {}); },
+  }), {status: 400}));
+
+  assert.equal(events[5].details.diagnosticState, 'body-timeout');
+
+  const controller = new AbortController();
+  controller.abort();
+
+  await diagnostic(
+    new Response(null, {status: 400}),
+    observe, controller.signal
+  );
+
+  assert.equal(events.length, 6);
+  assert.ok(!JSON.stringify(events).includes(secret));
+
+  assert.match(source,
+    /await observeBusinessProviderError\(\s*response, observe, controller\.signal/
+  );
 });

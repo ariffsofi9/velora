@@ -180,20 +180,6 @@ class WorkspaceInventoryRepository {
     });
   }
 
-  Future<List<InventoryItem>> readItemsForDatasetPreview() async {
-    if (!session.isActive || !session.isOwner) {
-      throw const WorkspaceInventoryDataException();
-    }
-    final revision = session.authorityRevision;
-    final docs = await _dataSource.readCollection(collectionPath);
-    if (!session.isActive ||
-        !session.isOwner ||
-        session.authorityRevision != revision) {
-      throw const WorkspaceInventoryDataException();
-    }
-    return List.unmodifiable(_allItems(docs));
-  }
-
   Future<List<InventoryItem>> getItems() async {
     if (session.limitedOffline) {
       final cached = session.cached<List<InventoryItem>>('inventory');

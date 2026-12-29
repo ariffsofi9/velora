@@ -1048,6 +1048,7 @@ class _DashboardPageState extends State<DashboardPage> {
                         : businessDemandForecasts(
                             month.data!,
                             previousMonth: previous.data,
+                            useObservedOperatingDays: true,
                           );
                     return DashboardContent(
                       firstName:

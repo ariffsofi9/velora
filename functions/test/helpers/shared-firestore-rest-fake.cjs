@@ -240,6 +240,13 @@ function createRestFake(seed = {}, projectId = 'velora-spark-test') {
             assert.equal(op, 'EQUAL');
             rows = rows.filter(([, data]) => data[field.fieldPath] === value.stringValue);
           }
+        } else if (collection === 'dataset_source_records') {
+          const {field, op, value} = q.where.fieldFilter;
+          assert.equal(field.fieldPath, 'externalId');
+          assert.equal(op, 'IN');
+          const ids = value.arrayValue.values.map(entry => entry.stringValue);
+          assert.ok(ids.length > 0 && ids.length <= 25);
+          rows = rows.filter(([, data]) => ids.includes(data.externalId));
         } else if (collection === 'members') {
           assert.deepEqual(q.where, {fieldFilter: {field: {fieldPath: 'role'}, op: 'EQUAL', value: {stringValue: 'staff'}}});
           rows = rows.filter(([, data]) => data.role === 'staff');

@@ -70,13 +70,15 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     }),
   }) : undefined;
   const promotion = realWorker ? groq.createPromotionLifecycle({
+    requireContinuation: true,
+    now,
     quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount, observeProvider,
     readTrustedMonth: async ({
-      auth, expected, month, resultVersion = 1
+      auth, expected, month, resultVersion = 1, scoped
     }) => {
       try {
         return resultVersion === 2
-          ? await readBusinessMonth(store, auth, expected, month, now)
+          ? await readBusinessMonth(store, auth, expected, month, now, scoped)
           : await readPromotionMonth(store, auth, expected, month);
       } catch (error) {
         if (['invalid-argument', 'unauthenticated',
@@ -103,11 +105,11 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
       if (Object.hasOwn(data, 'operation')) throw new groq.SecureGroqError('invalid-argument');
       if (operation === 'promotion' || operation === 'smart-menu') {
         const {action, ...payload} = data;
-        if (!['issue', 'generate', 'status'].includes(action)) {
+        if (!(operation === 'promotion' ? ['issue', 'generate', 'status', 'settle'] : ['issue', 'generate', 'status']).includes(action)) {
           throw new groq.SecureGroqError('invalid-argument');
         }
         try {
-          if (operation === 'promotion') {
+          if (operation === 'promotion' && !(payload.continuation === true && ['issue', 'generate', 'settle'].includes(action))) {
             await quota.inspectWorkspace({
               auth,
               expected: {

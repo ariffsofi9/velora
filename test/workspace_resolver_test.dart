@@ -133,6 +133,12 @@ void main() {
     expect(store.attempts, 2);
   });
 
+  test('Firestore quota exhaustion is not a network retry signal', () {
+    const error = WorkspaceQuotaUnavailable();
+    expect(error.failure, WorkspaceFailure.unavailable);
+    expect(error, isNot(isA<WorkspaceNetworkUnavailable>()));
+  });
+
   test('Permission denied is never retried', () async {
     final store = _RetryStore(_fixture().docs, code: 'permission-denied');
 

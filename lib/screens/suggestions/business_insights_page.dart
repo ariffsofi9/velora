@@ -7,6 +7,7 @@ import '../../repositories/workspace_saved_recipe_repository.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../core/theme/app_tokens.dart';
 
 import '../../services/business_insights_service.dart';
 import '../../services/secure_ai_service.dart'
@@ -218,6 +219,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             : _label('Transaction verified.', 'Transaksi disahkan.'),
       );
 
+      setState(_clearRecommendation);
       await _load();
     } on BusinessInsightsFailure catch (error) {
       if (!mounted ||
@@ -422,22 +424,28 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     _recommendationStatus = null;
   }
 
-  Future<void> _requestRecommendation({required bool recover}) async {
+  Future<void> _requestRecommendation({
+    required bool recover,
+    bool entryOnly = false,
+  }) async {
     final coordinator = widget.coordinator;
     final service = widget.service;
     final workspace = service.workspace;
     if (_recommendationBusy ||
+        (!recover && !entryOnly && _quota?.remaining == 0) ||
         coordinator == null ||
         !identical(coordinator.service, service) ||
         !workspace.isOwner ||
         !workspace.isActive) {
       return;
     }
+    final locale = _label('en', 'ms');
     final revision = workspace.authorityRevision;
     final request = ++_recommendationRequest;
     bool current() =>
         mounted &&
         request == _recommendationRequest &&
+        _label('en', 'ms') == locale &&
         identical(widget.service, service) &&
         identical(widget.coordinator, coordinator) &&
         workspace.isActive &&
@@ -451,15 +459,20 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     try {
       var response = await coordinator.businessRecommendation(
         recover: recover,
+        entryOnly: entryOnly,
+        locale: locale,
         requirePage: () {
           if (!current()) throw const BusinessInsightsFailure('session');
         },
       );
       if (!current()) return;
 
-      if (!recover && response['status'] == 'pending') {
+      if (!recover &&
+          response['status'] == 'pending' &&
+          response['recovered'] != true) {
         response = await coordinator.businessRecommendation(
           recover: true,
+          locale: locale,
           requirePage: () {
             if (!current()) throw const BusinessInsightsFailure('session');
           },
@@ -483,9 +496,14 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     } catch (_) {
       if (current()) setState(() => _recommendationStatus = 'failed');
     } finally {
-      if (current()) {
-        setState(() => _recommendationBusy = false);
-        if (widget.mainDestination) _loadQuota();
+      if (mounted && request == _recommendationRequest) {
+        try {
+          if (widget.mainDestination) await _loadQuota();
+        } finally {
+          if (mounted && request == _recommendationRequest) {
+            setState(() => _recommendationBusy = false);
+          }
+        }
       }
     }
   }
@@ -523,8 +541,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             label: Text(label),
             selected: _selectedSection == index,
             onSelected: (_) {
+              if (_selectedSection == index) return;
               setState(() => _selectedSection = index);
-              if (index == 2) _loadQuota();
+              if (index == 2) {
+                _requestRecommendation(recover: false, entryOnly: true);
+              }
             },
           ),
       ],
@@ -532,15 +553,32 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   );
 
   Widget _businessRecommendationSection() {
+    final theme = Theme.of(context);
+    final paragraph = theme.textTheme.bodyMedium?.copyWith(height: 1.5);
+    final evidenceStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     final status = _recommendationStatus;
-    final result = _recommendationResult;
+    final stored = _recommendationResult;
+    final result =
+        stored?['locale'] == null || stored?['locale'] == _label('en', 'ms')
+        ? stored
+        : null;
+    final advice = _map(result?['advice']);
+    final period = result == null
+        ? null
+        : _label(
+            "Recorded sales: ${result['month']}-01 to ${result['businessDay']}",
+            "Jualan direkodkan: ${result['month']}-01 hingga ${result['businessDay']}",
+          );
     return _section(_label('AI business recommendations', 'Cadangan perniagaan AI'), [
-      Text(
-        _label(
-          'Advisory only. Uses qualified current-month sales and stock evidence.',
-          'Panduan sahaja. Menggunakan bukti jualan dan stok bulan semasa yang layak.',
+      if (!widget.mainDestination)
+        Text(
+          _label(
+            'Open the Business AI tab in Insights for advice.',
+            'Buka tab AI Perniagaan dalam Analisis untuk mendapatkan cadangan.',
+          ),
         ),
-      ),
       if (widget.mainDestination && _quota != null)
         Text(
           _label(
@@ -549,11 +587,21 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
           ),
         ),
       if (_recommendationBusy) const LinearProgressIndicator(),
-      if (status != null && status != 'completed')
+      if (widget.mainDestination &&
+          !_recommendationBusy &&
+          result == null &&
+          (status == null || status == 'ready'))
+        Text(
+          _label(
+            'Generate a recommendation from your sales, menus and stock.',
+            'Jana cadangan berdasarkan jualan, menu dan stok anda.',
+          ),
+        ),
+      if (status != null && status != 'completed' && status != 'ready')
         Text(switch (status) {
           'pending' => _label(
-            'Outcome pending. Tap Generate recommendation to check again.',
-            'Hasil belum pasti. Tekan Jana cadangan untuk semak semula.',
+            'Recommendation pending. Check its status to recover the existing result.',
+            'Cadangan masih belum selesai. Semak status untuk mendapatkan hasil sedia ada.',
           ),
           'insufficient-data' => _label(
             'Insufficient qualified evidence.',
@@ -568,16 +616,61 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             'Tiada cadangan yang boleh dipulihkan.',
           ),
           _ => _label(
-            'Recommendation unavailable. Tap Generate recommendation to continue.',
-            'Cadangan tidak tersedia. Tekan Jana cadangan untuk meneruskan.',
+            'Recommendation unavailable.',
+            'Cadangan tidak tersedia.',
           ),
         }),
-      if (result != null) ...[
+      if (advice != null) ...[
+        for (final (label, key) in [
+          (
+            _label('Current Business Situation', 'Keadaan Perniagaan Semasa'),
+            'situation',
+          ),
+          (_label('Next Month Outlook', 'Tinjauan Bulan Hadapan'), 'outlook'),
+          (_label('Recommended Strategy', 'Strategi Disyorkan'), 'strategy'),
+          (_label('Suggested Actions', 'Tindakan Dicadangkan'), 'actions'),
+          (_label('Reason', 'Sebab'), 'reason'),
+        ])
+          if (key == 'actions'
+              ? (advice[key] as List).isNotEmpty
+              : (advice[key] as String?)?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Text(label, style: theme.textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.xs),
+            if (key == 'actions')
+              for (final action in advice[key] as List)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(child: Text('•', style: paragraph)),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(child: Text(action as String, style: paragraph)),
+                    ],
+                  ),
+                )
+            else
+              Text(advice[key] as String, style: paragraph),
+          ],
+        const Divider(height: AppSpacing.xxl),
+        Text(period!, style: evidenceStyle),
+        const SizedBox(height: AppSpacing.sm),
+        for (final row in _rows(result!['recommendations']))
+          Text(
+            _label(
+              "${row['menuName']} · ${row['recordedQuantity']} units sold",
+              "${row['menuName']} · ${row['recordedQuantity']} unit terjual",
+            ),
+            style: paragraph,
+          ),
+      ] else if (result != null) ...[
         Text(
           _label(
-            "Evidence: ${result['month']} ? ${result['recordedDays']} recorded sales days",
-            "Bukti: ${result['month']} ? ${result['recordedDays']} hari jualan direkodkan",
+            "Evidence: ${result['month']} · ${result['recordedDays']} recorded sales days",
+            "Bukti: ${result['month']} · ${result['recordedDays']} hari jualan direkodkan",
           ),
+          style: evidenceStyle,
         ),
         for (final row in _rows(result['recommendations']))
           ListTile(
@@ -600,17 +693,29 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             }),
           ),
       ],
-      Wrap(
-        spacing: 8,
-        children: [
-          FilledButton(
-            onPressed: _recommendationBusy
+      if (widget.mainDestination) ...[
+        const SizedBox(height: AppSpacing.lg),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilledButton(
+            onPressed:
+                _recommendationBusy ||
+                    (status != 'pending' && _quota?.remaining == 0)
                 ? null
                 : () => _requestRecommendation(recover: status == 'pending'),
-            child: Text(_label('Generate recommendation', 'Jana cadangan')),
+            child: Text(
+              status == 'pending'
+                  ? _label(
+                      'Check recommendation status',
+                      'Semak status cadangan',
+                    )
+                  : result != null
+                  ? _label('Generate again', 'Jana semula')
+                  : _label('Generate recommendation', 'Jana cadangan'),
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     ]);
   }
 
@@ -1116,13 +1221,14 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     final forecasts = businessDemandForecasts(
       data,
       previousMonth: _forecastPrior,
+      useObservedOperatingDays: true,
     );
 
     if (forecasts.isEmpty) {
       return _notice(
         _label(
-          'Insufficient recent sales data. Record sales on at least 14 days for each menu to estimate demand for the next 7 days.',
-          'Data jualan terkini tidak mencukupi. Rekod jualan sekurang-kurangnya 14 hari bagi setiap menu untuk menganggarkan permintaan 7 hari akan datang.',
+          'Insufficient recent sales data. Forecasts need at least 14 observed operating days from a menu’s first recorded sale.',
+          'Data jualan terkini tidak mencukupi. Ramalan memerlukan sekurang-kurangnya 14 hari operasi diperhatikan sejak jualan pertama menu direkodkan.',
         ),
       );
     }
@@ -1132,8 +1238,8 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       children: [
         _notice(
           _label(
-            'Estimated sales for the next 7 days. Based on recorded sales, not guaranteed demand.',
-            'Anggaran jualan untuk 7 hari seterusnya. Berdasarkan rekod jualan, bukan jaminan permintaan.',
+            'Estimated sales for the next 7 days. The forecast excludes completed days with no recorded workspace sales. This can overestimate demand if the business opened on those days.',
+            'Anggaran jualan 7 hari seterusnya mengecualikan hari lengkap tanpa rekod jualan ruang kerja. Permintaan mungkin terlebih anggar jika perniagaan dibuka pada hari tersebut.',
           ),
         ),
         const SizedBox(height: 8),

@@ -1,4 +1,5 @@
 import '../../widgets/auth/auth_layout.dart';
+import '../../core/theme/app_theme.dart';
 import 'dart:async';
 
 import '../../services/auth_service.dart';
@@ -90,26 +91,27 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Theme(
-    data: authLightTheme,
-    child: Builder(builder: _buildLight),
-  );
-
-  Widget _buildLight(BuildContext context) => _pilot?.policy.isValid == false
-      ? const PilotAccessBlockedPage()
-      : BrandIntro(
-          maxWidth: 360,
-          child: _SplashBrand(
-            retry: _restoreFailed ? _restoreSession : null,
-            onIntroFinished: () {
-              if (!mounted || _introFinished) return;
-              _introFinished = true;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _openRestoredRoute();
-              });
-            },
-          ),
-        );
+  Widget build(BuildContext context) {
+    if (_pilot?.policy.isValid == false) {
+      return Theme(data: authLightTheme, child: const PilotAccessBlockedPage());
+    }
+    return Theme(
+      data: AppTheme.dark,
+      child: BrandIntro(
+        maxWidth: 360,
+        child: _SplashBrand(
+          retry: _restoreFailed ? _restoreSession : null,
+          onIntroFinished: () {
+            if (!mounted || _introFinished) return;
+            _introFinished = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _openRestoredRoute();
+            });
+          },
+        ),
+      ),
+    );
+  }
 }
 
 class _SplashBrand extends StatelessWidget {

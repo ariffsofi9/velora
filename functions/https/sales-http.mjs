@@ -4,26 +4,16 @@ import ingredientCatalog from '../../assets/inventory_catalog/items.json' with {
 const ingredientPhotoReferences = new Set(ingredientCatalog.filter(item => item.photo === true)
   .map(item => `https://velora.invalid/inventory-catalog/v1/${item.id}`));
 import sales from '../src/sales.js';
-import inventoryCreate from '../src/inventory-create.js';
-import inventoryStock from '../src/inventory-stock.js';
 import insights from '../src/insights.js';
 import episodes from '../src/mutation-episode.js';
 
 export const insightsRoute = '/business-insights/read';
 const maxMonthlyPages = 4;
-const importRow = '/dataset-import/row';
-const importStatus = '/dataset-import/status';
-const importPreflight = '/dataset-import/preflight';
+const maxMonthlySalesPages = 10;
+const monthlySalesPageSize = 100;
 const exportRead = '/dataset-export/read';
 // Match the shared authenticated JSON request ceiling.
-const maxImportBytes = 64 * 1024;
-const maxImportRows = 500;
 // One bounded Firestore batch per graph read category.
-const maxMixedRows = 100;
-const compactBounds = Object.freeze({catalog: 120, sales: 445, rows: 565,
-  links: 228, references: 120, decodedBytes: 128 * 1024});
-const encoder = new TextEncoder();
-const validationKey = 'dataset-validation-v1';
 
 function importError(code = 'invalid-argument') {
   throw new sales.SalesError(code, 'Dataset registration unavailable.');
@@ -35,530 +25,44 @@ function exactFields(value, required, optional = []) {
       Object.keys(value).some(key => !required.includes(key) && !optional.includes(key))) importError();
 }
 
-function importText(name, max) {
-  if (typeof name !== 'string' || !name || name.length > max ||
-      /[\p{Cc}\p{Cs}]/u.test(name)) importError();
-  const normalized = name.trim().replace(/\s+/g, ' ');
-  if (!normalized) importError();
-  return normalized;
-}
 
-function importItemId(id) {
-  if (typeof id !== 'string' || !id || id.length > 128 || id !== id.trim() ||
-      ['.', '..'].includes(id) || /[/\\%\p{Cc}\p{Cs}]|^__.*__$/u.test(id)) importError();
-  return id;
-}
 
 function digest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
-function byKey(a, b) {
-  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
-}
 
-function validatedImport(manifest) {
-  exactFields(manifest, ['ingredients', 'menus'], ['sourceIdentity']);
-  const {ingredients, menus} = manifest;
-  if (!Array.isArray(ingredients) || !Array.isArray(menus) ||
-      ingredients.length + menus.length < 1 ||
-      ingredients.length + menus.length > maxImportRows) importError();
-
-  const names = new Map();
-  const rows = ingredients.map(raw => {
-    exactFields(raw, ['name', 'category', 'quantity', 'unit', 'expiryDate'], ['purchaseCost', 'imageUrl']);
-    if (Object.hasOwn(raw, 'imageUrl') && !ingredientPhotoReferences.has(raw.imageUrl)) importError();
-    const {idempotencyKey, expiryDate, purchaseCost, ...config} = inventoryCreate.validateInput({
-      ...raw, idempotencyKey: validationKey,
-    });
-    const key = 'ingredient:' + importText(config.name, 100);
-    if (names.has(key.toLowerCase())) importError();
-    const row = {key, config: {...config, expiryDate: expiryDate.toISOString(),
-      ...(purchaseCost === undefined ? {} : {purchaseCost})}};
-    names.set(key.toLowerCase(), row);
-    return row;
-  });
-  const menuNames = new Set();
-  for (const raw of menus) {
-    exactFields(raw, ['menuName', 'servingYield', 'sellingPriceSen', 'sellingPriceBasis',
-      'categoryId', 'ingredientRequirements'], ['photoId']);
-    if (Object.hasOwn(raw, 'photoId') && !photoIds.has(raw.photoId)) importError();
-    if (raw.sellingPriceBasis !== 'per_serving' || !Array.isArray(raw.ingredientRequirements) ||
-        raw.ingredientRequirements.length < 1 || raw.ingredientRequirements.length > 10) importError();
-    const links = raw.ingredientRequirements.map((link, index) => {
-      exactFields(link, ['quantity', 'unit'], ['ingredientName', 'itemId', 'itemName', 'itemUnit']);
-      if (Object.hasOwn(link, 'ingredientName')) {
-        exactFields(link, ['quantity', 'unit', 'ingredientName']);
-        const ingredient = names.get(('ingredient:' + importText(link.ingredientName, 100)).toLowerCase());
-        if (!ingredient || !inventoryStock.sameRecipeStockUnit(ingredient.config.unit, link.unit)) importError();
-        return {key: ingredient.key, placeholder: 'dataset_' + index};
-      }
-      exactFields(link, ['quantity', 'unit', 'itemId', 'itemName', 'itemUnit']);
-      const itemId = importItemId(link.itemId);
-      if (!inventoryStock.sameRecipeStockUnit(link.itemUnit, link.unit)) importError();
-      return {key: 'existing:' + itemId, itemId, itemName: importText(link.itemName, 100),
-        itemUnit: link.itemUnit, placeholder: 'dataset_' + index};
-    });
-    const config = sales.menuConfiguration({...raw, ingredientRequirements:
-      raw.ingredientRequirements.map(({quantity, unit}, index) =>
-        ({quantity, unit, itemId: links[index].placeholder}))});
-    const normalizedLinks = links.map(({placeholder, ...link}, index) => ({
-      ...link, unit: config.ingredientRequirements[index].unit,
-      quantity: config.ingredientRequirements[index].quantity,
-    })).sort(byKey);
-    if (new Set(normalizedLinks.map(link => link.key)).size !== normalizedLinks.length) importError();
-    const key = 'menu:' + config.menuName;
-    if (menuNames.has(key.toLowerCase())) importError();
-    menuNames.add(key.toLowerCase());
-    rows.push({key, config: {...config, ingredientRequirements: normalizedLinks}});
-  }
-  return rows.sort(byKey);
-}
-
-function datasetSourceIdentity(manifest, rows) {
-  let identity;
-  if (Object.hasOwn(manifest, 'sourceIdentity')) {
-    const {sourceIdentity} = manifest;
-    exactFields(sourceIdentity, ['namespace', 'rows']);
-    const {namespace, rows: entries} = sourceIdentity;
-    if (typeof namespace !== 'string' || !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(namespace) ||
-        !Array.isArray(entries) || entries.length !== rows.length) importError();
-    const ids = new Map();
-    const keys = new Set(rows.map(row => row.key));
-    const seen = new Set();
-    for (const entry of entries) {
-      exactFields(entry, ['row', 'externalId']);
-      const {row, externalId} = entry;
-      if (!keys.has(row) || ids.has(row) || typeof externalId !== 'string' ||
-          !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(externalId)) importError();
-      const key = row.split(':', 1)[0] + ':' + externalId;
-      if (seen.has(key)) importError('dataset-identity-conflict');
-      seen.add(key);
-      ids.set(row, externalId);
-    }
-    identity = {namespace, ids};
-  }
-  return identity;
-}
-
-function catalogDatasetId(rows, identity) {
-  return digest(identity
-    ? ['dataset-source-v1', identity.namespace, rows.map(row => [row, identity.ids.get(row.key)])]
-    : ['dataset-v1', rows]);
-}
-
-function datasetRowIdentity(datasetId, key, episode, uid) {
-  const rowId = digest(['dataset-row-v1', datasetId, key]);
-  return {rowId, operationKey: digest(['dataset-operation-v1', rowId, episode, uid])};
-}
-
-function sourceBinding(cafeId, identity, selected) {
-  const kind = selected.key.startsWith('ingredient:') ? 'ingredient' : 'menu';
-  const identityBinding = identity && {schemaVersion: 1, cafeId, kind,
-    namespace: identity.namespace, externalId: identity.ids.get(selected.key)};
-  const identityPath = identityBinding &&
-    `cafes/${cafeId}/dataset_source_records/${digest([identityBinding.namespace, kind, identityBinding.externalId])}`;
-  const fingerprint = identityBinding && digest(kind === 'ingredient' ? selected.config : {
-    ...selected.config,
-    ingredientRequirements: selected.config.ingredientRequirements.map(link =>
-      [link.itemId ? 'canonical' : 'source', link.itemId ?? identity.ids.get(link.key),
-        link.unit, link.quantity]).sort((a, b) => byKey({key: JSON.stringify(a)}, {key: JSON.stringify(b)})),
-  });
-  return {identityBinding, identityPath, fingerprint, kind};
-}
-
-async function readSourceBinding(tx, cafeId, identity, selected) {
-  const binding = sourceBinding(cafeId, identity, selected);
-  const priorIdentity = binding.identityPath ? await tx.get(binding.identityPath) : null;
-  return {...binding, priorIdentity: validateSourceBinding(binding, priorIdentity)};
-}
-
-function validateSourceBinding({identityBinding}, priorIdentity) {
-  if (priorIdentity && (Object.entries(identityBinding).some(([key, value]) => priorIdentity[key] !== value) ||
-      !/^[a-f0-9]{64}$/.test(priorIdentity.fingerprint ?? ''))) importError('dataset-identity-conflict');
-  return priorIdentity;
-}
-
-function compactTuple(value, size) {
-  if (!Array.isArray(value) || value.length !== size) importError();
-  return value;
-}
-
-function decodeCompactManifest(wire) {
-  exactFields(wire, ['v', 'n', 'i', 'm', 'p', 's']);
-  if (wire.v !== 1 || !Array.isArray(wire.i) || !Array.isArray(wire.m) ||
-      !Array.isArray(wire.s) || wire.i.length + wire.m.length > compactBounds.catalog ||
-      wire.s.length > compactBounds.sales) importError();
-  const sourceRows = [];
-  const ingredients = wire.i.map(value => {
-    const [name, category, quantity, unit, expiryDate, externalId, purchaseCost, imageUrl] =
-      compactTuple(value, 8);
-    if (typeof name !== 'string') importError();
-    sourceRows.push({row: 'ingredient:' + name, externalId});
-    return {name, category, quantity, unit, expiryDate,
-      ...(purchaseCost === null ? {} : {purchaseCost}), ...(imageUrl === null ? {} : {imageUrl})};
-  });
-  let linkCount = 0;
-  const menus = wire.m.map(value => {
-    const [menuName, servingYield, sellingPriceSen, sellingPriceBasis, categoryId,
-      links, externalId, photoId] = compactTuple(value, 8);
-    if (typeof menuName !== 'string' || !Array.isArray(links) || !links.length || links.length > 10 ||
-        (linkCount += links.length) > compactBounds.links) importError();
-    sourceRows.push({row: 'menu:' + menuName, externalId});
-    const ingredientRequirements = links.map(link => {
-      if (link?.[0] === 0) {
-        const [, ingredientName, quantity, unit] = compactTuple(link, 4);
-        return {ingredientName, quantity, unit};
-      }
-      if (link?.[0] !== 1) importError();
-      const [, itemId, itemName, itemUnit, quantity, unit] = compactTuple(link, 6);
-      return {itemId, itemName, itemUnit, quantity, unit};
-    });
-    return {menuName, servingYield, sellingPriceSen, sellingPriceBasis, categoryId,
-      ingredientRequirements, ...(photoId === null ? {} : {photoId})};
-  });
-  const period = wire.p === null ? null : compactTuple(wire.p, 3);
-  const historicalSales = wire.s.map(value => {
-    const [sourceId, businessDate, menuSourceId, menuId, quantity, unitPriceSen] = compactTuple(value, 6);
-    if ((menuId === null) === (menuSourceId === null)) importError();
-    return {sourceId, businessDate, quantity, unitPriceSen, ...(menuId === null ? {menuSourceId} : {menuId})};
-  });
-  const manifest = {catalog: {ingredients, menus, sourceIdentity: {namespace: wire.n, rows: sourceRows}},
-    period: period === null ? null : {source: period[0], start: period[1], end: period[2]}, historicalSales};
-  if (encoder.encode(JSON.stringify(manifest)).length > compactBounds.decodedBytes) importError();
-  return manifest;
-}
-
-const decisionCode = Object.freeze({add: 'a', skip: 's', review: 'r'});
-
-function mixedAdmissionResponse(datasetId, rows, compact) {
-  return {schemaVersion: 1, datasetId, rows: compact
-    ? rows.map(({row, decision, operationKey}) => [row, decisionCode[decision], operationKey])
-    : rows};
-}
-
-function mixedGraph(wire, episode, uid, now) {
-  const compact = wire != null && Object.hasOwn(wire, 'v');
-  const manifest = compact ? decodeCompactManifest(wire) : wire;
-  exactFields(manifest, ['catalog', 'period', 'historicalSales']);
-  const {catalog, historicalSales} = manifest;
-  if (!Array.isArray(historicalSales) || historicalSales.length > maxImportRows ||
-      (!compact && !historicalSales.length) ||
-      ((manifest.period !== null) !== (historicalSales.length > 0))) importError();
-  const salesOnly = compact && catalog.ingredients.length === 0 && catalog.menus.length === 0;
-  const rows = salesOnly ? [] : validatedImport(catalog);
-  if ((!rows.length && !historicalSales.length) ||
-      rows.length + historicalSales.length > (compact ? compactBounds.rows : maxMixedRows)) importError();
-  if (salesOnly && (catalog.sourceIdentity.namespace !== '' || catalog.sourceIdentity.rows.length)) importError();
-  const identity = salesOnly ? undefined : datasetSourceIdentity(catalog, rows);
-  if (!salesOnly && !identity) importError();
-  const menus = new Map(rows.filter(row => row.key.startsWith('menu:'))
-    .map(row => [identity.ids.get(row.key), row.key]));
-  const requestTime = now();
-  const period = manifest.period === null ? null : sales.historicalPeriod(manifest.period, requestTime);
-  const checkedDates = new Set();
-  const salesRows = historicalSales.map(raw => {
-    exactFields(raw, ['sourceId', 'businessDate', 'quantity', 'unitPriceSen'], ['menuId', 'menuSourceId']);
-    const {menuSourceId, ...values} = raw;
-    const prospective = Object.hasOwn(raw, 'menuSourceId');
-    const dependency = prospective ? menus.get(menuSourceId) : undefined;
-    if (prospective ? !dependency || Object.hasOwn(raw, 'menuId') : !Object.hasOwn(raw, 'menuId')) importError();
-    const config = sales.validateHistoricalSale({...values,
-      menuId: prospective ? 'dataset-menu-reference' : values.menuId}, period, requestTime, checkedDates);
-    return {key: 'sale:' + config.sourceId, config, ...(dependency ? {dependency} : {})};
-  }).sort(byKey);
-  if (new Set(salesRows.map(row => row.key)).size !== salesRows.length) importError();
-  const catalogId = catalogDatasetId(rows, identity);
-  const datasetId = digest(['mixed-dataset-v1', episode, uid, catalogId, period, salesRows]);
-  const ordered = [...rows, ...salesRows];
-  const widest = ordered.reduce((length, row) =>
-    Math.max(length, encoder.encode(JSON.stringify(row.key)).length), 0);
-  const overhead = encoder.encode(JSON.stringify({...episode, manifest: wire, row: '',
-    datasetId, operationKey: datasetId})).length - 2;
-  if (overhead + widest > maxImportBytes) importError();
-  if (compact) {
-    // Decisions have identical wire widths. Check the full response before admitting any child.
-    const response = mixedAdmissionResponse(datasetId, ordered.map(row =>
-      ({row: row.key, decision: 'add', operationKey: datasetId})), true);
-    if (encoder.encode(JSON.stringify(response)).length > maxImportBytes) importError();
-  }
-  return {rows, salesRows, ordered, period, identity, catalogId, datasetId, catalog, compact};
-}
-
-function requireDatasetItem(item, cafeId, unit, name) {
-  if (!item || (item.cafeId !== undefined && item.cafeId !== cafeId) ||
-      (item.schemaVersion !== undefined && item.schemaVersion !== 1) ||
-      (item.lifecycleState ?? 'active') !== 'active' ||
-      !Number.isSafeInteger(item.quantity) || item.quantity < 0 ||
-      !inventoryStock.sameRecipeStockUnit(item.unit, unit) ||
-      (name !== undefined && (typeof item.name !== 'string' ||
-        item.name.trim().replace(/\s+/g, ' ') !== name))) importError('failed-precondition');
-}
-
-function requireDatasetMenu(menu, cafeId, id) {
-  if (!menu || menu.cafeId !== cafeId || menu.type !== 'menu_identity' ||
-      menu.schemaVersion !== 2 || menu.menuId !== id ||
-      typeof menu.menuName !== 'string' || !menu.menuName.trim()) importError('failed-precondition');
-}
-
-function mixedOperationKey(graph, row, episode, uid) {
-  const root = row.key.startsWith('sale:') ? graph.datasetId : graph.catalogId;
-  return datasetRowIdentity(root, row.key, episode, uid).operationKey;
-}
-
-async function inspectMixedGraph(tx, actor, graph, episode) {
-  const {cafeId, uid} = actor;
-  const base = `cafes/${cafeId}`;
-  const sources = graph.rows.map(row => sourceBinding(cafeId, graph.identity, row));
-  const records = await sales.readDatasetDocuments(tx, sources.map(source => source.identityPath));
-  const bound = new Map();
-  const decisions = new Map();
-  const targets = new Set();
-  for (const [index, row] of graph.rows.entries()) {
-    const source = sources[index];
-    const prior = validateSourceBinding(source, records[index]);
-    const decision = !prior ? 'add' : prior.fingerprint === source.fingerprint ? 'skip' : 'review';
-    decisions.set(row.key, decision);
-    if (prior) {
-      const id = importItemId(prior.createdId);
-      const path = source.kind === 'ingredient' ? `inventory/${id}` : `sales_events/menu_${id}`;
-      if (targets.has(path)) importError('dataset-identity-conflict');
-      targets.add(path);
-      bound.set(row.key, id);
-    }
-  }
-  for (const row of graph.rows) {
-    for (const link of row.config.ingredientRequirements ?? []) {
-      if (link.itemId) targets.add(`inventory/${link.itemId}`);
-    }
-  }
-  for (const row of graph.salesRows) {
-    if (!row.dependency) targets.add(`sales_events/menu_${row.config.menuId}`);
-  }
-  if (targets.size > (graph.compact ? compactBounds.references : maxMixedRows)) importError();
-  const paths = [...targets];
-  const documents = await sales.readDatasetDocuments(tx, paths.map(path => `${base}/${path}`));
-  const canonical = new Map(paths.map((path, index) => [path, documents[index]]));
-  const rowsByKey = new Map(graph.rows.map(row => [row.key, row]));
-  for (const row of graph.rows) {
-    const id = bound.get(row.key);
-    if (row.key.startsWith('ingredient:')) {
-      if (id) requireDatasetItem(canonical.get(`inventory/${id}`), cafeId,
-        decisions.get(row.key) === 'review' ? canonical.get(`inventory/${id}`)?.unit : row.config.unit);
-      continue;
-    }
-    if (id) requireDatasetMenu(canonical.get(`sales_events/menu_${id}`), cafeId, id);
-    const linked = new Set();
-    for (const link of row.config.ingredientRequirements) {
-      const itemId = link.itemId ?? bound.get(link.key);
-      const identity = itemId ? `canonical:${itemId}` : link.key;
-      if (linked.has(identity)) importError();
-      linked.add(identity);
-      if (itemId) {
-        const item = canonical.get(`inventory/${itemId}`);
-        if (!link.itemId && decisions.get(link.key) === 'review') continue;
-        requireDatasetItem(item, cafeId, link.unit, link.itemName);
-        if (link.itemId && !inventoryStock.sameRecipeStockUnit(item.unit, link.itemUnit)) importError();
-      } else if (!inventoryStock.sameRecipeStockUnit(rowsByKey.get(link.key)?.config.unit, link.unit)) {
-        importError();
-      }
-    }
-  }
-  const historical = graph.salesRows.map(row => {
-    if (!row.dependency) requireDatasetMenu(canonical.get(`sales_events/menu_${row.config.menuId}`), cafeId, row.config.menuId);
-    return row.dependency ? {...row.config, menuId: bound.get(row.dependency) ?? null} : row.config;
-  });
-  const receipts = graph.period ? await sales.inspectHistoricalSales(tx, cafeId, graph.period, historical) : [];
-  graph.salesRows.forEach((row, index) => decisions.set(row.key, receipts[index] ? 'skip' : 'add'));
-  return graph.ordered.map(row => ({row: row.key, decision: decisions.get(row.key),
-    operationKey: mixedOperationKey(graph, row, episode, uid)}));
-}
-
-async function mixedDatasetOperation({auth, data}, {store, timestamp, now, preflight, observe}) {
-  const {episode, payload} = episodes.mutationEpisode(data, sales.SalesError);
-  exactFields(payload, preflight ? ['manifest'] : ['manifest', 'row', 'datasetId', 'operationKey']);
-  const graph = mixedGraph(payload.manifest, episode, auth.uid, now);
-  const row = preflight ? undefined : graph.ordered.find(entry => entry.key === payload.row);
-  if (!preflight && (!row || payload.datasetId !== graph.datasetId ||
-      payload.operationKey !== mixedOperationKey(graph, row, episode, auth.uid))) importError('failed-precondition');
-  return store.runTransaction(async tx => {
-    const actor = await sales.authorizeSalesTransaction(tx, auth.uid, episode, true);
-    if (preflight || !observe) {
-      const rows = await inspectMixedGraph(tx, actor, graph, episode);
-      if (preflight) return mixedAdmissionResponse(graph.datasetId, rows, graph.compact);
-      if (rows.some(entry => entry.decision === 'review')) importError('dataset-review-required');
-    }
-    const originalCatalogRow = (key, observation) => datasetOperation({auth, data: {
-      ...episode, manifest: graph.catalog, row: key,
-      ...(observation ? {} : {datasetId: graph.catalogId,
-        operationKey: datasetRowIdentity(graph.catalogId, key, episode, auth.uid).operationKey}),
-    }}, {store: {...store, runTransaction: callback => callback(tx)}, timestamp, now, observe: observation});
-    if (!row.key.startsWith('sale:')) {
-      return {...await originalCatalogRow(row.key, observe), datasetId: graph.datasetId};
-    }
-    const response = {schemaVersion: 1, datasetId: graph.datasetId,
-      operationKey: payload.operationKey, kind: 'sale'};
-    let config = row.config;
-    if (row.dependency) {
-      const menu = await originalCatalogRow(row.dependency, true);
-      if (menu.status !== 'committed') return {...response, status: observe ? 'unknown' : 'blocked-dependency'};
-      config = {...config, menuId: menu.createdId};
-    }
-    const id = await sales.importHistoricalSale(tx, actor, graph.period, config, {timestamp, observe});
-    return {...response, status: id ? 'committed' : 'unknown', ...(id ? {createdId: id} : {})};
-  });
-}
-
-async function datasetOperation({auth, data}, {store, timestamp, now, observe}) {
-  const {episode, payload} = episodes.mutationEpisode(data, sales.SalesError);
-  exactFields(payload, ['manifest', 'row'], observe ? [] : ['datasetId', 'operationKey']);
-  if (!observe && (!Object.hasOwn(payload, 'datasetId') || !Object.hasOwn(payload, 'operationKey'))) importError();
-  if (typeof payload.row !== 'string' || payload.row.length > 125) importError();
-  const historicalManifest = payload.manifest != null &&
-    Object.hasOwn(payload.manifest, 'historicalSales');
-  let period;
-  let rows;
-  if (historicalManifest) {
-    exactFields(payload.manifest, ['historicalSales', 'period']);
-    const requestTime = now();
-    period = sales.historicalPeriod(payload.manifest.period, requestTime);
-    const values = payload.manifest.historicalSales;
-    if (!Array.isArray(values) || !values.length || values.length > maxImportRows) importError();
-    // Dates repeat across menu rows. Reuse only checks from this request.
-    const checkedDates = new Set();
-    rows = values.map(raw => {
-      const config = sales.validateHistoricalSale(raw, period, requestTime, checkedDates);
-      return {key: 'sale:' + config.sourceId, config};
-    }).sort(byKey);
-    if (new Set(rows.map(row => row.key)).size !== rows.length) importError();
-  } else {
-    rows = validatedImport(payload.manifest);
-  }
-  const selected = rows.find(row => row.key === payload.row);
-  if (!selected) importError();
-  const identity = !period ? datasetSourceIdentity(payload.manifest, rows) : undefined;
-  const datasetId = period ? digest(['historical-dataset-v1', period, rows]) : catalogDatasetId(rows, identity);
-  const {rowId, operationKey} = datasetRowIdentity(datasetId, selected.key, episode, auth.uid);
-  const payloadHash = digest(selected.config);
-  if (!observe && (payload.datasetId !== datasetId || payload.operationKey !== operationKey)) {
-    importError('failed-precondition');
-  }
-
-  return store.runTransaction(async tx => {
-    const actor = await sales.authorizeSalesTransaction(tx, auth.uid, episode, true);
-    const {cafeId, generation} = actor;
-    if (period) {
-      const createdId = await sales.importHistoricalSale(tx, actor, period, selected.config, {
-        timestamp, observe,
-      });
-      const response = {schemaVersion: 1, datasetId, operationKey, kind: 'sale'};
-      return {...response, status: createdId ? 'committed' : 'unknown',
-        ...(createdId ? {createdId} : {})};
-    }
-    const sessionPath = `cafes/${cafeId}/dataset_imports/${datasetId}`;
-    const rowPath = `${sessionPath}/rows/${rowId}`;
-    const [session, previous] = await tx.getMany([sessionPath, rowPath]);
-    const binding = {schemaVersion: 1, cafeId, ownerUid: auth.uid, generation, datasetId};
-    if (session && Object.entries(binding).some(([key, value]) => session[key] !== value)) {
-      importError('failed-precondition');
-    }
-    const kind = selected.key.startsWith('ingredient:') ? 'ingredient' : 'menu';
-    const response = {schemaVersion: 1, datasetId, operationKey, kind};
-    const committed = record => ({...response, status: 'committed', createdId: record.createdId});
-    if (previous) {
-      if (!session || previous.row !== selected.key || previous.kind !== kind ||
-          previous.operationKey !== operationKey || previous.payloadHash !== payloadHash ||
-          previous.originalPayload !== JSON.stringify(selected.config) ||
-          typeof previous.createdId !== 'string' ||
-          (kind === 'ingredient' && !/^item_[a-f0-9]{64}$/.test(previous.createdId))) importError('data-loss');
-      return committed(previous);
-    }
-    if (observe) return {...response, status: 'unknown'};
-
-    const {identityBinding, identityPath, fingerprint, priorIdentity} =
-      await readSourceBinding(tx, cafeId, identity, selected);
-    if (priorIdentity && priorIdentity.fingerprint !== fingerprint) importError('dataset-review-required');
-
-    // The domain callbacks join the enclosing transaction. No durable claim
-    // exists without the corresponding domain writes and committed outcome.
-    const atomicStore = {...store, runTransaction: callback => callback(tx)};
-    let config = selected.config;
-    let createdId;
-    if (priorIdentity) {
-      createdId = importItemId(priorIdentity.createdId);
-      const path = kind === 'ingredient' ? `inventory/${createdId}` : `sales_events/menu_${createdId}`;
-      const target = await tx.get(`cafes/${cafeId}/${path}`);
-      if (!target || target.cafeId !== cafeId ||
-          (kind === 'menu' && (target.type !== 'menu_identity' || target.menuId !== createdId))) {
-        importError('dataset-identity-conflict');
-      }
-    } else if (kind === 'ingredient') {
-      const receipt = await inventoryCreate.createInventoryItem({auth,
-        data: {...episode, ...config, idempotencyKey: operationKey},
-        store: atomicStore, timestamp, toTimestamp: store.toTimestamp});
-      if (!receipt.created) importError('data-loss');
-      createdId = receipt.itemId;
-    } else {
-      const links = config.ingredientRequirements;
-      const dependencyRows = links.filter(link => !link.itemId);
-      const deps = dependencyRows.length ? await tx.getMany(dependencyRows.map(link =>
-        `${sessionPath}/rows/${digest(['dataset-row-v1', datasetId, link.key])}`)) : [];
-      const existing = links.filter(link => link.itemId);
-      const items = existing.length ? await tx.getMany(existing.map(link =>
-        `cafes/${cafeId}/inventory/${link.itemId}`)) : [];
-      for (const [index, link] of existing.entries()) {
-        const item = items[index];
-        if (!item || (item.cafeId !== undefined && item.cafeId !== cafeId) || (item.lifecycleState ?? 'active') !== 'active' ||
-            typeof item.name !== 'string' || item.name.trim().replace(/\s+/g, ' ') !== link.itemName ||
-            !inventoryStock.sameRecipeStockUnit(item.unit, link.itemUnit)) importError('failed-precondition');
-      }
-      const ids = new Map();
-      for (const [index, link] of dependencyRows.entries()) {
-        const dep = deps[index];
-        const dependency = rows.find(row => row.key === link.key);
-        const dependencyId = digest(['dataset-row-v1', datasetId, link.key]);
-        if (!dep || dep.row !== link.key || dep.kind !== 'ingredient' ||
-            dep.payloadHash !== digest(dependency.config) ||
-            dep.operationKey !== digest(['dataset-operation-v1', dependencyId, episode, auth.uid]) ||
-            !/^item_[a-f0-9]{64}$/.test(dep.createdId)) {
-          return {...response, status: 'blocked-dependency'};
-        }
-        ids.set(link.key, dep.createdId);
-      }
-      config = {...config, ingredientRequirements: links.map(link =>
-        ({itemId: link.itemId ?? ids.get(link.key), unit: link.unit, quantity: link.quantity}))};
-      const domain = sales.createSalesService({
-        store: atomicStore, timestamp, now, validatePhoto: id => photoIds.has(id),
-      });
-      const receipt = await domain.mutateMenu(auth.uid, 'create',
-        {...episode, ...config, idempotencyKey: operationKey});
-      if (receipt.replayed) importError('data-loss');
-      createdId = receipt.menuId;
-    }
-    if (identityPath && !priorIdentity) {
-      tx.create(identityPath, {...identityBinding, fingerprint, createdId,
-        originalPayload: JSON.stringify(selected.config), createdAt: timestamp()});
-    }
-    if (!session) tx.create(sessionPath, {...binding, rowCount: rows.length, createdAt: timestamp()});
-    const outcome = {row: selected.key, kind, operationKey, payloadHash,
-      originalPayload: JSON.stringify(selected.config),
-      resolvedPayload: JSON.stringify(config), createdId, committedAt: timestamp()};
-    tx.create(rowPath, outcome);
-    return committed(outcome);
-  });
-}
-
-// Use a lookahead row so an exact page boundary never implies completeness.
-async function monthlyPages(query, limit, nextCursor, guard) {
+async function monthlyPages(query, limit, nextCursor, guard, maxPages = maxMonthlyPages) {
   const rows = [];
   let cursor;
-  for (let page = 0; page < maxMonthlyPages; page++) {
+  for (let page = 0; page < maxPages; page++) {
     guard();
     const batch = await query(limit + 1, cursor);
     guard();
-    rows.push(...batch.slice(0, limit));
+    if (!Array.isArray(batch) || batch.length > limit + 1) {
+      throw new sales.SalesError(
+        'data-loss', 'Monthly records are unavailable.');
+    }
+
+    const seen = new Set(rows.map(row => row.id));
+    for (const row of batch.slice(0, limit)) {
+      if (typeof row?.id !== 'string' || !row.id ||
+          seen.has(row.id)) {
+        throw new sales.SalesError(
+          'data-loss', 'Monthly records are unavailable.');
+      }
+      seen.add(row.id);
+      rows.push(row);
+    }
+
     if (batch.length <= limit) return {rows, complete: true};
-    cursor = nextCursor(rows.at(-1));
+
+    const next = nextCursor(rows.at(-1));
+    if (!next || next.id === cursor?.id) {
+      throw new sales.SalesError(
+        'data-loss', 'Monthly records are unavailable.');
+    }
+    cursor = next;
   }
   return {rows, complete: false};
 }
@@ -577,7 +81,7 @@ export async function readPromotionMonth(store, auth, expected, requestedMonth) 
         afterDate: cursor?.data.businessDate ?? null,
         afterId: cursor?.id ?? null,
       }),
-      30, row => row, () => {});
+      monthlySalesPageSize, row => row, () => {}, maxMonthlySalesPages);
 
     return {
       schemaVersion: 1,
@@ -599,7 +103,7 @@ export async function readPromotionMonth(store, auth, expected, requestedMonth) 
 // All workspace reads share the existing authorization
 // transaction. No client-supplied stock or sales metrics.
 export async function readBusinessMonth(
-  store, auth, expected, requestedMonth, now = Date.now
+  store, auth, expected, requestedMonth, now = Date.now, scoped
 ) {
   const {episode, payload} = episodes.mutationEpisode(
     {...expected, month: requestedMonth}, sales.SalesError);
@@ -612,9 +116,7 @@ export async function readBusinessMonth(
 
   if (typeof now !== 'function') invalid();
 
-  return store.runTransaction(async tx => {
-    const {cafeId} = await sales.authorizeSalesTransaction(
-      tx, auth.uid, episode);
+  const read = async (tx, cafeId) => {
 
     const time = now();
 
@@ -642,7 +144,7 @@ export async function readBusinessMonth(
         afterDate: cursor?.data.businessDate ?? null,
         afterId: cursor?.id ?? null,
       }),
-      30, row => row, () => {});
+      monthlySalesPageSize, row => row, () => {}, maxMonthlySalesPages);
 
     const base = {
       schemaVersion: 2,
@@ -661,19 +163,49 @@ export async function readBusinessMonth(
 
     if (!rows.complete) return incomplete(false, false);
 
-    // Bounded active-menu query with an overflow sentinel.
-    // Never silently treat a truncated menu list as complete.
-    const menuRows = await tx.menuIdentities(cafeId, {
-      mode: 'active',
-      limit: 21,
-      afterId: null,
-    });
+    // Bounded active-menu pagination with complete coverage.
+    const menuRows = [];
+    const seenMenuRows = new Set();
+    const maxBusinessMenus = 50;
+    const pageSize = 10;
+    let afterId = null;
 
-    if (!Array.isArray(menuRows) ||
-        menuRows.length > 21) invalid();
+    for (let page = 0; page < 6; page++) {
+      const batch = await tx.menuIdentities(cafeId, {
+        mode: 'active',
+        limit: pageSize + 1,
+        afterId,
+      });
 
-    if (menuRows.length === 21) {
-      return incomplete(true, false);
+      if (!Array.isArray(batch) ||
+          batch.length > pageSize + 1) invalid();
+
+      const pageRows = batch.slice(0, pageSize);
+
+      for (const row of pageRows) {
+        if (typeof row?.id !== 'string' ||
+            !row.id.startsWith('menu_') ||
+            seenMenuRows.has(row.id)) invalid();
+
+        seenMenuRows.add(row.id);
+        menuRows.push(row);
+      }
+
+      if (menuRows.length > maxBusinessMenus) {
+        return incomplete(true, false);
+      }
+
+      if (batch.length <= pageSize) break;
+
+      if (menuRows.length === maxBusinessMenus) {
+        return incomplete(true, false);
+      }
+
+      const nextId = pageRows.at(-1)?.id;
+
+      if (!nextId || nextId === afterId) invalid();
+
+      afterId = nextId;
     }
 
     const menus = [];
@@ -710,18 +242,27 @@ export async function readBusinessMonth(
 
     const inventory = [];
 
-    // Reuse existing transaction document reads.
-    // Read only ingredients referenced by registered menus.
-    for (const itemId of [...itemIds].sort()) {
+    // Read only linked ingredients in bounded transaction batches.
+    const linkedIds = [...itemIds].sort();
+
+    for (const itemId of linkedIds) {
       if (typeof itemId !== 'string' ||
           !itemId ||
           itemId.includes('/')) invalid();
+    }
 
-      const item = await tx.get(
-        `cafes/${cafeId}/inventory/${itemId}`);
+    const linkedItems = await sales.readDatasetDocuments(
+      tx, linkedIds.map(itemId =>
+        `cafes/${cafeId}/inventory/${itemId}`));
+
+    if (!Array.isArray(linkedItems) ||
+        linkedItems.length !== linkedIds.length) invalid();
+
+    for (let index = 0; index < linkedIds.length; index++) {
+      const item = linkedItems[index];
 
       if (item !== null && item !== undefined) {
-        inventory.push({itemId, data: item});
+        inventory.push({itemId: linkedIds[index], data: item});
       }
     }
 
@@ -740,6 +281,11 @@ export async function readBusinessMonth(
       menus,
       inventory,
     };
+  };
+  if (scoped) return read(scoped.tx, scoped.cafeId);
+  return store.runTransaction(async tx => {
+    const {cafeId} = await sales.authorizeSalesTransaction(tx, auth.uid, episode);
+    return read(tx, cafeId);
   });
 }
 
@@ -756,7 +302,7 @@ async function readMonthly(store, uid, data, guard) {
     const salesRows = await monthlyPages(
       (limit, cursor) => tx.salesEvents(cafeId, {start, end, limit,
         afterDate: cursor?.data.businessDate ?? null, afterId: cursor?.id ?? null}),
-      30, row => row, guard);
+      monthlySalesPageSize, row => row, guard, maxMonthlySalesPages);
     const movements = await monthlyPages(
       (limit, cursor) => tx.inventoryMovements(cafeId, {month, limit,
         afterTime: cursor?.cursorTime ?? null, afterId: cursor?.id ?? null}),
@@ -980,8 +526,8 @@ async function readDatasetExport(store, uid, data, clock) {
   return result;
 }
 
-export const menuReadRoutes = Object.freeze([...menuReads.map(menuRoute), menuRoute('status'), photoRead, importStatus, importPreflight, exportRead]);
-export const menuRoutes = Object.freeze([...menuReadRoutes, ...menuWrites.map(menuRoute), photoWrite, photoReconcile, importRow]);
+export const menuReadRoutes = Object.freeze([...menuReads.map(menuRoute), menuRoute('status'), photoRead, exportRead]);
+export const menuRoutes = Object.freeze([...menuReadRoutes, ...menuWrites.map(menuRoute), photoWrite, photoReconcile]);
 
 export const salesRoutes = Object.freeze([
   '/sales/record',
@@ -1121,20 +667,6 @@ export function createSalesHttp({
 
     let path;
     try { path = new URL(request.url).pathname; } catch { /* Existing boundary handles invalid URLs. */ }
-    if (realWorker && (path === importRow || path === importStatus || path === importPreflight)) {
-      return createAuthenticatedJsonHttp({
-        ...common, verifyIdentity, maxRequestBytes: maxImportBytes,
-        domainErrorTypes: [...common.domainErrorTypes, inventoryCreate.InventoryCreationError],
-        routes: new Map([[path, input => {
-          const options = {store: guardedStore, timestamp, now, observe: path === importStatus,
-            preflight: path === importPreflight};
-          return options.preflight || Object.hasOwn(input.data?.manifest ?? {}, 'catalog') ||
-            Object.hasOwn(input.data?.manifest ?? {}, 'v')
-            ? mixedDatasetOperation(input, options)
-            : datasetOperation(input, options);
-        }]]),
-      })(request);
-    }
     return createAuthenticatedJsonHttp({
       ...common,
       verifyIdentity,

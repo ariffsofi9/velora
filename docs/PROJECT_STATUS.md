@@ -1,2062 +1,717 @@
-## Historical V41 release preflight
-
-- Repository and remote checkpoint verified at 5ba7a47120bd76b50988a58bb1caa9f6d4879498 before synchronization.
-- Verified backup contains 994 files. Protected hashes and diff integrity passed.
-- Previous V40 APK hash matched the recorded artifact.
-- Existing evidence records 404 backend passes and 96 Flutter passes. Two Add Item catalog failures reproduced against pre-change source remain unresolved.
-- Production deployment, remote module verification, V41 APK verification and physical acceptance remain pending.
-- V38 remains the accepted FULL LOCK baseline. V40 was partially accepted.
-- V42 and V43 implementation remain on hold.
-
-## Historical checkpoint - V41 before deployment
-
-V41 changes are local. Production remains on the verified V40 candidate and V38 remains the accepted FULL LOCK baseline. The reported V40 physical results were **8 PASS, 1 FAIL, 6 PENDING**. Find Match without preselected ingredients failed for Ayam Penyet with a pending message and no result. Production ticket state and the cause of that observation are unconfirmed.
-
-The local candidate supports dish-name-only ingredient auto-fill, deterministic inventory linking, empty inventory and unresolved draft review. A controlled fixture reproduced the issued-but-undispatched recovery gap and verified same-ticket resumption. Local checks recorded 404 backend passes, 96 Flutter passes and two Add Item catalog failures reproduced with pre-change source. See [PROGRESS.md](../PROGRESS.md) for evidence and the acceptance ledger. V41 deployment, APK build, phone and tablet acceptance, FULL LOCK and application source synchronization remain pending.
-
-## Historical checkpoint - V39 local status
-
-The Smart Menu Worker lifecycle and Flutter client are implemented and locally verified. Prior backend qualification recorded 520/520 passing tests. Across the Flutter suite and targeted reruns, 560 distinct cases passed. The local candidate is ready for an approved APK build and physical testing. A live Find Match test requires the V39 Worker route. See [PROGRESS.md](../PROGRESS.md).
-
-The accepted APK remains V38. V39 production verification, Android acceptance and FULL LOCK are pending. Application source remains local. Verified documentation-only progress can synchronize automatically.
-
-<!-- VELORA-V38-ACCEPTED BEGIN -->
-## V38 accepted checkpoint
-
-V38 APPROVED AND FULL LOCKED. All 12 physical acceptance checks passed by explicit user confirmation.
-
-Accepted APK: VELORA-V38.apk
-Version: 1.0.0+38
-SHA256: 089138BF9B34100441F8047A55A3A07561BE5A394A8420A138DF09230C876F87
-Size: 70.5 MB
-Production Worker: 02778d8a-1b3b-40f7-abfe-ab3326fe88b7
-Remote module SHA256: 8A8790854FAEBC76F12C7ACBF8D152D2EAF5F4BDA215715D50F7A885B9A63A2E
-
-Package, signature, three ABI compiled feature anchors and protected source integrity passed during V38 build verification.
-
-V37 failed acceptance due to an omitted build flag and is superseded. V36 and V37 remain preserved.
-
-Interrupted SQLite recovery qualification and final release regression remain pending. Final release is not declared complete.
-
-<!-- VELORA-V38-ACCEPTED END -->
-
 # VELORA project status
-## Current checkpoint — 25 December 2026
-
-Historical checkpoint (superseded): V38 was FULL LOCKED when V39 local development began. See the current V41 checkpoint above.
-## Verified status
-
-- Accepted V36: `C:\Users\23000\Downloads\VELORA-V36.apk`; SHA256 `5B5939E2AA8C3994A85D3BD260A4BDEDFEEC4CBB4BBCC2AC19ADA76E83E72EF6`.
-- Previously verified V43E-C Git baseline: `4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7` (V43E-C), identical to remote main.
-- Full-batch readiness: 4 dedicated passed, 32 Cook Now tests passed (includes 4), earlier broader regression 381 passed; no failures/skips.
-- Menu presentation: 3 dedicated passed, 117 regression passed, 1 intentional screenshot skip; static analysis passed.
-- Normal modal lifecycle and authority-loss stale confirmation: 2 dedicated passed, 370 regression passed (includes 2), no failures/skips; static analysis passed. Direct tree removal with open modal and in-flight disposal remain unqualified.
-- Promotion Data Access: seven rejection tests previously passed; valid insufficient-sales request HTTP 503; diagnostic candidate rolled back. No live provider call or deployment from that batch.
-- R1 documentation reconciliation passed; R2/R4 no reduction; R3 read-only. R5 candidate is not applied or verified on local repository.
-- Historical broad backend run: nine unresolved failures involving Windows DPAPI and Rules payload fixtures; separate Flutter inventory mutation failure reproduced against previous baseline. Do not label all as pre-existing or resolved.
-
-## Evidence and precedence
-
-Current sections supersede historical decisions. Full original section evidence is retained in [PROGRESS.md](../PROGRESS.md) under the historical evidence registry. Historical records are not active instructions. Consult actual source for unresolved contracts.
-
-V37 Menu authorization qualification: six read-boundary tests and four Staff mutation tests passed; journal regression passed. Staff retrieval and Owner Menu editor opening, ingredient readiness and cancellation are locally qualified using synthetic responses. Home Page Scaffold host confirmed by source inspection. Owner create, update, deactivate and activate UI submissions are locally qualified with synthetic committed receipts. Real-project integration is current. A production-configured synthetic Menu test dispatched one request with the expected Menu identity, version and portions, but refresh after the synthetic receipt failed. The candidate test was rolled back. Actual deduction, receipt handling, backend compatibility and physical acceptance remain pending.
-
-## Current approved checkpoint - 2026-12-25
-
-### Release status
-- Qualified V41 source: 92a2909efefc347da25dcef2c0735353f763a452.
-- V41 qualified and deployed Worker: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
-- Production is V41: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac at 100%.
-- Remote module and configuration qualification completed.
-- V41 APK build completed; physical acceptance remains pending.
-- V41 production promotion completed; no Firebase data mutation performed by the release batch.
-
-### Latest approved development direction
-AI First + ZUS-inspired global UI/UX + existing code modification only.
-
-- MODIFY: Dashboard, Inventory, Menu and Discover/Insights within approved scope.
-- MODIFY: Centralized global theme and design tokens across existing pages.
-- KEEP: Other page layouts, functionality, branding, permissions and architecture.
-- KEEP: Flutter, Dart, Kotlin, Firebase, Cloudflare Workers, Groq, Brevo, SQLite recovery and Shared Preferences.
-- MERGE: Related AI outputs into Dashboard and existing Insights/Discover components.
-- CANCEL: Proposed redundant Dashboard Inventory/Menu quick actions.
-- REMOVE: No source files authorized for deletion in this batch.
-- ADD: Required logic within existing files only.
-- REPLACE: Obsolete scoped logic only after consumer verification.
-- LOCK: All unrelated components; unlock by explicit approval only.
-
-### Approved global visual direction
-- Primary Deep Teal: #146B70.
-- Secondary Soft Teal: #DCEFF0.
-- Accent Champagne Gold: #BCA47C.
-- Compact cards, consistent spacing, subtle borders and minimal shadows.
-- Preserve existing typography, logo and branding.
-- Preserve accessibility, responsive smartphone/tablet layouts, English/Malay and Light/Dark Mode.
-- Other pages receive global visual refinement only, not structural redesign.
-- Exact sizing and dark-mode mapping require implementation verification.
-
-### Development constraints
-- Reuse existing widgets, services, repositories, APIs and assets.
-- No duplicate pages, unnecessary files, dependencies or infrastructure.
-- No database schema change or live dataset import without approval.
-- No fabricated forecasting, financial figures or model evaluation.
-- Preserve workspace isolation, atomic mutations, quotas and recovery.
-- V41 release completed; unresolved physical checks remain open during authorized continued development.
-- Update all eight project documents after every verified batch.
-
-### Verified progress
-Source audit, protected backup, V41 source synchronization and inactive candidate discovery completed. At that V41 checkpoint, Dashboard and global-theme changes were approved for V42. Existing forecasting references do not establish completed model training or accuracy.
-
-## V41 qualified release candidate - 2026-12-25
-
-- Source checkpoint: 92a2909efefc347da25dcef2c0735353f763a452.
-- Worker version: 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac.
-- Production traffic: 100% verified.
-- Previous Worker: e82ef89d-76bf-4b41-8c29-074433587f9e.
-- Remote module SHA256: A1D44D749F22B5362758A049814849050B6404ABCC513563018E64883370E047.
-- Compatibility date, flags and bindings: verified against V40.
-- APK: VELORA-V41.apk.
-- Package: com.example.velora.
-- Version: 1.0.0+41.
-- ABIs: armeabi-v7a, arm64-v8a, x86_64.
-- APK SHA256: 191C76193E7898499E3C66DF2CB5CDEC6E28CDA1C110B0A3902C6DE701FD194D.
-- Signer SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D.
-- APK Signature Scheme v2 and Android Debug certificate retained.
-- V38, V40 and V41 signer continuity verified.
-- Previous signer mismatch was an output-format parsing defect, not a signing-key change.
-- Existing V41 build reused without rebuilding or re-signing.
-- Protected source and previous APKs remain unchanged.
-- No Firebase data mutation performed by this release batch.
-- Physical acceptance and live AI functional verification: PENDING.
-- V38 remains the physically accepted full-lock baseline.
-- V41 is a qualified testing candidate, not final production-signed FYP release.
-- Retained Gemini and DeepSeek secret bindings require consumer verification before approved final cleanup.
-
-### Latest approved development direction
-
-- AI First with ZUS-inspired global UI/UX.
-- Major structural refinement limited to Dashboard, Inventory, Menu and Discover/Insights.
-- Other pages receive global visual refinement only.
-- Preserve existing typography, branding, layouts outside approved scope and functionality.
-- Global palette: Deep Teal #146B70, Soft Teal #DCEFF0, Champagne Gold #BCA47C.
-- Existing source modification only.
-- No unnecessary new files or file deletion.
-- Full lock by default; unlock by explicit approval only.
-- Superseded: User authorized continued development after partial V41 physical acceptance.
-
-## V42 qualification checkpoint
-
-V41 production remains Worker `24a71769-9b3c-4db8-9f7f-87cd39b8f2ac`. The qualified APK is version 1.0.0+41. The owner recorded 8 PASS, 3 FAIL and 4 PENDING for V41 and authorized V42 development. V38 is the physically accepted baseline.
-
-V42 implements the Menu editor, matching recovery, neutral recipe selection, theme and Dashboard foundation in local source. Local verification passed 387 Flutter and 471 Node tests, formatting and Flutter Analyze. See [PROGRESS.md](../PROGRESS.md) for the exact changes and evidence. Physical causes of the three V41 failures remain unconfirmed on hardware. V42 physical acceptance and deployed qualification remain pending. Full costing, import and final Business AI qualification remain deferred.
-
-## V43 Inventory and Menu status
-
-The V43 Inventory and Menu presentation, verified-ingredient grouping, contextual search and batch readiness are implemented locally. Cost management and financial estimates are blocked by the missing authorized ingredient cost and price-basis contracts. The costing UI states that values are unavailable. V43 is not a complete costing release. Offline verification passed 190 targeted Flutter tests, 12 Smart Menu recovery tests and 626 Node tests. The final phone/tablet catalog rerun, formatting and Analyze passed. See [PROGRESS.md](../PROGRESS.md) for the scoped evidence.
-
-V42 remains locally qualified and unsynchronized. V41 production remains on Worker 24a71769-9b3c-4db8-9f7f-87cd39b8f2ac. V41 has 8 physical PASS, 3 FAIL and 4 PENDING. V38 remains accepted. V42 and V43 physical acceptance, synchronization and deployment remain pending.
-
-## V43E-A acceptance and V43E-A.1 status
-
-The owner reported physical acceptance of V43E-A at 18/18. The retained V43EA test APK was verified locally. V43E-A.1 is locally verified and awaits its own visual and physical acceptance. Targeted analysis passed, with 27 Inventory/Menu and 92 adjacent tests passing. See Progress for exact APK and verification evidence.
-
-The local checkout includes the simplified Inventory heading and Ingredients/Menu tabs, one-serving catalog stock exceptions and full-screen Menu Details with a fixed preparation footer. Owner Edit, Deactivate and Activate are accessible from the top management menu. Locally verified with zero targeted analyzer diagnostics, 27 Inventory/Menu tests passed and 151 adjacent tests passed. Inspected phone and tablet Flutter fixture captures are recorded in [Progress](../PROGRESS.md). V43E-A.1 visual review and physical Android acceptance remain open.
-
-V43D remains locally stabilized and awaits physical acceptance. V43E-B Dashboard and navigation is locally qualified. V43F costing and categories are locally verified. V38 remains the earlier accepted checkpoint. The recorded V41 production and APK status above remains the release reference.
-
-## V43E-B Dashboard and floating navigation
-
-**Latest V43E-B.1 decision:** V43E-B.1 passed local format, targeted analysis, regression and raster generation. Visual review, consolidated V43E-C APK and physical phone/tablet acceptance remain pending. Production compatibility and costing contract approval remain open.
-
-Local evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-V43EB1-20261225-215749-967.
-
-V43E-B passed targeted local qualification and awaits V43E-C. V43E-A.1 remains locally verified with 27 Inventory/Menu and 92 adjacent tests, zero analysis issues, 983 protected tracked files and 22 retained APK paths verified.
-
-## V43E-C Layout Lock and Android Acceptance
-
-- STATUS: V43E-C Android APK built, verified and physically accepted.
-- ACCEPTANCE DATE: 2026-12-25.
-- SMARTPHONE: 11/11 PASS.
-- TABLET: 11/11 PASS.
-- TOTAL: 22 PASS, 0 FAIL, 0 PENDING for changed UI/UX scope.
-- DASHBOARD: 12/12 checks across both devices.
-- INVENTORY AND MENU HEADER: 6/6 checks across both devices.
-- FLOATING NAVIGATION: 4/4 checks across both devices.
-- LOCK: All accepted UI/UX and unrelated functionality.
-- KEEP: Existing branding, typography, global setup, responsive
-  layouts, animations, transitions, Light/Dark Mode and English/Malay.
-- KEEP: Authentication, authorization, workspace isolation,
-  database integrity and existing architecture.
-- MODIFY: Existing documentation only in this acceptance batch.
-- ADD: Physical acceptance evidence and final UI/UX lock decision.
-- REMOVE / DELETE / REPLACE / MERGE: No application source changes.
-- CANCEL: Standalone mass source cleanup remains cancelled.
-- DEFER: Selective Firebase cleanup until approved dedicated batch.
-- APK: VELORA-V43EC-TEST.apk.
-- PACKAGE: com.example.velora.
-- VERSION: 1.0.0+43.
-- SIZE: 71.08 MiB.
-- BUILD: Gradle assembleRelease, existing test signing certificate.
-- SHA256: F1643F1509CDD85DF09914705362BFF6D3264DFF0014021B2120F4FFCA88C1BE
-- BUILD VERIFICATION: Package, version, ABI, signature and hashes passed.
-- SOURCE VERIFICATION: Previous V43E-B.1 regression 153 passed,
-  0 failed, 2 skipped; separate raster test passed.
-- FIREBASE / BACKEND: No mutation or deployment in acceptance batch.
-- GITHUB: V43E-C synchronized and verified. Commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7; local and remote main identical; 46 approved files committed; local .wrangler/cache/cf.json modification deliberately excluded and preserved.
-- LIMITATION: Physical UI/UX acceptance is not final AI, backend,
-  security or production release acceptance.
-- ROLLBACK: Preserve V43E-C accepted APK and verified source baseline.
-- DOCUMENTATION BACKUP: C:\Users\23000\AppData\Local\Temp\VELORA-V43EC-Acceptance-20261225-221957-315
 
-### Current Verified Status
+## Current checkpoint
 
-- V43E-C physical UI/UX acceptance: COMPLETED.
-- Final accepted UI/UX lock: ACTIVE.
-- Accepted APK preservation: REQUIRED.
-- Documentation reconciliation: COMPLETED by this batch if verified.
-- GitHub synchronization: COMPLETE for V43E-C (4b2e6a9).
-- AI improvement: NEXT after synchronization.
-- Production compatibility and final AI acceptance: PENDING.
-- Final production release: NOT COMPLETE.
+Secure Workspace is locked. The Owner reported workspace access recovery after the Firestore daily reset. The earlier failure category remains unconfirmed. Practical Security Simplification is in force, and canonical online startup verification remains required. Native Keystore invalidation was compiled. The later Flutter transition trials were rolled back and are outside the current scope.
 
-## AI Batch 01 status
+Phase 2 is completed and documentation locked. The Owner confirmed 6/6 smartphone and 6/6 tablet checks for December 2026 Moka Cafe Business Insights on Build 57 with Worker 82. Accepted checks cover Sales Summary (RM27,618.40 and 1,945 units), Sales History presentation, complete sales coverage, and Demand Forecast availability, results and readability. The locked ledger retains 310 November and 290 December records, 35 menus, 50 ingredients and 157 menu–ingredient links. Current stock was preserved. Independent November live acceptance and statistical forecast accuracy were outside this sign-off.
 
-Implemented and locally verified (421 backend tests pass). Not deployed to the Worker, not physically accepted. Matching fixtures: precision 1.000 and recall 1.000 on 24 synthetic fixtures (baseline 0.833 / 0.455). Accepted APK unchanged. Repository: main at 4b2e6a9 matches remote; Smart Menu change is uncommitted.
+| Maintenance evidence | SHA-256 |
+|---|---|
+| Superseded 585-ID plan | A955E9819BE4B57564F12F4A3116124261E2CECD7148A8C65D01917E66619A5E |
+| Original typed backup | 69644E72CAEF656B81BF7486A7610A1766EC0BCFFA4498887F928F922372BB1D |
+| Prior typed production preflight | D6A553530DC59389C2E916AD5619C42F48F2C6F728FD9E39159ADF03B7C21B27 |
 
-## AI Batch 02B - Forecast Regression Qualification
+Evidence is in the Windows temp directory under `VELORA-Sales-Reduction-20261229-050137-718`. The recorded preflight is in `live-5pcD2T`. The refreshed local Moka Cafe Owner session passed local project, verified email and expiry checks at P2.2 preflight. Fresh maintenance-time authority readback is pending. The Owner supplied dated Spark usage around 3,100 reads, 24 writes and zero deletes. This prerequisite is separate from the deferred external Evaluation Owner session workflow for automated AI qualification. Before mutation, qualify the approved maintenance identity, ledger and dependencies, versioned backup, tested recovery and complete operation budget. The revised plan proposes 585 deletes, zero creates and zero updates and has exact Owner approval and remains subject to all safety gates. Preserve retained payloads, stock, menu and ingredient records, audit dependencies and the guard. Stop at any unexplained discrepancy or ambiguous outcome. Restoration requires separate approval.
 
-- Status: Locally verified, test-only development.
-- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
-- AI Batch 01 Smart Menu matching preserved.
-- Production forecasting source unchanged.
-- Added 18 deterministic synthetic regression cases.
-- Forecast qualification: 18 PASS, 0 FAIL, 0 SKIP.
-- Existing test-file result: 00:03 +47: All tests passed!
-- Targeted static analysis: PASS.
-- No new repository files, dependencies or endpoints.
-- No deployment, Firebase mutation, APK rebuild, commit or push.
-- Accepted UI/UX and unrelated functionality remain locked.
-- Forecast regression qualification completed locally.
-- AI Batch 01 and 02B GitHub synchronization remains pending.
-- Production Worker compatibility and physical AI acceptance remain pending.
+## P2.1 revised local artifacts
 
-## AI Batch 03 - Forecast Baseline Evaluation
+The Windows temp directory VELORA-P2.1-20261229-182313 holds candidate.json (SHA-256 CD48E537B7664ABA07D1B34E3D2E08340123B84783C960FCDF378CE65F1F281B), reduction-plan.json (SHA-256 E53E6DD008E413036A20189CE0CB62AF92D6FBE4CB75B3E4830E8EC78FC95160) and verification.json. Largest-remainder allocation follows original month and day counts. SHA-256 ranking uses seed VELORA-MokaCafe-P2.1-20261229-v1, attempt 0. Exact payloads and deterministic IDs matched the verified backup. All 42 observed days and all monthly menu identities remain represented. The prior typed ledger showed no known references to proposed removals; fresh dependency checks are mandatory.
 
-- Status: Locally verified evaluation-only batch.
-- Baseline: V43E-C commit 4b2e6a99ca8b8f3c6b15dd32b0ff7680e688fbd7.
-- Preserved AI Batch 01 and Batch 02B.
-- Five synthetic demand patterns, 20 observations each.
-- Identical rolling chronological validation: four targets per pattern.
-- Naive last-value, trailing seven-day average and linear regression compared.
-- Existing production model selection and selected-model metrics cross-checked.
-- Verification: 52 PASS, 0 FAIL, 0 SKIP.
-- Targeted static analysis: PASS.
-- Production forecasting logic and approved UI/UX unchanged.
-- Synthetic results are not real-business accuracy measurements.
-- Naive predictor remains evaluation-only, not a production model.
-- No new repository files, dependencies or endpoints.
-- No live Groq call, Firebase mutation, deployment, APK rebuild or Git push.
-- AI Batch 03 completed locally.
-- AI Batch 01 through 03 synchronization remains pending.
-- Real-business forecast accuracy and production AI acceptance remain unverified.
-## AI Batch 04B - Smart Prepare
+The known before/after record payload is 1,957 document reads. Budget separately for per-batch version and authority checks, dependency queries, target absence verification, lookahead and ambiguous-outcome recovery. Reserve quota for normal app use. P2.2 developer permission preflight passed at project scope. The retained Firebase CLI OAuth principal has Firestore entity get, list, delete and create permissions on velora-73222. The existing SDK encoded and decoded the 585 exact targets from the prior typed backup, and a local guarded in-memory restore reproduced the ledger. This verifies payload and identity preservation locally; it does not verify production restoration or execution of a version-guarded deletion batch. The fresh preflight, bounded execution and journal gates remain open. No fresh backup, dependency scan, maintenance journal or December Insights read was performed. The maintenance follow-up made one read-only project IAM permission request and zero Firestore document reads, writes or deletes. P2.1 used zero production reads, writes or deletes. Previous forecast and AI qualification does not qualify the revised sample. See the [practical security policy](../AGENTS.md#practical-security-policy).
 
-AI Batch 04A source inspection completed. AI Batch 04B locally verified: 11 targeted synthetic tests passed, adjacent regression passed and static analysis passed. Production deployment and physical acceptance remain pending.
+## Qualification evidence
 
-Verification: 00:05 +123: All tests passed!
-Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-AI-BATCH04B-20261225-230921-929
-Limitations: synthetic evidence only; no multi-menu allocation, production deployment or device acceptance.
+| Area | Historic local results | Remaining evidence |
+|---|---:|---|
+| Secure Workspace | 590/590 | Preserve accepted authority and recovery behavior. |
+| Historical Sales | 182/182 | Controlled reduction, production integrity and Sales/Forecast function. |
+| Final AI backend | 473/473 | Live provider, deployed settings, quota and recovery. |
+| Final AI Flutter | 172/172 | Actual output quality and phone/tablet acceptance. |
 
-## AI Batch 05B - Smart Restock
+These are 1,417 reported passing test executions. The simulated ledger and local fixtures do not establish commercial forecast accuracy. Keep the prior experimental results and rollback records in the source archives for FYP traceability.
 
-Batch 05B implemented locally. Targeted analysis, Smart Restock tests and adjacent regression commands passed. GitHub synchronization, APK integration and physical acceptance remain pending.
+Worker 81 capped monthly sales coverage at 120 rows. Worker 82 resolved that limit for the verified December readback and Device Business Insights acceptance.
 
-## AI Batch 06B - Recipe Accuracy
+## APK and deployment evidence
 
-AI Batch 06B targeted spaghetti validation implemented locally. Baseline defect reproduced; 15 synthetic culinary fixtures and adjacent backend regression passed. Actual Groq quality and production compatibility remain pending.
+All listed APKs use `com.example.velora` and version name `1.0.0`.
 
-## AI Batch 06C - Complete Recipe Generation
+| Build | Status | APK SHA-256 |
+|---|---|---|
+| 54 | Earlier physically accepted reference | E88C03485EEC66F427252C73AB34CAB21EA5F1A1BA76FC1E925C83BBC8009935 |
+| 55 | Earlier physically accepted reference APK, Owner reported 10/10 on each device | 4262707C5EDBED87B0E84C518924BA6F33877D9E361041DE08D9F07DA3BC7711 |
+| 56 | Qualified candidate, physical acceptance pending | 6F6A03B4CE5A324B0F89F6C8FEDF7017EF1AF08944F2DC0B63B7659342503DF2 |
+| 57 | December Business Insights physically accepted, 12/12 across both devices. Final release acceptance pending | D1CEB829514355146E077AF050952E13B9EF15D80969377ECCCAB3A132F2890F |
 
-Batch 06C-R2 locally verified through syntax checks, targeted prompt contracts and adjacent backend regression. Previous attempt rolled back successfully. Live recipe accuracy and catalog compatibility remain unverified.
+Build 57 is `C:/Users/23000/Downloads/Velora 1.0.apk`, 78,216,401 bytes. Signing continuity with Build 55 and v2 verification were recorded. Signer SHA-256 is `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. ABIs are arm64-v8a, armeabi-v7a and x86_64. Build evidence is in the Windows temp directory under `VELORA-Gradle57-20261229-160032`.
 
-## AI Batch 07C - Bilingual Photo Matching
+Worker 82 is the retained deployed baseline. Worker 81 is its recorded rollback reference. Scoped December Build 57 compatibility passed. See the deployment evidence below.
 
-AI Batch 07C bilingual photo alias coverage verified locally through catalog integrity and existing thumbnail regression tests. Physical and live recipe acceptance remain pending.
+## FYP evidence boundary
 
-## AI Batch 08E - Memory Preview Validity
+The current architecture and use-case documentation was checked locally against source. It supports diagram drafting. A complete field inventory and deployed database conformity were not verified.
 
-AI Batch 08E memory preview freshness refinement verified locally through timestamp boundary, restoration and adjacent cache regression tests. Live and physical acceptance remain pending.
+## Remaining AI and physical acceptance
 
-## AI Batch 08F - Candidate Qualification
+Build 57 is the retained compatibility reference. Use Moka Cafe for both workflows and verify preflight and the remaining shared allowance before approved live qualification.
 
-AI Batch 08F: nine targeted candidate qualification tests passed. Three reuse scenarios and six bypass scenarios. Live API savings and physical acceptance remain pending.
+Phone and tablet acceptance covers workspace access, Smart Menu matching, units, draft and Save Menu eligibility, Menu readiness and custom images, Sales/Forecast, Business AI, recovery, both languages, themes and screen sizes. Save Menu and Cook Now mutations need separate approval. Actual provider output, cache efficiency, latency and token evidence remain open where not already established. Preserve Build 57 inspection history without counting the cancelled standalone feature in future acceptance.
 
-## AI Batch 08G - Rotation Lifecycle
+## Documentation policy
 
-AI Batch 08G rotation retention and memory expiry regression passed locally. No live provider, deployment or Android acceptance performed.
+Follow the [current-state documentation and FYP policy](../AGENTS.md#current-state-documentation-and-fyp-accuracy).
 
-## AI Batch 08H - Fresh Preview Integrity
+Apply the [FYP-level practical security policy](../AGENTS.md#practical-security-policy). Reuse existing controls and verified evidence, and keep production maintenance checks proportionate to the approved operation.
 
-AI Batch 08H: expired merged-preview regression, rotation regression and memory expiry regression passed locally. Persistent ingredient identity remains open.
+**P2.2 live preflight stopped on a ledger discrepancy.** Local SDK request construction verified 585 version-preconditioned deletions in 30 bounded batches and simulated journal and replay guards. The authorized live snapshot passed canonical Owner authority and reached the original historical-source count assertion. The number of records tagged moka-fyp-simulated-2026 did not equal the approved 1,185. The command did not print the observed count and halted before saving a fresh backup, checking child collections, or starting a live deletion journal. Zero production writes and deletions occurred. Do not execute the existing plan until the ledger discrepancy is reconciled. December Business Insights and P2.3 remain pending.
 
-## Historical checkpoint through V44A
+Read-only P2.2 reconciliation verified 1,140 sales_events documents: 1,035 tagged simulated sales (462 November, 573 December), 35 menu identities and 70 menu operations. Compared with the typed 1,185-sale checkpoint, 150 November sales were absent, including 69 approved targets and 81 designated retains. No extra identities, changed surviving sales payloads or changed source tags were found. The approved partition cannot achieve its intended retained set. Snapshot SHA-256 278ACB3C8D90AEF483C2DA0D7BCCEB762FC1AEAE31D3FE6FF135234A08A7BFA3. Evidence is in Windows temp VELORA-P22-LedgerReconciliation-20261229-184822. One bounded ledger query and three canonical authority document reads returned 1,143 documents in total. Zero writes or deletes occurred.
 
-V01–V43E-C Core Development and UI/UX is the accepted baseline. AI Batches 01–09, V43F and V44A are locally verified, subject to their recorded limitations. This checkpoint authorizes a source synchronization only. Production deployment and physical acceptance for these changes remain pending.
+Phase 3 is Final AI & Functional Lock: acceptance and lock of existing functionality only, with separate scope approval for confirmed defect repairs. Phase 4 remains existing UI/UX and branding refinement only.
 
-## AI Batch 09 - Quota and recovery qualification
+The verified baseline for replanning is 1,035 existing simulated sales (462 November, 573 December). The original registration journal confirms all 150 now-missing November identities were registered. The later matching qualification journal is explicitly simulated and supplies no production deletion explanation. The prior 585-delete plan is non-executable against current evidence. The proposed replacement preserves all 519 surviving prior retains, including the 290 December records unchanged, and adds 81 surviving November records to the retained partition. It proposes 152 November and 283 December deletes, zero creates and zero updates. November retains 310 records, 2,166 units and RM29,509.90; December retains 290 records, 1,945 units and RM27,618.40. Both months preserve all observed days and 35 menus. Local artifacts are in VELORA-P22-Replan-20261229-185104. Candidate SHA-256 3E52BCC0A6D2B54AD9A413FCA67E49568F6004EA396E9C0C2D88666AF43F6DAE. Plan SHA-256 3B709B22BDA45A129AACCA64382BC59AE6D22626150BA033B12F9D5D05BBC8B0. The replacement plan is not executable before explicit approval and fresh safeguards. No production operations occurred.
 
-Batch 09 is locally qualified. 515 Node and 225 Flutter tests passed. No runtime change or live production qualification was required. Persistent cache ingredient identity remains open.
+**P2.2 completed and production verified.** The approved plan hash 3B709B22BDA45A129AACCA64382BC59AE6D22626150BA033B12F9D5D05BBC8B0 deleted exactly 435 simulated sales in 22 version-guarded transactions, with zero creates, updates or restoration. The 600 retained sales and their document versions matched the fresh snapshot: November 310 records, 22 observed days, 2,166 units and RM29,509.90; December 290 records, 20 observed days, 1,945 units and RM27,618.40. All 35 menus appear in each month. The 105 other ledger documents, 50 inventory records, 157 menu links and admission guard matched preflight. The earlier 150 missing November records remain unexplained; no restoration occurred. The evidence directory is VELORA-P22-Final435-20261229-185445 under Windows temp. Backup SHA-256 514CDB2931DABDE74ED2CBB852017CC09BD830189A164B2728DD588CD9517158. Post-state SHA-256 E1D1BEE0416C68445520628933A4B9AE66ABABB1C6B6A6E2CC81B52226F63192. Journal SHA-256 CA85A611DFBD89872AE252A625645B6135EFD05E7F2FB0C179B467E38AE03289. The single December Insights response returned HTTP 200 for the correct workspace with salesComplete false, movement and receipt coverage true, no sales summary and no history rows. P2.3 must resolve coverage and verify physical behavior. Operations included one signed-in mapping GET, 72 transaction authority document lookups, 872 direct document lookup attempts, 26 Firestore queries, 1,947 returned snapshot documents, 435 child-collection list operations and one Insights request. Exact billed usage is unknown.
 
-## V43F - Menu category and costing
+P2.3 confirmed a deployment mismatch. Cloudflare reports Worker 81 a5321159-4393-449d-9342-48291f62ce5e at 100 percent. Its retained upload bundle matched SHA-256 2BAF5ADF08F58947009C7B16B539D18E402D5764F84D1F14AF20FF11E0BE4B52 and caps monthly sales at four pages of 30. On the verified ledger, it reproduced partial coverage at 120 rows in both months. Current source already uses up to ten pages of 100. The snapshot fixture returned complete November (310, 2,166 units, RM29,509.90) and December (290, 1,945 units, RM27,618.40), 35 menus each. Six targeted integration tests passed, including fail-closed coverage above 1,000 and correction recovery. No runtime edits or Firestore reads occurred. Qualify and separately approve the backend rollout, then verify one bounded live read and manual acceptance. Build 57 can be reused for compatibility verification because the response contract is unchanged.
 
-V43F Menu categories and Owner-only costing are implemented and locally verified, with 266 Node tests and 358 Flutter tests passing and zero analysis issues. The Firestore Rules were checked through static source contracts. Production publication and physical acceptance remain pending.
+P2.3A received controlled deployment approval but stopped at the candidate diff guard. The verified Worker 81 bundle limits the Groq Business AI snapshot to 20 menus. The current runtime tree raises that validator limit to 50 in functions/src/secure-groq-handler.js. The retained coverage evidence does not contain a separately qualified pagination-only Worker artifact. No upload, traffic change or December request occurred. Prepare and qualify an isolated pagination candidate under separate scope before deployment. No Phase 2 lock or physical acceptance was recorded.
 
-## V44A - Read-only dataset preview
+P2.3A deployed and live verified. Worker 82 730df096-a4c9-4ef9-b6db-f165c2a2da37 serves 100 percent under deployment 964028aa-cc65-4f46-baa9-88c43ee77495. The verified bundle adds bounded monthly sales coverage up to 1,000 rows and Business AI snapshots up to 50 menus with supporting pagination and inventory reads. All 18 bindings and runtime settings matched Worker 81, which remains rollback. Five local capacity/validation cases and four targeted integration tests passed. The single December request returned HTTP 200, complete sales/movement/receipt coverage, 290 matching history rows, 35 menus, 1,945 units and RM27,618.40. No additional November read, provider call or Firestore mutation occurred. Exact billed reads are unavailable. The Owner subsequently confirmed both devices passed December BI acceptance using Build 57. Live Business AI generation remains unqualified. Evidence is in Windows temp VELORA-P23A-Combined-20261229-190737.
 
-V44A desktop-hosted fixture qualification passed with 76 Flutter tests, zero targeted diagnostics and a standalone Kotlin compile against cached Android and Flutter dependencies. The Android file picker remains unverified on hardware. See Progress for scoped files and rollback. XLSX, semantic mapping and live import remain open.
+## Phase 3 manual AI acceptance
 
-V44A and V44B.1 through V44B.3 are locally complete, qualified and locked. V44B.1 previously passed 17 focused Flutter tests. V44B.2 passed 226/226. Final V44B.3-FINAL-R1 passed the repaired Owner fixture (1/1) and remaining Flutter regression (51/51), for 52/52 total. Six Dart files formatted with zero changes and analysis returned zero issues. Diff integrity, 987 protected hashes, 23 APK hashes, nine backup copies and eight documentation updates passed according to the final verification supplied by the Owner.
+Final AI & Functional Lock is current. Reuse 645/645 local passes (473 backend, 172 Flutter) from the Windows temp directory VELORA-FinalAI-Local-20261229-162228 and the retained Worker 82 evidence above. The checklist is prepared. Fresh dispatch requires the existing Moka Cafe Owner session, deployed compatibility, dated Firestore headroom, current workspace AI quota and reconciled acceptance ticket counts.
 
-Physical Android smartphone/tablet acceptance, production Worker verification and live Rules behavior remain pending. No deployment or APK rebuild occurred. V45 Predictive Demand is locally qualified.
+1. On Build 57, confirm the existing signed-in Owner and correct workspace before each workflow. In Moka Cafe, open the existing Menu editor and use Smart Menu Auto-Fill once in English and once in Malay after preflight passes. Check natural names, ingredient identity and inventory matching, quantities and units, yield, unresolved-item review, readiness and recovery. Leave the drafts unsaved. Create no ingredients or stock movements.
+2. In Moka Cafe, open Business Insights for December 2026 and use Business AI once in English and once in Malay after preflight passes. Check use of the 35-menu workspace context, practical preparation, promotion and restocking, consistency with known sales and stock, natural presentation and existing recovery.
+3. Share the acceptance allowance across phone and tablet. Reuse available results through existing presentation or recovery when possible. Check existing catalog matching and fallback in Inventory, and custom photos or placeholders in Menu. If a suitable original committed ticket exists, one status-only check may verify receipt recovery with zero added provider dispatches or successful quota units. Record actual dispatch and commit counts separately. Stop on uncertain outcomes.
 
-V45 and V45-R1 are locally qualified and locked. The initial Flutter run passed 156/157, and the repaired fixture passed a separate 1/1 targeted run. Scoped formatting and diff integrity passed. Analysis reported zero issues. Qualification verified 14 original backups, nine R1 backups, 987 protected hashes and 23 APK hashes. The combined synthetic evaluation contains all 15 model-pattern combinations. V45 is synchronized. External dataset suitability and provenance, production verification and real-world accuracy remain open.
+The preparation batch used zero dispatches and zero quota units. The approval ceiling is four of each for the entire exercise, reduced by any earlier use under this approval. The currently usable allowance remains unverified. Phase 3 closure awaits actual AI and functional acceptance.
 
-V45 is qualified, locked and synchronized at 31a0687aa56af5cc348ba789cf3b6fd1d912504d. V45A Option A is implemented, locally qualified and locked. R1 formatting and analysis passed. R2 historical sales passed 5/5. After R3, standalone Sales passed 107/107, scoped backend passed 315/315 and Flutter passed 174/174. The scoped total is 489 passes, with the standalone Sales suite already included in the backend total. No backend failures, cancellations or skips were reported.
+### Essential AI preflight
 
-V45A GitHub synchronization is complete. Production verification and physical Android smartphone and tablet acceptance remain open.
+The retained Worker 82 bundle specifies Groq and openai/gpt-oss-20b. Retained promotion evidence shows Worker 82 at 100% at deployment. No new traffic or provider probe was made. Build 57 matched its recorded SHA-256 and has scoped December Insights compatibility. Reuse 645/645 local AI passes.
 
-V45A is synchronized at 7cb172050b8d47b4bea4b15dd6a27a3b3861ef6c. V46 deterministic decision evidence is implemented locally. Scoped analysis and regression passed. Device acceptance is pending.
+The Owner confirmed in-app Moka Cafe access. This local batch did not recheck live authority or stock. Confirm the active Owner session and suitable inventory in Moka Cafe during approved acceptance.
 
-Earlier V46 baseline evidence recorded 158/158 Flutter passes. Reported formatting passed and analysis had zero issues. Original backup and hash manifests verified. The calendar-date repair and revised fixtures passed local qualification. Production verification and physical Android acceptance remain open.
+The earlier Spark snapshot of approximately 3,100 reads, 24 writes and zero deletes predates later sales maintenance. Current Firestore headroom and workspace AI allowances are unverified. Use dated Firebase usage and Moka Cafe's existing quota evidence to check the bounded acceptance budget. Reuse relevant ticket and receipt evidence before making any additional read.
 
-V46-R1 calendar-date repair and new fixtures are implemented locally. The earlier 158/158 Flutter baseline is historical. Scoped analysis and native regression for the repaired tree passed.
+The retained approved-run evidence records zero dispatches and zero committed successes. The approved ceiling therefore remains four dispatches and four successful commits on recorded evidence, one English and one Malay case per workflow. Confirm any separately performed acceptance calls before relying on that balance. The usable live allowance remains unverified. This preflight issued zero production reads, mutations and provider dispatches. Physical AI acceptance is blocked.
 
-R1 formatting passed. Static analysis stopped on three curly_braces_in_flow_control_structures findings before runtime regression. R1.1 encloses those bodies and adds four Dashboard scenarios. Post-repair local qualification passed.
+## P3.1 - Moka Cafe Sole AI Acceptance Workspace
 
-V46 final local qualification passed 206/206 Flutter tests. The targeted calendar (7/7) and Malay tablet (1/1) reruns resolve earlier reporter attribution and are included in the consolidated scope. Reported five-file analysis found zero issues. V46 synchronization completed at ba9de956. Physical Android acceptance and production verification remain pending.
+<!-- VELORA-P31-MOKA-ONLY-20261229 -->
 
-## Groq Business AI integration status
+Latest approved checkpoint: 29 December 2026.
 
-V46 remains synchronized at ba9de956011eff4fd387390712979c4edb6ebc6e. Groq Business AI integration (V47) is implemented, locally qualified and locked. GitHub synchronization is pending explicit approval. The final automated record is 541/541 Worker and 226/226 Flutter, totaling 767/767 scoped tests. Worker failures, skips, cancellations and todo were zero. Scoped Dart analysis reported zero issues. All six Business AI widget cases passed. See [Progress](../PROGRESS.md) for the saved evidence and repair history.
+This checkpoint supersedes earlier P3.1 guidance requiring
+VELORA Evaluation or a separate Evaluation Owner context.
 
-Live production compatibility and physical smartphone and tablet acceptance remain pending. Direct Business Insights network reconnect coverage has not been established. Dashboard independence has adjacent regression coverage. Journal tests cover authority suspension and resumption. Actual culinary accuracy and real-world AI performance require controlled evaluation. Dataset provenance and real-data evaluation remain pending. Fine-tuning, production deployment and APK builds have not occurred for this checkpoint. These evidence limits do not establish production defects.
+- REPLACE: Use Moka Cafe for both Smart Menu and Business AI.
+- REMOVE: Superseded Evaluation workspace acceptance requirement.
+- KEEP: Existing Firebase Authentication, Owner authorization,
+  workspace isolation, AI quota, Smart Cache and recovery.
+- LOCK: Phase 1 and Phase 2 accepted functionality.
+- Phase 3 is acceptance and lock only, not new development.
+- Phase 4 remains deferred until final functional lock.
 
-## Pre-training baseline APK and Worker compatibility
+The user confirms Moka Cafe is the only existing workspace
+and that in-app Owner access is available.
 
-The REAL pre-training baseline APK is verified at `C:/Users/23000/Downloads/VELORA-BASELINE.apk`. Package `com.example.velora`, version `1.0.0+44`, 75,463,829 bytes (71.97 MiB), native Gradle Release in 2m 40s. Source `cb85278c69455799b2dc1bf596f2d3cb334c913b`, Firebase `velora-73222`, ABIs `armeabi-v7a`, `arm64-v8a`, `x86_64`. APK SHA256 `65435DE5FAEC0428FF0C945B492A5C3DB3FE4D8904070CE407C6D2226434950F`. The verified v2 certificate matches the accepted build: `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. Retained qualification is Worker 541/541 and Flutter 226/226. Current production has confirmed contract gaps; controlled performance evaluation and final release device acceptance remain pending.
+No production workspace deletion is authorized or implied.
 
-## Qualified Real Cloud Worker preparation
+Retained evidence:
+- Build 57 APK.
+- Worker 82 deployment.
+- Groq openai/gpt-oss-20b release bundle.
+- 645/645 local AI test passes.
+- 12/12 December Business Intelligence physical checks.
+- 50 ingredients, 35 menus and 157 menu-ingredient links.
+- 600 locked simulated historical sales records.
 
-The qualified Worker candidate was packaged twice with identical module SHA256 `FC4E6B7B67D92F9AFA29EC5DD4FC70DD0F0D6D8F632A504D5B10B7B6C4A45E6F`. Cloudflare still reports production deployment `6826d86a-96da-4c00-9f21-17a254c8321f` at 100% on version `24a71769-9b3c-4db8-9f7f-87cd39b8f2ac`, also available for rollback. The earlier preparation left active Firestore Rules readback open. The result is recorded below. The qualified Rules include an Owner-only get on private ingredient cost rates. No candidate was uploaded or deployed during that preparation. Baseline APK physical acceptance was not performed and is not required to continue.
+Firestore Usage screenshot, December 29-30:
+- Spark Plan, RM0/month.
+- Approximately 13,000 reads.
+- 36 writes and 435 deletes.
+- Estimated remaining reads: approximately 37,000.
+- Dashboard usage is not exact billed-operation accounting.
 
-## Firestore Rules readback and deployment readiness
+Existing approved-run evidence records zero fresh dispatches
+and zero committed successes. The user recalls no additional
+generation, but exact previous usage remains unconfirmed.
 
-Authenticated Firestore Rules readback succeeded for `velora-73222`. Active ruleset `51da4051-3d8a-4b76-9f2c-04150f9751cc` has SHA256 `4CC2F341F92A404B4DE00E226525EA7F57DEF9A3489B9D71E5B1240F1A8F31FF`. Qualified source SHA256 is `F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D`. The only Rules difference is the missing Owner-only purchase-rate match. The preparation required native Rules publication and byte-equivalent readback before Worker promotion. Local qualification remains 767/767.
+Maximum acceptance allowance remains four fresh dispatches
+and four committed successes, shared across both devices
+and both workflows, less confirmed prior usage.
 
-## Qualified Firestore Rules and REAL Worker release preparation
+The existing 20-success workspace quota is unchanged.
 
-The owner approved Rules publication and Worker promotion through native execution. See the current repair checkpoint below. Read-only preparation reconfirmed the old Rules release and source, the V41 version metadata, and the qualified source and APK integrity. The consolidated release script stages no source changes and records actual deployment identifiers only after guarded native execution.
+Manual acceptance requires confirmation of remaining
+allowance, existing in-app quota and suitable inventory.
+No repeated external authentication is required for
+normal in-app usage.
 
-## Release Integrity Guard Repair
+No fresh AI generation is authorized by this documentation
+command. Live readiness and physical AI acceptance remain
+pending.
+Verification boundary:
+December Business Intelligence physical acceptance is
+12/12 passed. Independent November live acceptance and
+statistical forecast accuracy remain unverified.
 
-Firestore Rules publication passed and active readback matched the qualified SHA256 on ruleset `95e469e6-fe4e-46b2-b4f3-712fdf941fc2`. The Worker remained on V41 at 100% and upload did not run. The repaired local integrity checks passed; the native Worker stage remains pending.
+Manual AI acceptance has not yet been completed.
 
-## Worker Upload Reconciliation
+## P3.1B Business AI Option A
 
-Cloudflare denied the inactive upload with `No access to the specified resource`. Deployment `6826d86a-96da-4c00-9f21-17a254c8321f` still serves version `24a71769-9b3c-4db8-9f7f-87cd39b8f2ac` (71) at 100%. Active Firestore ruleset `95e469e6-fe4e-46b2-b4f3-712fdf941fc2` remains byte-equivalent to the qualified Rules. The next gate is authorized Worker version upload.
+Implemented locally. The previous Worker selected Prepare, Promote and Restock candidates before prompting Groq. The refined Worker supplies qualified sales and stock facts so Groq generates its own strategy, actions and reasoning. The client starts advice automatically on eligible Owner entry to the Business AI tab and presents the five advice sections with dated sales evidence. A server-confirmed context match reuses the completed locale-specific result from the existing journal store. Pending tickets use status only and take precedence. The legacy schema 2 path remains for Build 57 and previously issued tickets.
 
-## Rules Readback Reliability Repair
+Source and tests changed in `functions/src/secure-groq-handler.js`, `functions/test/secure-groq-handler.test.js`, `lib/services/business_insights_service.dart`, `lib/screens/suggestions/business_insights_page.dart` and `test/ai_insights_scoped_test.dart`. Documentation synchronized in `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/PROJECT_STATUS.md`, `docs/ROADMAP.md` and `docs/SPEC.md`.
 
-Cloudflare deployment `36bd8478-7bab-40aa-b33e-595060873f58` serves version `f239ccef-5cea-40d3-a883-d336855ff8f6` (72) at 100%. Remote module SHA256 and runtime parity passed. Two authenticated Rules readbacks passed. Post-promotion route evidence and baseline freeze were pending at this repair checkpoint.
+Seven-day Demand Forecast remains fully locked. The Worker does not receive the Flutter statistical forecast. Next-month planning is qualitative and uses qualified sales and inventory. Groq remains the sole provider. No production requests or data migrations were made. Worker 82 and Build 57 remain the release references. Live provider behavior and phone and tablet physical acceptance remain pending. Verified scoped backup and protected-file manifest are in Windows temp `VELORA-P31B-c5db93e441e0400e992fba9e959db517`. Restore only the affected files from that backup if local rollback is required.
 
-## Final Production Evidence Reconciliation
+Local verification passed 126/126 targeted backend cases using `node --test --test-name-pattern 'Business|Smart Menu|promotion' functions/test/secure-groq-handler.test.js functions/test/shared-application.test.mjs`. The provider and deployed-service fixtures were local mocks. `flutter test --no-pub test/ai_insights_scoped_test.dart --reporter expanded` passed 75/75. `dart analyze lib/services/business_insights_service.dart lib/screens/suggestions/business_insights_page.dart test/ai_insights_scoped_test.dart` reported zero issues.
 
-Final native production evidence confirms deployment `36bd8478-7bab-40aa-b33e-595060873f58` at 100% on `f239ccef-5cea-40d3-a883-d336855ff8f6` (72), remote module SHA256 `FC4E6B7B67D92F9AFA29EC5DD4FC70DD0F0D6D8F632A504D5B10B7B6C4A45E6F` and runtime binding parity. Active Ruleset `95e469e6-fe4e-46b2-b4f3-712fdf941fc2` matched SHA256 `F72F7577906A889D129CDD7842B5CEA31B605EAC94CD162880C15F0533B8E85D`. Four route preflights returned HTTP 204. Retained local qualification is 767/767. Baseline configuration freeze is complete across release and build evidence. Authenticated positive paths, comparative AI evaluation and final physical acceptance remain open.
+GitHub main and local HEAD matched `71050641fa5c1b1c3737aab0e986a70a544067c0`. Git diff check passed. All 983 protected file hashes and all 11 backup copies verified. Build 57 matched SHA-256 `D1CEB829514355146E077AF050952E13B9EF15D80969377ECCCAB3A132F2890F`. No new repository file, Git write, Worker rollout or APK generation occurred.
 
-## Dataset Requirements and Preparation
+## Business AI rollout preflight history
 
-Dataset Requirements & Preparation is complete as a requirements and methodology milestone. Local archives and cafe materials were located and profiled without printing business records. Their availability does not establish provenance or usage permission. A permission-cleared, joined Malaysian cafe inventory/menu/sales snapshot with coverage and reliable dates is still needed for the primary quantitative case. Verified baseline remains Worker 72, qualified Rules, baseline APK 1.0.0+44 and 767/767 retained local passes. No dataset, production operation, performance result or LLM weights were changed.
+Cloudflare readback confirmed REAL `rest-api` Worker 82, version `730df096-a4c9-4ef9-b6db-f165c2a2da37`, at 100 percent under deployment `964028aa-cc65-4f46-baa9-88c43ee77495`. That version remains the P3.1C rollback target. The REAL Firebase project and Groq binding matched the retained release. Comparison against the retained Worker 82 source map found 50 matching repository runtime inputs and one changed input, `functions/src/secure-groq-handler.js`. Its pre-P3.1B backup matched the deployed source-map input. Three entries were outside the repository runtime comparison. No candidate upload was made.
 
-## Dataset Qualification, Transformation and Ground Truth Preparation
+The retained Owner credential matched the project and carried a verified-email claim. It expired at 19:37:07 Malaysia time on 29 December 2026. No eligible existing Owner session was verified for this run. Live membership, ledger, ticket state, quota and operating headroom remain unverified. Production deployment, live advice, Smart Cache and status recovery were blocked before any application request. Actual Groq dispatches and successful charges were both zero. Backend and Flutter regression results of 126/126 and 75/75 and zero scoped analysis issues are retained P3.1B evidence. They were not rerun in this blocked rollout.
 
-Synthetic dataset preparation produced 28 ingredients, four menus, 16 links and 166 sales for the existing cafe, and ten ingredients, three menus and ten links for the new cafe. The calendar records one synthetic observed zero and one unknown day outside the holdouts. Twelve chronological menu-origin splits contain 84 positive holdout targets. Eleven AI and reliability fixtures are prepared, with human scoring pending. Real-world datasets remain unqualified and baseline performance is unmeasured.
+The P3.1B backup verified 11 copies and 983 protected hashes. P3.1C retained a new verified scoped backup and release baseline in Windows temp `VELORA-P31C-6c53f3fc26e046d49254122891fee0f5`. Local and remote main matched `71050641fa5c1b1c3737aab0e986a70a544067c0`. Original Build 57 at `C:/Users/23000/Downloads/Velora 1.0.apk` matched SHA-256 `D1CEB829514355146E077AF050952E13B9EF15D80969377ECCCAB3A132F2890F`. The blocked essential backend gate prevented build and physical acceptance. This batch changed only the six project documents. GitHub documentation synchronization remains pending.
 
-## Unified Dataset Preparation and Offline Validation
+P3.1C-R1 verified the five qualified source and test hashes against the P3.1C backup and reused 126 backend and 75 Flutter results and clean scoped analysis. The retained local session contains an expired ID token, and no supported local refresh credential was found. The secure interactive handoff is ready. Sign-in, canonical Owner authority, context, ticket and quota checks remain pending. Zero new production application requests, Groq dispatches, quota charges, Worker deployments or APKs.
 
-Unified Dataset Preparation & Offline Validation completed two exact workbook readbacks, three targeted Flutter checks, four original Smart Menu matcher tests and four prepared bilingual overlay checks. The forecast smoke origin was 21 February 2026, with four eligible menus and 28 finite nonnegative forecasts for 22 to 28 February. Runtime workspace imports, real-world rights, human review and performance evaluation remain pending. Retained qualification is still 767/767.
+P3.1C-R2 confirmed with synthetic files that Windows PowerShell passes the original file-replacement backup argument as an empty string and .NET raises ArgumentException. The explicit null replacement succeeded. The original generic catch makes the actual failure after user credential submission indeterminate. The existing helper was repaired in place and parsed successfully, with separate request, token, account, email and storage diagnostics. No live sign-in was attempted by Codex. Worker 82, Build 57, zero dispatches and zero successful charges remain the checkpoint.
 
-## Ground Truth Review and Controlled Baseline Pilot Preparation
+The refreshed session passed live checks for the verified-email REAL Firebase account and canonical active Owner membership in Moka Cafe, membership generation 0. Four scoped Firestore document GETs were made, including one repeated mapping check corrected to use the canonical member document for role validation. The existing Worker 82 quota endpoint returned 20 of 20 successes remaining, issuance available and workspace busy. Workspace busy indicates a stored lock. Its expiry and original ticket were not available through the quota response. The checked local evidence contained no original ticket handle. No ticket issue, status recovery, generation, data mutation, deployment or APK build occurred. Fresh dispatches and successful charges were zero. Current context, Firestore headroom, Worker and Groq capacity remain unverified. Continue preflight after the original operation is reconciled.
 
-All 11 original evaluation cases were reviewed against source and retained evidence. Reviewer materials are ready with blank scores. Actual offline preparation remains verified across five CSVs, the single forecast origin and deterministic matcher checks. Authenticated runtime acceptance and external real-world rights remain open. Source checkpoint fe00d2c048f341e9855c3a957ecfb438bead8be3 is the synchronized documentation baseline.
+Three exact read-only Firestore lookups confirmed the stored Moka Cafe AI lock and its linked Business AI ticket and receipt. The lease expired at 19:18:27 MYT on 29 December 2026. Ticket and receipt both remain admitted, with matching workspace, ticket, fence and lease and no committed result or recorded dispatch. The reason admission did not advance remains unknown. Existing status reports an expired admission unavailable and performs no reconciliation. The supported REAL issuance flow can mark the expired admission abandoned, clear its lock, and retry ticket issuance. No issuance, status request, Firestore document write, Groq dispatch, success charge, Worker rollout or APK build occurred. Separate approval is required for the production write before rollout preflight resumes.
 
-## Live Evaluation Dataset Alignment and Documentation Synchronization Preparation
+The existing AI lock recovery approval required a stop before issuing an incompatible replacement. The retained Worker 82 source map confirms that its strict request parser rejects adviceLocale and its schema 2 ticket binds the legacy payload. A refined request includes adviceLocale in the ticket digest. Worker 82 issuance would create an issued legacy ticket without a new admission lock and with five-minute validity. No recovery call, replacement ticket, Firestore read or write, Worker deployment, Groq dispatch, success charge or APK generation occurred in this continuation. The previous read-only diagnosis remains the last direct lock evidence. A separately authorized legacy recovery-only issue followed by natural expiry could permit refined issuance after rollout and remaining preflight.
 
-Ground-truth preparation preserves all 11 assignments and pending independent scoring. The new alignment preserves 166 positive sales and 168 calendar cells. November has 66 events and December has 100. All five CSVs passed actual offline parser and plan checks, and both workbooks passed exact readback. Four 25-observation forecast inputs produced seven-day outputs. The Business AI candidate builder returned Prepare, Promote and Restock offline. No production, authenticated import or performance evaluation occurred.
+## Business AI deployment and live qualification
 
-## AI Baseline Evaluation
+Deployment-first recovery passed. Read-only Cloud Monitoring reported 17,911 reads and 48 writes in the current observed quota-day interval, with monitoring lag and no claim of exact billing totals. Three Firestore reads confirmed the same expired promotion admission and 20 successes remaining. The isolated build matched the uploaded bytes. The Worker 82 source-map comparison showed only `functions/src/secure-groq-handler.js` changed. All 18 bindings and runtime settings matched. Worker 83 version `d05f05ca-6f5d-40a1-8d9e-4077918282d5` reached 100 percent under deployment `d17da6cb-b0b7-445b-9746-6fad4748a49c`.
 
-AI Baseline Evaluation remains in progress. The offline native test and independent metrics passed on 84 positive targets with zero exclusions. Pooled MAE/RMSE/MAPE were 1.8214/2.2861/35.0851% naive, 1.5228/1.9494/20.0186% Moving Average, 1.1662/1.3785/17.9520% Linear Regression and 1.3726/1.9058/15.9531% production-selected. These are original synthetic outcomes. No live provider results, runtime acceptance or human scores exist.
+The existing Build 57 Insights contract returned complete December coverage and 290 sales rows across 35 menus. The legacy schema 2 status correctly reported the expired result unavailable. One refined issue abandoned the original ticket and receipt, cleared the expired lock and issued an English locale-bound ticket. The issue counter increased by one. Recovery dispatched zero Groq requests and charged zero successes.
 
-### Remaining baseline qualification
+One refined generate request returned HTTP 503 unavailable. Three exact readbacks showed the refined ticket and receipt still admitted, with the matching workspace lock, no recorded dispatch or committed output, and zero successful quota charges. The attempt counter increased from one to two. The specific failing operation between admission and dispatch remains unconfirmed. No retry, Smart Cache check or Android APK build occurred. Worker 82 version `730df096-a4c9-4ef9-b6db-f165c2a2da37` was restored and verified at 100 percent under deployment `f92b07d2-e401-4480-b2c7-c8dafc3f0342`. The refined admission was preserved for reconciliation. Build 57 was preserved. This continuation made 12 scoped direct Firestore document reads plus existing Worker calls. Worker-internal billed reads are unavailable. Business data was not mutated.
 
-On 26 December 2026 (Malaysia), Cloudflare reported deployment 36bd8478-7bab-40aa-b33e-595060873f58 at 100% on f239ccef-5cea-40d3-a883-d336855ff8f6. Provider telemetry qualification is blocked. Four retained invocation events were preflights. No evaluation workspace was authorized or imported. This batch issued zero generations and committed zero successes. Remaining production quota and independent scores are unavailable.
+The five qualified source and test files and 983 protected file hashes matched. Reused 126 backend passes, 75 Flutter passes and clean scoped analysis. Backup and package evidence are in Windows temp `VELORA-Practical-AI-0665bd86bfbb41e6a6836d1c37b260fe`.
 
-### Minimal provider observability
+Targeted Business AI diagnosis matched the failed promotion request to Worker 83. Cloudflare recorded HTTP 503, platform outcome ok, 4,505 ms wall time and an untruncated trace of six retained events with no Groq lifecycle event. The linked ticket and receipt previously verified as admitted exclude a successfully committed dispatch transition. Account rejection and snapshot digest mismatch have distinct HTTP statuses in source. The applicable 503 paths are the trusted context read mapping a store failure to unavailable, or the HTTP boundary masking an unexpected dispatch-path failure. The retained evidence does not identify the inner error. No source defect was confirmed and no runtime source changed. No new Firestore operations, authentication, generation, deployment or APK build occurred. Recorded usage remains zero fresh Groq dispatches and zero successful charges. Provider-side usage was not independently verified. Worker 82 and Build 57 remain the release references.
 
-The telemetry candidate passed 12 targeted mocked backend tests and the REAL dry run with all 14 reported binding rows matching the prior dry run. Worker version 72 remains at 100%. Production attribution, log completeness and independent baseline review remain unqualified. This batch consumed zero live attempts.
+The Business AI pre-dispatch diagnostics passed 61 targeted backend cases, including both injected failure stages, exception identity preservation, unchanged admitted ticket and receipt, and zero provider calls or success charges on those paths. No production failure cause or behavior repair was confirmed. Worker 82 remains the production baseline. No Worker upload, Firestore write, Groq dispatch, successful quota charge or APK build occurred. The previous invocation still has zero recorded dispatches and zero successful charges. No authorized independent provider-usage source was available to verify that usage for another generation. The retained admission remains unreconciled. The verified scoped backup is in Windows temp VELORA-Business-AI-Diagnostics-545085976be14567a99977f0f5649db4.
 
-### Qualified production telemetry release
+## Live AI, Smart Cache & Quota Verification
 
-The qualified telemetry Worker is serving production traffic. Retained targeted qualification remains 12/12.
+The user inspected the Default Project Groq dashboard for the VELORA Production Groq key and openai/gpt-oss-20b with Show Errors Only disabled. They reported the latest visible request as 28 December 2026, 5:50:27 PM, and no visible 29 December request after the failed 13:24:42 UTC invocation. This was user-provided provider-side evidence and was not independently retrieved through an API. The production Groq binding remained present. Current monitoring reported 19,460 Firestore document reads in the observed quota-day window, with data through 13:33 UTC.
 
-### Historical sales Android acceptance
+Worker 84 version `870a8390-71f4-4093-a6f0-50b8b6f1b82c` served 100 percent under deployment `5bdb1f40-d4fa-45c5-8a33-57e801a84be5`. Its bundle differed from the qualified Worker 83 only in the diagnostics handler, and all 18 bindings and runtime settings matched Worker 82. Status-only observation returned unavailable for the expired refined ticket. One supported issue reconciled it and its receipt to abandoned, cleared the old lock and issued an English ticket. Issuance increased by one and success count stayed zero.
 
-Owner-reported Android acceptance passed for 28 ingredients and four Existing Cafe menus. Historical sales failed, and November Business Insights displayed zero revenue, zero quantity and no data. The qualified desktop CSV passed the production parser. The Android failure remains unresolved. Repeated New Cafe ingredient/menu acceptance is cancelled by equivalence. No New Cafe runtime verification was performed.
+One generation request at 13:44:37 UTC returned HTTP 503 unavailable with outcomeUnknown. The same Worker 84 trace recorded trusted-context-read / unavailable and no Groq lifecycle event. Readback confirmed the new ticket and receipt remained admitted, the lock matched and the admission attempt counter rose from two to three. No success charge or provider dispatch was recorded. The inner error remains unconfirmed. No retry, source repair, Smart Cache verification or APK build occurred. Worker 82 was verified back at 100 percent under rollback deployment `ed2b821a-139e-4f67-b346-06fd3b937bfa`. The latest admission was retained.
 
-### Historical sales partial import
+This continuation used 12 scoped direct Firestore reads plus the existing Worker requests. Exact Worker-internal billed reads are unavailable. No business data changes were made. Reused 61 targeted backend passes. Verified the 983 protected hashes and preserved Build 57. Backups and deployment evidence are in Windows temp `VELORA-Business-AI-Live-Qualification`.
 
-Owner reported 166 valid historical rows and successful confirmation. Rows 26–28 showed Committed and 29–31 Pending. November Insights showed RM2,304.00, 256 units and House Latte only. Expected November is 66 sales and RM5,384.00, December 100 sales and RM9,302.50. The Owner reported unchanged stock for 28 ingredients and four retained menus. The terminal import state remains unverified.
+## Business AI Trusted Context Read Diagnosis
 
-### Historical sales recovery readiness
+The retained typed ledger and stock passed the existing REST fixture and context qualifier. One live standalone read-only transaction through the production REST adapters also passed. It returned 1,945 December recorded units, 35 qualified menus and 50 linked ingredients. Thirteen Firestore RPCs returned HTTP 200 in 948 ms total. There were 383 document responses including pagination look-ahead and three authority documents. This is an observed document response count, not an exact billing total. The snapshot used three sales pages, four active menu pages and one linked inventory batch. The largest query response was 189,576 bytes, the inventory batch was 76,610 bytes and the assembled qualified context was 7,281 bytes.
 
-Historical sales commitment remains partially observed. The retained evidence is 28/28 parser, 1/1 partial coordinator simulation and 5/5 backend. Existing Cafe ingredients and menus passed Android acceptance, with 28 unchanged stocks and four retained menus. The historical entry identity and final receipt counts are pending.
+The standalone replay did not reproduce Worker 84's post-admission 503. It used a read-only transaction and rollback through existing code, outside the cumulative Worker invocation and without the normal empty commit. The underlying failed RPC or adapter error in the earlier invocation remains unconfirmed. No runtime source changes, production writes, ticket issuance, generation, Groq dispatch, charge, Worker deployment or APK build occurred. Worker 82 and Build 57 remain the release references. Documentation backups and sanitized readback are in Windows temp `VELORA-Trusted-Context-Diagnosis-1a08b99589a8415faf6b3ca94ca21c54`.
 
-### Interrupted import dismissal
+## Business AI Cumulative Context Replay
 
-Android displayed Import check interrupted, 27/166 committed, and receipt confirmation for rows 2–6. The reported enabled Close did not respond. The focused mocked interrupted-dialog fixture passed. The remaining 139 outcomes and the device-only dismissal cause remain unverified.
+The existing Worker entry point and REST fixture replayed the retained December dataset locally with synthetic identity, storage and provider responses. Uncapped runs completed, including a paced run with 65 ms per Firestore RPC that finished in 4.993 seconds. Full generation observed 79 external calls and five internal binding calls. Each trusted snapshot used 13 Firestore RPCs and 383 document responses including authority and pagination look-ahead. Three snapshots therefore account for 39 Firestore RPCs and 1,149 document responses. The standalone read-only fixture also used 13 RPCs and replaced the empty commit with rollback.
 
-### Dataset import reliability investigation
+A synthetic cap of 50 external calls blocked the following account lookup during the dispatch transaction. A synthetic cap of 50 calls counting internal bindings blocked an active menu query during the second context read and reproduced HTTP 503 with trusted-context-read / unavailable. The latter also lost its release acknowledgement, unlike the production trace. An injected transport exception during the first sales query of the second context reproduced the same context diagnostic and retained admission while acknowledging release. The actual production resource budget and failing RPC remain unverified.
 
-Owner reported 13/166 active at 23:13 and 27/166 interrupted by 23:15, with an earlier observation also stopping at 27. Remaining 139 outcomes are unverified. All 28 stocks and four menus were retained. One timestamp-correlated Worker CPU failure was verified. No implementation changes were made.
+No complete snapshot is proven redundant. A future candidate could place the second complete read and digest comparison inside the existing dispatch read hook, reusing its transaction and validated authority. The expected reduction is five Firestore RPCs and three authority document responses per eligible generation, with identical menu, inventory and sales coverage. The estimate is not an implemented or verified repair and would not bring the measured complete request below a 50-external-call cap.
 
-### Dataset import session and status optimization
+No runtime source, production requests, admissions, provider dispatches, quota changes, deployment, APK or Git writes occurred. Verified scoped documentation backup and local replay driver are in Windows temp `VELORA-Business-AI-Cumulative-Replay-e34c71c18dba4270b486925087d25fc5`.
 
-Worker 73 recorded exceededCpu on dataset status at 23:14:39.042 MYT on 26 December. The scoped candidate passed four Flutter widget/coordinator cases, six backend Historical Sales cases and Dart analysis. The on-device history remains 27 observed of 166 and 139 unresolved. No production repair or Android acceptance is claimed.
+## Business AI Free Plan Simplification
 
-### Dataset Import production deployment
+The authorized local prototype consolidated the second complete context read into the existing fenced dispatch transaction. Temporary changes in `functions/src/secure-groq-handler.js`, `functions/https/ai-http.mjs` and `functions/https/sales-http.mjs` passed 81 targeted tests after preserving the original context exceptions across the quota boundary. Worker replay reduced external generate calls from 79 to 73 for Moka December and from 106 to 100 for the maximum workload of 1,000 sales, 50 menus and 200 ingredients. Issue, status and cache-match remained 29, 15 and 22 external calls for Moka and 38, 15 and 31 at maximum. Each measured invocation used five internal binding calls. Mocked successful generation committed one receipt and one quota unit. Status and cache returned without dispatch.
 
-Dataset Import code synchronized at `16f9c60248e483559193eb082bb076c5326e886e`. Worker 74 serves 100% under deployment `b42ca5ce-7ce6-49fd-9f64-9090189b0f2f`. Native deployment qualification passed digest, runtime, Rules and four OPTIONS checks. Authenticated production CPU verification, the corrected APK, physical acceptance and historical recovery are deferred. The 139 remaining transaction outcomes are unverified.
+The maximum 40-external-call fence denied call 41 at the authority or ticket batch before admission, leaving the ticket issued and provider calls and charges at zero. Cleanup attempted one additional call. Under the existing no-retry AI transaction policy, injected admission contention used 36 external calls, no retry and no provider call. A lost settlement acknowledgement used 78 calls, and its 15-call original status read recovered the one committed result without redispatch. The mocked provider rejection used 61 calls and charged zero successes. Three maximum snapshots alone used 51 data RPCs across sales, menus and inventory. Consolidation cannot meet the target while that measured data workload remains.
 
-### Consolidated AI evaluation readiness
+The prototype runtime changes were restored byte for byte after the budget gate failed. The restored source passed 111 targeted tests. Only the six project documents remain changed in this batch. The scoped backup and recorded measurements are in Windows temp VELORA-Free-Plan-Implementation-5b36a101176f42fc9c54603e8d058682. Worker 82 and Build 57 remain preserved. No production request, quota charge, deployment, APK build or Git write occurred.
 
-Retained offline forecast and SM02 results are unchanged. The Android Existing Cafe stock and menu paths previously passed. D01/D03 can be evaluated independently of historical sales after snapshot qualification. D02/SM01 require their original New Cafe context. BA01 remains gated and the 139 historical outcomes remain unverified. No new live generations or reviewer results in this batch.
+## Business AI Free Plan Lifecycle Qualification
 
-### Discover retirement and Insights consolidation
+Local mocked Worker replay measured issue, generate, settle, original status and cache at 17, 23, 18, 15 and 17 external calls for Moka December, and 26, 32, 27, 15 and 26 at maximum supported capacity. Each invocation used five internal binding calls. The three-request success path used 58 and 85 external calls and 1,161 and 3,810 document responses, respectively. Previous issue plus generate used 108 and 144 external calls. Exactly one mocked provider call and one committed success were observed per completed lifecycle. Maximum expired recovery plus issue used 39 external calls. Cache and status used zero provider calls. Maximum fault replay measured 27 calls for contention without retry, 31 for provider rejection or interruption, 32 for lost handoff acknowledgement and 26 for lost settlement acknowledgement. Original status recovered the committed result in 15 calls.
 
-Discover retirement and the three Insights sections are implemented and locally qualified. The focused widget suite passed 17/17 and scoped Dart analysis reported zero issues. Backend and Worker 74 were unchanged. The historical D01 observation was an invalid response with quota displayed at 20/20. Provider attempt and rejection cause were not verified. The original screenshot was not available for inspection in this workspace. Updated Android physical acceptance is pending.
+Source changes are in `functions/src/ai-quota.js`, `functions/src/secure-groq-handler.js`, `functions/https/ai-http.mjs`, `functions/https/sales-http.mjs` and `lib/services/business_insights_service.dart`. Tests changed in `functions/test/shared-application.test.mjs` and `test/ai_insights_scoped_test.dart`. Passed 114 targeted backend and 75 Flutter tests and clean scoped Dart analysis. Worker 82 and Build 57 were preserved. No production request, ticket reconciliation, Groq usage, deployment, APK build or Git write occurred. Backup and local replay drivers are under `VELORA-Bounded-Lifecycle-301633533859441698f42674ad1fc42a` in Windows temp.
 
-### Smart Menu baseline HTTP failure
+### Coordinated release
 
-Worker 74 recorded two Smart Menu provider HTTP failures on 27 December 2026 at 00:22:50.704 and 00:27:44.609 MYT. Their Worker invocations returned 503 with outcome ok. Recovery was observed for both lifecycle references. No success-commit or validation-rejection event appeared in the retained window. The Owner reported the previous request ended, with no ingredients displayed.
+Build 58 is locally qualified at `C:/Users/23000/Downloads/Velora 1.0 - Build 58.apk`, 78,298,321 bytes, SHA-256 `5A65B1E02EBA1292AD3812C125AA1609AD896CB6881AB5C5B9FE58BF0299853C`. Gradle release produced `com.example.velora` version `1.0.0` with `arm64-v8a`, `armeabi-v7a` and `x86_64`. APK v2 verification passed and the signing certificate matches Build 57. The four original production Dart defines matched the retained artifact SHA-256 `B68EFB502B689CAA9B62AAE8BE454EBC8A3D6A881A388308EBB2710AE245C2DE` and target `velora-73222`. `pubspec.yaml` remains `1.0.0+45`. Build 57 and its backup both matched SHA-256 `D1CEB829514355146E077AF050952E13B9EF15D80969377ECCCAB3A132F2890F`.
 
-### Groq request compatibility diagnosis
+Worker 85 version `123f534b-2d39-4a69-8116-03449cab412f` reached 100 percent under deployment `24e0af86-58b6-40ef-9861-35bb68297afe`. The 18 bindings and runtime settings matched Worker 82. Dry-run and uploaded bundles matched SHA-256 `8071E13A9516EFC2B2AB8A9D4F9C7DC455DC3233C724A348EC9CCA2507AA0CE4`. Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` was verified at 100 percent under deployment `ed2b821a-139e-4f67-b346-06fd3b937bfa` before promotion and remains the rollback version. Release evidence, Build 57 and the six scoped documentation backups are in Windows temp `VELORA-Bounded-AI-Release-20261229-231306`.
 
-Owner-provided Groq Console evidence identifies HTTP 400 invalid_request_error at 00:22:50 and 00:27:44 MYT on 27 December 2026, with zero tokens and provider latency 17 and 9 ms. Worker 74 returned 503 for both. No successful quota commitment or recovered ingredients were observed. Exact rejected parameter remains unknown. Diagnostic changes passed 9/9 targeted mocked tests and remain local.
+The refreshed verified-email Owner session passed the existing production promotion status and quota checks for Moka Cafe at membership generation 0. Original-ticket status returned `unavailable` with no result. Quota reported 20 successes remaining, issuance available and a workspace lock present. One scoped Firestore batch read three documents and confirmed that the original ticket and receipt are still admitted, the matching lock is expired, neither a staged nor a committed result is present, and the successful window count is zero. Worker-internal billed reads were unavailable. No new ticket was issued. Live advice and Smart Cache qualification remain pending. The latest Owner-provided Groq dashboard observation showed zero December 29 requests under Default Project, VELORA Production Groq and `openai/gpt-oss-20b`, with Show Errors Only disabled. Both recorded attempts fall on December 29 at 13:24:42 and 13:44:37 UTC, and both retained Worker traces show pre-dispatch failure. The Owner confirmed refreshing after both attempts and seeing no reporting-delay warning. This is Owner-provided provider evidence and, together with the retained pre-dispatch traces, established the remaining one-dispatch allowance.
 
-### Controlled Groq compatibility repair
+At 15:36:02 UTC on 29 December, Worker 85 used the bounded issue action to abandon the expired ticket and receipt, clear their lock and issue one English continuation. One generate returned HTTP 409 `failed-precondition`. Same-ticket status returned `unavailable`. Five exact document lookups and one masked receipt read confirmed the old ticket and receipt were abandoned, the replacement ticket and receipt were completed with `invalid-output`, no staged or committed advice existed, the lock cleared and the successful window count remained zero. The 20/20 preflight quota incurred zero successful charges. The Worker path records `invalid-output` after reading and rejecting the successful Groq response envelope or advice payload. This establishes one dispatch in Worker evidence. The exact failing validation rule and provider-side audit for this dispatch were unavailable. No settlement, Smart Cache probe or generation retry ran.
 
-The controlled Smart Menu request passed after the sole serialized change of omitting response_format. Backend qualification passed 42/42. Business AI V2 uses the same request adjustment and passed mocked qualification. Neither corrected feature has been verified through the live app. Worker 74 remains deployed.
+Worker 82 version `730df096-a4c9-4ef9-b6db-f165c2a2da37` was restored at 100 percent under deployment `8e17b458-6a62-4955-8e89-891f439a2f16`. The rollback readback, protected ticket and verified six-file backup are in `VELORA-Bounded-AI-Release-20261229-231306/live-qualification` in Windows temp. Build 57 and Build 58 hashes matched. Build 58 remains physically unaccepted. Neither smartphone nor tablet can reuse advice from this run because no result was published. Further fresh generation requires separate approval.
 
-### Groq compatibility production release
+### Local provider-output diagnosis
 
-Worker 75 (9696384f-2344-4981-a3d8-d8282741463c) serves 100% under deployment ccc5a841-25fe-468a-acf6-db204c4bcdf9. Source checkpoint is 05fcc665f7f1f79b1729d5480a0560eecef380c3 and module SHA256 is 11C9C41AC97319B1C5A7B77177520004ADBD37E27405F9F6D2DF4CD5922AD900. Runtime parity, Firestore Rules readbacks and route preflights passed. Smart Menu and Business AI V2 omit response_format and retain strict output validation. Targeted backend qualification remains 42/42. Live application qualification remains pending within milestone 6 of the existing 12-milestone Master Plan. Release evidence: C:\Users\23000\AppData\Local\Temp\VELORA-Groq-Production-Handoff-05fcc665\evidence\Deploy-20261227-005917-611.
+The retained evidence contains the Worker 85 `invalid-output` receipt and ledger readback. It has no rejected response, finish reason or token usage. The receipt identifies rejection after the successful provider response was read, before staging and settlement. The exact rejecting rule and the earlier HTTP 503 cause remain unconfirmed. The Android observation `No recoverable recommendation available.` is consistent with the missing result and does not establish a client defect.
 
-### Worker 75 Smart Menu delivery diagnosis
+The existing `openai/gpt-oss-20b` chat completion requests low reasoning effort, suppresses returned reasoning and caps completion at 2,048 tokens. The shared Smart Menu branch uses 1,024 tokens. Reasoning contributes to model output even when it is hidden. The retained evidence does not establish truncation or token exhaustion. See [Groq reasoning and token settings](https://console.groq.com/docs/reasoning).
 
-Worker 75 serves 100% on deployment ccc5a841-25fe-468a-acf6-db204c4bcdf9. At 01:03:29 MYT the Smart Menu Worker logged successful settlement then returned HTTP 401. The precise reason inside the final account check and the current receipt recoverability remain unverified. No source repair was applied.
+The prompt requests a single JSON object with situation, outlook, strategy, reason, one to three actions and one to three distinct menu references. The validator enforces the six fields, character bounds, the ban on numerical characters in prose and trusted menu references. Canonical menu identity, recorded quantity and readiness are supplied by validated server context. Linked inventory and expiry determine usable stock and shortages. The advice payload supplies recorded quantities without revenue projections or expiry dates. The model is instructed to avoid unsupported claims and keep next-month planning qualitative. No reproducible prompt or validator incompatibility was established from the retained evidence. The public schema, prompt, model, token budget, factual validation and acceptance rules were preserved.
 
-### Smart Menu secure recovery and preparation terminology
+`functions/src/secure-groq-handler.js` now emits a fixed category for locale-bound Business AI output rejection through existing telemetry. These categories add no raw content or external requests and preserve the public error and receipt. `functions/test/secure-groq-handler.test.js` covers synthetic envelope, content, truncation, JSON, schema, numerical claim and canonical reference failures plus successful Malay settlement and cache reuse. The first six synthetic cases reproduced the missing telemetry before the change. Local qualification passed 268 handler tests, including Smart Menu, and six existing mocked native Business AI integration tests. The previous maximum of 39 external calls remains applicable because request and snapshot paths are unchanged.
 
-Worker 75 confirmed upstream HTTP 200, validated output, atomic success commitment and final HTTP 401. The precise incident account-check subreason remains unknown. Recovery and registered-menu display changes are implemented locally. Native qualification and Android acceptance remain pending.
+Worker 82 and both APKs were preserved. The previous dispatch allowance remains exhausted. A separate Worker deployment is required to make diagnostics available in production. No APK rebuild is needed for this server-only change. There were no live production operations. Physical acceptance remains pending. Verified scoped backups and test logs are in Windows temp `VELORA-Business-AI-Output-Diagnostics-20261229`.
 
-<!-- VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
+### Practical Business AI Simplification
 
-## Smart Menu recovery and Prepare native qualification
+The approved local design change shortened the English system instructions for locale-bound advice from 856 to 738 characters, a reduction of 118. The prompt now combines the situation, promotion, Owner action and qualitative planning instructions in one sentence. It replaces the blanket reference to forecasts with an explicit qualitative next-month plan and replaces the extra instruction to describe attached menu evidence with a clear division of responsibilities. Groq interprets recorded sales and usable stock, proposes actions and reasons about the outlook. VELORA attaches canonical menu identity, recorded quantity and readiness. The shorter shortage tuple labels describe the same input. The prompt retains expiry safety, shortage resolution, and guardrails against invented facts, inferred purchase pairings and guaranteed outcomes.
 
+All six provider fields, exact client response shape, text and collection limits, factual checks, output diagnostics, Groq `openai/gpt-oss-20b`, and the 2,048-token completion budget remain in force. Build 58 validates the public fields and bounds directly. Existing ticket, receipt, context digest, cache and quota handling remain intact. The handler diff is confined to the locale-bound system prompt. `functions/test/shared-application.test.mjs` now asserts the concise prompt contract. Local qualification passed 268 handler tests including Smart Menu and six mocked native Business AI tests. Existing evidence for the 39-external-call maximum remains applicable. Prompt character count does not establish token usage, latency or live reliability.
 
-STATUS:
-- Smart Menu secure result recovery is implemented and
-  locally qualified.
-- Registered-menu Prepare terminology is implemented
-  and locally qualified.
-- Production recovery and Android physical acceptance
-  remain pending.
-- The existing 12-milestone Master Plan remains unchanged.
+Worker 82 remains the production baseline. The previously consumed dispatch allowance remains exhausted. Build 57 and Build 58 were preserved. The simplification requires a separately approved Worker deployment and no new APK. The earlier production rejection remains unresolved. Live generation and smartphone and tablet acceptance remain pending. Verified scoped backups and test logs are in Windows temp `VELORA-Business-AI-Simplification-20261230`.
 
-MODIFY:
-- lib/services/secure_ai_https_transport.dart retains the
-  original ticket after a post-dispatch HTTP 401.
-- Recovery uses authenticated status-only lookup without
-  resumeIssued or another generation dispatch.
-- functions/https/ai-http.mjs and
-  functions/src/secure-groq-handler.js provide fixed,
-  privacy-safe final account-check outcome categories.
+### Consolidated live qualification
 
-REPLACE:
-- Registered-menu display terminology:
-  Menu Details, No menu photo, Prepare, Prepare Menu,
-  Ready to prepare, Confirm & Prepare and ingredient
-  quantity wording, including Malay equivalents.
-- Internal identifiers and shared recipe terminology
-  remain unchanged.
+Worker 86 `5111b3f7-9809-4a7a-a9fc-bcf0fab7006a` reached 100 percent under deployment `ab4ac710-d448-4a32-bcc2-c019896ce25e` on 30 December MYT. The dry-run and uploaded bundle both matched SHA-256 `19A2DCB4276C0556CD47D34BEF2D0676DD0E6F1AD547D8AD992F20B3A8D2F224`. All 18 bindings and runtime settings matched Worker 82. The source and APKs were preserved and qualified local tests were reused.
 
-ADD:
-- Regression coverage within existing test files.
-- No new repository files, dependencies or infrastructure.
+An initial read-only preflight request returned HTTP 400 `invalid-argument`. Separate read-only checks verified Moka Cafe Owner authority at generation 0, 20/20 available successes, issuance eligibility, no active lock, and unavailable status on the previous retained ticket. December 2026 remained the current MYT business month. One new English continuation issued. At 16:24:54 UTC on 29 December, its generate request returned HTTP 409 `failed-precondition`. Cloudflare Workers Observability recorded one `business-ai-output-rejected` event with category `schema-invalid` in that attempt window. The exact validator rule remains unknown. The category concerns Worker 86 and provides no category for the earlier Worker 85 failure.
 
-REMOVE / CANCEL:
-- No files, workflows or additional scope removed
-  or cancelled.
+Three exact Firestore lookups confirmed a completed ticket and receipt with `invalid-output`, no staged or published result, a clear lock and zero successful charges. Workspace quota stayed 20/20. The newly approved one-dispatch allowance was consumed. Original-ticket recovery returned `unavailable`. No settle, cache probe, retry, business mutation or Android generation ran. Actual advice quality and Smart Cache remain unverified. Six Worker HTTP requests were made including preflight, issuance, generation, and status. The three exact document lookups are separate from Worker-internal reads. Exact billed reads are unknown.
 
-MERGE:
-- Secure recovery and approved display terminology
-  refinements are consolidated in one release batch.
+Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` was restored at 100 percent under deployment `73bc5074-8aee-4c64-bd60-4e90700d34d8`. Build 57 and Build 58 matched their original hashes. Keep both devices out of Business AI until an authorized compatible release and a non-generating retrieval path are available. No reusable result exists for this run and tab entry on an unseeded device can generate automatically. Both physical checks and final lock remain pending. Evidence, the protected ticket and verified six-file backups are under Windows temp `VELORA-Business-AI-Consolidated-20261230`.
 
-KEEP / FULL LOCK:
-- Groq-only architecture and existing quota settlement.
-- Final account authorization and workspace isolation.
-- Existing Business AI recovery contract.
-- Inventory, Menu, Sales and SQLite recovery contracts.
-- Card sizing, typography, spacing, layouts, animations,
-  Light/Dark Mode and English/Malay behavior.
-- Previous baseline APK and production Worker 75.
+### Local structured output qualification
 
-VERIFICATION:
-- Backend regression: 453 reported passes.
-- Smart Menu transport: 109 reported passes.
-- Preparation terminology and quantity: 61 reported passes.
-- Workspace Inventory: 261 reported passes.
-- Total: 884 reported test passes.
-- Static analysis and protected integrity passed.
-- Evidence is the supplied native terminal report.
-- These are local regression results, not proof of live
-  production recovery or physical Android acceptance.
+Verified 30 December 2026. Groq lists `openai/gpt-oss-20b` for strict `json_schema` constrained decoding. Strict mode requires all declared fields and closed objects. Best-effort mode attempts schema adherence. JSON Object Mode targets JSON syntax without enforcing a field schema. The documented non-streaming, tool-free chat format is compatible with this request. Groq documents `reasoning_effort: low` and `include_reasoning: false` for this model. The existing request uses these options with a 2,048-token completion budget and does not set `reasoning_format`. [Structured Outputs](https://console.groq.com/docs/structured-outputs), [GPT-OSS 20B](https://console.groq.com/docs/model/openai/gpt-oss-20b), [Reasoning](https://console.groq.com/docs/reasoning), [Chat Completions API](https://console.groq.com/docs/api-reference).
 
-RISKS:
-- The precise original final account-check failure
-  remains unknown.
-- Recovery of the incident ticket discarded by the old
-  client remains unverified.
-- Smartphone and tablet text fit and physical behavior
-  remain pending acceptance.
+Previously locale-bound Business AI omitted `response_format` and relied on the prompt plus backend validation. The local candidate adds `response_format: {type: json_schema, json_schema: {name: business_advice, strict: true, schema: ...}}` to that single existing request. The closed object requires string fields `situation`, `outlook`, `strategy`, and `reason` and string arrays `actions` and `references`. The provider schema uses documented structural keywords only. The 738-character prompt and backend validator still enforce nonempty text, 220-character prose fields, one to three actions of up to 160 characters, one to three distinct valid menu references, and existing numerical and control-character restrictions. Length and item-count keywords were left in VELORA because the reviewed Groq subset did not establish their support. Workspace-specific evidence and canonical menu identity, quantities and readiness remain server-derived. Envelope, truncation, content checks and fixed rejection diagnostics remain in place.
 
-RELEASE CONTROL:
-- GitHub synchronization is authorized for this batch.
-- Production activation and APK build require separate
-  approval.
-- No Firebase mutation or live AI generation authorized.
+Changed `functions/src/secure-groq-handler.js`, `functions/test/secure-groq-handler.test.js`, and `functions/test/shared-application.test.mjs`. The serialized Groq request grew by 468 UTF-8 bytes for identical input. Local qualification passed 270 handler tests, including Smart Menu, and six mocked native Business AI integration tests. The fixtures exercised English and Malay advice, invalid types and output bounds, settlement, status recovery, and cache reuse. Smart Menu and legacy request parameters, the public client contract, quota, and the bounded lifecycle remain unchanged. Reused the qualified 39-external-call maximum because the request path and Firestore snapshots did not change. No additional dependency was introduced.
 
+This batch made no authenticated provider call, Firebase request, or production deployment. Worker 82 remains the retained baseline. Build 57 and Build 58 hashes matched. Build 58 requires no rebuild for this backend change. The previous dispatch allowance is exhausted. Actual provider acceptance, live advice, and physical acceptance remain pending. The exact Worker 86 rejection rule remains unknown. Verified scoped backups and local test logs are in Windows temp `VELORA-Business-AI-Structured-Output-20261230`.
 
-Verified progress:
-Native qualification completed with 884 reported test passes.
-The previous implementation-only checkpoint is superseded
-for local qualification status, not production acceptance.
-Worker deployment, APK build and physical acceptance
-remain pending.
+### Structured output live qualification
 
-ROLLBACK:
-- Implementation backup: C:\Users\23000\AppData\Local\Temp\VELORA-SmartMenu-Recovery-20261227-011201-215
-- Release preparation backup: C:\Users\23000\AppData\Local\Temp\VELORA-Consolidated-Release-20261227-012610-940
-- Restore only the relevant verified scope.
-- Never force-push or rewrite published history.
+Worker 87 `380175d7-2f61-4781-9435-3b87ad3ffad3` reached 100 percent under deployment `d13c080a-4b10-45af-88a0-f71e33f834e1` on 30 December MYT. The dry-run and uploaded bundles matched SHA-256 `4AA5238CC4E7ADFFCBE2439F943F6D65826B33C63A74261E134958506B6745D2`. All 18 bindings and runtime settings matched Worker 82. Application and runtime source were preserved and local qualification was reused.
 
-Local REAL Worker candidate qualification passed at `27a5c0806ffd3730c0d966615dd6e67025554d50`. Worker 75 remains at 100% on deployment `ccc5a841-25fe-468a-acf6-db204c4bcdf9`. The 884 previously reported regression passes were retained. Live recovery and Android physical acceptance remain pending.
+The expired Owner session was refreshed through the existing local helper. A read-only request timed out. The bounded retry confirmed the Moka Cafe Owner at membership generation 0, December 2026, 20/20 available successes, issuance eligibility, no active lock, and unavailable status on the previous ticket. No reusable result was available. The authoritative live checks are in `owner-preflight.json`. The reused wrapper emitted prior correlation IDs in `preflight.json`, which are excluded from this evidence.
 
-Worker 76 (`fc64541e-df75-4f79-8a73-df96301fe357`) serves 100% on deployment `7527f43a-a85e-4b8b-b636-7e08fb3ab771`. Remote module and all 18 runtime bindings were verified. Android 1.0.0+45 remains pending technical artifact qualification. Smartphone and tablet physical acceptance is deferred. Live Smart Menu recovery remains unverified. The corrected APK passed technical qualification in a fresh isolated build directory. Windows Restart Manager identified java.exe PID 27544 holding the original classes.dex with sharing violation 0x80070020. The original directory and process were left intact.
+One English ticket issued. At 16:52:50 UTC on 29 December, Worker 87 attempted one generate. Cloudflare telemetry correlated one dispatch, Groq HTTP 200 and `business-ai-output-rejected` with category `schema-invalid`. Groq accepted the qualified strict request. VELORA returned HTTP 409 `failed-precondition` before staging, and the individual rejecting rule remains unknown. Three exact Firestore lookups confirmed a completed ticket and receipt with `invalid-output`, no staged or published advice, cleared lock and zero successful charges. Quota stayed 20/20. The newly approved dispatch allowance was consumed. Same-ticket recovery returned `unavailable`. No settlement, Smart Cache probe, retry or business data mutation occurred. Six Worker requests were attempted, with five HTTP responses and one client timeout. The three document lookups are separate from Worker-internal activity, and exact billed Firestore reads are unknown.
 
-AI Stage 1 local results were 18 existing backend tests, one new authored SM01 fixture and 18 targeted Flutter tests, all passing. Scoped analysis reported zero issues. No production behavior was changed. Live Smart Menu quality, live recovery and physical acceptance remain open.
+Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` was restored at 100 percent under deployment `77705036-9158-4790-b6e9-cbacfaf5caea`. Build 57 and Build 58 were preserved. Advice quality and device-local reuse could not be tested. Keep Business AI closed on unseeded smartphones and tablets until a compatible release provides a verified non-generating retrieval path. Both physical checks and final functionality lock remain pending. Evidence, the protected ticket and six verified documentation backups are in Windows temp `VELORA-Business-AI-Structured-Live-20261230`.
 
-Owner draft selection and deterministic batch stock guidance are implemented locally. Temporary Prepare overrides and fresh SM01 remain pending.
+### Permanent FYP Completion Standard (2026-12-30)
 
-Local Flexible Prepare implementation includes selection, readiness, estimated cost, transport and receipt recovery. Worker deployment and physical acceptance remain pending.
+VELORA prioritizes approved FYP requirements, functional reliability,
+essential security, data integrity, usable AI, clean responsive UI,
+demonstration readiness and maintainability. Accepted functionality
+is locked. Further optimization requires a confirmed defect affecting
+functionality, security, data integrity or FYP demonstration.
+Avoid enterprise overengineering, repeated audits and feature expansion.
+Existing essential safeguards remain mandatory.
 
-Stage 2 passed 38 targeted backend and 49 Flutter checks with zero issues in two analyzed Dart files. No production defect was established. Live advisory quality remains unverified.
+### Practical Business AI validation qualification (2026-12-30)
 
-Stage 3 photo and expiry checks passed 8/8, with zero issues in three analyzed files. No deterministic accuracy defect was established. Fresh SM01 and BA01 quality, latency and human scores remain pending.
+Worker 87 accepted the strict Groq JSON Schema request but VELORA
+rejected its response as schema-invalid. The historical rejecting
+rule remains unknown. Worker 82 remains the retained production baseline.
 
-Stage 4 passed 95 quota tests, six targeted backend reliability tests, 13 Smart Menu transport tests and three preview-cache tests. Scoped Dart analysis found zero issues. No compatible production defect required a source change.
+The inspected validator rejected tabs and line breaks even in otherwise
+usable advisory prose. The revised Business AI validator normalizes
+these whitespace characters and trims surrounding whitespace before
+applying the existing limits. Required properties are checked explicitly.
 
-Stage 5 initiated zero provider attempts. No response, settlement or latency was measured. Authenticated SM01 and BA01 preflight remains open.
+The six-field strict schema, public 220/160 character limits, one-to-three
+action and reference bounds, numeric restrictions, remaining control
+character restrictions and canonical reference validation are preserved.
 
-Fresh live AI evaluation and comparative optimization are deferred. Preserve the pinned SM01 and BA01 inputs, authored ground truth, frozen configuration and approved protocol.
+Targeted mocked handler and native integration tests passed.
+This is local qualification, not proof of historical root-cause repair.
+No live provider dispatch, deployment, Firebase operation or APK rebuild
+occurred. Build 58 physical acceptance remains pending.
 
-Stage 5 live AI and comparative optimization are deferred. Unified Dataset Import/Export is proposed only. No workbook, parser, export endpoint, custom category schema or production mutation was added.
+The provider request path, bounded lifecycle, quota, Smart Cache,
+original-ticket recovery and unrelated functionality are unchanged.
+The previous live dispatch allowance remains exhausted.
 
-The unified CSV entry and Import History label are implemented locally. XLSX, Download Dataset, workspace categories, imported menu photo persistence and Moka Cafe data are pending. No production changes were made.
+Scoped source:
+- functions/src/secure-groq-handler.js
+- functions/test/secure-groq-handler.test.js
 
-The CSV checkpoint is synchronized. Automatic catalog menu photo import is implemented locally. XLSX, ZIP export, durable reconciliation, custom categories and the Moka workbook remain pending.
+Remaining work: targeted rule-level diagnostic qualification if needed,
+separately approved live qualification, physical acceptance,
+functionality lock, final UI/UX, final APK and FYP handover.
 
-The menu-photo checkpoint retains 6 backend and 13 Flutter passes, plus 59 earlier CSV passes. The isolated XLSX probe passed basic round trip and malformed byte rejection and demonstrated that formula cells require an explicit rejection gate.
 
-The ingredient-photo backend checks passed 7/7 including receipt recovery and Staff denial. The isolated structural preflight passed one partial workbook and rejected 12 invalid fixtures. Android release and full semantic workbook qualification remain pending.
+### Permanent Balanced Security Standard
 
-Preserve prior 7/7 backend, 13/13 Flutter and 59/59 CSV results. Isolated Dart accepted one partial structural fixture, rejected 12 structural negatives, and passed the four-sheet and bilingual semantic smoke tests.
+VELORA adopts practical FYP-level security. Preserve essential
+authentication, authorization, workspace isolation, transaction
+integrity, quota and recovery. Avoid unnecessary security layers,
+redundant checks and restrictive validation that obstructs legitimate
+access or normal processing. Simplification requires evidence and
+must preserve essential safeguards.
 
-Photo imports are synchronized. The hardened isolated decoder passed a four-sheet round trip and formula denial. Production dependency manifests remain unchanged. No workspace cleanup ran.
+### Business AI rule-level diagnostic qualification
 
-The durable identity Worker and Dart plan adapter are implemented locally. Changed records return dataset-review-required without mutation. No legacy record migration, workbook release or historical batching occurred.
+The existing Business AI validator retains whitespace normalization,
+strict JSON Schema, public text and collection bounds, numeric
+restrictions and canonical menu-reference validation.
 
-The isolated restricted-part allowlist passed the four-sheet gated decoder and unsupported-part rejection checks. No production dependency, import UI, or durable identity code changed in this batch.
+Generic schema rejection is refined into fixed internal categories:
+schema-fields, schema-text-type, schema-text-empty, schema-text-length,
+schema-text-numeric, schema-text-control, schema-actions and
+schema-references. Existing menu-reference-invalid is preserved.
 
-Historical batch planning and same-reservation compatibility are locally covered. One-confirmation mixed-workbook execution and its parent recovery record are pending.
+No raw provider response, private advice or credentials are added
+to telemetry. Public client errors and validation semantics remain
+unchanged. No additional network or database calls are introduced.
 
-AI completion is current priority. Mixed-workbook admission remains unresolved and all local dataset work is preserved. Live AI quality and latency remain unmeasured.
+Targeted handler and mocked native Business AI regressions passed.
+Worker 87 historical rejection remains unknown. Worker 82 remains
+the retained production baseline. Live qualification is pending.
+One approved fresh dispatch remains unused by this local batch.
 
-SM01 and BA01 are blocked. No authorized Android device was visible. BA01 additionally lacks authoritative historical sales receipt coverage.
+Build 58 is preserved. No APK rebuild, ADB, production deployment,
+live Firebase operation or Git push occurred.
 
-SM01 and BA01 remain blocked until the Owner supplies authenticated manual preflight evidence. No dispatch occurred.
 
-Consolidated live evaluation is blocked at SM01 authenticated preflight. The retained file hash matches. The installed copy and runtime preflight remain unverified. BA01 still has 139 recorded historical outcomes awaiting authenticated reconciliation.
+### 30 December 2026 MYT | Worker 88 Business AI activation and rollback
 
-<!-- END VELORA-SMART-MENU-RECOVERY-NATIVE-QUALIFICATION-20261227 -->
+Repository `main` matched `71050641fa5c1b1c3737aab0e986a70a544067c0`. Cloudflare's version-specific module bytes matched the retained REAL bundle SHA-256 `C90F59F37DB77A77E1731CD3247BD0EBDBA97C3B5D599A918700A8EDF43C8F42`. The bundle source map and packaged handler matched the qualified local handler. Reused 44/44 local passes, 18 matching version binding names and types, and matching runtime metadata. Worker 88 `e66d9661-3f97-4ed6-82f7-aed5abe9ab7c` was verified at 100% under deployment `80da0ee1-7b1b-4766-945f-3f9b284e2975`. An initial PowerShell wrapper stopped on a Wrangler warning while the CLI completed its operations. The continuation verified Worker 82 at 100% before reactivating Worker 88. No issue or generation ran during that initial wrapper invocation.
 
-<!-- VELORA-SM01-CANDIDATE-BINDING -->
-## SM01 Candidate Evaluation Workspace Binding
+The authenticated Moka Cafe preflight verified generation-zero Owner authority, English December context, 290 sales rows with complete coverage, issuance eligibility, 20 reported successes available, no lock and unavailable status on the retained prior ticket. The qualified issue operation accepted the trusted context. Firestore headroom relied on the dated retained usage evidence. At 01:42:51 MYT, the single generate request returned HTTP 409 `failed-precondition` (Ray `a71a9a87da493e1e-SIN`). Correlated Worker telemetry recorded one Groq dispatch, provider HTTP 200 and `business-ai-output-rejected` with category `schema-actions`. The actions array failed its one-to-three-item check. Telemetry does not distinguish a wrong type from an out-of-range length. Same-ticket status returned `unavailable`. Settlement and cache reuse were not reached.
 
-- APPROVED: VELORA Evaluation is the candidate SM01 evaluation workspace.
-- This supersedes the requirement to recover original import-to-workspace linkage when that linkage is unavailable.
-- The original pinned New Cafe dataset and evaluation evidence remain unchanged.
-- Candidate binding is conditional on verified canonical workspace identity, active Owner authority, membership consistency, and comparison of current inventory and registered menus against the pinned dataset.
-- Record all material dataset differences. Do not silently substitute evaluation inputs.
-- Current usable stock, expiry, APK provenance, success allowance, provider-attempt headroom, pending-ticket state, cache and telemetry gates remain mandatory.
-- SM01 remains BLOCKED until authenticated verification passes.
-- Live dispatch requires separate explicit approval.
-- BA01 historical receipt coverage remains separately gated.
-- AI Feature Finalization remains current. Dataset Import & Export and Full Image Catalog Replacement remain on hold.
-- Preserve the 12-milestone Master Plan.
-- Pure PowerShell for audits and documentation; Codex Light for coding; Gradle for APK builds; manual physical testing; NO ADB.
+Rollback verified Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` at 100% under deployment `62447b3a-901f-460b-9bdc-961ecf3b5911`. Three masked Firestore GETs verified the completed ticket and receipt, `invalid-output`, no staged or published advice, zero recorded workspace-window successes and no lock. The post-rollback endpoint on Worker 82 reported 19 remaining and issuance available. The 20-to-19 cross-version display difference is unexplained and does not establish a successful charge for the rejected ticket. Seven authenticated application requests and three direct document GETs were made. Worker-internal billed read and write totals are unknown. The existing ticket and receipt lifecycle was the only application write path exercised. No business data was edited. The attempt marker and original ticket were retained locally, and the dispatch allowance is consumed.
 
-SM01 authority, dataset and backend allowance passed administrative readback. Overall preflight remains blocked on V45 Android session evidence and telemetry correlation. BA01 remains blocked because the exact Existing Cafe name returned no workspace. Its last reported state is 27 observed commitments and 139 unresolved, with monthly receipt coverage still unverified.
+Build 57 and Build 58 matched their recorded APK hashes. Smartphone and tablet Business AI acceptance remains pending. Build 58 has no committed result from this run to retrieve without fresh generation. Keep it out of physical Business AI acceptance until a non-generating path is established. Evidence and SHA-256-verified backups of the six edited documents are in Windows temp `VELORA-FYP-Business-AI-Release-20261230-012011-021`. Restore only those six files from `activation-docs-before` if documentation rollback is needed.
 
-Smart Menu recovery remains blocked on exact Android-to-ticket correlation. The 22:17 MYT readback still showed five retained completed Chicken Toast tickets and zero resumable issues. Conditional approval is recorded. No recovery was performed and no defect was confirmed.
 
-Final recovery blocker review found no available pre-tap correlation for the local V45 ticket. The revised approval permits one recovery tap only after the idle-window, fresh backend, telemetry and Android continuity conditions pass.
+### 30 December 2026 MYT | Business AI actions repair locally qualified
 
-The backend checks passed at 22:27 MYT. The Owner later withdrew the Android continuity confirmation because the original draft was closed. Recovery execution was stopped. No tap or recovery outcome was verified. The next manual check is whether the same running Owner session still shows Recover Ingredients when Add Menu is reopened.
+Worker 88 telemetry confirmed `schema-actions` after Groq HTTP 200. The exact rejected variation remains unknown. The previous validator required an array with one to three entries before normalizing individual strings. The revised validator accepts a single string or a list, skips blank strings, normalizes harmless whitespace and keeps the first three validated actions. The existing limit of 160 characters per action, text checks, exact advice fields and canonical menu references still apply. The strict Groq schema and Build 58 delivery contract are preserved. No actions or facts are fabricated. Existing authorization, freshness, settlement, cache, quota and receipt recovery paths are preserved.
 
-Business AI Live Evaluation is BLOCKED on historical coverage. The original reservation linked to 27 verified receipts and 139 unknown: November 17 committed and 49 unknown, December 10 committed and 90 unknown. Egg Salad Toast requires eight eggs for four servings and has five usable, a shortage of three. The workspace had 20/20 successes remaining, 19/20 provider-attempt headroom, no workspace lock and no retained nonterminal Owner ticket.
+The targeted handler run passed 30/30 and the mocked native Worker integration run passed 6/6. Synthetic single-string and surplus-action results staged and settled through the existing lifecycle and returned the same result via original-ticket status. Each fixture recorded one mock dispatch and one successful charge. Invalid action shapes, blank-only advice, oversized text, numeric claims, unknown references and stale context remained rejected. No live provider or Firebase operations occurred. Build 57 and Build 58 and 516 protected source path states matched their before values.
 
-Independent offline AI evidence is consolidated. Fresh SM01 and BA01 results, culinary and language quality, Business AI advice quality, live application and transport latency, and matched comparative effects remain unmeasured. Smart Menu recovery and BA01 historical status are temporarily deferred. The BA01 readback remains 27 verified commitments and 139 missing receipts. Final AI Qualification remains open.
+Stability-First keeps Smart Menu completed and locked and cancels dedicated cleanup. The cross-version quota display discrepancy is deferred. Worker 82 remains the retained production baseline. No deployment, APK rebuild or device acceptance occurred. For the next approved batch, qualify the isolated release against the intended `real` bindings and prove the uploaded module matches the release, verify Worker 82 rollback availability, and confirm live Moka Cafe Owner authority, context, quota, Firestore headroom, lock and reusable-result state. If no reusable result exists, use a new explicitly approved one-dispatch and one-charge allowance. Verify useful settled advice, same-ticket recovery and cache reuse without redispatch. Confirm rollback traffic if live qualification fails. Start manual Build 58 acceptance only once non-generating retrieval is established.
 
-Milestone 8 is resumed. Mixed-workbook admission and recovery are blocked on approval of the read-only preflight API contract and parent-plan journal format. CSV and its history remain available. Durable identity and historical batching remain pending local source. Worker 76 and the retained V45 APK have no new dataset release. BA01 evidence remains 27 verified of 166 and 139 unknown.
+The eight scoped pre-edit copies, protected hashes, APK hashes and targeted test logs are in Windows temp `VELORA-Business-AI-Actions-Repair-20261230-014822-395`. Restore these scoped copies only if local rollback is needed.
 
-Unified Dataset Admission & Dependency Validation is implemented and locally qualified through the headless coordinator and Worker fixtures. XLSX UI, deployed Worker behavior, Worker CPU limits and physical Android SQLite acceptance remain pending. Live AI remains temporarily deferred. Worker 76 and retained V45 APK were preserved. BA01 remains 27 verified and 139 unknown.
 
-Unified Dataset Capacity Qualification measured synthetic fixtures only. At least 210 combined rows and 120 canonical references are required for the compact 90-sale target shape and identical catalog re-import. That shape fits the request envelope. Denser shapes can exceed 64 KiB even at the same row count. Capacity changes are pending approval. Worker 76 and retained V45 APK were not changed.
+### 30 December 2026 MYT | Business AI final live verification
 
-New Moka Cafe Dataset Preparation is complete and locally validated. The synthetic workbook, reference date, verified hash and mapping gaps are recorded. It fits the provisional worksheet and archive safety bounds. Mixed production import is blocked by both row and wire capacity. Worker 76, V45 APK and production records were preserved.
+Worker 89 `35f0b02a-8a83-4a9b-ab93-332387544196` was uploaded once and activated at 100% under deployment `5713d5fd-ed66-4fd5-bacd-0e070b572ff1`. Its stored module matched the qualified REAL bundle SHA-256 `3E2E42E2CC12B1CAB37E3877A827EC926175317EE3AF6E7D4EE03A176BC3E9EA`. The isolated package changed only the qualified handler among 57 release files. The 18 binding names and types and runtime metadata matched Worker 82. Reused 36/36 local tests. Build 57 and Build 58 matched their recorded hashes. No application source was edited.
 
-Bounded Admission & Transport Refinement is locally qualified against the original 565-row and revised 485-row Moka graphs. In-memory refined preflight median/p95 was 5.386/8.756 ms for new catalog and 6.444/9.729 ms with catalog reuse. The latter projected 12 read RPCs, with 18 for the observed full child revalidation path. Worker 76, V45 APK and production data remain unchanged.
+The refreshed Moka Cafe Owner session passed the December English preflight with 290 sales rows and complete coverage, no lock and no recoverable result on the retained prior ticket. Issue passed the canonical sales and linked-stock checks. Current Firestore Monitoring for the Pacific quota day showed 32,367 document reads, 138 writes and 435 deletes, subject to reporting lag. These metrics are usage observations rather than exact billing counts.
 
-Unified Dataset Execution & Recovery is locally qualified. The rationalized workbook was independently reopened and checked with the isolated Excel Plus decoder and existing Dart validators. The full 361-row graph executed and reconciled in the local Worker REST fixture. Runtime deployment and physical Android SQLite recovery remain unverified. Worker 76 and the retained V45 APK remain preserved.
+At 01:56 MYT, one Groq dispatch returned HTTP 200 and the repaired validator staged the result. The same ticket settled and delivered one committed English recommendation with three actions. Original-ticket status returned an identical result. The same-context Smart Cache check returned `cache-match` without a new ticket. The Worker 89 quota moved from 19 to 18 and the authoritative success window moved from one to two within the same window. The receipt completed as `success` and the lock cleared. Correlated Worker telemetry showed one provider dispatch and no additional dispatch during verification. Nine authenticated Worker requests and three masked Firestore document GETs were made, plus three Monitoring queries. Internal Firestore billed operation counts are unavailable. No business data or quota was manually edited.
 
-Production XLSX Integration is implemented in local source. The Moka workbook normalized exactly to the retained reference. The isolated Worker fixture committed 361 children and reconciled 361 original receipts. The client restart fixture resolved the same receipt set without resubmitting after a lost acknowledgement. Worker 76 and the retained V45 APK remain preserved. Deployed resource checks, physical Android picker and SQLite acceptance, and a production import remain pending.
+The content gate failed after delivery. All three canonical recommendations were marked unready. The prose prioritized restocking but still proposed launching a drink-and-pastry combo without explicitly conditioning launch on confirmed usable stock. It did not name a specific unready item in the combo, so the finding is a missing readiness condition rather than a confirmed instruction to sell a named unavailable item. Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` was restored and verified at 100% under deployment `8f504e3e-27c5-4fee-8993-f37766f62d6c`. The committed advice, receipt and charge were preserved. This allowance is consumed. No new ticket, candidate or provider request followed the result review.
 
-Production XLSX Export is blocked by the read and round-trip contracts. Current source contains no Download Dataset action or workbook save implementation. Existing reads cannot supply complete ledger history with original identities and reversals for all workspaces. No application, backend, dependency or release changes were made. Worker 76 and the retained V45 APK remain preserved.
+Smart Menu is completed and locked. Groq remains the sole provider. Stability-First keeps dedicated cleanup cancelled and the cross-version quota display discrepancy deferred. Physical Build 58 acceptance remains pending. The terminal qualification did not seed either device's cache or ticket journal. Do not open Business AI for this acceptance run on either device until compatible service and a non-generating retrieval path have been verified. Evidence and the six SHA-256-verified documentation backups are in Windows temp `VELORA-Business-AI-Final-Production-20261230`.
 
-Production XLSX Export and Round-Trip Integrity is implemented in local source. Owner export uses a consistent paginated snapshot, a versioned workbook and Android document save. Same-workspace V2 verification preserves stock, archive state and ledger history. Explicit reporting-only rows cover unavailable legacy provenance. Live Worker and physical Android acceptance remain pending.
-<!-- END VELORA-SM01-CANDIDATE-BINDING -->
 
+### Business AI final acceptance reassessment
 
-### Unified Dataset Interface Refinement - 2026-12-28
+The Owner removed only the requirement that every promotion explicitly state a stock-readiness condition. The omission alone did not establish that the advice would sell unavailable stock. Factual accuracy, inventory integrity and all other existing acceptance requirements still apply.
 
-Unified Dataset interface refinement is partially implemented and locally qualified for the scoped menu terminology and default-view changes. Standalone pending-operation removal remains open. Worker 76 and retained V45 APK remain unchanged.
+Reused the Worker 89 committed English advice and production lifecycle evidence. The generic combo suggestion did not identify an unavailable or expired item to sell. The existing result still failed factual accuracy because it said customer flow was steady. The qualified provider payload supplies daily recorded quantities sold and canonical menu data. It does not include customer or visit counts. Recorded unit sales do not establish customer traffic. The advice also named specific pastry purchases while the shortage tuples supplied only unit, required and usable amounts, with no ingredient identities to substantiate those purchases. No source or provider output was modified.
 
+A read-only Cloudflare check confirmed Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` at 100% under deployment `8f504e3e-27c5-4fee-8993-f37766f62d6c`. Worker 89 was not reactivated and no new rollback was necessary. The earlier same-ticket recovery, cache match and one-charge results remain production evidence. This reassessment made zero authenticated Worker calls, zero fresh Groq dispatches, zero additional quota charges and zero Firebase operations. Build 58 smartphone and tablet acceptance remains pending. No device-local non-generating retrieval path was established. Smart Menu remains completed and locked.
 
-### Owner-approved UI/UX APK Build Standard
+The read-only deployment check and scoped document backups are in Windows temp `VELORA-Business-AI-Acceptance-Reassessment-20261230`.
 
-After every completed and locally qualified UI/UX
-refinement, build an Android release APK using the
-existing Gradle release configuration.
 
-Output:
-C:\Users\23000\Downloads\Velora 1.0.apk
+### Business AI prompt and acceptance refinement
 
-Preserve the existing package identity, internal
-versioning policy, signing configuration and
-approved build environment.
+The Worker 89 content review found that recorded quantities did not establish steady customer flow. It also treated named pastry purchases as unsupported because the shortage data did not identify those ingredients. The revised acceptance criterion separates factual claims from proposals. Measured sales and inventory facts still require supporting records. Customer counts, visits and behavior cannot be presented as observed without relevant data. Reasonable interpretations may be stated as possibilities. Proposed purchases and strategies do not require an existing shortage, and claims of an actual shortage still require recorded evidence. The removed mandatory explicit stock-readiness wording criterion remains removed. Existing stock safety still applies.
 
-Back up and verify any previous output APK before
-replacement. Verify package, version, signature
-and SHA-256 of the new APK.
+`functions/src/secure-groq-handler.js` changed only the locale-bound system prompt. Added concise instructions for factual sales descriptions, unsupported customer claims, tentative interpretation and proposed purchases. Kept the instructions to resolve shortages before selling unready menus and avoid expired stock. The provider schema, model, output normalization, canonical menu references, quota, cache, settlement and original-ticket recovery remain in place. `functions/test/shared-application.test.mjs` now verifies those prompt instructions on the existing mocked native request path. The targeted test passed 1/1, including the existing response contract and recovery assertions. Reused the earlier 36/36 local results and Worker 89 live lifecycle evidence. No fresh Groq dispatch, quota charge, Firebase operation, deployment, APK rebuild or Git write occurred. Both APK hashes matched their pre-edit values. Worker 82 remains the retained baseline and the existing committed result and receipt were preserved.
 
-Use manual installation and physical acceptance.
-Do not use ADB or USB debugging.
+Production qualification and Build 58 physical acceptance remain pending. Any rollout and fresh generation require separate approval. The eight SHA-256-verified pre-edit copies, APK hashes and targeted test log are in Windows temp `VELORA-Business-AI-Prompt-Refinement-20261230`. Restore only the scoped files from that backup if local rollback is needed.
 
-Every development command must state expected
-results inside the app, outside the app and for
-development progress.
 
-Preserve all unrelated UI/UX and functionality.
-Synchronize all eight existing project documents
-within each approved development progress.
+### 30 December 2026 MYT | Business AI practical live acceptance
 
-A qualified APK is not evidence of production
-backend compatibility or physical acceptance.
-The retained V45 APK remains unchanged. No new APK has been built by this documentation update.
+Worker 90 `cdd49be4-b5c5-4a66-85c9-e1523732910e` was uploaded once and verified at 100% under deployment `b87fd2da-0db6-4539-9e4a-7e95a291096a`. The stored module matched the REAL bundle SHA-256 `25F43BAC72215B2EA0E33DCA749162006F98F7414B85C84ED554DBBD1E5A0345`. The qualified prompt was the only handler change in the isolated 57-file Worker 89 package. All 18 binding names and types and runtime metadata matched Worker 82. Reused the previous 36/36 local qualification and 1/1 mocked prompt integration pass. Build 57 and Build 58 matched the recorded hashes. No application source was edited.
 
+Authenticated preflight confirmed Moka Cafe Owner authority, December 2026 English context, 290 sales rows with complete coverage, trusted issue context, 18 available successes, no lock and the prior committed Worker 89 result. The approved fresh run used the existing issue path without a cached context digest and preserved the prior result. Current Firestore Monitoring showed 34,288 reads, 148 writes and 435 deletes for the observed Pacific quota day, with reporting lag. These counts do not establish exact billed operations.
 
-### Contextual Menu Recovery
+At 02:15:06 MYT the revised candidate made one Groq dispatch. Groq returned HTTP 200 and Worker 90 rejected its decoded output at `schema-text-numeric` (Ray `a71ac9c4ada00ac0-SIN`), returning HTTP 409 `failed-precondition`. The category means an advisory string contained a Unicode numeric character. The exact field and text are unavailable. The response did not reach settlement or practical content review. Status on the new original ticket returned `unavailable`. No new result existed for Smart Cache matching or successful retrieval. The earlier Worker 89 cache and recovery evidence remains valid for its result.
 
-MODIFY: Menu recovery visibility uses the existing
-WorkspaceMenuJournal.pending() read-only contract.
+Rollback verified Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` at 100% under deployment `541ce98f-b9a7-43cf-8366-03a9f19f5b11`. The exact failed ticket and receipt closed with `invalid-output`, no staged or published advice and no remaining lock. The same authoritative success window stayed at two, confirming zero charges for this attempt. Worker 90 reported 18 available before dispatch. An after-display reading was not taken across versions. Six authenticated Worker requests, four direct masked document GETs and three Monitoring queries were made. Internal billed Firestore totals are unknown. No manual quota or business-data changes occurred. The dispatch allowance was consumed.
 
-The recovery action is hidden after a confirmed empty
-journal read. Loading, failed or uncertain reads retain
-recovery access. Existing mutation, receipt, SQLite
-and authorization contracts are unchanged.
+The practical criteria continue to allow useful, grounded advice, reasonable interpretations and proposed promotions or purchases without mandatory stock-readiness wording or a prerequisite recorded shortage. Accurate recorded facts, stock safety, canonical references and essential validation remain required. Smart Menu stays completed and locked, Groq remains the sole provider, dedicated cleanup remains cancelled, and the cross-version quota discrepancy remains deferred. Build 58 smartphone and tablet acceptance remains pending. No non-generating device retrieval path was established for Worker 90. Evidence and the six verified documentation backups are in Windows temp `VELORA-Business-AI-Practical-Live-20261230`.
 
-The normal-state Inventory UI regression and scoped
-analysis passed. Dedicated pending, restart, journal
-failure and authority-change visibility qualification
-remain required before final qualification.
 
-Owner decision: Physical UI/UX Acceptance is deferred
-until development is complete. Do not interrupt
-development for intermediate manual acceptance.
+### 30 December 2026 MYT | Business AI numeric restriction removed locally
 
-KEEP: Existing Gradle release build requirement and
-C:\Users\23000\Downloads\Velora 1.0.apk output.
+Worker 90 received Groq HTTP 200 and returned HTTP 409 `failed-precondition` with telemetry category `schema-text-numeric`. The exact field and text remain unknown. The prior Unicode numeric-character check rejected any digit or other numeric character in advisory text, and the prompt also prohibited numbers. The blanket check and its unused diagnostic category were removed permanently from the locale-bound Business AI path. The prompt now permits proposed figures and requires recorded figures for factual claims. No new validation or fact-checking mechanism was introduced. Existing control-character, length, type, action normalisation, reference and stock safety rules remain in force.
 
-All unrelated UI/UX and functionality remain locked.
-No production deployment or GitHub push performed.
-Local implementation partial qualification. Existing APK and deployed Worker remain unchanged.
+Changed `functions/src/secure-groq-handler.js` and `functions/test/secure-groq-handler.test.js`. Replaced the numeric-rejection case with a successful lifecycle fixture covering quantities, durations, a date, a percentage and ASCII and Unicode numbered actions. Verified the same advisory strings after settlement and original-ticket recovery, with one mocked dispatch and one mocked success. The targeted handler run passed 17/17, including essential invalid-output cases. The existing mocked native request and recovery test passed 1/1. Inspection of `lib/services/business_insights_service.dart` found no independent numeric filter in the Build 58 advice response contract. Device behavior was not exercised.
 
+Worker 82 remains the retained production baseline. No deployment, fresh provider dispatch, production quota movement, Firebase operation, APK rebuild or Git staging, commit or push occurred. Build 57 and Build 58 matched their pre-edit hashes. Earlier committed advice and receipt evidence were preserved. Production qualification and physical acceptance remain pending. The eight SHA-256-verified pre-edit copies, APK hashes and targeted test logs are in Windows temp `VELORA-Business-AI-Numeric-Repair-20261230`. Restore only the affected files from that backup if local rollback is needed.
 
-### Owner-approved AI Evaluation Priority - 2026-12-28
 
-Complete Milestone 08 Unified Dataset Import and Export
-Refinement before resuming the outstanding AI evaluation.
+### 30 December 2026 MYT | Business AI numeric repair live qualification
 
-Then prioritize Milestone 06 AI Baseline Evaluation and
-Milestone 07 AI Optimization and Comparative Evaluation.
+Worker 91 `54951695-9f77-44a8-be3d-0ed985188563` was uploaded once and activated at 100% under deployment `8828454f-88e9-42a9-b8bf-b9b7843d3883`. Cloudflare's stored module matched the qualified REAL bundle SHA-256 `D119D7027B5385CBC0F17097D693BAD3A01A40E88DB214668E2113A5163EE9B3`. The isolated 57-file Worker 90 package changed only the qualified handler. The 18 binding names and types and runtime metadata matched Worker 82. Reused 18/18 targeted numeric tests, previous 36/36 actions tests and 1/1 prompt integration test. The permanent decision to allow ordinary numerical advice remains in force. No application source was edited.
 
-Offline qualification is retained. Live evaluation,
-measured AI accuracy, response time and comparative
-improvement remain outstanding until verified.
+The authenticated Moka Cafe quota request succeeded on Worker 91 and showed 18 available successes and no lock. The prior committed Worker's ticket status request for December English advice then returned HTTP 400 `invalid-argument` at 02:23:25 MYT (Ray `a71ad5f20fc08321-SIN`). The response did not identify the rejecting field or rule. The run stopped before completing current context and cache checks and before issue, generate or settle. There was no attempt marker, fresh Groq dispatch, new receipt or successful quota charge. No after-quota display was taken. The previous committed result and receipt were left intact. Prior Worker 89 settlement, cache and recovery evidence is retained.
 
-Milestone 09 Full Image Catalog Replacement remains
-on hold until the AI evaluation milestones are completed
-and the Owner approves its continuation.
+Rollback verified Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` at 100% under deployment `d332a122-418c-4bea-9e48-9c373ba07348`. Two authenticated Worker requests and three direct Cloud Monitoring queries were made. Monitoring reported 37,027 reads, 163 writes and 435 deletes for the observed Pacific quota day, subject to reporting lag. No direct Firestore document operations occurred in this run. Worker-internal billed operations are unknown. The revised validator was not exercised by live provider output and practical acceptance remains pending.
 
-Continue with Final System Qualification and Cleanup,
-Final APK and Physical Acceptance, and Final FYP Handover.
+Build 57 and Build 58 matched their recorded hashes. Smartphone and tablet acceptance remains pending because no new result or verified non-generating device retrieval path exists for this run. Smart Menu remains completed and locked, Groq remains sole provider, dedicated cleanup stays cancelled and the cross-version quota discrepancy stays deferred. Evidence and six verified document backups are in Windows temp `VELORA-Business-AI-Numeric-Live-20261230`.
 
-Intermediate physical UI/UX acceptance remains deferred.
-Controlled live AI evaluation is a separate requirement.
 
-Keep the existing Groq architecture. Do not introduce
-new features, providers or speculative optimization.
+### 30 December 2026 MYT | Worker 91 simplified live qualification
 
-After qualified UI/UX changes, use the existing Gradle
-release configuration and output Velora 1.0.apk.
+Removed only the mandatory successful historical-ticket status check when retained evidence establishes no unresolved generation. Preserved Owner, context, quota, lock and active-ticket recovery checks. The previous Worker 91 run had no issue or dispatch marker, the Worker 90 ticket and receipt were terminal with invalid output, and Worker 89 had a completed successful receipt. The rejected historical status request was not repeated. Current checks separately verified no active lock. No package reconstruction, upload, source change, module audit or test rerun occurred.
 
-FULL LOCK all unrelated UI/UX and functionality.
-Contextual recovery implementation and previous 28 Inventory UI tests are locally verified. Dedicated recovery service regression passed. Full contextual visibility qualification remains open.
+Existing Worker 91 `54951695-9f77-44a8-be3d-0ed985188563` was reactivated at 100% under deployment `0c2aeea7-567e-4cf8-9b8e-dc235f17cc4d`. The authenticated Moka Cafe preflight reported 18 available successes, no lock, English December context and complete coverage of 290 sales rows. Existing issue validation passed the trusted context. Fresh Monitoring showed 37,035 reads, 163 writes and 435 deletes for the observed Pacific quota day, subject to reporting delay. Reused 18/18 numeric tests, 36/36 actions tests and 1/1 prompt integration test.
 
+At 02:28:09 MYT, the single Groq dispatch returned HTTP 200. Worker 91 rejected the output with `schema-text-length` and returned HTTP 409 `failed-precondition` (Ray `a71adce53c1d7148-SIN`). An advisory field exceeded its existing length limit of 220 characters, or 160 characters for an action. The exact field and text are unknown. The new ticket's status returned `unavailable`. No advice was staged, settled or delivered. Smart Cache and successful same-ticket retrieval were not reached for this result. Practical content and numeric preservation could not be assessed on delivered live advice.
 
-### Contextual Menu Recovery - Transaction Accounting Qualification
+Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` was restored and verified at 100% under deployment `eb615e07-56fa-4963-8d87-1b8844193be5`. Three masked post-failure GETs verified the terminal ticket and receipt, `invalid-output`, no staged or published advice, and no lock. The same success window stayed at two. The run used one dispatch and zero successful charges. No cross-version after-quota display was taken. Five authenticated Worker calls, four masked Firestore GETs including the preflight window read, and three Monitoring queries were made. Worker-internal billed Firestore operations are unknown. The previous committed receipt and business data were preserved.
 
-Confirmed defect:
-The previous build-time recovery visibility could hide
-a newly created durable pending Menu operation.
+Both APK hashes matched. Build 58 smartphone and tablet acceptance remains pending and no new non-generating device retrieval was established. Groq remains the sole provider, Smart Menu stays completed and locked, dedicated cleanup remains cancelled, and the quota discrepancy remains deferred. Evidence and six verified documentation backups are in Windows temp `VELORA-Worker91-Simplified-Live-20261230`.
 
-REPLACE:
-Stale build-time visibility with a fresh journal read
-before opening Menu options.
 
-MODIFY:
-Reconcile existing Dataset Download and XLSX Import
-tests with actual popup interaction.
+### 30 December 2026 MYT | Comprehensive Business AI flexible response handling
 
-Confirmed fixture discrepancy:
-The expanded recovery test intentionally claims one
-pending journal record and explicitly clears it after
-simulated resolution. Each contributes one fixture
-transaction.
+Worker 91 reached Groq and failed at `schema-text-length`. Its exact rejected field remains unknown. This local batch inspected the prompt, structured response extraction, parser, validator, trusted context and references, settlement, receipt recovery, Flutter decoder, journal and cache usage, and existing scrollable rendering. Removed duplicate 220-character prose and 160-character action checks from the locale-bound provider prompt, backend validator and Flutter decoder. Removed the obsolete text-length diagnostic. Retained ordinary numerical text and factual distinctions between observed figures and proposals.
 
-ADD:
-Separate transaction assertions for fixture claim,
-reconstructed journal visibility, fixture resolution
-and remaining recovery visibility checks.
+| Boundary | Decision and reason |
+| --- | --- |
+| Prompt and structured request | REMOVE hard prose and action lengths and exact count wording. KEEP concise advice, recorded facts, stock safety and the six-property strict Groq request so structured output remains predictable. |
+| Extraction and JSON parsing | NORMALIZE outer whitespace and a single complete JSON fence for Business AI. KEEP complete single-choice output, refusal/tool-call and malformed JSON handling, secret protection, timeouts and provider budgets. No partial JSON reconstruction. |
+| Advisory fields | REMOVE exact decoded provider key counts and per-field maxima. Ignore unused keys. FALLBACK to empty optional fields and skip their sections while requiring at least one usable text or action. KEEP text type and control-character checks. |
+| Actions | NORMALIZE string or list, whitespace, blanks and duplicates. Retain complete text in the first three distinct usable actions within the existing presentation capacity. An empty list is allowed with usable prose. |
+| References | NORMALIZE a single string or list and blank, null and duplicate entries. FALLBACK to no menu rows when no references are supplied. KEEP rejection of explicit unresolved references and preserve canonical workspace facts. Show up to three verified rows. |
+| Settlement and resource protection | KEEP existing 8,192-byte canonical receipt limit and check it before staging. KEEP provider response, content and token limits, context freshness, atomic settlement, charge and active-ticket recovery. |
+| Flutter and journal | REMOVE duplicate per-field advice limits and required populated sections for locale-bound results. KEEP provider, workspace, locale, period, digest, action shape, canonical row checks, legacy result branch, HTTP size limit and existing journal keys. FALLBACK omits empty section headings in the existing scroll layout. |
 
-VERIFICATION:
-Original application transaction expectations remain
-Owner 10 and Staff 0. The complete fixture expectation
-is Owner 12 and Staff 0, accounting for exactly two
-deliberate Owner journal writes.
+Source changed in `functions/src/secure-groq-handler.js`, `lib/services/business_insights_service.dart` and `lib/screens/suggestions/business_insights_page.dart`. Existing fixtures changed in `functions/test/secure-groq-handler.test.js` and `test/ai_insights_scoped_test.dart`. The focused mocked backend run passed 38/38, including combined long and numeric advice, fenced JSON, unknown canonical references, malformed or refused output, resource limits, context freshness, foreign workspace rejection, legacy receipt recovery, cache matching and single mock charging. Seven scoped Flutter tests passed and analysis found no issues. English phone/light and Malay tablet/dark widget fixtures rendered full long prose and actions, scrolled to a complete action without layout exceptions, and reused the normalized result through the existing journal and cache flow. The tablet omitted an optional section and menu rows. Journal verification used the transactional fake. Native SQLite and physical device acceptance remain pending.
 
-Recovery visibility checks contribute zero extra
-transactions in the tested fixture scenarios.
+All 513 protected source path states and both retained APK hashes matched. The six documents and five scoped source/test files have verified pre-edit copies in Windows temp `VELORA-Business-AI-Flexible-Response-20261230`. Worker 82 remains the retained production baseline. No production Firestore reads, writes or deletes, authenticated Worker requests, Groq dispatch, deployment, APK rebuild, ADB or Git staging, commit or push occurred. Build 57 legacy handling remains in place. Build 58 cannot safely consume expanded responses under its old decoder. A separately approved coordinated Worker deployment and newly qualified APK are required. Live qualification also requires sufficient Firestore headroom and separate authorization. Physical acceptance remains pending.
 
-Scoped Flutter analysis and complete Inventory widget
-regression passed.
 
-KEEP:
-Existing Menu action handlers, Owner authorization,
-workspace isolation, SQLite journal, original receipt
-recovery and no-mutation-replay contract.
+### 30 December 2026 MYT | Build 59 and matching Worker prepared offline
 
-KEEP:
-Dataset import/export functionality and all unrelated
-UI/UX, functionality, dependencies and architecture.
+One cached Gradle `:app:assembleRelease` build completed in offline mode. The Flutter compile step ran with the qualified service and screen inputs, and the temporary `local.properties` version override was restored byte for byte. The four retained production Dart definitions were encoded for the existing build workflow. Their input artifact SHA-256 was `B68EFB502B689CAA9B62AAE8BE454EBC8A3D6A881A388308EBB2710AE245C2DE`, targeting `velora-73222`. No application source or persistent build metadata changed.
 
-LIMITATIONS:
-Journal reconstruction and simulated resolution are
-isolated fixture evidence, not physical Android restart
-or production recovery verification.
+Build 59 is `C:/Users/23000/Downloads/Velora 1.0 - Build 59.apk`, package `com.example.velora`, version `1.0.0`, code `59`, release variant, 78,298,321 bytes. APK SHA-256 is `146456FE650C0FCD0FD10603F606B064B9D0FF62DB8B7D396D4B2317D91A8200`. Export matched the Gradle output. APK v2 verification passed, using the existing release configuration and signer SHA-256 `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`, matching Builds 57 and 58. ABIs are `arm64-v8a`, `armeabi-v7a` and `x86_64`. Builds 57 and 58 retained their recorded APK hashes.
 
-Dedicated concurrent popup opening and in-flight
-authority transition remain pending qualification.
+The matching `rest-api` REAL source package is `C:/Users/23000/AppData/Local/Temp/VELORA-Build59-Offline-Release-20261230/worker-package`. Of 57 retained Worker 91 package files, 56 matched byte for byte and only `functions/src/secure-groq-handler.js` changed. Handler SHA-256 is `961A360E2C97320E3D45C757C0A9870E6F8F0AFAF4F6B3B48DFCB711BDD46FB4`. The package manifest SHA-256 is `07A84ED0179FABE16FC8A1C425641AF92AB96CDBC9C2D115561298B927BB2F18`. The offline, network-blocked Wrangler dry run produced `worker-bundle-real/worker-entry.js` at 768,014 bytes and SHA-256 `2EE610C188E2E7AA3FB83A104DB161DB569D0D44F01F1823D15564259F66FF3A`. Its source map matched the qualified handler. No Worker version was uploaded or created remotely.
 
-No backend deployment, Firebase mutation, GitHub push
-or APK build performed.
+Reused 38/38 mocked backend and 7/7 Flutter widget passes plus scoped analysis. Build 58 still applies its earlier Business AI response limits. Deploy the new Worker only as part of a coordinated Build 59 transition. Last verified production remains Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` under deployment `eb615e07-56fa-4963-8d87-1b8844193be5`. This batch made zero production Firestore reads, writes or deletes, zero authenticated Worker requests, zero live Groq requests and zero uploads or deployments. No installation, ADB or physical acceptance occurred. Production qualification requires separate approval and sufficient Firestore headroom. Build 59 manual smartphone, tablet and native SQLite acceptance remain pending. Do not open Business AI for acceptance before a non-generating retrieval path is verified.
 
-Intermediate physical UI/UX acceptance remains deferred.
+Evidence, release metadata, manifest and verified scoped backups are in Windows temp `VELORA-Build59-Offline-Release-20261230`. Smart Menu and Forecast remain locked. Dedicated cleanup stays cancelled and the cross-version quota discrepancy stays deferred.
 
-NEXT:
-Complete outstanding contextual recovery qualification,
-Final Dataset Qualification and consolidated Gradle
-release build using Velora 1.0.apk.
 
-Outstanding Milestones 06 and 07 must be completed
-before approved Milestone 09.
+### 30 December 2026 MYT | Build 59 coordinated transition checkpoint
 
-FULL LOCK all unrelated UI/UX and functionality.
+Current Cloud Monitoring for the Pacific quota day reported 38,173 document reads, 172 writes and 435 deletes at the query time of 18:58:44 UTC on 29 December. The most recent read sample was 18:37 UTC. Against the retained Spark read allowance this leaves approximately 11,827 observed reads of headroom, subject to reporting lag. The batch made three Monitoring queries, zero direct Firestore document reads, writes or deletes, and no authenticated application Worker requests. Recheck headroom before resuming if this evidence is no longer current.
 
+One Wrangler read verified Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` at 100% under deployment `eb615e07-56fa-4963-8d87-1b8844193be5`. The prepared 57-file package and preserved Builds 57, 58 and 59 matched their recorded hashes. Reused 45/45 local tests and the signed Build 59 release evidence. Uploaded exactly one inactive candidate, Worker 92 `057b9265-ce49-4413-a617-f765e130ef9d`. Two read-only Cloudflare version requests verified rollback availability, all 18 binding names and types, matching binding and runtime metadata, and the candidate's stored module SHA-256 `2EE610C188E2E7AA3FB83A104DB161DB569D0D44F01F1823D15564259F66FF3A`, identical to the qualified offline bundle.
 
-### Unified Dataset - Consolidated Local Qualification
+Stopped before activation because Build 59 installation and isolation of older Business AI clients have not been established. Worker 82 remains the active deployment. No new deployment or rollback occurred. No Owner preflight, Groq dispatch, successful-generation charge, new result, settlement, cache check or original-ticket recovery was performed. Prior production lifecycle evidence and committed receipts remain preserved. Zero APK rebuilds, installations, ADB operations or Git writes occurred. The existing signed Build 59 artifact is `C:/Users/23000/Downloads/Velora 1.0 - Build 59.apk`.
 
-KEEP:
-Previously qualified contextual recovery implementation
-and explicit transaction accounting.
+The Owner can prepare the smartphone and tablet by updating in place to the verified Build 59 and confirming that older Business AI clients are outside the rollout. Keep Business AI closed on both devices. Resume the coordinated activation and bounded backend qualification after confirming the transition and sufficient current headroom. Physical acceptance still requires verified non-generating device retrieval and Owner confirmation. Smart Menu, Discover AI and Forecast remain locked. Dedicated cleanup remains cancelled and the cross-version quota discrepancy is deferred. Evidence and verified document backups are in Windows temp `VELORA-Build59-Final-Qualification-20261230`.
 
-Owner application commits remain 10, with two deliberate
-journal fixture commits. Staff commits remain zero.
 
-VERIFICATION:
-Affected Flutter analysis, consolidated Dataset and
-recovery regression, and existing backend test suite
-passed during this qualification.
+### 30 December 2026 MYT | Worker 92 final live qualification
 
-The approved MokaCafe_Dataset.xlsx and retained V45 APK
-remain unchanged.
+The Owner confirmed Build 59 installed on the smartphone and tablet, Business AI closed on both and older clients isolated. Reused 45/45 local passes, verified Build 59 identity and signer, the 57-file package and 18 verified bindings. Fresh Monitoring reported 38,173 reads, 172 writes and 435 deletes for the Pacific quota day. The latest read sample was 18:37 UTC, about 28 minutes before the query. The inferred margin was approximately 11,827 reads, subject to reporting lag. Worker 82 was verified at 100% and available for rollback before activation.
 
-KEEP:
-Unified CSV/XLSX import, durable source identity,
-ADD/SKIP/REVIEW/KEEP reconciliation, current stock
-preservation, ledger-only historical sales, XLSX export,
-workspace isolation, SQLite recovery and original receipts.
+Worker 92 `057b9265-ce49-4413-a617-f765e130ef9d` reached 100% under deployment `430c240e-f351-4d06-8a6c-ac088f540802`. The expired Owner session was refreshed through the existing local sign-in helper. Moka Cafe preflight passed with 18 available successes, no active lock, 290 December sales rows with complete coverage, and English trusted-context issue. Historical terminal tickets were not queried. At 03:06:46 MYT the single fresh dispatch reached Groq, which returned HTTP 400. Worker 92 returned HTTP 503 `unavailable` (Ray `a71b15767f79fd41-SIN`). The provider's exact rejection reason was not present in retained telemetry. No usable response reached normalization, settlement or Build 59 live decoding.
 
-LIMITATIONS:
-Dedicated concurrent popup opening and in-flight authority
-transition behavioural coverage require confirmation.
-Passing existing tests alone does not close these gaps.
+Same-ticket status returned `unavailable`. Three masked post-failure GETs confirmed a completed ticket and receipt, `provider-rejected`, no staged or published advice and a cleared lock. The same authoritative success window stayed at two, confirming zero successful charges. No cross-version after-display read occurred. Earlier committed results and Worker 89 Smart Cache and recovery evidence were preserved. No new cache verification was possible. Five authenticated application requests, four masked Firestore GETs including the preflight window read, and three Monitoring queries were made. Internal billed operations are unknown. No manual Firestore mutations occurred.
 
-Production Worker compatibility, live Dataset execution,
-physical Android document saving and SQLite restart
-acceptance remain unverified.
+Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` was restored and verified at 100% under deployment `a5b63ab0-e71b-48d1-ae95-9e73be7e6b1c`. One Groq dispatch used, no retry. No upload, rebuild, source modification or Git write occurred. Build 59 remains locally qualified. Device installation was Owner-reported. Smartphone, tablet and native SQLite acceptance remain pending. Keep Business AI closed because there is no new result or verified non-generating device path. Smart Menu, Discover AI and Forecast remain locked. Groq remains the sole provider, dedicated cleanup is cancelled, and the cross-version quota discrepancy remains deferred. Evidence and backups are in Windows temp `VELORA-Worker92-Final-Live-20261230`.
 
-APK release gate remains pending dedicated recovery
-coverage. Existing Gradle release configuration and
-Velora 1.0.apk output standard remain mandatory.
 
-No production deployment, Firebase mutation, Groq request,
-GitHub commit or push performed.
+### 30 December 2026 MYT | Worker 92 Groq HTTP 400 diagnosis
 
-Intermediate physical UI/UX acceptance remains deferred.
+Retained Worker 92 telemetry ties Groq HTTP 400 and Worker HTTP 503 `unavailable` to Cloudflare Ray `a71b15767f79fd41-SIN` and Worker request `20805aaa2fe3798d9611f9f8cf456da0`. Those are Cloudflare identifiers. The receipt closed as `provider-rejected`, no advice was staged or published, and the success window stayed at two. The provider response body, exact type, code, parameter, message and Groq request identifier were unavailable in retained local evidence. The transport wrapper returns the HTTP reply, telemetry reduces failures to status and coarse category, and the handler throws before reading the reply body or retaining a provider identifier. A synthetic HTTP 400 replay through the retained adapters confirmed the body was unread and the error became `unavailable` with `providerRejected=true`. No network was used for that replay.
 
-Complete outstanding AI Milestones 06 and 07 before
-approved Milestone 09.
+| Request boundary | Offline comparison of retained Workers 89, 90, 91 and 92 |
+| --- | --- |
+| Provider and HTTP | Same Groq OpenAI-compatible chat completions endpoint, POST, application/json, manual redirect without credential forwarding, and JSON serialization. The REAL adapter supplies the existing bearer binding and no runtime model override. Binding metadata cannot establish provider-side account state or secret contents. |
+| Model and generation settings | Same hard-coded `openai/gpt-oss-20b`, temperature 0.2, reasoning effort low, include_reasoning false and max_completion_tokens 2048. No top_p, stop, stream, tools or reasoning_format fields are sent. Provider defaults were not measured. |
+| Structured output | Same strict `json_schema` called `business_advice`, closed object with four required string fields and two required string arrays. The Worker 92 optional-content prompt uses empty text or lists; it did not make schema properties optional. |
+| Messages and input | Same system/user roles and user payload shape for locale, month, through date, daily quantities and canonical menu/shortage data. All enforce a 32,768-byte request bound before transport. Exact production body size, token count and live input values were not retained. Reconstructed bodies with the same synthetic input were 1,690, 1,912, 1,982 and 2,081 UTF-8 bytes respectively. |
+| Material source difference | System prompt lengths were 738, 960, 1,030 and 1,129 UTF-8 bytes. Worker 90 separated recorded facts from suggestions, Worker 91 removed the numeric prohibition, and Worker 92 removed hard prose and item-count wording, added concise advice guidance and permitted empty optional text or lists. Provider-facing settings and router files otherwise matched for the reconstructed request. |
+| Production outcome | Worker 89 reached Groq HTTP 200 and settled. Worker 90 reached HTTP 200 and failed local numeric validation. Worker 91 reached HTTP 200 and failed local length validation. Worker 92 reached HTTP 400 before local response validation. |
 
-FULL LOCK all unrelated UI/UX and functionality.
+Confirmed: Worker 92 failed at Groq's HTTP response boundary. Ruled out as the direct cause: Worker 92 response normalization, Flutter decoding, settlement, the local request-size guard, and a newly introduced model, schema, or request-option difference. Unknown: the actual provider reason, live input size or context-window effect, and provider-side runtime state. The prompt difference is a comparison finding, not a confirmed or independently supported suspected cause. Retained model capability evidence and historical HTTP 200 outcomes do not explain this particular HTTP 400.
 
+Proposal only, not implemented: first use a safely redacted existing provider-side record if one is available through a separately authorized channel. Otherwise add one Business AI-only diagnostic at `functions/src/secure-groq-handler.js:1925` to read a small bounded non-success JSON body, extract only allowlisted error type, code and parameter, record a validated provider request identifier when available and reduce messages to a fixed safe classification. Do not log raw bodies, free-form provider text, prompts or credentials. Targeted mocked errors should verify redaction, byte bounds, malformed-body handling and unchanged public error and receipt behavior. If separately approved, use one bounded live qualification to capture the missing evidence. No provider contract repair can be prescribed yet. Diagnostic-only backend changes would not require a Build 59 rebuild because they would leave the client response unchanged. Retain Worker 82 as rollback baseline for any future authorized rollout.
 
-### Unified Dataset - Interrupted Codex Qualification
+Diagnosis and documentation were entirely offline. Retained Worker 82 and inactive Worker 92 evidence, all three APK hashes, existing receipts and qualified source were preserved. Reused 45/45 prior tests without rerunning them. No production verification, monitoring, deployment, authenticated application request, Firestore operation, Groq dispatch, installation or Git staging, commit or push occurred. Build 59 physical acceptance remains pending. Verified documentation backups and the diagnosis summary are in Windows temp `VELORA-Worker92-Groq400-Diagnosis-20261230`.
+### Business AI R3 offline release checkpoint
 
-The interrupted Codex source changes were preserved.
+Checkpoint: 2026-12-30 03:36:05 +08:00.
 
-MODIFY:
-lib/screens/inventory/inventory_page.dart
-test/inventory_secure_edit_test.dart
-test/platform_journal_store_test.dart
+- R3.1: Source changes persisted and qualified hashes recorded.
+- R3.2: 37 passed, 0 failed, 0 skipped, exit code 0; duration 373.8058 ms.
+- R3.3: Offline Worker source package prepared using the retained Build 59 package.
+- Package files: 58; unchanged companion files: 57.
+- Handler SHA256: E59157A50D2613DBA40456F08BD06AA8976ED9620B134FC73A6C380467465E93.
+- Test SHA256: D10F84B5F55B723260F133AD15EA9C1082FFCEC4E2BD1F37125BFEC4F60BC307.
+- Package manifest SHA256: 4ABCA687DA68C9BE71310452633DCC2F802078544E17A87C10AF8DD2EC046D65.
+- Release evidence: C:\Users\23000\AppData\Local\Temp\VELORA-BusinessAI-R3-OfflineRelease-20261230-033605-395.
+- Builds 57-59 matched retained SHA256 values.
+- Original Worker 92 HTTP 400 root cause remains unknown.
+- New executable Worker bundle, live compatibility, native SQLite and physical acceptance remain pending.
 
-The candidate includes concurrent popup protection
-and additional recovery lifecycle test coverage.
+### R3.4 - Business AI inactive release checkpoint
 
-VERIFICATION:
-Scoped Flutter analysis, affected Inventory and
-platform journal tests, shared Worker application
-tests and shared Firestore store tests passed.
+- Status: Executable prepared offline; candidate uploaded but inactive.
+- Qualified tests: 37/37 reused without rerunning.
+- Wrangler: 4.171.0.
+- Local executable SHA256: 7195FEBAF3C779FAD71CFFB25434FE53E27CC348697C54BA35E7275A36755518.
+- Candidate version: 545dd2f5-1e15-410c-a56c-32f4b34162f3.
+- Rollback version: 730df096-a4c9-4ef9-b6db-f165c2a2da37.
+- Worker 82 remained at 100 percent after upload.
+- Remote candidate and rollback version identities verified.
+- All 18 returned binding records and script runtime metadata match.
+- Remote executable byte verification and fresh Firestore quota monitoring remain pending.
+- No activation, live Groq dispatch or APK rebuild in this checkpoint.
+- Builds 57-59 retained. Unrelated functionality remains locked.
+- Original Worker 92 HTTP 400 cause remains unknown.
+- Live qualification and physical acceptance remain pending.
+- GitHub synchronization remains pending.
 
-The previous 714-test qualification remains historical
-evidence for the unchanged components.
+## R3.4O-R1 - Controlled Business AI activation
 
-The approved Moka workbook and previous V45 APK
-remain unchanged.
+- Checkpoint UTC: 2026-12-29T20:06:59.4019188Z
+- Historical status at activation: Worker 93 served 100% for controlled APK qualification. Superseded by the rollback and manual-generation checkpoint.
+- MODIFY: Production Worker allocation from Worker 82 to Worker 93.
+- Candidate: 545dd2f5-1e15-410c-a56c-32f4b34162f3
+- KEEP: Worker 82 rollback baseline (730df096-a4c9-4ef9-b6db-f165c2a2da37).
+- KEEP: Builds 57-59, existing architecture, security and unrelated functionality.
+- Verification: Retained remote module integrity and 37/37 offline tests reused.
+- Firestore monitoring: 42169 reads, 202 writes, 435 deletes.
+- Estimated remaining headroom: 7831 reads, 19798 writes, 19565 deletes.
+- Monitoring is delayed and does not establish exact remaining quota.
+- No new upload, APK rebuild, source modification or direct Firestore operation.
+- Zero Groq dispatches from activation command.
+- Live qualification pending: maximum one controlled smartphone Business AI entry using Build 59.
+- Tablet Business AI remains closed.
+- Physical acceptance, live result, quota, receipt and cache verification remain pending.
+- GitHub synchronization pending approval.
+- Rollback: Restore Worker 82 at 100% if qualification fails.
+- Evidence: C:\Users\23000\AppData\Local\Temp\VELORA-BusinessAI-R3-OfflineRelease-20261230-033605-395\apk-live-qualification
 
-KEEP:
-Existing Dataset functionality, workspace isolation,
-Owner and Staff permissions, SQLite journal recovery,
-original receipts and unrelated UI/UX.
+### Business AI manual generation offline checkpoint
 
-LIMITATIONS:
-Review the exact new behavioural assertions before
-declaring all concurrency and authority gates closed.
+- Worker 93 `545dd2f5-1e15-410c-a56c-32f4b34162f3` failed the controlled APK qualification with recommendation unavailable or an error. Historical telemetry retrieval failed. A retained event showed HTTP 200 for `/business-insights/read`. The actual `/ai/promotion` invocation, Groq outcome and root cause remain unconfirmed. The supplied rollback checkpoint records Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` verified at 100% and Worker 93 inactive. This offline batch did not query production.
+- Manual Owner generation supersedes automatic admission on tab entry and on monthly data load completion. This reduces unintended requests and makes qualification easier. It does not establish a repair for the historical delivery failure.
+- Source changed in `lib/screens/suggestions/business_insights_page.dart` and `lib/services/business_insights_service.dart`. Offline fixture assertions changed in `test/ai_insights_scoped_test.dart`. Tab entry checks the valid cache or original ticket only. Explicit Generate and Generate again reuse the existing promotion flow, quota, workspace authority and SQLite recovery. Groq-only advice, the qualified provider contract and backend source stay locked.
+- Verification passed 8/8 focused V47 widget tests and scoped Dart analysis reported no issues. Tests cover tab entry during an in-flight load, no automatic fresh generation on revisit or cache miss, duplicate taps, cache reuse, original-ticket recovery, complete advice rendering, safe retry, stale authority, and exhausted quota. English phone and Malay tablet fixtures exercised Light and Dark Mode. Existing 37/37 targeted backend results were reused.
+- Zero production Firestore reads, writes or deletes, authenticated Worker calls, Groq calls, uploads, deployments or monitoring queries. No device installation or application launch. Builds 57?59 matched their recorded SHA-256 hashes.
+- The initial approval block was resolved by direct user authorization. One offline Gradle `:app:assembleRelease` completed successfully in 3m 9s using the existing release and signing configuration and the four retained production Dart definitions. PowerShell interrupted log capture on a compiler note written to stderr. The Gradle daemon recorded success and the resulting APK passed independent verification. The temporary local version override was restored byte-for-byte.
+- Exported `C:/Users/23000/Downloads/Velora 1.0 - Build 60.apk` (78,298,321 bytes). Package `com.example.velora`, version `1.0.0`, build `60`, non-debuggable, with arm64-v8a, armeabi-v7a and x86_64. APK Signature Scheme v2 passed. Signer SHA-256 matches Builds 57?59 and is `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. Build output and exported APK matched SHA-256 `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC`. Builds 57?59 matched before and after. Build 60 is an offline candidate. No installation, production launch, new tests or source edits occurred.
+- Local `main` at `7105064`, configured with `https://github.com/ariffsofi9/velora.git`. GitHub synchronization remains pending. No Git staging, commit or push.
+- All nine changed files have verified pre-edit copies under `C:/Users/23000/AppData/Local/Temp/VELORA-Manual-AI-20261230-042313`. Restore only this scope if required and preserve subsequent edits. Physical acceptance, live recommendation delivery, receipt and cache verification, and final lock remain pending.
 
-APK build, production deployment, GitHub synchronization
-and physical Android acceptance remain pending.
+### Build 60 backend diagnosis and cache-miss repair
 
-No LLM training or fine-tuning performed.
-Existing Groq architecture remains unchanged.
+- The Owner screenshot reports 18/20 remaining, Recommendation unavailable and an enabled Generate button. Whether the screenshot followed a tap is unknown. Local trace and a mocked HTTP 400 invalid-argument reproduce the visible error after Generate against the Worker 82 contract. The retained Worker 82 source-map comparison records rejection of adviceLocale before issuance. The displayed quota comes through the existing quota reader and does not verify the promotion endpoint. An empty journal and an ordinary cache-miss response show the neutral Generate state. Tab entry clears the previous display and checks cache or original-ticket status. A pending journal record takes precedence over a fresh attempt.
+- Worker 93 supports Build 60's locale-bound continuation and flexible Groq result contract. Its retained bundle SHA-256 `7195FEBAF3C779FAD71CFFB25434FE53E27CC348697C54BA35E7275A36755518` matches the recorded remote module. Its prior APK failure remains unresolved. The retained HTTP 200 for Insights establishes only the data read. The promotion action, status, admission, provider response and original receipt outcome from that run remain unconfirmed.
+- Reproduced a separate backend defect in the matching Worker 93 handler. With a stale digest and no workspace lock, the cache check returned issued. It fell through to ticket creation and incremented issuance counters. The cache probe could not itself dispatch Groq. The local handler now returns cache-miss before issuance when a qualified digest differs. No shared quota logic, authorization, provider prompt or output contract changed. The extended fixture verifies no cache-miss writes, no ticket, no extra Groq dispatch or success charge, and successful subsequent explicit admission.
+- Source changed only in `functions/src/secure-groq-handler.js` and `functions/test/secure-groq-handler.test.js` after the Flutter lock. The targeted fixture failed before the fix and 22/22 bounded Business AI backend tests passed after it. Node syntax and scoped Git diff checks passed. Earlier 8/8 Build 60 Flutter and 37/37 backend qualification evidence remains retained.
+- A cache-only HTTP 503 also reproduced a false pending UI on Build 60 because the transport marks the request outcome unknown as if it issued a ticket. This was not the screenshot state. An experimental transport classification and fixture extension reached both phone/tablet assertions. Complete experiment output was unavailable. Only this batch's edits to `lib/services/business_insights_service.dart` and `test/ai_insights_scoped_test.dart` were restored byte-for-byte from their verified pre-edit copies when Flutter locked. The experimental files are archived for separate approval.
+- Builds 57?60 matched recorded hashes. Build 60 SHA-256 remains `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC`. Zero production Firestore operations, authenticated Worker requests, Groq dispatches, uploads, deployments or Firebase mutations. No APK rebuild, installation, Git staging, commit or push. Worker 82 active and Worker 93 inactive remain the last verified production state.
+- Verified backups and archived Flutter experiment are in `C:/Users/23000/AppData/Local/Temp/VELORA-Business-AI-Diagnosis-20261230-044025`. For rollback, restore only the two scoped backend files and these documentation changes while retaining unrelated work.
+- For further live diagnosis, first obtain authorization and confirm current Firestore headroom, Owner authority and allowance. Reconcile any original ticket via status before allowing a new request. Reuse Worker 93 for a controlled empty-cache qualification if approved, with existing telemetry recording the promotion action and HTTP result, provider dispatch/outcome if reached, settlement and receipt state. Use one manual attempt at most. The local stale-cache repair requires separate release qualification before general rollout. Physical acceptance remains pending.
 
-FULL LOCK all unrelated UI/UX and functionality.
+### Corrected Business AI Worker offline release candidate
 
+- Prepared `rest-api` from the verified Worker 93 package and qualified handler. All 58 entries in the historical manifest matched. The new 57-file release package excludes the tool-local Wrangler account cache. Of the 57 release inputs, 56 matched Worker 93 byte-for-byte and only `functions/src/secure-groq-handler.js` changed. Corrected handler SHA-256 `E6EE4047C684DB6185429A5FFDF201BF01E5C143026207D1A06C33546E2B8038`.
+- Wrangler 4.171.0 completed one successful REAL dry-run bundle with outbound networking blocked. The first invocation produced no bundle because sandboxed esbuild could not resolve the entry path. The approved local filesystem retry completed. The source map compared 53 inputs and confirmed that the corrected handler was the sole content difference from Worker 93. Runtime config SHA-256 `19F6D77E1985F514953DF716A98CDF0796B35853D0AF85BF0AA774B9F84D055E` matches Worker 93 byte-for-byte. The existing REAL target, compatibility settings and bindings were preserved.
+- Candidate directory `C:/Users/23000/AppData/Local/Temp/VELORA-Business-AI-Corrected-Worker-20261230-044638`. Executable `worker-bundle-real/worker-entry.js` SHA-256 `DA9F004F206B11078C7B8A45BF9E87A92836C6997053B8E84898049E869B8E96`. Source map SHA-256 `B2E4D861106C95A75C225E768DDB8BA1B7ECF028E4B5039F82AB31E9D1C324AA`. Package manifest SHA-256 `BA7895BA896AA088DE7D045B4B7B69D3E2F9A7175B880767691644586EF6B7A8`. The six verified pre-edit documentation copies are in `docs-before` in the same directory.
+- Reused 22/22 bounded backend results and retained Worker 93 and Build 60 evidence. Offline compatibility verified for Build 60's locale-bound continuation, cache match and miss handling, explicit manual admission, flexible validated Groq advice, quota and original-ticket recovery. Build 60 still matches SHA-256 `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC`. No source modifications or APK rebuild. The cache-only HTTP 503 false-pending display remains a confirmed, unresolved Flutter issue requiring separate approval.
+- Zero production Firestore operations, live Groq requests, authenticated Worker requests, uploads and deployments. Worker 82 active and Worker 93 inactive remain the last verified baseline. No Git stage, commit or push. The corrected bundle passed offline release preparation. See the subsequent inactive-upload checkpoint for remote verification. Activation requires its own approval, fresh Firestore headroom, verified Owner authority, confirmed allowance and ticket reconciliation. Use the corrected candidate for controlled qualification and preserve Worker 82 for rollback. Live and physical acceptance are pending.
 
-### Unified Dataset - Verified Local APK
+### Worker 94 inactive upload and remote verification
 
-STATUS:
-Local Dataset implementation, contextual recovery
-qualification and APK verification passed.
+- One Wrangler 4.171.0 no-bundle version upload created Cloudflare Worker **94** for REAL `rest-api`, version `5098b2ee-8d4f-42c2-ba56-7e171a2ee75c`. All 57 pre-upload release files matched their manifest. No new bundling, source edits or test runs.
+- A version-specific Cloudflare control-plane module read verified a single JavaScript main module, `worker-entry.js` (771,374 bytes). Its SHA-256 `DA9F004F206B11078C7B8A45BF9E87A92836C6997053B8E84898049E869B8E96` matches the qualified local executable. Verified at `2026-12-29T20:53:04.5449686Z`.
+- All 18 returned binding records matched Worker 93. The script runtime metadata matched, including Durable Object migration tag, compatibility date, compatibility flags and usage model. Credentials and secret values stayed local.
+- Deployment `6d1f9f69-c01d-4162-b9aa-82c69a467e66` showed Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` at 100% before and after upload. Worker 94 and Worker 93 `545dd2f5-1e15-410c-a56c-32f4b34162f3` had zero production allocation. Worker 82 is the verified rollback target.
+- Zero activation, traffic migration, deployments, production Firestore operations, Groq requests, authenticated VELORA Worker requests or Firebase mutations. Builds 57?60 matched their preflight hashes. No APK rebuild or Git staging, commit or push. Flutter, UI and unrelated functionality stay locked. The separate Flutter false-pending defect still requires approval.
+- Evidence and verified six-file pre-edit documentation backup are under `C:/Users/23000/AppData/Local/Temp/VELORA-Business-AI-Corrected-Worker-20261230-044638/inactive-upload`. Worker 94 is ready for separately approved controlled activation after fresh Firestore headroom, Owner authority, dispatch allowance and original-ticket state are confirmed. The remote checks establish release integrity. Live delivery, receipt and cache behavior, and physical acceptance remain pending.
 
-VERIFICATION:
-Affected Flutter regression: 140/140 PASS.
-Shared Worker and Firestore regression: 439/439 PASS.
-Scoped Flutter analysis: zero issues.
-Gradle assembleRelease: exit code 0.
-989 protected source hashes matched.
-Previous regression evidence retained without double counting.
+### Worker 94 activation and Android preflight handoff
 
-ADD:
-Verified local APK: C:\Users\23000\Downloads\Velora 1.0.apk
-Package: com.example.velora
-Version: 1.0.0+45
-Size: 71656397 bytes
-APK SHA256: A1444DB38B03EBF98BAC99CB1F74511E98F008DE419CCAD21EAF0DEF6D40C7C9
-Signing certificate SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+- Cloud Monitoring at `2026-12-29T21:01:06.783091Z` observed 44,394 document reads in the Pacific quota day, giving 5,606 observed reads of headroom against 50,000. The latest sample was `20:53:00Z`, approximately 8.1 minutes behind the query. The most recent 15 visible minutes contained 49 reads. The Owner's console showed approximately 44,000 reads, 217 writes and 435 deletes. Observed headroom includes reporting lag and does not establish exact billed usage.
+- The retained local Owner ID token expired at `2026-12-29T20:05:33Z`. One field-masked developer document GET at `21:03:04.074Z` found no Moka Cafe admission lock, 2 successes in the current window with 18 remaining, 8 Malaysia-day provider attempts and 12 UTC-day issuances. This confirms workspace ledger headroom. It does not establish current Android Owner authority or the device's original SQLite ticket state. Confirm both through the signed-in smartphone preflight before authorizing Generate.
+- Verified Worker 82 at 100% before activation. Activated only Worker 94 `5098b2ee-8d4f-42c2-ba56-7e171a2ee75c` and verified 100% at `2026-12-29T21:03:45.3165758Z`, deployment `ffa754f0-009c-4a97-b591-c54d6dc0c1f1`. Reused executable SHA-256 `DA9F004F206B11078C7B8A45BF9E87A92836C6997053B8E84898049E869B8E96` and retained binding verification. Worker 82 `730df096-a4c9-4ef9-b6db-f165c2a2da37` remains the rollback target. Worker 93 remains inactive.
+- Android handoff is limited to tab entry on one Build 60 smartphone using the existing Moka Cafe Owner session. Keep the tablet closed and preserve app data. Report the displayed quota and whether the screen shows the neutral Generate state, cached advice, pending recovery or an error. Generate is held. If a pending ticket appears, preserve it and reconcile the original status. Keep the one-dispatch and one-success allowance unused until the entry gate passes. A valid cache hit does not need a fresh dispatch. A bounded, sanitized Wrangler tail was started for the relevant routes. No phone request, promotion response, provider outcome or settlement was observed at this checkpoint.
+- One Monitoring query and one direct field-masked document read. Zero direct data writes or deletes, authenticated application requests, Groq dispatches, uploads, bundling, rebuilds or source changes. Builds 57?60 matched retained hashes. No Git stage, commit or push. Evidence and verified pre-edit documentation copies are in `C:/Users/23000/AppData/Local/Temp/VELORA-Business-AI-Corrected-Worker-20261230-044638/controlled-qualification-20261230-050106`. Roll back to Worker 82 on a failed qualification. Live delivery and physical acceptance remain pending.
 
-SIGNING:
-APK Signature Scheme v2 verified.
-Exactly one signer.
-Existing signing certificate continuity verified.
-Certificate DN identifies Android Debug signing.
-Release build is not marked application-debuggable.
+### Build 60 entry passed and single manual tap cleared
 
-Existing signing identity retained for local candidate
-compatibility. Production signing policy requires
-explicit review before final release.
+The Owner-reported Build 60 screenshot showed the neutral Generate state with 18/20 remaining and no pending or unavailable control. The captured 05:08 MYT entry trace showed two successful Insights reads and one successful quota request. No promotion request or Groq dispatch appeared. The post-entry field-masked workspace check confirmed no admission lock and unchanged counters: 12 issuances, 8 provider attempts and 2 successes. The neutral state and absence of a promotion status call support that no original ticket required recovery during this entry. The private SQLite journal was not read directly.
 
-REPLACE:
-Incorrect certificate extraction format replaced
-in the external verification command.
-Actual V2 Signer certificate output supported.
+The fresh Monitoring check at 05:10 MYT showed 44,395 reads and 5,605 observed reads remaining. The sample lag was about 3.3 minutes. The scoped post-entry checks used one Monitoring query and one masked ledger document read. Worker 94 remains the controlled version. The existing telemetry session was still running when checked.
 
-KEEP:
-Existing successful APK build reused without rebuilding.
-All application source, approved UI/UX, functionality,
-Gradle configuration, Groq architecture, previous V45 APK
-and approved Moka workbook preserved.
+One Owner tap on Generate recommendation on the same Build 60 smartphone is cleared while this capture window is open, by 05:11:15 MYT. The Owner must hold if that window has elapsed or the screen state changes. No retry even if the UI reports pending or unavailable. No dispatch or successful charge has been used as of this checkpoint. The receipt, cache reuse and physical acceptance are pending. Worker 82 remains the rollback target.
 
-LIMITATIONS:
-Latest Dataset Worker deployment remains pending.
-Production API compatibility, physical Android saving,
-restart recovery and smartphone/tablet acceptance pending.
+### Worker 94 and Build 60 Android live delivery success
 
-This is a locally qualified APK candidate, not the
-final production-qualified FYP release.
+- The Owner reported one manual Generate tap on the Moka Cafe smartphone. The retained trace captured three successful `/ai/promotion` HTTP 200 responses consistent with issue, generate and settle, with exactly one `groq-dispatch-initiated` event at `2026-12-29T21:11:17.847Z`. The post-settlement quota request returned HTTP 200. The trace did not retain a separate upstream Groq HTTP status.
+- The read-only receipt lookup found one matching receipt with matching original ticket identity, state `completed`, outcome `success`, and a committed Groq schema-2 result for English, December 2026 and business date December 30. Settlement was recorded at `2026-12-29T21:11:21.358Z`. The staged result and workspace admission lock were cleared.
+- Same-window ledger comparison confirmed one ticket issuance (12?13), one provider attempt (8?9), and one successful charge (2?3). The screenshot quota moved from 18/20 to 17/20 and showed all five recommendation sections, recorded sales and Generate again. Android generation, settlement and result delivery passed. No second generation, recovery or cache-hit test was performed. The run allowance is consumed.
+- Quality findings from the screenshots remain unresolved. The advice asks for an order by December 15 and a promotion on December 25?27, already past on the December 30 business date. Next Month Outlook refers to the December holiday period although the next month is January 2027. The text treats cumulative monthly units as exceeding maximum servings per menu record and infers a supply or staffing constraint. Adding two baristas at specific times and referring to high-margin items may rely on staffing, time-of-day demand or margin evidence not established by this check. Literal question marks appear in action and recorded-sales separators. Several actions and numbered strategy items are grouped in dense paragraphs. Content and presentation acceptance remain pending.
+- This batch used one masked workspace ledger GET and one narrow projected receipt query returning one document. It made no further app requests, Groq calls, data mutations or deployments. Worker 94 remains the preserved active version and Worker 82 the rollback target. Build 60 matched its retained SHA-256. No source, prompt, backend or UI changes, no APK rebuild, and no Git staging, commit or push.
+- Sanitized trace, receipt and ledger evidence are in `C:/Users/23000/AppData/Local/Temp/VELORA-Business-AI-Corrected-Worker-20261230-044638/controlled-qualification-20261230-050106`. The six pre-edit documents are backed up in `docs-before-live-result`. Full physical acceptance, live cache reuse and the separate false-pending defect remain open.
 
-No application source modification, Firebase mutation,
-production deployment, GitHub commit or push,
-LLM training or fine-tuning performed.
+### Business AI recommendation quality refinement
 
-NEXT:
-Authorized deployment and GitHub synchronization.
-Outstanding AI evaluation milestones 06 and 07
-before approved Milestone 09.
+- Preserved the confirmed Worker 94 and Build 60 live checkpoint: three promotion HTTP 200s, exactly one Groq dispatch, one completed success receipt and one successful charge. The smartphone displayed all five sections and quota 18/20?17/20. The admission lock cleared. Worker 94 remains the production and rollback baseline.
+- The delivered advice proposed dates already past on December 30, used December for a January 2027 outlook, compared cumulative sales with a per-record serving cap and inferred constraints, and suggested staffing and margin assumptions without established supporting figures. The screenshots also showed dense paragraphs and literal question-mark separators.
+- `functions/src/secure-groq-handler.js` now sends the current Malaysia business date and next calendar planning month from the server clock to Groq independently of reporting month and cutoff. The prompt clarifies cumulative sales, recipe batch yield, snapshot usable-stock servings and the cap. It asks Groq to separate observations and proposals, avoid unsupported claims, use relevant recorded figures and write distinct practical actions in professional English or Malay with plain punctuation. The prompt's date instruction asks for actions on or after the current business date.
+- `functions/https/ai-http.mjs` supplies the existing trusted clock. Provider-only additions leave the Build 60 request and result contract, receipt contents, context digest and Smart Cache matching unchanged. Historical Insights browsing is preserved, and Business AI still uses the existing month eligibility. Groq remains the sole generator. No changes to the model, provider parameters, JSON Object Mode, flexible normalization, authorization, admission, settlement, daily quota or SQLite recovery.
+- Updated existing fixtures in `functions/test/secure-groq-handler.test.js` and `functions/test/shared-application.test.mjs`. Four focused offline checks passed: English and Malay Malaysia-time year rollover, flexible result and cache-digest reuse, and the native mock issue-to-settlement and recovery journey. The native fixture still expected the retired strict provider schema and was aligned with the already-qualified JSON Object Mode. Node syntax and scoped diff checks passed. Reused prior live and offline evidence for unchanged components. Mocked transport checks establish request and delivery compatibility only. Live recommendation quality and live cache reuse remain pending. An existing matching cache may return the previously generated result.
+- No live Groq or authenticated Worker requests, production Firestore operations, uploads, deployments, APK rebuild, Flutter changes or Git staging, commit or push. Build 60 matched the retained SHA-256. The Flutter false-pending repair remains deferred. The literal question-mark separators in Flutter, Business AI presentation refinement and the Splash Screen redesign are Phase 4 work with separate approval.
+- Verified pre-edit copies of the four affected backend and test files and six project documents are in `C:/Users/23000/AppData/Local/Temp/VELORA-Business-AI-Quality-20261230-052247`. Restore only the scoped files if required, preserving unrelated working-tree changes.
 
-ROLLBACK:
-C:\Users\23000\AppData\Local\Temp\VELORA-Final-APK-Publication-20261228-023314-791
+### Phase 4A local implementation and synchronization gate
 
-FULL LOCK all unrelated UI/UX and functionality.
+- `lib/screens/suggestions/business_insights_page.dart` uses flat editorial spacing, readable paragraphs and separate action rows. It replaces UI-generated question-mark bullets and recorded-sales separators while preserving recommendation content and existing controls. `lib/services/business_insights_service.dart` classifies a digest-bearing continuation issue as a cache probe. Probe failures can be retried safely. Fresh admission and unresolved-ticket recovery keep their existing behavior.
+- `lib/screens/auth/splash_page.dart` uses the existing dark theme and brand assets. `android/app/src/main/res/drawable/launch_background.xml` and `android/app/src/main/res/drawable-v21/launch_background.xml` use the matching teal. The launch portions of `android/app/src/main/res/values/styles.xml` and `android/app/src/main/res/values-night/styles.xml` match the system splash and bars. Both NormalTheme definitions and the Flutter startup logic are preserved.
+- Updated `test/ai_insights_scoped_test.dart` and `test/welcome_page_test.dart`. The 13 focused Flutter widget tests passed for the Business AI English phone and Malay tablet fixtures, cache match and miss, the cache-only 503, original-ticket recovery, quota and splash session and theme behavior. Scoped Dart analysis reported no issues. All four Android XML resources parsed and the native colors matched. No native build, raster capture or physical acceptance.
+- Retained the verified recommendation quality refinement, the successful Worker 94 live delivery checkpoint, and Build 60 SHA-256 `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC`. Zero production Firestore operations, authenticated Worker requests, Groq calls, new bundles, uploads, deployments and APK rebuilds.
+- GitHub `origin/main` matched local `main` at `71050641fa5c1b1c3737aab0e986a70a544067c0`. The baseline lacks the `stagePromotion` quota method required by the approved bounded handler. Its implementation is in an already-modified `functions/src/ai-quota.js` outside this sync scope. The scoped Flutter test also imports the pre-existing untracked `test/suggestions_page_fixture.dart`. Staging the named scope alone would omit required dependencies. Synchronization stopped before staging. No commit, push or new source ZIP URL exists.
+- Verified pre-edit copies of all 15 files changed in this batch are under `C:/Users/23000/AppData/Local/Temp/VELORA-Phase4A-20261230-052834`. For rollback, use only the affected copies and preserve unrelated work. Live recommendation quality, live cache reuse, revised presentation and splash physical acceptance, and final release remain pending.
 
+### GitHub dependency reconciliation stopped before staging
 
-### Unified Dataset Production Deployment
+- Verified the repository and live `origin/main` at `71050641fa5c1b1c3737aab0e986a70a544067c0`. No divergence or staged files.
+- Confirmed `functions/src/ai-quota.js` implements `stagePromotion` and matches Worker 94 byte-for-byte. `functions/https/sales-http.mjs` supplies scoped Business AI snapshots and `functions/backend/firestore-store.mjs` supplies read paging. Both match the retained Worker 94 package. The pre-refinement AI HTTP adapter and Groq handler backups match Worker 94. The historical widget body in `test/suggestions_page_fixture.dart` matches the previously tracked Suggestions page ignoring whitespace. All its package imports resolve to tracked paths. No replacement source or fixture was created.
+- The file-level publication gate failed. `lib/screens/suggestions/business_insights_page.dart` enables observed-operating-day Forecast behavior. The required `lib/services/business_insights_service.dart` changes Forecast history limits and training input, Workspace Menu classification, and dataset transport alongside the approved AI changes. `functions/https/sales-http.mjs` combines the trusted-context dependency with dataset endpoint retirement. `functions/src/sales.js` includes detailed Workspace Menu classification and persistence. `functions/test/shared-application.test.mjs` mixes the Business AI fixture with unrelated test changes. These exact file bytes would widen the approved synchronization scope. Retained release provenance does not establish repository publication scope for every contained change.
+- Deferred workspace authority leases and unrelated startup, UI, inventory, tool-state, cleanup and test changes remain local. Candidate and excluded paths with reasons are in `publication-manifest.json`. Dependency checks and Node syntax checks passed. Reused 4/4 targeted Business AI and 13/13 Flutter results without rerunning them. No staged diff or credential scan of a staged candidate exists because staging stopped at the scope gate.
+- Evidence and verified six-document backup: `C:/Users/23000/AppData/Local/Temp/VELORA-GitHub-Reconciliation-20261230-053534`. No source modification, staging, commit, push or new source ZIP. Worker 94 and Build 60 were preserved; Build 60 matched SHA-256 `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC`. Zero production operations or APK rebuild.
+- Resolve publication scope for mixed files before staging. Live recommendation quality, live cache reuse, Owner physical acceptance of Phase 4A and final release remain pending.
 
-STATUS:
-Unified Dataset implementation, local qualification,
-APK qualification and production REST API deployment
-completed. Live functional and physical acceptance
-remain pending.
+### Consolidated source baseline from Build 52
 
-PRODUCTION:
-Worker: rest-api
-Environment: real
-Previous version: fc64541e-df75-4f79-8a73-df96301fe357
-Active version: 36020fdc-1f2d-4a20-a72f-957daba75c23
-Allocation: 100 percent.
-Wrangler: 4.100.0
-Configuration preserved.
-18 binding names and non-secret metadata verified.
-Four existing secret binding names and types retained.
+The publication snapshot reconciles the accumulated approved changes from `71050641fa5c1b1c3737aab0e986a70a544067c0`. Build 55 and Build 56 evidence establishes Menu classification, Dataset Import retirement and the Suggestions fixture. The Forecast consistency evidence names observed operating days, and the signed Build 57 December Business Insights acceptance covers the retained seven-day presentation. Historical accuracy evidence remains scoped to its own sampling and datasets. The verified Worker 94 package establishes the bounded quota and trusted snapshot dependencies. The quality refinement and Phase 4A retain their local qualification.
 
-VERIFICATION:
-Existing 140 Flutter and 439 backend regression results
-retained. No redundant regression or APK rebuild.
-989 protected source hashes matched.
-
-APK:
-C:\Users\23000\Downloads\Velora 1.0.apk
-Version: 1.0.0+45
-Package: com.example.velora
-SHA256: A1444DB38B03EBF98BAC99CB1F74511E98F008DE419CCAD21EAF0DEF6D40C7C9
-
-MODIFY:
-Production REST API deployment and documentation.
-
-ADD:
-Verified production deployment evidence.
-
-REPLACE:
-Previous active REST API Worker version.
-
-REMOVE / CANCEL / MERGE:
-No application scope changes.
-
-KEEP:
-All approved UI/UX, functionality, dependencies,
-Groq-only architecture, workspace isolation,
-Firebase data, Firebase Rules, SQLite recovery
-and existing signing identity.
-
-DEFER:
-Legacy DeepSeek and Gemini secret cleanup until
-Milestone 10 dependency verification and approval.
-Their presence does not establish active provider use.
-
-LIMITATIONS:
-Live import/export, Android document saving,
-physical restart recovery, smartphone/tablet
-acceptance and final signing review remain pending.
-Secret values were not independently verified.
-No Firebase data mutation or live AI generation
-was requested or performed by this release command.
-
-NEXT:
-Outstanding Milestone 06 AI Baseline Evaluation
-and Milestone 07 AI Optimization and Comparative
-Evaluation before Milestone 09.
-
-ROLLBACK:
-Previous Worker: fc64541e-df75-4f79-8a73-df96301fe357
-Previous Git baseline: 4c13055955f854740d7383390c035baf014fe839
-Evidence and backup: C:\Users\23000\AppData\Local\Temp\VELORA-Unified-Dataset-Production-20261228-023629-715
-
-FULL LOCK all unrelated UI/UX and functionality.
-
-### AI Baseline and Comparative Evaluation - current
-
-Milestone 06 remains blocked before the two controlled live attempts. The release Worker and APK identities were verified. Existing account, stock, historical and ticket observations are historical evidence. There are no fresh controlled response, accuracy, latency or reviewer measurements. Milestone 07 is gated by baseline settlement and evidence. Physical acceptance remains deferred.
-
-### Android Insights availability repair
-
-Physical Android reported Insights unavailable in the published artifact. Artifact comparison established missing compiled Insights and Dataset export routes. The repair restores the approved build configuration without source or backend changes. Live Android acceptance of the corrected candidate is pending.
-
-## Insights Packaging Repair - Owner Acceptance
-
-Checkpoint: 2026-12-28 03:21:26 +08:00
-
-- STATUS: Packaging repair locally qualified and focused smartphone acceptance approved by Owner.
-- ROOT CAUSE: Previous APK omitted compiled Insights, Menu and Dataset routes, as reported by the packaging diagnosis.
-- REPLACE: Previous Downloads APK with the accepted rebuilt candidate.
-- KEEP: Identical application source, dependencies, approved UI/UX and functionality.
-- ADD: Owner-confirmed six focused Android acceptance checks.
-- VERIFIED: Insights availability, Business Insights, Sales Forecast, Business AI entry point, Menu availability and Dataset entry points.
-- QUALIFICATION: Two focused Flutter tests and three Worker Insights checks previously passed; 989 protected hashes previously matched.
-- APK: C:\Users\23000\Downloads\Velora 1.0.apk
-- PACKAGE: com.example.velora
-- VERSION: 1.0.0+45
-- SHA256: 604FEDFB59180D592F27A926C068BE3B58161ECE9B46EDE7C1C17A77DD2DA301
-- SIGNER SHA256: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
-- SIGNING: Existing Android Debug signing identity; final production signing review remains pending.
-- BACKEND: Worker 36020fdc-1f2d-4a20-a72f-957daba75c23 unchanged by this repair.
-- FIREBASE: No data mutation.
-- REMOVE / CANCEL / MERGE: None.
-- LOCK: Accepted packaging repair and all unrelated UI/UX and functionality.
-- DEFER: Final tablet acceptance, complete Dataset live acceptance, live AI baseline and comparative evaluation.
-- AI: Milestone 06 remains pending live qualification; Milestone 07 remains gated on valid baseline evidence.
-- NEXT: Outstanding Milestones 06 and 07 before Milestone 09.
-- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-Acceptance-20261228-032124-689
-
-Focused acceptance does not establish measured AI accuracy,
-live Dataset round-trip qualification or final system acceptance.
-No additional regression, deployment or APK rebuild was performed.
-
-### Milestone 06 live eligibility - 28 December 2026
-
-SM01 backend eligibility advanced through verified Owner, case stock, quota, ticket and telemetry readback. Android draft continuity and single-dispatch approval are open. BA01 is blocked by insufficient and mismatched historical coverage. Production Worker and accepted APK identities are preserved. Fresh live samples and independent scores remain unavailable.
-
-### Smart Menu result delivery repair
-
-The Smart Menu interrupted-delivery defect is repaired and locally qualified. The observed unmatched result was not correlated with an authorized retained receipt. No matcher or backend defect was verified. Production Worker is unchanged and candidate physical acceptance remains pending.
-
-The locally qualified candidate is published with SHA256 872195C965FD6A8113EC382F6E7AAFEE6B3227A1CF06F916A1796C0BBD7B1D1F. Physical Android acceptance remains pending.
-
-## Smart Menu Single-Action Simplification
-
-Status: Smart Menu single-action R2 is technically qualified. The Owner approved all eight initial physical checks. Final smartphone and tablet release acceptance remains open.
-
-Targeted Flutter analysis and existing inventory and secure AI transport regression suites passed.
-
-Earlier Android evidence demonstrated successful explicit ingredient recovery. Save Menu blocking was consistent with selected unresolved ingredients.
-
-Part 06 pending: controlled live ingredient and quantity accuracy, successful menu saving and quota verification.
-
-The prior APK attempt stopped before release compilation. R2 built the qualified APK. Production deployment and GitHub synchronization were outside R2.
-
-R2 qualified APK: C:/Users/23000/Downloads/Velora 1.0 - Smart Menu Single Action.apk
-
-Package com.example.velora. Version 1.0.0, build 45. Size 78275805 bytes. SHA256 A90515E64D11E16383AA45C579D5E1A026331D1B6BC6F2CAD51673CF3A2937D9. The prior APK SHA256 remains 872195C965FD6A8113EC382F6E7AAFEE6B3227A1CF06F916A1796C0BBD7B1D1F. The complete signer set matches. Build Tools 37.0.0 exited 0 with empty stderr when verifying the prior APK. The old parser expected Signer #N while the tool emitted V2 Signer on stdout. The published copy passed signature and SHA256 verification. All 997 snapshot paths were accounted for, 989 protected hashes and four retained APK hashes matched, and the R1 138/138 regression result was reused. R2 evidence: C:/Users/23000/AppData/Local/Temp/VELORA-Smart-Menu-Single-Action-APK-20261228-095151-908/R2-20261228-095409-072.
-
-Part 05 and Part 06 local preparation passed 29 focused backend checks. Added a Chicken Toast fixture covering normalized names, exact g/kg conversion, discrete bread pieces and unresolved Garlic Powder. Reused 138/138 prior Flutter checks and clean analysis for the unchanged client. No production defect reproduced. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Smart-Menu-Accuracy-20261228-100328-381.
-
-On 28 December 2026 at 10:09:57 MYT, authenticated administrative readback verified active Owner authority in VELORA Evaluation. All ten eligible inventory rows and three active menus matched the pinned references. Chicken Toast was active with yield three. Five retained completed Owner tickets had receipts, with three successes and two provider rejections. Zero unexpired receiptless tickets could resume. The workspace had 20 committed successes and 20 Malaysia-day provider attempts remaining. Cloudflare confirmed Worker 36020fdc-1f2d-4a20-a72f-957daba75c23 at 100% traffic and returned recent invocation telemetry. The filtered queries returned zero provider dispatch or terminal events. Ticket correlation and the current Android Owner session and draft remain open. Part 06 is NO-GO for dispatch.
-
-SM01 telemetry gate follow-up: all five retained original tickets joined to one invocation, one provider dispatch and one matching transport terminal each on three earlier Worker versions. Three HTTP 200 results had committed success events and receipts. Two HTTP failures matched provider-rejected receipts and had no success-commit event. Two successes also logged post-commit account lookup failures. Matching-window tests reproduced the earlier message-field miss and succeeded with the event field. Worker 36020fdc-1f2d-4a20-a72f-957daba75c23 remains at 100% and its module contains the instrumentation. Current-Worker end-to-end observation remains pending. Classification: READY FOR CONTROLLED OBSERVATION. Find Match: NO-GO pending Android continuity, fresh checks and explicit approval. Evidence: %TEMP%/VELORA-SM01-Telemetry-20261228-101457-694.
-
-At 10:19:19 MYT on 28 December 2026, the SM01 readback verified Owner authority, all three pinned references, ten eligible stock rows and three matching active menu registrations. Five retained tickets were terminal with receipts, and none could resume. Success and provider headroom each stood at 20, with issuance headroom of 40 Owner and 60 workspace and no lock or transition. Cloudflare confirmed the frozen Worker at 100% and returned ten invocation events. The Owner later confirmed R2 continuity and approved one generation-only tap. At 11:27:41 MYT the fresh backend gate passed with 20 successes and 20 provider attempts available and zero resumable tickets. Active Worker telemetry was accessible. The single-tap instruction was issued. At 11:28:25 MYT the observation showed zero new tickets and zero counter delta. Android action and settlement remain unverified.
-
-## Milestone 06 consolidated baseline
-
-Consolidated Milestone 06 at 11:35 MYT on 28 December 2026: no new SM01 ticket or provider event was observed, quota deltas were zero, the ten eligible stock rows matched the pre-action projection and the registered menu fingerprint matched. The raw inventory fingerprint differed and did not establish full-record equality. The Android tap remains unconfirmed. BA01 verified 17/66 November and 10/100 December original commitments, all using original menu IDs distinct from active case IDs. The remaining 139 outcomes are unknown. December had ten ledger sales and zero reversals. Five historical tickets correlated across earlier Worker versions, with three commits and two rejections. Forecast errors were reproduced on 84/84 frozen holdouts: Naive MAE/RMSE/MAPE 1.8214/2.2861/35.0851%, Moving Average 1.5228/1.9494/20.0186%, Linear Regression 1.1662/1.3785/17.9520%, and production selection 1.3726/1.9058/15.9531%. Controlled live results and independent review remain open. Evidence: %TEMP%/VELORA-M06-Consolidated-20261228-113514-329.
-
-M07A independent forecast qualification is complete under FULL LOCK. Seven targeted tests passed. Original forecasts matched at all three House Latte origins. The independent synthetic comparison covered 105/105 finite nonnegative predictions per policy across five patterns and 15 origins. Current and seven-day validation candidate both scored MAE 2.0134, RMSE 4.3280 and MAPE 11.2756%, with 7 Moving Average selections, 8 Linear Regression selections and one adjacent switch each. The candidate fell back at 10 origins and made identical choices on the 5 eligible origins, with 400 extra reference predictor calls across the test. No separate representative business dataset was available. A single synthetic outlier switched selection and raised the seven-day total from 70 to 152.6386. KEEP production selection. Baseline files, 991 protected paths and ten APK hashes were verified. Evidence and rollback are at %TEMP%/VELORA-M07A-20261228-114353-144. SM01 tap status and independent review remain open. BA01 live stays deferred with 139 historical outcomes unknown.
-
-Milestone 06 closure remains PARTIAL. SM02 objective scoring is complete with one exact link, 3/3 abstentions and exact 1 pcs. SM03 and SM04 retained fixture evidence is mapped, with exact overlay rubric clarification still required. BA03 passed two scoped offline route checks. At 11:54 MYT there was no new original-run SM01 ticket, quota delta or additional observed provider event. Full canonical stock and document versions matched across the prior comparison. Owner tap disposition remains open. BA01 remains deferred with 27 verified original commitments, 139 unknown and a canonical menu identity discrepancy. No independent reviewer scores. Evidence and rollback: %TEMP%/VELORA-M06-Closure-20261228-115421-137.
-
-At 12:07 MYT on 28 December 2026, the Owner-confirmed SM01 tap and Android recovery instruction were recorded. The verified Owner in VELORA Evaluation still had the same five known Smart Menu tickets, no additional ticket or receipt, and zero workspace attempt and success counter deltas since the baseline. A Cloudflare lifecycle with a post-commit account lookup failure had a different workspace digest and was excluded. SM01 root cause and settlement remain unverified. Evidence and rollback: %TEMP%/VELORA-SM01-Outcome-20261228-120723-223.
-
-Owner-authorized post-baseline Smart Menu refinement locally passed 16 scoped Flutter tests and targeted analysis. Identified client gaps were manual-continuation wording and no same-tap observation for pending or post-dispatch HTTP 401 responses. Updated the existing editor, transport and two existing test files. Original SM01 remains uncorrelated and live outcome unverified. Existing R2 and Worker are preserved. Evidence and rollback: %TEMP%/VELORA-Smart-Menu-Repair-20261228-121156-235.
-
-Milestone 06 closure preparation complete with mandatory gates open. The post-baseline Smart Menu repair retains 16/16 targeted checks and clean analysis. Original SM01 remains uncorrelated with its approval consumed. The proposed post-repair qualification is pending an approved targeted APK exception and separate live approval. BA01 alternative is blocked by lack of authoritative complete input coverage and requires explicit approval. Independent review remains open.
-
-SM01-R1 evaluation APK: C:/Users/23000/Downloads/Velora 1.0 - Smart Menu Evaluation.apk. Package com.example.velora, version 1.0.0+45, 77297616 bytes, SHA256 2D57C75984630475A89627FA88C179F6D9DA3AB26837244D775AFF2CB4DDDF5A. Release APK Signature Scheme v2 and R2 signer D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D verified. Build and technical checks passed. Installation, physical preflight and live qualification remain pending. Retained R2, frozen baseline and M07A are preserved. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-SM01-R1-APK-20261228-123221-946.
-
-Confirmed local Menu refresh regression reproduced before repair. Three scoped Menu widget tests and targeted static analysis passed with the repair, including same-workspace refresh, removal and authority invalidation. The physical bottom-sheet trigger remains unconfirmed. Smart Menu, existing APKs and frozen evidence were preserved. Milestone 06 remains PARTIAL. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Menu-Unavailable-20261228-123710-808.
-
-Owner reported persistent blank launch on the evaluation APK. Confirmed missing generated Android plugin registration and startup plugin class markers. Offline lockfile-enforced preparation reproduced the accepted registrant byte for byte. Device exception and replacement launch remain unverified. Evidence and scoped rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Startup-Packaging-20261228-125146-635.
-
-Build 46 initial Android acceptance: 7/7 passed and explicitly approved by the Owner. At 13:19:48 MYT on 28 December 2026, Firebase verified the active Owner in VELORA Evaluation, all ten pinned eligible stock rows, 20 success and 20 provider-attempt headroom, and five known completed tickets with no resumable tickets. Cloudflare readback returned HTTP 403. Live SM01-R1 remains blocked before dispatch.
-
-Build 46 direct delivery was reported by the Owner. At 13:22:27 MYT, authenticated readback found five known Evaluation tickets, no new ticket or receipt and zero admitted-attempt and success counts for the current windows. Offline replay of the eight reported rows matched the three expected ingredients and left the other five unresolved. Three focused backend tests passed. Runtime cause and workspace attribution remain unverified. Cloudflare HTTP 403 remains open.
-
-### Insights UI/UX refinement R3 - 2026-12-28 13:43:47
-
-- MODIFY: Existing monthly revenue chart presentation.
-- REPLACE: Revenue bars with a line chart and selectable points using the existing custom painter.
-- Reason: Improve readability of recorded monthly sales trends without introducing new dependencies.
-- KEEP: Actual revenue values, date gaps, zero and negative revenue, date selection, responsive layout and existing theme.
-- REMOVE: Inventory Movements from the main Insights Sales presentation only.
-- Reason: Reduce repeated information and visual clutter in the main Sales page.
-- KEEP: Both existing secondary movement presentation references, inventory records, stock history and backend aggregation.
-- MODIFY: English/Malay insufficient-data forecast guidance now explains the 14-day sales requirement and seven-day demand estimate.
-- KEEP: Existing forecast message prefixes and widget test assertions.
-- LOCK: Forecast algorithms, eligibility rules, sales calculations, Business AI, Dashboard, Inventory, Smart Menu, authorization and workspace isolation.
-- ADD/CANCEL/MERGE: None.
-- Affected source: lib/screens/suggestions/business_insights_page.dart
-- Verification: Scoped static analysis and existing Insights regression suite passed.
-- Previous attempt: 68 passed and 6 failed because the revised forecast wording removed text expected by existing widget tests. Scoped rollback verified 7/7.
-- Resolution: Preserve existing bilingual insufficient-data prefixes while improving the explanatory text. No test assertions weakened or removed.
-- Risk: Android visual acceptance and actual secondary movement access remain pending.
-- Build 46 retained. No APK rebuild, live generation, Firebase mutation or backend deployment.
-- Milestone 06 remains ACTIVE and PARTIAL. Existing frozen evaluation evidence and outstanding live qualification requirements remain unchanged.
-- GitHub synchronization pending authorization.
-- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Insights-UI-20261228-134021
-
-### Business AI single-action refinement - 2026-12-28 13:48:29
-
-- MODIFY: Business AI recommendation interaction.
-- REMOVE: Separate Check original result button.
-- MERGE: Generation and original-ticket recovery into the existing primary action.
-- ADD: One bounded status-only check when the initial generation returns pending.
-- KEEP: Existing promotion journal, ticket identity, result validation, workspace isolation, Owner authorization, duplicate request protection and quota rules.
-- KEEP: No automatic retry of quota-rejected generation.
-- KEEP: Existing service, REST endpoints, Groq configuration, Firebase and backend architecture.
-- MODIFY: Existing widget test interaction contract for single-action delivery.
-- KEEP: Provider action sequence, malformed-result, quota, stale-response and authority assertions.
-- Test limitation: Replacement-workspace UI test confirms no automatic dispatch or stale result display; explicit empty-journal recovery interaction is no longer exposed by the UI.
-- Affected files: lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart
-- Verification: Scoped analysis and existing Insights regression suite passed.
-- LOCK: Insights R3 line chart, Forecast algorithms, Sales, Inventory, Dashboard, Smart Menu and unrelated functionality.
-- Milestone 06 remains ACTIVE and PARTIAL.
-- Pending: Android acceptance, live AI qualification and independent review.
-- No APK rebuild, live provider call, Firebase mutation, deployment, commit or push.
-- Rollback: C:\Users\23000\AppData\Local\Temp\VELORA-Business-AI-Single-Action-20261228-134806-877
-
-## M06 Consolidated Checkpoint - 2026-12-28 14:21 MYT
-
-### Verified progress
-
-- Build 46 initial Android acceptance: 7/7 PASS.
-- Smart Menu functional acceptance, cafe alip: 7/7 PASS.
-- Save Menu: disabled after reported missing-item resolution.
-  New-menu persistence remains unverified.
-- Business AI: page and quota display PASS; five checks pending.
-- Insights UI refinement: 74/74 targeted tests passed.
-- Business AI single-action refinement: 74/74 targeted tests passed.
-- Both latest refinements remain outside Build 46.
-- Cloudflare deployment metadata and live tail access verified.
-- Historical telemetry query HTTP 403 remains unresolved.
-
-### M06 evaluation
-
-- SM01, SM02, BA02 and BA03: PARTIAL.
-- SM03 and SM04: BLOCKED pending exact-case evidence.
-- BA01: DEFERRED; 139 historical transactions unresolved.
-- Independent reviewer pack prepared and verified.
-- Seven original cases and original evidence hashes preserved.
-- Independent scores and adjudication remain pending.
-
-Reviewer pack:
-C:\Users\23000\Downloads\VELORA-M06-Reviewer-Pack-20261228-142159
-
-Build 46 SHA256:
-D6A0AA243FD089ED849DD838C5D9D9BD80143DB92263AD99C643CF775B179C36
-
-No new source implementation, backend deployment, Firebase
-cleanup or APK rebuild in this documentation batch.
-
-Confirmed source defects: Inventory switched to its standalone branch during authority suspension, and Home could omit the shared service if initialized during temporary unavailability. Scoped tests reproduced Menu tab disappearance before repair and verified recovery and authority fences after repair. No Save Menu defect reproduced. Build 46 Home and Inventory files match the pre-repair snapshot, while current Insights source differs. The physical trigger for the reported Android incidents remains unverified. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-M06-Stability-20261228-145917-043.
-
-M10 is CURRENT and open. Removed lib/logic/ai_reset_helper.dart and its obsolete assertion in test/groq_migration_test.dart. Five affected tests and scoped analysis passed. Latest stability repair remains locally verified with ten targeted checks. Read-only inventory found five Auth identities and four workspaces, with orphan references and one admitted ticket with expired lease. No reset executed. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-M10-20261228-150944-411.
-
-M10 read-only reset preparation captured five Auth accounts and 883 Firestore documents in four workspaces. Ownership basis supports 872 provisional candidates and 11 remain on review hold. DPAPI encrypted snapshots and manifest passed a local decrypt-and-compare check. No restoration drill or writer freeze occurred. The admitted AI ticket has an expired lease and no committed result in the captured receipt. Dispatch and device-local recovery remain unverified. Reset remains blocked.
-
-M10 reset review recorded 876 provisional Firestore candidates before execution holds, with 256 Firestore records and three Auth accounts held for evaluation or pending operation. This leaves 620 Firestore records and two Auth accounts provisionally in scope, with seven security counters kept. The admitted ticket has an expired lease and a matching workspace lock, with no committed result. Auth configuration was encrypted and verified locally. Portable recovery and isolated restore remain blocked.
-
-Build 47 R2 physical acceptance is 13/14 per Owner. The sole Save Menu failure has one locally reproduced blocking path. The affected widget test reproduced the unresolved state on the prior implementation and passed with explicit existing-row association. Scoped analysis reported no issues. The exact device path remains unverified. Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-B47-SaveMenu-20261228-155614-303.
-
-### Consolidated M06 baseline and M07 comparison
-
-| Model | MAE | RMSE | MAPE |
-| --- | ---: | ---: | ---: |
-| naive | 1.8214 | 2.2861 | 35.0851% |
-| moving-average | 1.5228 | 1.9494 | 20.0186% |
-| linear-regression | 1.1662 | 1.3785 | 17.9520% |
-| production-selected | 1.3726 | 1.9058 | 15.9531% |
-
-Frozen synthetic forecast: 84 positive targets/model, 12 chronological menu-origin splits, seven-day horizon, zero excluded and zero zero-demand targets. MAE averages absolute error, RMSE is the square root of mean squared error, and MAPE averages absolute percentage error. No generalization to real demand.
-
-| Reference model | MAE reduction | RMSE reduction | MAPE reduction (percentage points) |
-| --- | ---: | ---: | ---: |
-| naive | 0.4488 (24.64%) | 0.3803 (16.64%) | 19.1319 (54.53%) |
-| moving-average | 0.1502 (9.86%) | 0.0436 (2.24%) | 4.0655 (20.31%) |
-| linear-regression | -0.2064 (-17.70%) | -0.5273 (-38.25%) | 1.9989 (11.13%) |
-
-Comparison is reference minus current selector; percent is that difference divided by the reference. Negative values show higher error for the current selector. M07A used a separate five-pattern synthetic cohort, with identical 105 predictions per policy and 400 additional predictor calls for the candidate. KEEP current selection.
-
-Matcher corpus (23 labelled fixtures): 10 TP, 0 FP, 0 FN and 13 expected abstentions. Precision, recall and F1 are 1.0 within this corpus. SM02 is separate, with 1/1 bilingual link and 3/3 abstentions, 1 pcs exact. SM01 authored quantities 2 pcs bread, 100 g chicken, and 20 g lettuce link 3/3. Retained conversion fixture qualified g/kg, pcs and unresolved garlic. These fixtures measure matching, not Groq culinary accuracy. BA02 and BA03 deterministic checks cover withholding, unknown profit, and the Owner/Staff boundary. REL01 covers server 24-hour success window, separate Malaysia-day cap, isolation and same-ticket recovery. Current live cache avoidance and settlement remain open.
-
-Historical provider fetch-to-terminal and Worker invocation wall time, earlier Worker versions:
-providerMs n=5, mean=384.8, median=523, range=120 to 601 ms
-workerWallMs n=5, mean=4496.8, median=4598, range=3830 to 4957 ms
-Five joined tickets, three committed successes and two provider rejections. Android tap-to-result, tokens and cost remain unavailable. Evidence: original M06 forecast-metrics.csv, cloudflare-evidence.json and baseline-results.md; M07A selection-analysis.json; frozen reviewer pack.
-
-M10 final synchronization rechecked the encrypted snapshot of 883 Firestore records and five Auth accounts. The historical manifest has 620 Firestore and two Auth provisional candidates, 256 Firestore and three Auth holds, and seven retained security counters. Current targeted readback still found an expired admitted ticket and receipt. The full live manifest remains provisional.
-
-### M10 final Firebase reset gates
-
-The exact manifest contains 246 evaluation or pending-operation holds and ten account, quota or invitation reference holds, plus three held Auth accounts. Zero holds were released. Fresh GETs found the original ticket and receipt still admitted, with identical recorded update timestamps and an expired receipt lease. Neither record carries a dispatch marker or result. Provider dispatch and terminal outcome remain unknown. Android journal checks, portable custody and isolated recovery remain open.
-
-The Owner approved selective production application-data cleanup as the objective. Execution stopped before writer freeze or mutation. No records were deleted and no new before-and-after census was taken. The historical 256 Firestore and three Auth holds, unresolved admitted AI pair, incomplete Android observations, and portable custody and restoration gates still block execution.
-
-### M10 Workspace-Only Cleanup
-
-The historical 883-document manifest narrows to 575 provisional workspace-linked records across two provisional workspace parents, 249 workspace-linked holds including two workspace parents, 31 records without verified linkage to an existing workspace and 28 protected records. All five captured Auth accounts are retained. Zero records were deleted and no current census was taken.
-
-### M10 Selective Cleanup — Retain cafe alip
-
-The 883-document snapshot yields 183 cafe alip protected records, 575 provisional records for two other workspace parents, 68 original holds including the third target workspace parent, 31 unlinked records and 26 other protected records. Of the five captured Auth identities, one binds to cafe alip and four require review, including two explicit Auth holds. Zero records were deleted. Retained access remains to be verified.
-
-### M10 Selective Cleanup Phase 1
-
-Phase 1 verified the canonical cafe alip path live in velora-73222. Writer freeze was not applied. The 575 historical candidates remain provisional. No final Firestore or Auth eligibility count, refreshed workspace IDs or changed-record backup reconciliation was produced. The third target workspace and its 68 records stay deferred.
-
-### M10 Temporary Freeze Control Preflight
-
-Read-only freeze preflight verified Firebase IAM and Auth configuration access and inspected deployed rest-api entry points. No temporary production controls were applied. The historical scope remains provisional, changed records were not reconciled under a freeze, and no Firestore or Auth deletion was performed.
-
-### M10 Approved Maintenance Downtime
-
-Temporary Worker downtime was approved. In-flight write coverage could not be verified, so no freeze was applied, no production settings were changed, no current deletion counts were established and zero records were deleted.
-
-### M09 current development sequence
-
-M09 is CURRENT. The retained audit and exact manifest reconcile 183 inventory WebP assets and 94 recipe assets with no unmapped paths, shared paths or identical-byte matches within scope. Approved replacement files and rights evidence remain pending. No images were replaced. Automated Firebase cleanup is cancelled, and no Firebase deletion was completed. M10 verified source stabilization and source cleanup are completed and locked. Preserve historical evidence and the encrypted backups.
-
-### M08 Dataset Import Compatibility
-
-The Android XLSX error was Owner-reported. Local production decode and an empty-workspace preview of the actual Moka file accepted 50 ingredients, 35 menus, 157 recipe links and 276 sales. The legacy VELORA file was rejected before preview. No source repair or live import was performed. Exact Android failure inputs remain outstanding. Production isolate preview, two existing XLSX admission checks, the Staff widget and scoped analysis passed. The unchanged Owner widget timed out waiting for the dataset dialog on two runs. An external copy passed after bounded polling for the decoder, without changes to application or repository test source.
-
-### M08 Dataset Portability and Import Reliability
-
-M08 portability locally verified with 12 scoped Flutter checks, six synthetic backend checks and clean scoped analysis. The actual Moka workbook preview retained 50 ingredients, 35 menus, 157 links and 276 sales. Changes cover lib/logic/dataset_preview.dart, lib/screens/inventory/inventory_page.dart, test/dataset_preview_test.dart, test/inventory_secure_edit_test.dart and functions/test/shared-application.test.mjs. The two Android messages have distinct code paths. Filename mapping, installed APK and physical acceptance remain unverified.
-
-### M09 Simplified Ingredient and Menu Image Management
-
-M09 automatic images verified locally in lib/screens/inventory/inventory_page.dart and lib/screens/inventory/add_item/add_item_page.dart. Coverage uses test/inventory_secure_edit_test.dart, test/add_item_secure_test.dart and test/dataset_preview_test.dart plus the existing recipe catalog suite. All 26 distinct targeted checks and scoped analysis passed. All 347 image and eight APK hashes matched the retained audit. Custom upload and Android acceptance remain pending.
-
-### M09 Completion and Build 48 Provenance
-
-Build 48 compiled. The two production files and three test files flagged by its integrity guard matched the pre-M09 backup at build start and changed during M09 editing. The candidate is retained and unqualified. Ten outstanding Add/Edit Item checks and scoped analysis passed after removing the Add Item manual selector. Prior menu, dataset and catalog qualification was reused. Custom upload and physical acceptance remain open.
-
-
-<!-- VELORA-B48-R2-CHECKPOINT-20261228 -->
-## Verified Build 48 R2 — 28 December 2026
-
-STATUS: Technically verified. Physical acceptance pending.
-
-APK:
-C:\Users\23000\Downloads\Velora 1.0 - Build 48-R2-20261228-173619.apk
-
-Package: com.example.velora
-Version: 1.0.0+48
-Size: 74.65 MiB
-Gradle assembleRelease: 126.2 seconds
-
-SHA256:
-E3029BF7D411F3704193572DFCF840244E8F4F354E701155A695E21C9B908FC0
-
-Signer SHA256:
-D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
-
-Source HEAD:
-73eaba7ab47937405adc24d9a00e796962c90ab6
-
-The APK includes qualified uncommitted local changes. The Git HEAD alone does not identify the complete compiled source.
-
-Verification:
-- Locked dependencies: PASS.
-- Gradle release build: PASS.
-- Package and version: PASS.
-- armeabi-v7a, arm64-v8a and x86_64: PASS.
-- Existing debug signer: PASS.
-- Packaged plugin markers: PASS.
-- 183 ingredient photos and 94 recipe photos: PASS.
-- Source integrity: 996 entries unchanged.
-- Previous APK artifacts: 9 preserved.
-- Published APK SHA256: PASS.
-
-The previous Build 48 candidate remains unqualified due to concurrent source changes and is preserved as historical evidence.
-
-M08A dataset portability and M09 automatic images remain locally qualified.
-
-Custom Menu Image Upload, replacement and removal remain blocked/on hold. No private workspace object store was established by the preflight.
-
-Build evidence:
-%TEMP%\VELORA-B48-R2-20261228-173619
-
-Storage preflight:
-%TEMP%\VELORA-M09-Final-Preflight-20261228-173103-977
-
-GitHub synchronization, smartphone/tablet physical acceptance and final release remain pending. No production deployment or Firebase mutation occurred.
-<!-- END-VELORA-B48-R2-CHECKPOINT-20261228 -->
-
-### M08B Dataset Import Simplification
-
-M08B reproduced the legacy XLSX rejection from the Downloads files. MokaCafe_Dataset.xlsx reaches local preview with 50 ingredients, 35 menus, 157 recipe links and 276 sales. VELORA_Cafe_Dataset.xlsx reaches field validation and remains blocked for missing ingredient category, expiry date and price basis. Its Readme identifies the workbook as synthetic and explicitly says expiry and costs were not supplied. Deployment and physical acceptance are pending.
-
-Local qualification: 34 focused Flutter checks and seven focused isolated backend checks passed. A final XLSX rerun passed all four checks and scoped static analysis found no issues. Both Downloads workbook hashes matched the preflight snapshot. Build 48 R2 matched its recorded SHA-256. The original physical Android rejection was not replayed.
-
-Scoped source: lib/logic/dataset_workbook.dart, lib/logic/dataset_preview.dart, lib/screens/inventory/inventory_page.dart and lib/screens/home/home_page.dart. Regression coverage: test/dataset_preview_test.dart, test/inventory_secure_edit_test.dart and existing isolated backend dataset tests. Rollback: restore only the M08B changes from C:/Users/23000/AppData/Local/Temp/VELORA-M08B-Backups-20261228-175058-695. Keep pending journals and the original workbooks.
-
-<!-- VELORA-M06A-SMART-MENU-CLOSURE-20261228 -->
-
-### M06A - Simplified Smart Menu Evaluation Closure
-
-Decision checkpoint: 28 December 2026.
-Owner approval: M06A simplified evaluation scope.
-
-This checkpoint supersedes earlier Smart Menu evaluation
-closure requirements only where explicitly stated.
-Historical plans, case assignments and evidence remain retained.
-
-- KEEP SM01 deterministic evidence: 3/3 canonical links
-  and exact per-serving quantities. Bread 2 pcs,
-  chicken 100 g and lettuce 20 g. Yield three requires
-  6 pcs, 300 g and 60 g.
-- KEEP SM02 objective evidence: one exact bilingual link,
-  precision/recall/F1 1.00, zero false links, three correct
-  abstentions and exact quantity of 1 pcs.
-- REPLACE the unresolved original SM03 overlay with revised
-  case SM03-R: retained Milk 150 ml ambiguity, absence and
-  incompatible piece-unit fixtures, 3/3 correct abstentions.
-  Preserve the held-out assignment.
-- REPLACE the unresolved original SM04 overlay with revised
-  case SM04-R: retained Milk 150 ml to Susu 0.15 L exact
-  match and incompatible piece-unit abstention, 2/2 correct
-  decisions. Preserve the development assignment.
-- Revised fixtures are supplementary historical evidence
-  adopted under the revised scope. They are not executions
-  of the original unresolved overlays. SM04-R does not
-  establish an exact volume-to-mass test result.
-- DEFER original SM01 live settlement. Original attributable
-  receipt, quota delta, provider dispatch and Android latency
-  remain unverified. Functional acceptance does not substitute
-  for the controlled original evaluation.
-- KEEP 15/15 passing Smart Menu transport tests from
-  VELORA-M06-SmartMenu-R2-20261228-180112.
-- The inventory widget test name filter returned exit code 79
-  because no tests matched. This is not an application test
-  failure and provides no additional passing widget evidence.
-- MERGE remaining independent assessments into one reviewer
-  session covering actual outputs, Malay label, revised cases,
-  relevance, completeness, quantity plausibility and adjudication.
-- No reviewer scores or new provider outputs are claimed.
-- LOCK all existing application source, UI/UX, functionality,
-  permissions, security and architecture.
-
-Status:
-M06A local technical evidence reconciliation is complete
-under the approved revised scope.
-Formal independent assessment remains pending.
-Original SM01 controlled live settlement remains deferred.
-M06 overall and M07 remain partial.
-No new tests, provider calls or live mutations are required
-for this documentation-only checkpoint.
-
-M08B remains locally qualified, with live Dataset Import
-and portability acceptance pending. Build 48 R2 retains
-its previously reported 18/20 physical acceptance.
-Custom Menu Image remains on hold.
-
-#### Verification checkpoint
-
-Retained objective evidence and the latest 15/15 transport
-results are reconciled without claiming new execution.
-The original live settlement and independent assessment
-remain outstanding. No new APK or deployment is qualified
-by this documentation-only batch.
-
-<!-- VELORA-M06B-BUSINESS-AI-CLOSURE-20261228 -->
-
-### M06B - Simplified Business AI Evaluation Closure
-
-Decision checkpoint: 28 December 2026.
-Owner approval: M06B simplified evaluation scope.
-
-This checkpoint reconciles retained Business AI evidence
-and supersedes earlier closure requirements only where
-explicitly approved. Historical evaluation records and
-original development/held-out assignments remain retained.
-
-#### BA01 - Business recommendations
-
-KEEP the verified offline synthetic evaluation using
-100 December sales events. Retained evidence supports
-Prepare, Promote and Restock recommendation qualification
-and withholding when sales coverage is incomplete.
-
-DEFER the original controlled live BA01 evaluation.
-Historical evidence verified 17/66 November and 10/100
-December original commitments, with 139 unknown and
-no verified mapping to the current original case IDs.
-
-The synthetic offline evidence does not establish live
-production recommendation accuracy or authoritative sales
-coverage. No replacement live dataset is approved by
-this checkpoint.
-
-#### BA02 - Cold-start and insufficient data
-
-KEEP deterministic withholding when evidence is insufficient.
-No provider output is expected for this retained case.
-Unsupported sales, demand, quantities and financial claims
-must remain withheld.
-
-MERGE independent assessment of the actual Malay
-insufficient-data explanation into the consolidated
-reviewer session. No new reviewer score is claimed.
-
-#### BA03 - Incomplete coverage and authorization
-
-KEEP 2/2 retained offline route checks using real HTTP
-composition with in-memory fixtures.
-
-- Staff: HTTP 403 before advisory evidence reads.
-- Verified Owner: HTTP 200 insufficient-data.
-- Zero ticket creation, provider dispatch and writes
-  in both retained checks.
-
-Preserve workspace isolation, authorization, eligible
-inventory, expiry exclusion, canonical references,
-observed sales versus demand and unknown financial values.
-
-Staff advisory assessment remains not applicable.
-MERGE the remaining Owner explanation assessment into
-the consolidated reviewer session. An actual authorized
-Owner output or explicitly approved evaluation variant
-is still required where retained evidence is insufficient.
-
-#### Demand Forecast
-
-KEEP completed and locked M07A optimization.
-Retained original comparison used 84 predictions per model,
-12 chronological splits and zero exclusions.
-
-The M07A comparison retained 105 predictions per policy
-with identical results and 400 additional predictor calls
-for the alternative policy. Keep the existing selector.
-No new forecast optimization or repeated evaluation.
-
-#### Consolidated independent assessment
-
-Combine Smart Menu and Business AI independent assessment
-into one reviewer session while preserving case-level
-results, revised case identifiers and original assignments.
-
-Review actual available outputs for evidence fidelity,
-relevance, completeness, language clarity, quantity
-plausibility where applicable and appropriate withholding.
-
-Record unavailable evidence explicitly. Do not fabricate
-scores, substitute synthetic results for live results,
-or claim reviewer agreement without actual assessments.
-
-#### Status and scope
-
-M06B local technical evidence reconciliation is complete
-under the approved revised evaluation scope.
-
-M06A and M06B local reconciliation are complete.
-M06 overall remains partial because independent assessment
-and deferred original live evidence remain unresolved.
-M07 comparative and live reliability evidence remains partial.
-
-No application source, runtime functionality, architecture,
-security controls, permissions or UI/UX changes.
-
-M08B remains locally qualified with physical Dataset Import
-and portability acceptance pending.
-Build 48 R2 retains the previously reported 18/20 physical
-acceptance. Custom Menu Image remains on hold.
-
-No new tests, Groq calls, production mutations, deployments,
-APK builds or GitHub synchronization in this batch.
-
-#### Verification checkpoint
-
-BA01 offline, BA02 deterministic withholding and BA03
-2/2 authorization and insufficient-data checks are
-retained historical evidence.
-
-No new execution is claimed. Original BA01 live
-evaluation remains deferred. BA02 Malay explanation
-and BA03 Owner explanation assessment remain pending.
-
-M06A and M06B local technical reconciliation complete.
-M06 overall remains partial.
-
-<!-- VELORA-M07B-AI-EVALUATION-CLOSURE-20261228 -->
-
-### M07B - Simplified AI Reliability and Comparative Evaluation Closure
-
-Decision checkpoint: 28 December 2026.
-Owner approval: M07B simplified evaluation scope.
-
-Preserve all original evidence, case identities, approved
-revised cases and historical development decisions.
-This checkpoint changes evaluation closure scope only.
-No runtime functionality or architecture is changed.
-
-#### Matching accuracy
-
-KEEP retained SM01 deterministic canonical matching
-and exact quantity evidence.
-
-KEEP SM02 bilingual matching, correct abstentions and
-exact quantity evidence.
-
-KEEP approved SM03-R and SM04-R revised fixtures under
-M06A. Preserve original unresolved overlays as historical
-records. Do not describe revised fixtures as executions
-of the original cases.
-
-Do not combine unrelated fixture populations into an
-unsupported aggregate accuracy score.
-
-#### AI reliability
-
-KEEP existing deterministic quota enforcement,
-authorization, workspace isolation, duplicate prevention,
-ticket handling and receipt recovery evidence.
-
-KEEP the latest 15/15 passing Smart Menu transport tests
-from VELORA-M06-SmartMenu-R2-20261228-180112.
-
-The retained transport evidence includes interrupted
-delivery recovery, post-dispatch HTTP 401 recovery,
-same-ticket handling, invalid response rejection,
-Staff denial and cross-workspace protection.
-
-Retain historical correlation evidence for five tickets.
-Historical correlation does not establish a fresh
-production run or a matched before/after experiment.
-
-#### Quota and cache
-
-KEEP existing quota and cache implementation unchanged.
-
-Retain deterministic quota control evidence and historical
-receipt correlation. Do not claim fresh live quota
-consumption or settlement from these local results.
-
-The retained 12-hour recipe compatibility cache is
-historical evidence for that specific cache path.
-Do not generalize its duration or effectiveness to every
-Smart Menu or Business AI request.
-
-DEFER fresh attributable live quota measurement,
-cache-hit dispatch avoidance measurement and controlled
-live recovery measurement.
-
-No additional provider call is authorized by this checkpoint.
-
-#### Response time
-
-KEEP existing historical telemetry and timing evidence
-in its original records.
-
-Distinguish provider fetch-to-terminal duration,
-Worker invocation duration and Android end-to-end latency.
-These are separate measurement boundaries.
-
-DEFER fresh Android end-to-end latency measurement,
-matched production before/after timing comparison,
-token consumption and provider cost measurements
-where attributable evidence is unavailable.
-
-Do not claim measured latency improvement, cost reduction
-or cache savings without comparable supporting evidence.
-
-#### Forecast comparison
-
-KEEP the completed original forecast comparison:
-84 predictions per model, 12 original chronological
-splits and zero exclusions.
-
-Retain the original MAE, RMSE and MAPE results with
-their original targets, model definitions and evaluation
-boundaries. Do not recalculate or replace historical
-values without the original evidence.
-
-KEEP M07A completed and locked.
-
-The retained M07A comparison used 105 predictions per
-policy, identical results and 400 additional predictor
-calls for the alternative policy.
-
-Retain the existing selector. Do not merge the original
-84-prediction comparison with the separate 105-prediction
-M07A experiment.
-
-#### Consolidated FYP evaluation
-
-MERGE retained Smart Menu, Business AI, forecast and
-reliability evidence into the consolidated FYP evaluation.
-
-Report separately:
-- Verified deterministic and offline results.
-- Historical production telemetry.
-- Accepted functional behavior.
-- Revised evaluation cases.
-- Deferred or unavailable fresh live measurements.
-- Independent subjective assessment.
-
-Preserve original evidence references and experimental
-boundaries. Do not invent reviewer scores, provider
-outputs, performance gains or statistical significance.
-
-Independent assessment remains pending and must use
-actual available evidence. Unavailable evidence must
-be explicitly recorded.
-
-#### Status
-
-M07B local technical evidence reconciliation is complete
-under the approved revised evaluation scope.
-
-M06A and M06B local reconciliation remain complete.
-M07A forecast optimization remains complete and locked.
-
-Original SM01 and BA01 controlled live evaluations
-remain deferred.
-
-Fresh live quota, cache efficiency, recovery and Android
-latency measurements remain deferred and unverified.
-
-Formal independent assessment remains pending.
-
-M06 and M07 overall evaluation are not fully completed.
-The approved local technical reconciliation work is
-complete; deferred measurements are not passing results.
-
-M08B remains locally qualified with physical Dataset
-Import and workspace portability acceptance pending.
-
-Build 48 R2 retains its previously reported 18/20
-physical acceptance. Custom Menu Image remains on hold.
-
-No new tests, provider calls, source modifications,
-production mutations, deployments, APK builds or
-GitHub synchronization are performed by this batch.
-
-#### M07B verification checkpoint
-
-Retained evidence includes deterministic matching,
-15/15 Smart Menu transport tests, five historical
-ticket correlations and the completed forecast comparisons.
-
-No tests were rerun. No fresh live measurements or
-new performance improvements are claimed.
-
-M06A, M06B and M07B local reconciliation complete.
-M07A completed and locked.
-
-Independent assessment and deferred original live
-evaluations remain outstanding.
-
-<!-- VELORA-M08C-R2-SIMPLE-RECOVERY-20261228 -->
-
-### M08C-R2 - Simple Dataset Import Recovery
-
-- MODIFY: Existing dataset import coordinator only.
-- REPLACE: Immediate interruption after recoverable status failures
-  with one additional read-only status request for network failure
-  or request timeout during active import.
-- MODIFY: Check the original receipt once after an uncertain mixed
-  row mutation acknowledgement. Continue only after verified commit.
-- KEEP: Durable dispatch CAS, operation identity, workspace authority,
-  dependency checks, cancellation and duplicate prevention.
-- KEEP: Unknown receipts and conflicts stop further unsafe dispatch.
-- KEEP: Existing UI/UX, APIs, backend, validation and Import History.
-- ADD: Automatic ingredient receipt recovery regression.
-- MODIFY: Three existing ingredient, menu and sale regression
-  expectations to reflect confirmed receipt recovery without replay.
-- Previous batch: 49 passed, 3 failed, 1 skipped; scoped rollback passed.
-- R2: Scoped analysis and dataset regression suite passed.
-  Exact results retained in regression-test.log.
-- The transient status retry branch has no new dedicated regression
-  in this batch; production behaviour remains unverified.
-- Build 49 Moka Cafe incident: 27/361 reported committed.
-  Actual production receipt count and incident cause remain unverified.
-- Next: Authorized APK build and physical Dataset Import acceptance.
-- Separate Menu loading diagnosis remains deferred.
-- No new source files, dependencies, APIs or architecture.
-- No deployment, Firebase mutation, GitHub push or APK rebuild.
-
-Local recovery qualification recorded; physical acceptance remains pending.
-Evidence and rollback: C:\Users\23000\AppData\Local\Temp\VELORA-M08C-R2-20261228-183026-746
-
-### M08D-R7 Menu Read and Dataset Preview
-
-- STATUS: Menu read resilience and Dataset Preview feedback locally qualified.
-- MODIFY: Existing Business Insights service with one bounded Menu read retry after 400 ms.
-- MODIFY: Existing Inventory page with bilingual Menu-specific preview failure feedback.
-- ADD: Six dedicated regression cases in the existing platform journal test file.
-- KEEP: Monthly Business Insights, strict validation, import sessions, committed records, receipts, duplicate protection and workspace authority.
-- KEEP: All unrelated UI/UX, functionality and architecture.
-- REMOVE / CANCEL / MERGE: None.
-- VERIFICATION: Missing retry reproduced, scoped static analysis and dedicated regression group passed.
-- HISTORICAL: R4 passed 140 existing regression tests before scoped rollback. R6 stopped before source modification.
-- LIMITATION: Production root cause and actual Android incident resolution remain unverified.
-- APK: Build 50 preserved. Build 51 approval pending.
-- GITHUB / FIREBASE / BACKEND: Unchanged.
-
-
-### Build 51 - M08D-R7 Technical Qualification
-
-- STATUS: Build 51 technically verified and published from the retained candidate without recompilation.
-- ADD: Android APK version 1.0.0+51 at C:\Users\23000\Downloads\Velora 1.0 - Build 51-20261228-191422-896.apk.
-- SHA256: 6B1E802593AA6BBDF3D8DC6B0557CCC5CE7A153C6018588B977301C0AF4C623E.
-- KEEP: Qualified M08D-R7 source, six dedicated regression passes, strict Menu validation, Dataset Import receipts and workspace security.
-- VERIFICATION: Original compilation, package, SDK, ABI, signature, 289 packaged asset paths and required plugins passed. Candidate hash, package and signature rechecked.
-- PRESERVATION: Owner confirmed five historical APKs were intentionally deleted outside the build command. Revised baseline of seven retained historical APKs verified against original hashes.
-- KEEP: All remaining APKs and unrelated application source.
-- REMOVE / CANCEL / REPLACE / MERGE: No application changes in this batch.
-- APK: Physical Android acceptance pending. Existing Android debug signing identity retained for compatibility.
-- LIMITATION: Production Menu loading and Dataset Preview incident resolution remain unverified.
-- M09: Parallel read-only preflight completed. Custom Menu image storage architecture remains pending approval. No billing activation or storage provisioning.
-- GITHUB / FIREBASE / BACKEND: Unchanged.
-- EVIDENCE: C:\Users\23000\AppData\Local\Temp\VELORA-B51-Finalize-20261228-192114-640.
-
-### M08E-R3 - Explicit Dataset Import Resume
-
-Checkpoint: VELORA-M08E-R3-EXPLICIT-RESUME-20261228
-
-- MODIFY: Existing DatasetImportCoordinator.startRecovery accepts
-  explicit resumeUndispatched, defaulting to false.
-- ADD: Owner-confirmed Resume Import within existing Import History.
-- ADD: Coordinator regressions for pending-row continuation,
-  receipt-only history, repeated Resume and uncertain-child protection.
-- KEEP: Original dataset identity, admission, operation keys,
-  journal, workspace authority and duplicate protection.
-- KEEP: All original recovery regressions.
-- KEEP: Hide remains presentation-only; Menu loading remains locked.
-- VERIFICATION: Scoped analysis and dataset/inventory suites passed.
-- Build 51 incident: 28/361 committed; Menu loading physically passed.
-- Original live interruption cause remains unconfirmed.
-- Resume cannot force replay of uncertain or rejected mutations.
-- Dedicated Resume UI interaction and live completion remain pending.
-- REMOVE / CANCEL / REPLACE / MERGE: None.
-- No new source files, pages, dependencies or infrastructure.
-- No deployment, Firebase mutation, APK rebuild or GitHub push.
-- M09 remains approved but not implemented; no billing activation.
-- Rollback evidence: C:\Users\23000\AppData\Local\Temp\VELORA-M08E-R3-20261228-193644-960
-
-### M09-R5 - Simplified Image Management
-
-Decision ID: VELORA-M09-R5-SIMPLIFIED-IMAGE-MANAGEMENT
-
-Historical decision. M09-R6B applies the revised scope below.
-
-- KEEP automatic ingredient catalog matching and existing
-  ingredient photo controls.
-- REPLACE registered Menu image priority:
-  previous Custom > Catalog > Placeholder;
-  revised Custom > Placeholder.
-- REMOVE automatic catalog presentation from registered
-  Menu only, during the subsequent implementation.
-- ADD optional Owner gallery photo upload, replacement
-  and removal after successful Menu registration.
-- KEEP Save Menu independent of image availability.
-- KEEP manual Menu registration, Smart Menu AI-assisted
-  registration and CSV/XLSX Dataset Import.
-- KEEP recipe photo catalog and active AI photo consumers.
-  Do not delete shared assets or catalog infrastructure.
-- KEEP Staff read-only access to Menu photos.
-- KEEP existing workspace isolation, authorization,
-  version checks, transaction receipts and recovery.
-- KEEP Firestore-only bounded custom thumbnail storage.
-- No billing activation, Firebase Storage, R2, new
-  dependencies or new infrastructure.
-- No global request-limit or journal-limit increase.
-- No unrelated UI/UX or functionality modifications.
-
-This decision superseded automatic registered Menu photos. See M09-R6B
-for the current implementation and release status.
-
-Verified checkpoint:
-M09-R3 and R4 read-only inspections completed.
-R3 preserved 996 source entries and eight retained APKs.
-Existing request limit is 8192 bytes; Menu journal
-record limit is 16000 bytes and native record limit
-is 16384 bytes. Proposed 32 KiB images cannot fit
-the existing Menu mutation contract.
-
-M08E local recovery repair is complete.
-Physical completion of the interrupted 361-row dataset
-remains pending. Preserve the 28 confirmed committed
-rows and do not restart or duplicate the import.
-
-No custom Menu photo implementation is claimed.
-
-### M09-R6A-R5 - Registered Menu Renderer Qualification
-
-Status: Locally implemented and targeted regression passed.
-
-R4 static analysis passed and regression reported 81
-passed, one skipped and one failed. The failed assertion
-at inventory_secure_edit_test.dart:919 required automatic
-Cappuccino catalog rendering, which the approved M09
-simplification superseded. R4 source was rolled back.
-
-R5 reconciles the exact affected assertion. Registered
-Cappuccino without a custom photo must display the
-existing placeholder and must not render the automatic
-Cappuccino catalog asset.
-
-MODIFY:
-- lib/screens/inventory/inventory_page.dart
-- test/inventory_secure_edit_test.dart
-
-REMOVE automatic registered Menu catalog rendering,
-asynchronous renderer state and unused listEquals import.
-
-REPLACE the superseded catalog assertion with positive
-placeholder and negative automatic-image assertions.
-
-KEEP all other Menu lifecycle assertions, Save Menu,
-archive/restore, workspace security, image geometry,
-ingredient images, AI recipe catalog and shared assets.
-
-At this checkpoint, assignment and editor wording remained open.
-M09-R6B supersedes that interim state.
-
-### M09-R6B private registered Menu photos
-
-**Implemented locally.** ADD optional Owner upload, replacement and removal
-after Menu registration, persistent Staff read-only viewing of active Menu
-photos, and receipt-based reconciliation. MODIFY the existing editor, card
-renderer, preparation photo, business service, picker and processor. REMOVE new automatic
-registered Menu photo assignment from editor and dataset registration.
-REPLACE automatic registered images with the confirmed custom photo or the
-existing placeholder. MERGE gallery handling through the shared picker and
-processor. KEEP ingredient images, Edit Item controls, legacy catalog
-metadata, AI recipe assets, Owner/Staff authority and M08 recovery.
-CANCEL automated production cleanup. Worker promotion and the Build 52 APK
-are verified. DEFER physical acceptance, GitHub synchronization and
-remaining AI evaluation.
-
-- REAL rest-api Worker 78 (52766d78-6311-4eac-bd5a-58d8b6c48286), deployment
-  bf5c38f2-293a-48f1-ac0c-a33e5770a852, verified at 100%.
-- Remote Worker module SHA256 BAC897E45773A3EBE25053A5AFCB9D87AF49107D5AF9ECA57D33D524EFDEA938
-  matched the qualified local module. Runtime parity, rollback availability,
-  and active Firestore Rules readback passed. All seven targeted preflights
-  returned 204 and the three photo routes rejected unauthenticated requests
-  with 401. Authenticated end-to-end use remains part of acceptance.
-- Build 52 at C:/Users/23000/Downloads/Velora 1.0 - Build 52-20261228-204134-048.apk
-  has package com.example.velora, version 1.0.0+52, SDK 24/36 and the three
-  accepted ABIs. Signature scheme v2 and existing signer passed. APK SHA256
-  2EBC0E19AB0EB717B641B47016CBFC619B047AEB9ABCF395CC173F00D2466B9F.
-- Gradle assembleRelease passed. The 996-entry compiled source manifest,
-  both mutable-output backups and the eight retained APK hashes were
-  verified. Two retained filenames were absent from Downloads at preflight
-  and were verified from byte-identical earlier candidate copies.
-- Release evidence is in C:\Users\23000\AppData\Local\Temp\VELORA-B52-M09-R6B-Release and C:\Users\23000\AppData\Local\Temp\VELORA-M09-R6B-Worker-Qualification.
-
-The local backup and evidence directory is
-C:/Users/23000/AppData/Local/Temp/VELORA-M09-R6B-20261228-200638-232.
-The scoped-before.txt and scoped-after.txt manifests list the 20 affected
-files. Scoped analysis passed. The consolidated Flutter regression had
-329 passes and one skip. The subsequent preparation, recipe catalog,
-Inventory and transport regression had 346 passes, including cases already
-in the consolidated run. Backend qualification had 452 passes, and the final
-two photo cases passed again with concurrent replacement coverage.
-Dart JPEGs of 2,403 and 27,922 bytes passed the Worker validator. The Worker
-fixture bundled locally. Protected-file and APK hash checks passed for
-976 checkpoint entries and all eight retained APKs. Authenticated production
-workflows, actual free-quota usage and physical acceptance remain open.
-Worker module and runtime readback are recorded above.
-To roll back local source, restore only the files listed in its verified
-scoped-before.txt manifest. Keep the accepted APKs, existing dataset
-journals and photo receipts. Worker rollback targets version 77
-(36020fdc-1f2d-4a20-a72f-957daba75c23) at 100%. Build 51 is retained
-as the previous app candidate. Preserve Android app data and the existing
-import session during recovery.
-
-
-### M11A - Build 52 Smartphone Acceptance
-
-Decision ID: VELORA-M11A-B52-PHONE-ACCEPTANCE
-Date: 2026-12-28
-Evidence: User-confirmed physical acceptance report.
-
-- Build 52: com.example.velora, version 1.0.0+52.
-- APK SHA256: 2EBC0E19AB0EB717B641B47016CBFC619B047AEB9ABCF395CC173F00D2466B9F.
-- REAL Worker 78: previously verified at 100% production traffic.
-- Smartphone: 34 passed, 0 failed, 0 pending.
-- Tablet: 0 passed, 0 failed, 34 pending.
-- Observations: none reported.
-- Smartphone UI/UX and functionality are approved and locked.
-- Moka Cafe dataset: 361/361 rows committed, 50 ingredients,
-  35 registered Menus, 276 historical sales and 157 ingredient links.
-- Hide, View Progress and explicit Resume Import passed.
-- No duplicate committed rows reported.
-- Smart Menu and Business AI functional acceptance passed on smartphone.
-- Quantitative live AI evaluation and independent comparative evidence
-  remain pending.
-- Actual Firebase quota usage remains unverified.
-- No new feature development is authorized.
-- Final release remains pending tablet acceptance and approved GitHub
-  synchronization. Confirmed defects require scoped repair only.
-
-This checkpoint supersedes earlier pending smartphone acceptance
-and 28/361 dataset progress records without deleting historical evidence.
-
-**Verified progress:** Smartphone acceptance completed with 34/34
-checks passed. Dataset completion is user-confirmed physical evidence,
-not a new independent Firestore audit. No new source tests, backend
-deployment or APK build were performed in M11A.
-
-
-### M11C - Build 52 Full Physical Acceptance and Development Freeze
-
-Decision ID: VELORA-M11C-B52-FULL-PHYSICAL-ACCEPTANCE
-Date: 2026-12-28
-Evidence: User-confirmed smartphone and tablet physical acceptance.
-
-RELEASE CANDIDATE
-
-- Application: VELORA.
-- Package: com.example.velora.
-- Version: 1.0.0+52.
-- Accepted APK: Velora 1.0 - Build 52-20261228-204134-048.apk.
-- APK SHA256: 2EBC0E19AB0EB717B641B47016CBFC619B047AEB9ABCF395CC173F00D2466B9F.
-- Minimum SDK: 24. Target SDK: 36.
-- Existing APK signer preserved.
-- REAL Worker 78 previously verified at 100% production traffic.
-- Worker version: 52766d78-6311-4eac-bd5a-58d8b6c48286.
-- Deployment: bf5c38f2-293a-48f1-ac0c-a33e5770a852.
-- Previous rollback references: Worker 77 and Build 51.
-
-PHYSICAL ACCEPTANCE
-
-- Smartphone: 34 passed, 0 failed, 0 pending.
-- Tablet: 34 passed, 0 failed, 0 pending.
-- Combined: 68 passed, 0 failed, 0 pending.
-- Smartphone acceptance was individually reported.
-- Tablet acceptance was confirmed collectively by the user.
-- No physical defects were reported in these acceptance confirmations.
-- These are user-confirmed physical results, not automated test counts.
-
-ACCEPTED FUNCTIONALITY
-
-- Application launch, authentication and workspace access.
-- Dashboard, navigation, Inventory and registered Menu management.
-- Automatic ingredient images and existing Edit Item controls.
-- Optional Owner custom Menu photos and Staff read-only access.
-- Menu preparation, Cook Now and Save Menu.
-- Dataset import, receipt reconciliation and recovery.
-- Smart Menu, ingredient matching and missing ingredient handling.
-- Business Insights and Business AI functional behavior.
-- English, Malay, Light Mode, Dark Mode and responsive Android layouts.
-
-DATASET ACCEPTANCE
-
-- Moka Cafe: 361/361 registration rows committed.
-- 50 ingredients, 35 registered Menus, 276 historical sales.
-- 157 ingredient links are nested Menu configuration records.
-- No duplicate committed rows reported.
-- Preserve the completed dataset and existing receipts.
-- Do not repeat import or delete production data for acceptance.
-
-DEVELOPMENT FREEZE
-
-- LOCK all approved UI/UX, functionality, security and architecture.
-- KEEP Build 52 as the accepted final release candidate.
-- KEEP Groq-only AI, Firestore primary database and Worker REST API.
-- KEEP existing SQLite recovery and limited offline behavior.
-- KEEP automatic ingredient images and private custom Menu photos.
-- CANCEL further unapproved feature development and redesign.
-- KEEP automated production data cleanup cancelled.
-- Confirmed defects require scoped approval, repair and verification.
-- No APK rebuild is required solely for documentation updates.
-
-REMAINING RELEASE WORK
-
-- Quantitative live AI evaluation remains pending.
-- Independent comparative reviewer evidence remains pending.
-- Actual Firebase quota usage remains unverified.
-- Final GitHub synchronization and commit-specific ZIP remain pending.
-- Final release handover remains pending.
-- Functional acceptance does not establish comparative AI accuracy,
-  latency, token efficiency or production quota measurements.
-
-This decision supersedes earlier pending tablet acceptance statements.
-Historical acceptance records remain preserved.
-
-**Physical acceptance closure:** M11A smartphone documentation was
-verified in M11A-R3. M11B tablet acceptance was subsequently confirmed
-by the user. Combined physical acceptance is 68/68.
-M11C records these results without repeating tests or changing source.
-Final release synchronization and remaining research evidence are pending.
+- Included the existing approved changes for Inventory and Menu behavior, Dashboard and Insights Forecast inputs and history, dataset transport retirement, manual Business AI and its tests, and Phase 4A. Removed only the three source/test paths already absent in the protected Build 56 and P2.3 manifests: `lib/logic/dataset_preview.dart`, `lib/screens/suggestions/suggestions_page.dart` and `test/dataset_preview_test.dart`. The historical Suggestions widget remains available under `test/suggestions_page_fixture.dart`.
+- Took the exact Build 56 protected bytes for Android `MainActivity.kt`, Flutter `workspace_session.dart` and its test from retained backups. Deferred workspace cache and lease implementation trials, unrelated avatar removal test edits, local Wrangler/DevTools state, and changes to the historical `PROGRESS.md` and `TASKS.md` logs stay local. No functional implementation was rewritten.
+- The isolated snapshot passed three targeted Flutter tests for English and Malay Business AI and the dark-teal splash-to-Welcome transition. Scoped Dart analysis reported no issues. Static dependency checks verified settlement, Forecast and test fixture symbols and found no references to the retired files or deferred lease modules. Reused the existing 4/4 quality-refinement and 13/13 Phase 4A results. No full regression or physical retest.
+- Preserved Worker 94 as live baseline and rollback target. Build 60 SHA-256 `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC` and the retained Worker executable hash matched. Zero production Firestore operations, live Groq requests, authenticated Worker requests, deployments or APK rebuilds. Live content quality, live cache reuse, Owner physical Phase 4A acceptance and final release remain pending.
+- Evidence and verified six-document backup: `C:/Users/23000/AppData/Local/Temp/VELORA-Approved-Publication-20261230-060720`. The explicit source manifest records the prior baseline, file provenance and local exclusions. If a published source correction is needed, use a reviewed follow-up or revert commit and a normal push. Preserve unrelated local edits and avoid changing the production Worker or APK.

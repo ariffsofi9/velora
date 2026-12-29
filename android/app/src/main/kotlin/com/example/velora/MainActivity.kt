@@ -5,24 +5,17 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.OpenableColumns
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.util.Locale
-
 class MainActivity : FlutterActivity() {
     private companion object {
-        const val DATASET_REQUEST = 4401
         const val DATASET_SAVE = 4402
-        const val MAX_CSV_BYTES = 256 * 1024
         const val MAX_XLSX_BYTES = 1024 * 1024
     }
 
-    private var workbookSelection = false
     private var datasetSaveBytes: ByteArray? = null
     private var datasetResult: MethodChannel.Result? = null
     private var pendingInvitation: String? = null
@@ -68,7 +61,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
             "velora/dataset_preview").setMethodCallHandler { call, result ->
             when {
-                call.method !in setOf("openCsv", "openDataset", "saveDataset") -> result.notImplemented()
+                call.method != "saveDataset" -> result.notImplemented()
                 datasetResult != null -> result.error("busy", null, null)
                 call.method == "saveDataset" -> {
                     val bytes = call.argument<ByteArray>("bytes")
@@ -92,22 +85,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
-                else -> {
-                    datasetResult = result
-                    workbookSelection = call.method == "openDataset"
-                    try {
-                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "*/*"
-                        }, DATASET_REQUEST)
-                    } catch (_: ActivityNotFoundException) {
-                        datasetResult = null
-                        result.error("unavailable", null, null)
-                    } catch (_: SecurityException) {
-                        datasetResult = null
-                        result.error("unavailable", null, null)
-                    }
-                }
+                else -> result.notImplemented()
             }
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
@@ -152,7 +130,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != DATASET_REQUEST && requestCode != DATASET_SAVE) return
+        if (requestCode != DATASET_SAVE) return
         val pending = datasetResult ?: return
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) {
@@ -175,26 +153,6 @@ class MainActivity : FlutterActivity() {
             }.start()
             return
         }
-        val allowWorkbook = workbookSelection
-        Thread {
-            try {
-                val (bytes, xlsx) = readDataset(uri, allowWorkbook)
-                runOnUiThread {
-                    finishDataset(pending) { it.success(if (allowWorkbook) mapOf("bytes" to bytes, "xlsx" to xlsx) else bytes) }
-                }
-            } catch (error: IllegalArgumentException) {
-                val code = when (error.message) {
-                    "type" -> "type"
-                    "size" -> "size"
-                    else -> "unavailable"
-                }
-                runOnUiThread { finishDataset(pending) { it.error(code, null, null) } }
-            } catch (_: IOException) {
-                runOnUiThread { finishDataset(pending) { it.error("unavailable", null, null) } }
-            } catch (_: RuntimeException) {
-                runOnUiThread { finishDataset(pending) { it.error("unavailable", null, null) } }
-            }
-        }.start()
     }
 
     private fun finishDataset(pending: MethodChannel.Result, reply: (MethodChannel.Result) -> Unit) {
@@ -202,36 +160,6 @@ class MainActivity : FlutterActivity() {
         datasetResult = null
         datasetSaveBytes = null
         reply(pending)
-    }
-
-    private fun readDataset(uri: Uri, allowWorkbook: Boolean): Pair<ByteArray, Boolean> {
-        require(uri.scheme == "content") { "type" }
-        val (name, advertisedSize) = contentResolver.query(
-            uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null
-        )?.use { cursor ->
-            if (!cursor.moveToFirst()) return@use null
-            val size = cursor.getColumnIndex(OpenableColumns.SIZE)
-            val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            (if (column < 0) null else cursor.getString(column)) to
-                (if (size < 0 || cursor.isNull(size)) null else cursor.getLong(size))
-        } ?: throw IOException()
-        val label = name?.lowercase(Locale.ROOT).orEmpty()
-        val xlsx = label.endsWith(".xlsx")
-        require(label.endsWith(".csv") || (allowWorkbook && xlsx)) { "type" }
-        val maxBytes = if (xlsx) MAX_XLSX_BYTES else MAX_CSV_BYTES
-        require(advertisedSize == null || advertisedSize <= maxBytes) { "size" }
-        return contentResolver.openInputStream(uri)?.use { input ->
-            val output = ByteArrayOutputStream()
-            val buffer = ByteArray(8192)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (count == 0) throw IOException()
-                require(count <= maxBytes - output.size()) { "size" }
-                output.write(buffer, 0, count)
-            }
-            output.toByteArray() to xlsx
-        } ?: throw IOException()
     }
 
     override fun onDestroy() {

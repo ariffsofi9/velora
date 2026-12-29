@@ -198,6 +198,11 @@ class WorkspaceResolver {
         );
       }
       if (error is FirebaseException &&
+          error.plugin == 'cloud_firestore' &&
+          error.code == 'resource-exhausted') {
+        throw const WorkspaceQuotaUnavailable();
+      }
+      if (error is FirebaseException &&
           [
             'unavailable',
             'deadline-exceeded',
@@ -340,4 +345,11 @@ class _WorkspaceDocuments {
 
 class WorkspaceNetworkUnavailable extends WorkspaceResolutionException {
   const WorkspaceNetworkUnavailable() : super(WorkspaceFailure.unavailable);
+}
+
+/// Quota exhaustion is distinct from authorization denial.
+/// Do not inherit WorkspaceNetworkUnavailable: the startup gate must
+/// not amplify exhausted quota through its network retry loop.
+class WorkspaceQuotaUnavailable extends WorkspaceResolutionException {
+  const WorkspaceQuotaUnavailable() : super(WorkspaceFailure.unavailable);
 }

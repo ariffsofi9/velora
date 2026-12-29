@@ -180,7 +180,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     }
   };
 
-  async function issue({auth, expected, payloadDigest, purpose}) {
+  async function issue({auth, expected, payloadDigest, purpose, read, checkCache = false}) {
     if (purpose !== undefined && !['promotion', 'smart-menu'].includes(purpose)) fail('invalid-argument');
     if (purpose !== undefined && (!workspaceAttemptQuota || !nonce(payloadDigest))) {
       fail('failed-precondition');
@@ -200,9 +200,15 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       const workspace = usage(previousWorkspace, day, current.cafeId);
       // Issuance budget is separate from admitted quota: 2x the daily allowance.
       if (workspace.lock) {
+        if (checkCache) {
+          const decision = await read(tx, current);
+          return decision?.status ? decision : {status: 'cache-miss'};
+        }
         if (allowRecovery && time >= workspace.lock.until) return {recover: workspace.lock};
         fail('resource-exhausted', 'workspace-busy');
       }
+      const prepared = read ? await read(tx, current) : null;
+      if (prepared?.status) return prepared;
       const attempts = workspaceAttemptQuota ? workspaceAttempts(previousWorkspace, time) : null;
       if (attempts) assertWorkspaceCapacity(workspaceSuccessWindow(previousWorkspace, time, attempts), attempts);
       if (attempts
@@ -213,7 +219,8 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       const ticket = {schemaVersion: 1, ticketId, ...current, issuedAt: time,
         expiresAt: time + TICKET_MS, retainUntil: time + TICKET_MS + RETAIN_MS, state: 'issued',
         ...(purpose === undefined ? {} : {purpose}),
-        ...(payloadDigest === undefined ? {} : {payloadDigest})};
+        ...(payloadDigest === undefined ? {} : {payloadDigest}),
+        ...(prepared ? {promotionContextDigest: prepared.contextDigest} : {})};
       writeUsage(tx, up, previousUser, {...user, issued: user.issued + 1});
       writeUsage(tx, wp, previousWorkspace, {...workspace, ...attempts,
         ...(attempts && previousWorkspace?.successWindowCount === undefined
@@ -234,7 +241,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     return attempt(false);
   }
 
-  async function admit({auth, expected, ticketId, payloadDigest, providerCalls, successfulQuota = false, read, purpose}) {
+  async function admit({auth, expected, ticketId, payloadDigest, providerCalls, successfulQuota = false, read, purpose, dispatchPromotion = false}) {
     const slots = providerCalls === undefined ? 1 : providerCalls;
     if (!nonce(ticketId) || !(workspaceAttemptQuota ? slots === 1 : [1, 2].includes(slots))) fail('invalid-argument');
     const fence = fresh();
@@ -266,7 +273,13 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if (successfulQuota && !workspaceAttemptQuota && remaining <= 0) {
         fail('resource-exhausted', 'quota-exhausted');
       }
-      if (read) await read(tx, current, cafe, time);
+      if (dispatchPromotion && (purpose !== 'promotion' || current.uid !== current.ownerUid || !read)) {
+        fail('permission-denied');
+      }
+      const snapshot = read ? await read(tx, current, cafe, time) : undefined;
+      if (dispatchPromotion && !snapshot) return {insufficient: true};
+      if (dispatchPromotion && snapshot.digest !== ticket.promotionContextDigest) fail('failed-precondition');
+      const state = dispatchPromotion ? 'dispatched' : 'admitted';
       const leaseUntil = time + LEASE_MS;
       if (!workspaceAttemptQuota) tx.update(up, {...user, admitted: user.admitted + slots});
       tx.update(wp, {
@@ -277,11 +290,11 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
           : {admitted: workspace.admitted + slots}),
         lock: {ticketId, fence, until: leaseUntil}
       });
-      tx.update(ticketPath(ticketId), {state: 'admitted'});
+      tx.update(ticketPath(ticketId), {state});
       tx.create(receiptPath(ticketId), {schemaVersion: 1, ticketId, uid: current.uid,
-        cafeId: current.cafeId, state: 'admitted', fence, admittedAt: time, ...(providerCalls ? {providerCalls} : {}),
+        cafeId: current.cafeId, state, fence, admittedAt: time, ...(providerCalls ? {providerCalls} : {}),
         leaseUntil, retainUntil: time + RETAIN_MS});
-      return {ticketId, admitted: true, fence, ...(successfulQuota ? {remaining} : {})};
+      return {ticketId, admitted: true, fence, ...(dispatchPromotion ? {snapshot} : {}), ...(successfulQuota ? {remaining} : {})};
     });
   }
 
@@ -544,6 +557,23 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
           'ingredients', 'missingIngredients'].includes(key));
   }
 
+  async function stagePromotion({ticketId, fence, admittedCafeId, result}) {
+    if (!nonce(ticketId) || !nonce(fence) || !id(admittedCafeId) ||
+        Buffer.byteLength(JSON.stringify(result), 'utf8') > 8192) fail('invalid-argument');
+    return transaction(async tx => {
+      const [ticket, receipt, workspace] = await documents(tx,
+        [ticketPath(ticketId), receiptPath(ticketId), workspacePath(admittedCafeId)]);
+      validTicket(ticket, ticketId);
+      validReceipt(receipt, ticket, ticketId);
+      if (ticket.purpose !== 'promotion' || ticket.cafeId !== admittedCafeId ||
+          ticket.state !== 'dispatched' || receipt.fence !== fence ||
+          workspace?.lock?.ticketId !== ticketId || workspace.lock.fence !== fence ||
+          workspace.lock.until !== receipt.leaseUntil || clock() >= receipt.leaseUntil ||
+          receipt.pendingPromotionResult) fail('failed-precondition');
+      tx.update(receiptPath(ticketId), {pendingPromotionResult: result});
+    });
+  }
+
   async function completePromotion(input) {
     return completePurposeResult({
       ...input,
@@ -581,11 +611,11 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
 
   async function completePurposeResult({
     auth, expected, ticketId, payloadDigest, fence, result,
-    resultVersion = 1, purpose, receiptField
+    resultVersion = 1, purpose, receiptField, validatePending
   }) {
     if (!workspaceAttemptQuota || !nonce(ticketId) ||
-        !nonce(payloadDigest) || !nonce(fence) ||
-        !result || Object.getPrototypeOf(result) !== Object.prototype ||
+        !nonce(payloadDigest) || (!validatePending && !nonce(fence)) ||
+        (!validatePending && (!result || Object.getPrototypeOf(result) !== Object.prototype ||
         ![1, 2].includes(resultVersion) ||
         result.schemaVersion !== resultVersion ||
         result.provider !== 'groq' ||
@@ -594,14 +624,14 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
             result.recommendations.length >= 1 &&
             result.recommendations.length <= 3
           : purpose === 'smart-menu' &&
-            validSmartMenuResult(result))) {
+            validSmartMenuResult(result))))) {
       fail('invalid-argument');
     }
 
     let detached;
     try {
-      const encoded = JSON.stringify(result);
-      if (Buffer.byteLength(encoded, 'utf8') > 8192) {
+      const encoded = validatePending ? null : JSON.stringify(result);
+      if (encoded !== null && Buffer.byteLength(encoded, 'utf8') > 8192) {
         fail('invalid-argument');
       }
       detached = JSON.parse(encoded);
@@ -620,10 +650,16 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       validTicket(ticket, ticketId);
       sameAuthority(ticket, current);
       checkDigest(ticket, payloadDigest, purpose);
+      if (validatePending && ticket.state === 'issued' && !receipt) return null;
       validReceipt(receipt, ticket, ticketId);
 
-      if (detached.cafeId !== current.cafeId ||
-          receipt.fence !== fence) fail('permission-denied');
+      if (validatePending) {
+        if (purpose !== 'promotion' || current.uid !== current.ownerUid) fail('permission-denied');
+        fence = receipt.fence;
+        detached = receipt.pendingPromotionResult;
+      } else if (detached.cafeId !== current.cafeId || receipt.fence !== fence) {
+        fail('permission-denied');
+      }
 
       const time = clock();
 
@@ -637,6 +673,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         return receipt[receiptField];
       }
 
+      if (validatePending && (ticket.state !== 'dispatched' || time >= receipt.leaseUntil)) return false;
       const workspace = usage(old, Math.floor(time / DAY), current.cafeId);
 
       if (!old || ticket.state !== 'dispatched' ||
@@ -647,6 +684,21 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
           time >= receipt.leaseUntil ||
           receipt[receiptField] !== undefined) {
         fail('failed-precondition');
+      }
+
+      if (validatePending) {
+        if (!detached) return null;
+        const valid = await validatePending(tx, current, detached);
+        if (clock() >= receipt.leaseUntil) fail('failed-precondition');
+        if (!valid) {
+          tx.update(ticketPath(ticketId), {state: 'completed'});
+          tx.update(receiptPath(ticketId), {
+            state: 'completed', outcome: 'invalid-output', updatedAt: clock(),
+            pendingPromotionResult: null,
+          });
+          tx.update(workspacePath(current.cafeId), {...workspace, lock: null});
+          return false;
+        }
       }
 
       const attempts = workspaceAttempts(old, time);
@@ -663,6 +715,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
         updatedAt: time,
         outcome: 'success',
         [receiptField]: detached,
+        ...(validatePending ? {pendingPromotionResult: null} : {}),
       });
       tx.update(workspacePath(current.cafeId), {
         ...workspace,
@@ -738,7 +791,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     });
   }
 
-  return {issue, admit, completePromotion, inspectPromotion, completeSmartMenu, inspectSmartMenu, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
+  return {issue, admit, stagePromotion, completePromotion, inspectPromotion, completeSmartMenu, inspectSmartMenu, cleanupExpired, inspectTicket, inspectDispatched, inspectWorkspace, inspectResult, inspectDailyQuota,
     dispatch: input => transition({...input, action: 'dispatch'}),
     complete: input => transition({...input, action: 'complete'}),
     recoverExpired: ({ticketId, fence}) => transition({ticketId, fence, action: 'recover'})};

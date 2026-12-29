@@ -139,8 +139,8 @@ class WelcomePage extends StatelessWidget {
 
                             Text(
                               ms
-                                  ? 'Urus stok, kurangkan pembaziran dan dapatkan cadangan resipi AI.'
-                                  : 'Manage stock, reduce waste and get AI-powered recipe recommendations.',
+                                  ? 'Urus stok, kurangkan pembaziran dan rancang menu perniagaan anda.'
+                                  : 'Manage stock, reduce waste and plan your business menu.',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 fontSize: 13,

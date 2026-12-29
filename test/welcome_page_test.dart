@@ -196,7 +196,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Splash and Welcome use light theme under dark mode', (
+  testWidgets('Splash uses dark teal and Welcome retains its light theme', (
     tester,
   ) async {
     final session = Completer<bool>();
@@ -210,7 +210,21 @@ void main() {
 
     expect(
       Theme.of(tester.element(find.byType(VeloraBrandSymbol))).brightness,
-      Brightness.light,
+      Brightness.dark,
+    );
+    final splashTheme = Theme.of(tester.element(find.byType(BrandIntro)));
+    expect(splashTheme.scaffoldBackgroundColor, const Color(0xFF101C1D));
+    final assetNames = tester
+        .widgetList<Image>(find.byType(Image))
+        .map((image) => image.image)
+        .whereType<AssetImage>()
+        .map((image) => image.assetName);
+    expect(
+      assetNames,
+      containsAll([
+        'assets/images/brand/symbol-dark.png',
+        'assets/images/brand/wordmark-dark.png',
+      ]),
     );
 
     session.complete(false);

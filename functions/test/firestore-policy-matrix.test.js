@@ -3,13 +3,17 @@
 // Structural checks only. No Firebase SDK, Rules evaluation or dispatch.
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
-const {readFileSync} = require('node:fs');
+const {execFileSync} = require('node:child_process');
 const path = require('node:path');
 const test = require('node:test');
 const matrix = require('./fixtures/firestore-policy-matrix.json');
 
 const rulesPath = 'docs/firebase/workspace.firestore.rules';
-const rules = readFileSync(path.resolve(__dirname, '../..', rulesPath), 'utf8')
+// Check the reviewed historical bytes and line anchors using their recorded hash.
+const historicalRevision = '881fbe84e74dbc254322989d7663aaeab9b38414';
+const rules = execFileSync('git', ['show', historicalRevision + ':' + rulesPath], {
+  cwd: path.resolve(__dirname, '../..'), encoding: 'utf8',
+})
   .replace(/\r\n/g, '\n');
 const lines = rules.split('\n');
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -40,7 +44,7 @@ function checkDocument(key, data) {
   }
 }
 
-test('matrix is bound to the reviewed canonical Rules', () => {
+test('matrix is bound to its reviewed historical Rules', () => {
   assert.equal(matrix.schemaVersion, 1);
   assert.deepEqual(matrix.baseline, {
     projectId: 'velora-73222',

@@ -18,7 +18,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:velora/logic/dataset_preview.dart';
 import 'package:http/http.dart' as http;
 import 'package:image/image.dart' as img;
 import 'package:velora/core/theme/app_theme.dart';
@@ -298,6 +297,194 @@ Future<void> _evidence(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets(
+    'Menu pagination scrolls, retries, searches and isolates workspaces',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final first = menu_home.e8Session();
+      final second = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          cafeId: 'other-cafe',
+          uid: 'other-owner',
+          ownerUid: 'other-owner',
+          role: CafeRole.owner,
+        ),
+      );
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+      final requests = <int>[];
+      Completer<bool>? holdNext;
+      final client = menu_mock.MockClient((request) async {
+        expect(request.url.path, '/workspace-menu/list');
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        final cafe = body['expectedCafeId'];
+        final cursor = body['cursor'] as Map<String, dynamic>?;
+        final start = cursor == null
+            ? 0
+            : int.parse((cursor['menuId'] as String).split('-').last);
+        final other = cafe == second.cafeId;
+        final total = other ? 1 : 35;
+        expect(body['limit'], 10);
+        if (!other) {
+          requests.add(start);
+          final gate = holdNext;
+          if (start > 0 && gate != null) {
+            holdNext = null;
+            if (!await gate.future) return http.Response('{}', 503);
+          }
+        }
+        final end = (start + 10).clamp(0, total);
+        return http.Response(
+          jsonEncode({
+            'schemaVersion': 1,
+            'cafeId': cafe,
+            'menus': [
+              for (var number = start + 1; number <= end; number++)
+                {
+                  'menuId': 'entry-$number',
+                  'cafeId': cafe,
+                  'configuration': 'registered',
+                  'state': 'active',
+                  'menuName': other
+                      ? 'Other workspace menu'
+                      : 'Cafe menu $number',
+                  'sellingPriceSen': 500,
+                  'servingYield': 1,
+                  'version': 1,
+                  'categoryId': number <= 10 ? 'beverage' : 'food',
+                  'classificationId': number <= 10
+                      ? 'coffee_series'
+                      : 'pasta_noodles',
+                  'ingredientRequirements': [
+                    {'itemId': 'milk', 'unit': 'g', 'quantity': '1'},
+                  ],
+                },
+            ],
+            'nextCursor': end == total
+                ? null
+                : {'cafeId': cafe, 'mode': 'active', 'menuId': 'entry-$end'},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      addTearDown(client.close);
+
+      Future<void> openCatalog(WorkspaceSession workspace) async {
+        final service = menu_business.BusinessInsightsService(
+          workspace: workspace,
+          currentWorkspace: () => workspace,
+          transport: menu_business.BusinessInsightsTransport(
+            client: client,
+            origin: Uri.https('fixture.invalid'),
+            freshToken: () async => 'synthetic-token',
+            requireCurrent: () {},
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: InventoryPage(
+                workspaceSession: workspace,
+                repository: WorkspaceInventoryRepository(
+                  session: workspace,
+                  dataSource: _Source([]),
+                ),
+                menuService: service,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(Tab, 'Menu'));
+        await tester.pumpAndSettle();
+      }
+
+      final grid = find.byKey(const ValueKey('workspace-menu-grid'));
+      ScrollController scroll() => tester.widget<ListView>(grid).controller!;
+      Future<void> approachEnd() async {
+        final position = scroll().position;
+        scroll().jumpTo(position.maxScrollExtent);
+        await tester.pump();
+        await tester.pump();
+      }
+
+      await openCatalog(first);
+      expect(requests, [0]);
+      expect(find.text('Cafe menu 1'), findsOneWidget);
+      expect(find.text('Load more'), findsNothing);
+      final failingPage = Completer<bool>();
+      holdNext = failingPage;
+      await approachEnd();
+      await approachEnd();
+      expect(requests, [0, 10]);
+      failingPage.complete(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Unable to load menus.'), findsOneWidget);
+      scroll().jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.text('Cafe menu 1'), findsOneWidget);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(requests.take(3), [0, 10, 10]);
+      for (var page = 0; page < 4; page++) {
+        await approachEnd();
+        await tester.pumpAndSettle();
+      }
+      expect(requests, [0, 10, 10, 20, 30]);
+      expect(find.text('35 menus'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey(('menu-item', 'entry-35'))),
+        findsOneWidget,
+      );
+      final food = find.byKey(
+        const ValueKey(('menu-category', 'Pasta & Noodles')),
+      );
+      await tester.tap(food);
+      await tester.pumpAndSettle();
+      expect(find.text('Cafe menu 11'), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(
+              find.ancestor(of: food, matching: find.byType(Semantics)).first,
+            )
+            .properties
+            .selected,
+        true,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      requests.clear();
+      await openCatalog(first);
+      expect(requests, [0]);
+      await tester.enterText(find.byType(TextField), 'Cafe menu 35');
+      await tester.pumpAndSettle();
+      expect(requests, [0, 10, 20, 30]);
+      expect(
+        find.byKey(const ValueKey(('menu-item', 'entry-35'))),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      requests.clear();
+      await openCatalog(first);
+      final stalePage = Completer<bool>();
+      holdNext = stalePage;
+      await approachEnd();
+      expect(requests, [0, 10]);
+      await openCatalog(second);
+      stalePage.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Other workspace menu'), findsOneWidget);
+      expect(find.textContaining('Cafe menu '), findsNothing);
+      expect(requests, [0, 10]);
+    },
+  );
+
   test(
     'Menu photo restart observes a compact receipt before another mutation',
     () async {
@@ -544,6 +731,10 @@ void main() {
           expect(configuration.containsKey('photoId'), isFalse);
           expect(configuration.containsKey('jpeg'), isFalse);
           expect(configuration['categoryId'], 'food');
+          expect(
+            configuration['classificationId'],
+            operation == 'create' ? 'soups' : 'breakfast',
+          );
           expect(configuration['sellingPriceBasis'], 'per_serving');
 
           expect(configuration['ingredientRequirements'], [
@@ -558,6 +749,7 @@ void main() {
             'menuName': configuration['menuName'],
             'sellingPriceSen': configuration['sellingPriceSen'],
             'categoryId': configuration['categoryId'],
+            'classificationId': configuration['classificationId'],
             'sellingPriceBasis': configuration['sellingPriceBasis'],
             'servingYield': configuration['servingYield'],
             'photoId': configuration['photoId'],
@@ -972,7 +1164,7 @@ void main() {
         find.byKey(const ValueKey('workspace-menu-category-field')),
         'Category opened',
       );
-      await tap(find.text('Food').hitTestable(), 'Food category selected');
+      await tap(find.text('Soups').hitTestable(), 'Soups category selected');
       await enter('Serving Yield (1-20)', '2');
       await tap(find.text('Add Ingredient'), 'Manual ingredient picker opened');
       await tap(find.text('Milk (L)'), 'Manual ingredient selected');
@@ -1001,6 +1193,16 @@ void main() {
 
       await enter('Menu Name', 'Cappuccino');
       await enter('Selling Price (RM)', '6.50');
+      final category = tester.widget<DropdownButtonFormField<String>>(
+        find.byKey(const ValueKey('workspace-menu-category-field')),
+      );
+      expect(category.initialValue, 'soups');
+      tester
+          .state<FormFieldState<String>>(
+            find.byKey(const ValueKey('workspace-menu-category-field')),
+          )
+          .didChange('breakfast');
+      await tester.pump();
 
       tester.testTextInput.hide();
       await tester.pump();
@@ -1280,8 +1482,8 @@ void main() {
           'inventory-main-${tablet ? 'tablet-ms-dark' : 'phone-en-light'}',
         );
         final inventory = tablet ? 'Bahan' : 'Ingredients';
-        final beverages = tablet ? 'Minuman' : 'Beverage';
-        final foods = tablet ? 'Makanan' : 'Food';
+        const beverages = 'Beverage';
+        const foods = 'Food';
         final menuGrid = find.byKey(const ValueKey('workspace-menu-grid'));
         Finder category(String name) =>
             find.byKey(ValueKey(('menu-category', name)));
@@ -1623,7 +1825,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        await tester.tap(category(tablet ? 'Tiada kategori' : 'Unclassified'));
+        await tester.tap(category('Unclassified'));
         await tester.pumpAndSettle();
         final ghost = find.byKey(const ValueKey(('menu-item', 'ghost_soup')));
         final shortage = find.descendant(
@@ -1690,10 +1892,6 @@ void main() {
         final modes = <String>[];
         final malayTablet = ValueNotifier(false);
         addTearDown(malayTablet.dispose);
-        final receipts = <String>{};
-        var receiptVisible = false;
-        var interruptRecovery = false;
-        Completer<void>? holdImport;
         final menuRefresh = ValueNotifier(0);
         addTearDown(menuRefresh.dispose);
         var menuRemoved = false;
@@ -1716,7 +1914,9 @@ void main() {
           if (request.url.path == '/dataset-export/read') {
             expect(owner, isTrue);
             final body = jsonDecode(request.body) as Map<String, dynamic>;
-            expect(body['start'], '0001-01-01');
+            if (body['section'] != 'bindings') {
+              expect(body['start'], '0001-01-01');
+            }
             return http.Response(
               jsonEncode({
                 'schemaVersion': 1,
@@ -1727,77 +1927,6 @@ void main() {
                 'snapshot': '2026-12-28T00:00:00.000Z',
                 'rows': [],
                 'nextCursor': null,
-              }),
-              200,
-              headers: {'content-type': 'application/json'},
-            );
-          }
-          if (request.url.path.startsWith('/dataset-import/')) {
-            expect(owner, isTrue);
-            final requestData =
-                jsonDecode(request.body) as Map<String, dynamic>;
-            if (request.url.path == '/dataset-import/preflight') {
-              final manifest = requestData['manifest'] as Map<String, dynamic>;
-              final ingredients = manifest['i'] as List;
-              final menus = manifest['m'] as List;
-              final sales = manifest['s'] as List;
-              final period = manifest['p'] as List;
-              expect(ingredients, hasLength(50));
-              expect(menus, hasLength(35));
-              expect(sales, hasLength(276));
-              expect(period.first, manifest['n']);
-              expect(period[1], '2026-09-29');
-              final rows = [
-                for (final row in ingredients) 'ingredient:${row[0]}',
-                for (final row in menus) 'menu:${row[0]}',
-                for (final row in sales) 'sale:${row[0]}',
-              ];
-              return http.Response(
-                jsonEncode({
-                  'schemaVersion': 1,
-                  'datasetId': 'a' * 64,
-                  'rows': [
-                    for (final (index, row) in rows.indexed)
-                      [row, 'a', index.toRadixString(16).padLeft(64, '0')],
-                  ],
-                }),
-                200,
-                headers: {'content-type': 'application/json'},
-              );
-            }
-            final row = requestData['row'] as String;
-            final submitted = request.url.path == '/dataset-import/row';
-            if (!submitted && interruptRecovery && row == 'ingredient:Cocoa') {
-              throw http.ClientException('fixture interrupted status request');
-            }
-            final partial = row != 'ingredient:Oats';
-            final unknown = row == 'ingredient:Cocoa';
-            final datasetId = List.filled(64, partial ? 'd' : 'a').join();
-            final operationKey = List.filled(64, unknown ? 'e' : 'b').join();
-            if (submitted) {
-              expect(requestData['datasetId'], datasetId);
-              expect(requestData['operationKey'], operationKey);
-              await holdImport?.future;
-              if (unknown) {
-                return http.Response(
-                  '{"error":"unavailable","outcomeUnknown":true}',
-                  503,
-                  headers: {'content-type': 'application/json'},
-                );
-              }
-              receipts.add(row);
-            }
-            final committed =
-                receipts.contains(row) && (submitted || receiptVisible);
-            return http.Response(
-              jsonEncode({
-                'schemaVersion': 1,
-                'datasetId': datasetId,
-                'operationKey': operationKey,
-                'kind': 'ingredient',
-                'status': committed ? 'committed' : 'unknown',
-                if (committed)
-                  'createdId': 'item_${List.filled(64, 'c').join()}',
               }),
               200,
               headers: {'content-type': 'application/json'},
@@ -1937,12 +2066,6 @@ void main() {
                     menuService: service,
                     menuCoordinator: coordinator,
                     menuCreated: menuRefresh,
-                    datasetImport: DatasetImportCoordinator(
-                      service: service,
-                      journal: engine,
-                      projectId: 'synthetic-project',
-                      sourceDigest: journal.store(engine).sha256,
-                    ),
                     stockAdjuster: _UnsubmittedStockAdjuster(),
                     movementReader: EmptyHistoryMovementReader(),
                     activityReader: EmptyHistoryActivityReader(),
@@ -2076,41 +2199,20 @@ void main() {
             final messenger = TestDefaultBinaryMessengerBinding
                 .instance
                 .defaultBinaryMessenger;
-            var picks = 0;
             var saves = 0;
-            const header = 'ingredient,category,quantity,unit,expiry date\n';
-            var csv = '${header}Milk,Dairy,4,L,2030-01-02\n';
-            var selection = 'cancel';
-            final workbookPath = Platform.environment['VELORA_XLSX_WORKBOOK'];
             messenger.setMockMethodCallHandler(channel, (call) async {
-              if (call.method == 'saveDataset') {
-                saves++;
-                final arguments = call.arguments as Map;
-                expect(arguments['name'], endsWith('.xlsx'));
-                final bytes = arguments['bytes'] as Uint8List;
-                expect(DatasetWorkbook.hasZipSignature(bytes), isTrue);
-                return saves == 1 ? null : true;
-              }
-              expect(call.method, 'openDataset');
-              picks++;
-              if (selection == 'cancel') return null;
-              if (selection == 'unsupported') {
-                throw PlatformException(code: 'type');
-              }
-              if (selection == 'xlsx') {
-                return {
-                  'bytes': File(workbookPath!).readAsBytesSync(),
-                  'xlsx': true,
-                };
-              }
-              return {
-                'bytes': Uint8List.fromList(utf8.encode(csv)),
-                'xlsx': selection == 'invalid-workbook',
-              };
+              expect(call.method, 'saveDataset');
+              saves++;
+              final arguments = call.arguments as Map;
+              expect(arguments['name'], endsWith('.xlsx'));
+              final bytes = arguments['bytes'] as Uint8List;
+              expect(DatasetWorkbook.hasZipSignature(bytes), isTrue);
+              return saves == 1 ? null : true;
             });
             addTearDown(
               () => messenger.setMockMethodCallHandler(channel, null),
             );
+
             for (var attempt = 1; attempt <= 2; attempt++) {
               await tester.tap(options);
               await advance('Dataset download options');
@@ -2135,298 +2237,16 @@ void main() {
             }
             await tester.pump(const Duration(seconds: 5));
             await advance('Export notice dismissed');
-            for (final (mode, message) in [
-              ('cancel', null),
-              ('unsupported', 'Choose a CSV or XLSX document.'),
-              (
-                'invalid-workbook',
-                'Choose a supported XLSX workbook with valid values and references.',
-              ),
-            ]) {
-              selection = mode;
-              await tester.tap(options);
-              await advance('Menu options for $mode selection');
-              await tester.tap(find.text('Import Dataset'));
-              await advance('Dataset selection settled');
-              expect(find.text('Dataset preview'), findsNothing);
-              if (message != null) {
-                expect(find.text(message), findsOneWidget);
-                await tester.pump(const Duration(seconds: 5));
-                await advance('Dataset notice dismissed');
-              }
-            }
-            expect(engine.commits, 0);
-            if (workbookPath != null) {
-              selection = 'xlsx';
-              await tester.tap(options);
-              await advance('Supported workbook import options');
-              expect(find.text('Import Dataset'), findsOneWidget);
-
-              // Keep real asynchronous execution for the
-              // production decoder isolate.
-              await tester.runAsync(() async {
-                await tester.tap(find.text('Import Dataset'));
-              });
-              for (
-                var poll = 0;
-                poll < 40 && find.text('Dataset preview').evaluate().isEmpty;
-                poll++
-              ) {
-                await tester.runAsync(
-                  () => Future<void>.delayed(const Duration(milliseconds: 250)),
-                );
-                await tester.pump();
-              }
-              await advance('Supported workbook previewed automatically');
-              expect(picks, 4);
-              expect(find.text('Dataset preview'), findsOneWidget);
-              expect(find.text('Dataset source'), findsNothing);
-              expect(
-                routes.where((path) => path.startsWith('/dataset-import/')),
-                ['/dataset-import/preflight'],
-              );
-              expect(engine.commits, initialCommits);
-              routes.remove('/dataset-import/preflight');
-              await tester.tap(find.text('Review registration'));
-              await advance('Workbook confirmation');
-              expect(find.text('Confirm Import'), findsOneWidget);
-              await closeModal();
-            }
-            selection = 'csv';
             await tester.tap(options);
-            await advance('Menu options for dataset');
-            await tester.tap(
-              find.widgetWithText(PopupMenuItem<String>, 'Import Dataset'),
-            );
-            await advance('Read-only dataset shown');
-            expect(picks, workbookPath == null ? 4 : 5);
-            expect(find.text('Dataset preview'), findsOneWidget);
-            expect(find.text('Valid ingredients: 1'), findsOneWidget);
-            expect(find.text('Existing matches: 1'), findsOneWidget);
-            expect(
-              find.text('Read-only preview. No records will be imported.'),
-              findsOneWidget,
-            );
-            expect(find.text('Import'), findsNothing);
-            expect(engine.commits, 0);
-            await tester.tap(find.text('Close'));
-            await advance('Dataset closed');
-            csv = '${header}Oats,Dry,2,kg,2030-01-02\n';
-            await tester.tap(options);
-            await advance('Menu options for registration');
-            await tester.tap(
-              find.widgetWithText(PopupMenuItem<String>, 'Import Dataset'),
-            );
-            await advance('Valid import preview');
-            await tester.tap(find.text('Review registration'));
-            await advance('Explicit import confirmation');
-            expect(
-              routes.where((path) => path.startsWith('/dataset-import/')),
-              isEmpty,
-            );
-            await tester.tap(find.text('Cancel'));
-            await advance('Cancelled before registration');
-            expect(
-              routes.where((path) => path.startsWith('/dataset-import/')),
-              isEmpty,
-            );
-            expect(engine.commits, 0);
-
-            await tester.tap(options);
-            await advance('Reopen preview after cancellation');
-            await tester.tap(find.text('Import Dataset'));
-            await advance('Reopened preview');
-            await tester.tap(find.text('Review registration'));
-            await advance('Reopened confirmation');
-            final subscriptions = source.subscriptions;
-            final menuReads = modes.length;
-            final importGate = Completer<void>();
-            holdImport = importGate;
-            await tester.tap(find.widgetWithText(FilledButton, 'Register'));
-            await advance('Registration in progress');
-            final dialog = find.byType(AlertDialog);
-            expect(
-              find.descendant(
-                of: dialog,
-                matching: find.byType(LinearProgressIndicator),
-              ),
-              findsOneWidget,
-            );
-            expect(find.widgetWithText(FilledButton, 'Register'), findsNothing);
-            expect(
-              find.widgetWithText(TextButton, 'Cancel Import'),
-              findsOneWidget,
-            );
-            await tester.tap(find.widgetWithText(TextButton, 'Hide'));
-            await advance('Active import hidden');
-            expect(dialog, findsNothing);
-            expect(
-              routes.where((path) => path == '/dataset-import/row'),
-              hasLength(1),
-            );
-            await tester.tap(
-              find.widgetWithText(TextButton, 'Dataset import (0/1)'),
-            );
-            await advance('Active import reopened without restart');
-            expect(dialog, findsOneWidget);
-            expect(
-              routes.where((path) => path == '/dataset-import/row'),
-              hasLength(1),
-            );
-            importGate.complete();
-            holdImport = null;
-            await advance('Import receipt shown');
-            expect(find.text('Import complete'), findsOneWidget);
-            expect(
-              routes.where((path) => path == '/dataset-import/row'),
-              hasLength(1),
-            );
-            await tester.tap(find.text('Close'));
-            await advance('Inventory and Menu refreshed');
-            expect(source.subscriptions, greaterThan(subscriptions));
-            expect(modes.length, greaterThan(menuReads));
-
-            tester.view.physicalSize = const Size(1024, 768);
-            malayTablet.value = true;
-            await advance('Malay dark tablet ready');
-            final malayOptions = find.byTooltip('Pilihan menu');
-            Future<void> openMalayPreview() async {
-              await tester.tap(malayOptions);
-              await advance('Malay import options');
-              await tester.tap(find.text('Import Set Data'));
-              await advance('Malay dataset preview');
-              final title = find.text('Pratonton dataset');
-              expect(title, findsOneWidget);
-              final preview = find.ancestor(
-                of: title,
-                matching: find.byType(AlertDialog),
-              );
-              final surface = find.ancestor(
-                of: title,
-                matching: find.byWidgetPredicate(
-                  (widget) =>
-                      widget is Material && widget.type == MaterialType.card,
-                ),
-              );
-              final content = find.descendant(
-                of: preview,
-                matching: find.byType(ListView),
-              );
-              expect(surface, findsOneWidget);
-              expect(content, findsOneWidget);
-              final context = tester.element(title);
-              expect(Theme.of(context).brightness, Brightness.dark);
-              final viewport = Offset.zero & MediaQuery.sizeOf(context);
-              final card = tester.getRect(surface);
-              final body = tester.getRect(content);
-              expect(body.width, 560);
-              expect(body.height, closeTo(viewport.height * .55, .01));
-              expect(card.width, greaterThan(body.width));
-              expect(card.left, greaterThan(viewport.left));
-              expect(card.right, lessThan(viewport.right));
-              expect(card.top, greaterThan(viewport.top));
-              expect(card.bottom, lessThan(viewport.bottom));
-            }
-
-            csv = '${header}Broken,Dry,no,kg,2030-01-02\n';
-            await openMalayPreview();
-            expect(find.text('Baris disekat: 1'), findsOneWidget);
-            expect(find.text('Semak pendaftaran'), findsNothing);
-            await tester.tap(find.text('Tutup'));
-            await advance('Invalid preview closed');
-
-            final name = List.filled(50, '\u00e9').join();
-            final category = List.filled(40, '\u00e9').join();
-            final large = StringBuffer(header);
-            for (var index = 0; index < 490; index++) {
-              large.writeln('$name$index,$category,1,g,2030-01-02');
-            }
-            csv = large.toString();
-            await openMalayPreview();
-            expect(find.textContaining('Import terlalu besar'), findsOneWidget);
-            expect(find.text('Semak pendaftaran'), findsNothing);
-            await tester.tap(find.text('Tutup'));
-            await advance('Oversized preview closed');
-            expect(
-              routes.where((path) => path == '/dataset-import/row'),
-              hasLength(1),
-            );
-
-            csv =
-                '${header}Barley,Dry,2,kg,2030-01-02\nCocoa,Dry,1,kg,2030-01-02\n';
-            await openMalayPreview();
-            await tester.tap(find.text('Semak pendaftaran'));
-            await advance('Malay confirmation');
-            expect(find.text('Sahkan import dataset'), findsOneWidget);
-            await tester.tap(find.widgetWithText(FilledButton, 'Daftar'));
-            await advance('Partial result');
-            expect(find.text('Import selesai sebahagian'), findsOneWidget);
-            expect(find.text('1 daripada 2 baris disimpan'), findsOneWidget);
-            expect(find.text('Hasil belum diketahui'), findsOneWidget);
-            await tester.tap(find.text('Tutup'));
-            await advance('Partial result closed');
-
-            receiptVisible = true;
-            await tester.tap(malayOptions);
-            await advance('Saved import option');
-            await tester.tap(find.text('Sejarah Import'));
-            await advance('Saved imports listed');
-            final saved = List.filled(12, 'd').join();
-            interruptRecovery = true;
-            final beforeRecovery = routes.length;
-            await tester.tap(find.text('Import $saved'));
-            await advance('Saved import interrupted');
-            expect(
-              find.text(
-                'Semakan import terhenti. Buka Sejarah Import untuk resit.',
-              ),
-              findsOneWidget,
-            );
-            expect(
-              find.text('Simpanan disahkan melalui resit'),
-              findsOneWidget,
-            );
-            await tester.tap(find.widgetWithText(TextButton, 'Tutup'));
-            await advance('Interrupted recovery dismissed');
-            expect(find.byType(AlertDialog), findsNothing);
-            expect(
-              routes
-                  .skip(beforeRecovery)
-                  .where((path) => path.startsWith('/dataset-import/')),
-              ['/dataset-import/status', '/dataset-import/status'],
-            );
-
-            interruptRecovery = false;
-            await tester.tap(malayOptions);
-            await advance('Reopen options after interrupted recovery');
-            await tester.tap(find.text('Sejarah Import'));
-            await advance('Reopen saved imports');
-            final beforeSuccessfulRecovery = routes.length;
-            await tester.tap(find.text('Import $saved'));
-            await advance('Saved import observed');
-            expect(
-              find.text('Simpanan disahkan melalui resit'),
-              findsOneWidget,
-            );
-            expect(find.text('Hasil belum diketahui'), findsOneWidget);
-            expect(routes.skip(beforeSuccessfulRecovery), [
-              '/dataset-import/status',
-              '/dataset-import/status',
-            ]);
-            await tester.tap(find.text('Tutup'));
-            await advance('Recovery closed');
-
-            tester.view.physicalSize = const Size(393, 852);
-            malayTablet.value = false;
-            await advance('English phone restored');
+            await advance('Final Owner dataset options');
+            expect(find.text('Download Dataset'), findsOneWidget);
+            expect(find.text('Import Dataset'), findsNothing);
+            expect(find.text('Import History'), findsNothing);
+            await closeModal();
           } else {
             expect(find.text('Import Dataset'), findsNothing);
             expect(find.text('Download Dataset'), findsNothing);
             expect(find.text('Import History'), findsNothing);
-            await expectLater(
-              repository.readItemsForDatasetPreview(),
-              throwsA(isA<WorkspaceInventoryDataException>()),
-            );
           }
 
           await tester.tap(find.text('Synthetic Soup'));
@@ -2704,25 +2524,21 @@ void main() {
 
           expect(routes, isNotEmpty);
           expect(
-            routes.where(
-              (path) =>
-                  !path.startsWith('/dataset-import/') &&
-                  path != '/dataset-export/read',
-            ),
+            routes.where((path) => path != '/dataset-export/read'),
             everyElement('/workspace-menu/list'),
           );
           final deliberateFixtureCommits = owner ? 2 : 0;
 
           expect(
             engine.commits - deliberateFixtureCommits,
-            owner ? 10 : 0,
+            0,
             reason:
-                'Original application transaction count must remain unchanged.',
+                'Read-only application interactions must not commit transactions.',
           );
 
           expect(
             engine.commits,
-            owner ? 12 : 0,
+            deliberateFixtureCommits,
             reason:
                 'Total must include only the two deliberate Owner fixture writes.',
           );

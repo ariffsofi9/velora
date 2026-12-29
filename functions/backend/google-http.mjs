@@ -70,7 +70,7 @@ export function createGoogleHttp({projectId, realWorker, transport, timeoutMs = 
        ((url === OAUTH_URL || url === accountUrl || firestore) && method === 'POST'));
   }
   const http = async (url, options = {}, settlement) => {
-    const {method = 'GET', body, headers, mutation = false, firestoreRpc} = options;
+    const {method = 'GET', body, headers, mutation = false, firestoreRpc, measureResponse} = options;
     try {
       if (typeof url !== 'string' || !destination(url, method, firestoreRpc) || typeof mutation !== 'boolean' ||
           (body !== undefined && (typeof body !== 'string' || Buffer.byteLength(body) > 1048576))) throw Error();
@@ -132,7 +132,8 @@ export function createGoogleHttp({projectId, realWorker, transport, timeoutMs = 
         } else if (!record(data)) throw Error();
         check();
         // Copy headers so an injected response cannot mutate the cache policy.
-        return {status: response.status, headers: new Headers(response.headers), data};
+        return {status: response.status, headers: new Headers(response.headers), data,
+          ...(measureResponse ? {responseBytes: size} : {})};
       }, timeoutMs, 'http', 'unavailable', settlement);
     } catch {
       // A commit transport failure is always potentially applied, even if a

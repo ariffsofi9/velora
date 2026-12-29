@@ -12,7 +12,7 @@ import 'package:velora/core/localization/app_language.dart';
 import 'package:velora/logic/inventory_business_date.dart';
 import 'package:velora/logic/recipe_stock_preview.dart';
 import 'package:velora/repositories/workspace_inventory_repository.dart';
-import 'package:velora/screens/suggestions/suggestions_page.dart';
+import 'suggestions_page_fixture.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart';
 import 'package:velora/screens/suggestions/widgets_suggestions/discover_recipe_thumbnail.dart';
 import 'package:velora/services/secure_ai_service.dart';

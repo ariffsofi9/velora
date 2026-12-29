@@ -1074,26 +1074,34 @@ void main() {
       expect(staff.probes, 0);
     },
   );
-  test(
-    'canonical unverified Owner can make one atomic inventory change',
-    () async {
-      f.current = fixtures.snapshot(
-        f.session,
-        project: 'velora-73222',
-        verified: false,
-      );
-      await f.adapter().createItem(fixtures.create());
-      expect(f.commits, 1);
-      expect(
-        f.docs.keys.where((path) => path.startsWith('cafes/cafe/inventory/')),
-        hasLength(1),
-      );
-      expect(
-        f.docs.keys.where((path) => path.startsWith('cafes/cafe/activities/')),
-        hasLength(1),
-      );
-    },
-  );
+  test('canonical unverified Owner cannot make an inventory change', () async {
+    f.current = fixtures.snapshot(
+      f.session,
+      project: 'velora-73222',
+      verified: false,
+    );
+    await expectLater(
+      f.adapter().createItem(fixtures.create()),
+      throwsA(
+        isA<InventoryHttpsCreateException>().having(
+          (e) => e.outcomeUnknown,
+          'unknown',
+          false,
+        ),
+      ),
+    );
+    expect(f.commits, 0);
+    expect(f.probes, 0);
+    expect(f.transactions, 0);
+    expect(
+      f.docs.keys.where((path) => path.startsWith('cafes/cafe/inventory/')),
+      isEmpty,
+    );
+    expect(
+      f.docs.keys.where((path) => path.startsWith('cafes/cafe/activities/')),
+      isEmpty,
+    );
+  });
 
   test(
     'offline before submission creates no journal permit or transaction',

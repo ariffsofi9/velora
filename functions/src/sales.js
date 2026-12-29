@@ -390,7 +390,8 @@ module.exports = {
 const menuMutations = ['create', 'update', 'archive', 'restore'];
 const menuListModes = ['all', 'active', 'archived'];
 const menuConfigFields = ['menuName', 'savedRecipeId', 'photoId',
-  'ingredientRequirements', 'servingYield', 'sellingPriceSen', 'categoryId', 'sellingPriceBasis'];
+  'ingredientRequirements', 'servingYield', 'sellingPriceSen', 'categoryId', 'sellingPriceBasis',
+  'classificationId'];
 
 function checkMenuFields(value, allowed) {
   if (!record(value) || Object.keys(value).some(key => !allowed.includes(key))) {
@@ -530,7 +531,20 @@ function validateMenuThumbnail(encoded) {
   invalid();
 }
 
+const beverageClassifications = new Set(["coffee_series","tea_series","matcha_series","chocolate_series","other_beverages"]);
+const foodClassifications = new Set(["breakfast","appetizers_snacks","soups","salads","sandwiches_burgers","main_courses","pasta_noodles","pizza","side_dishes","bakery_pastries","desserts","kids_meals","combos"]);
+function classificationCategory(id) {
+  if (beverageClassifications.has(id)) return 'beverage';
+  if (foodClassifications.has(id)) return 'food';
+  return null;
+}
+
 function menuConfiguration(p) {
+  if (Object.hasOwn(p, 'classificationId') && p.classificationId !== null &&
+      (classificationCategory(p.classificationId) === null ||
+       classificationCategory(p.classificationId) !== p.categoryId)) {
+    fail('Invalid menu classification.');
+  }
   if (Object.hasOwn(p, 'categoryId') &&
       ![null, 'food', 'beverage'].includes(p.categoryId)) {
     fail('Invalid menu category.');
@@ -573,6 +587,7 @@ function menuConfiguration(p) {
     sellingPriceSen: integer(p.sellingPriceSen, 0, 100000000, 'selling price'),
     ...(Object.hasOwn(p, 'categoryId') ? {categoryId: p.categoryId} : {}),
     ...(Object.hasOwn(p, 'sellingPriceBasis') ? {sellingPriceBasis: p.sellingPriceBasis} : {}),
+    ...(Object.hasOwn(p, 'classificationId') ? {classificationId: p.classificationId} : {}),
   };
 }
 
@@ -850,6 +865,11 @@ function createSalesService({
           createdAt: at, createdBy: uid});
       } else {
         if (operation === 'update' && !Object.hasOwn(p, 'photoId')) delete update.photoId;
+        if (operation === 'update' && !Object.hasOwn(p, 'classificationId') &&
+            existing.classificationId != null && Object.hasOwn(p, 'categoryId') &&
+            classificationCategory(existing.classificationId) !== p.categoryId) {
+          update.classificationId = null;
+        }
         tx.update(path, update);
       }
       tx.create(receiptPath, {type: 'menu_operation', schemaVersion: 1, cafeId,

@@ -1,24 +1,26 @@
-import '../../services/business_insights_service.dart';
-import 'business_insights_page.dart';
-import '../../core/theme/app_tokens.dart';
+// Historical recommendation presentation fixture. Production navigation does not use it.
+import 'package:velora/services/business_insights_service.dart';
+import 'package:velora/screens/suggestions/business_insights_page.dart';
+import 'package:velora/core/theme/app_tokens.dart';
 
 import 'package:flutter/material.dart';
 
-import '../../logic/suggestion_helper.dart';
-import '../../logic/inventory_business_date.dart';
-import '../../models/inventory_item.dart';
-import '../../repositories/workspace_inventory_repository.dart';
-import '../../repositories/workspace_saved_recipe_repository.dart' as saved;
-import '../../services/workspace_session.dart';
-import '../../services/workspace_inventory_https_transport.dart';
-import '../../services/secure_ai_service.dart';
-import 'widgets_suggestions/secure_ai_suggestions.dart';
+import 'package:velora/logic/suggestion_helper.dart';
+import 'package:velora/logic/inventory_business_date.dart';
+import 'package:velora/models/inventory_item.dart';
+import 'package:velora/repositories/workspace_inventory_repository.dart';
+import 'package:velora/repositories/workspace_saved_recipe_repository.dart'
+    as saved;
+import 'package:velora/services/workspace_session.dart';
+import 'package:velora/services/workspace_inventory_https_transport.dart';
+import 'package:velora/services/secure_ai_service.dart';
+import 'package:velora/screens/suggestions/widgets_suggestions/secure_ai_suggestions.dart';
 
-import '../../widgets/suggestions/empty_card.dart';
-import '../../widgets/suggestions/suggestion_sections.dart';
+import 'package:velora/widgets/suggestions/empty_card.dart';
+import 'package:velora/widgets/suggestions/suggestion_sections.dart';
 
-import 'restock_suggestion_service.dart';
-import 'widgets_suggestions/recipe_suggestions_content.dart';
+import 'package:velora/screens/suggestions/restock_suggestion_service.dart';
+import 'package:velora/screens/suggestions/widgets_suggestions/recipe_suggestions_content.dart';
 
 class SuggestionsPage extends StatefulWidget {
   final BusinessInsightsService? businessInsightsService;

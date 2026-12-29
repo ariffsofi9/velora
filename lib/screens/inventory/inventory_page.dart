@@ -10,14 +10,13 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart'
     show compute, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+import 'package:flutter/services.dart' show MethodChannel;
 
 import '../../core/animation/app_motion.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../models/inventory_item.dart';
 import '../../models/saved_recipe.dart';
 import '../../logic/recipe_stock_preview.dart';
-import '../../logic/dataset_preview.dart';
 import '../../logic/dataset_workbook.dart';
 import '../../logic/inventory_quantity_codec.dart';
 import '../../repositories/workspace_inventory_repository.dart';
@@ -56,7 +55,6 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
   final BusinessInsightsService? menuService;
   final WorkspaceMenuCoordinator? menuCoordinator;
-  final DatasetImportCoordinator? datasetImport;
   final WorkspaceInventoryTransport? menuCookNow;
   final SecureAiService? menuAi;
   final Listenable? menuCreated;
@@ -78,7 +76,6 @@ class InventoryPage extends StatefulWidget {
     this.lifecycleManager,
     this.menuService,
     this.menuCoordinator,
-    this.datasetImport,
     this.menuCookNow,
     this.menuAi,
     this.menuCreated,
@@ -872,42 +869,6 @@ class _InventoryPageState extends State<InventoryPage> {
                             );
                           },
                         ),
-                        if (widget.datasetImport case final coordinator?)
-                          ListenableBuilder(
-                            listenable: coordinator,
-                            builder: (context, _) {
-                              if (!coordinator.hasSession) {
-                                return const SizedBox.shrink();
-                              }
-                              final committed =
-                                  coordinator.progress?.rows.values
-                                      .where(
-                                        (row) =>
-                                            row.state ==
-                                            DatasetRowState.committed,
-                                      )
-                                      .length ??
-                                  0;
-                              final total = coordinator.progress?.rows.length;
-                              final label = malay
-                                  ? 'Import dataset'
-                                  : 'Dataset import';
-                              return TextButton(
-                                onPressed: () => showDialog<void>(
-                                  context: context,
-                                  barrierDismissible: false,
-                                  builder: (_) => _DatasetRunDialog(
-                                    coordinator: coordinator,
-                                  ),
-                                ),
-                                child: Text(
-                                  total == null
-                                      ? label
-                                      : '$label ($committed/$total)',
-                                ),
-                              );
-                            },
-                          ),
                         Expanded(
                           child: TabBarView(
                             physics: const NeverScrollableScrollPhysics(),
@@ -926,10 +887,7 @@ class _InventoryPageState extends State<InventoryPage> {
                     ),
                     service: service,
                     watchIngredients: _watchVerifiedItems,
-                    datasetImport: widget.datasetImport,
                     refreshInventory: _retry,
-                    readDatasetInventory:
-                        _repository.readItemsForDatasetPreview,
                     readPurchaseCosts: _repository.readPurchaseCosts,
                     stock:
                         !_hasVerifiedContext || stock.hasError || !stock.hasData
@@ -1346,7 +1304,6 @@ Widget _catalogAddButton(
 
 class _WorkspaceMenuContent extends StatefulWidget {
   final BusinessInsightsService service;
-  final DatasetImportCoordinator? datasetImport;
   final VoidCallback refreshInventory;
   final WorkspaceMenuCoordinator? coordinator;
   final WorkspaceInventoryTransport? cookNow;
@@ -1361,7 +1318,6 @@ class _WorkspaceMenuContent extends StatefulWidget {
   layout;
   final Map<String, InventoryItem>? stock;
   final Stream<List<InventoryItem>> Function() watchIngredients;
-  final Future<List<InventoryItem>> Function() readDatasetInventory;
   final Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)
   readPurchaseCosts;
   final SecureAiService? ai;
@@ -1378,8 +1334,6 @@ class _WorkspaceMenuContent extends StatefulWidget {
     required this.layout,
     required this.stock,
     required this.watchIngredients,
-    required this.readDatasetInventory,
-    required this.datasetImport,
     required this.refreshInventory,
     required this.readPurchaseCosts,
     this.ai,
@@ -1513,6 +1467,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       _failed = true;
     });
     _confirmedMenus.value = const [];
+  }
+
+  void _loadNext() {
+    if (widget.controller.index == 1 && _cursor != null && !_busy && !_failed) {
+      unawaited(_load());
+    }
   }
 
   Future<void> _load({bool reset = false, bool supersede = false}) async {
@@ -2033,141 +1993,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
-  bool get _canPreviewDataset =>
+  bool get _canDownloadDataset =>
       _owner && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  Future<void> _showDatasetRun(
-    DatasetImportCoordinator coordinator,
-    Future<DatasetImportResult?> Function() start,
-  ) async {
-    final revision = widget.service.workspace.authorityRevision;
-    final operation = start();
-    final results = await Future.wait([
-      operation,
-      showDialog<DatasetImportResult?>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => _DatasetRunDialog(coordinator: coordinator),
-      ),
-    ]);
-    final result = results.first;
-    if (result?.rows.values.any(
-              (row) => row.state == DatasetRowState.committed,
-            ) ==
-            true &&
-        _current(revision) &&
-        identical(widget.datasetImport, coordinator)) {
-      widget.refreshInventory();
-      await _load(reset: true, supersede: true);
-    }
-  }
-
-  Future<void> _recoverDataset() async {
-    final coordinator = widget.datasetImport;
-    if (!_canPreviewDataset ||
-        _datasetOpening ||
-        widget.datasetImport?.hasSession == true ||
-        coordinator == null) {
-      return;
-    }
-    final revision = widget.service.workspace.authorityRevision;
-    bool current() =>
-        _current(revision) &&
-        _owner &&
-        identical(widget.datasetImport, coordinator);
-    setState(() => _datasetOpening = true);
-    try {
-      final saved = await coordinator.savedImports();
-      if (!mounted || !current()) return;
-      if (saved.isEmpty) {
-        _notice('No saved imports.', 'Tiada import tersimpan.');
-        return;
-      }
-      final selection = await showDialog<String>(
-        context: context,
-        builder: (dialogContext) => ListenableBuilder(
-          listenable: widget.service.workspace,
-          builder: (_, _) => SimpleDialog(
-            title: Text(_text('Import History', 'Sejarah Import')),
-            children: [
-              if (current())
-                for (final id in saved) ...[
-                  SimpleDialogOption(
-                    onPressed: () => Navigator.pop(dialogContext, id),
-                    child: Text(
-                      '${_text('Import', 'Import')} ${id.substring(0, 12)}',
-                    ),
-                  ),
-                  SimpleDialogOption(
-                    onPressed: () => Navigator.pop(dialogContext, 'resume:$id'),
-                    child: Text(
-                      '${_text('Resume Import', 'Sambung Import')} ${id.substring(0, 12)}',
-                    ),
-                  ),
-                ],
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(_text('Close', 'Tutup')),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (selection != null && mounted && current()) {
-        final resume = selection.startsWith('resume:');
-        final datasetId = resume ? selection.substring(7) : selection;
-        if (!saved.contains(datasetId)) return;
-
-        if (resume) {
-          final confirmed = await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => ListenableBuilder(
-              listenable: widget.service.workspace,
-              builder: (_, _) => AlertDialog(
-                title: Text(_text('Resume Import?', 'Sambung Import?')),
-                content: Text(
-                  _text(
-                    'Existing receipts will be checked. Only eligible remaining rows will be submitted. Committed rows are kept.',
-                    'Resit sedia ada akan disemak. Hanya baki baris yang layak akan dihantar. Baris yang disimpan dikekalkan.',
-                  ),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, false),
-                    child: Text(_text('Cancel', 'Batal')),
-                  ),
-                  if (current())
-                    FilledButton(
-                      onPressed: () => Navigator.pop(dialogContext, true),
-                      child: Text(_text('Resume Import', 'Sambung Import')),
-                    ),
-                ],
-              ),
-            ),
-          );
-          if (confirmed != true || !mounted || !current()) return;
-        }
-
-        await _showDatasetRun(
-          coordinator,
-          () =>
-              coordinator.startRecovery(datasetId, resumeUndispatched: resume),
-        );
-      }
-    } catch (_) {
-      if (current()) {
-        _notice(
-          'Saved imports unavailable.',
-          'Import tersimpan tidak tersedia.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _datasetOpening = false);
-    }
-  }
-
   Future<void> _downloadDataset() async {
-    if (!_canPreviewDataset || _datasetOpening) return;
+    if (!_canDownloadDataset || _datasetOpening) return;
     final service = widget.service;
     final workspace = service.workspace;
     final revision = workspace.authorityRevision;
@@ -2244,11 +2074,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             sheets['Menu Ingredients']!.length > 228;
         _notice(
           exceedsAdmission
-              ? 'Dataset saved. The full snapshot exceeds import row limits and is available for reporting and verification.'
-              : 'Dataset saved. $reporting reporting-only records. Workbook re-import verifies existing records.',
+              ? 'Dataset saved. The complete snapshot is available for reporting and verification.'
+              : 'Dataset saved. $reporting reporting-only records.',
           exceedsAdmission
-              ? 'Dataset disimpan. Snapshot lengkap melebihi had baris import dan tersedia untuk laporan dan pengesahan.'
-              : 'Dataset disimpan. $reporting rekod untuk laporan sahaja. Import semula buku kerja mengesahkan rekod sedia ada.',
+              ? 'Dataset disimpan. Snapshot lengkap tersedia untuk laporan dan pengesahan.'
+              : 'Dataset disimpan. $reporting rekod untuk laporan sahaja.',
         );
       }
     } on FormatException catch (error) {
@@ -2277,394 +2107,21 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
-  Future<void> _previewDataset() async {
-    if (!_canPreviewDataset ||
-        _datasetOpening ||
-        widget.datasetImport?.hasSession == true) {
-      return;
-    }
-    final service = widget.service;
-    final workspace = service.workspace;
-    final revision = workspace.authorityRevision;
-    final bundle = DefaultAssetBundle.of(context);
-    bool current() =>
-        _current(revision) && _owner && identical(widget.service, service);
-    setState(() => _datasetOpening = true);
-    try {
-      final selection = await const MethodChannel(
-        'velora/dataset_preview',
-      ).invokeMapMethod<String, Object?>('openDataset');
-      if (selection == null || !mounted || !current()) return;
-      final bytes = selection['bytes'];
-      final xlsx = selection['xlsx'];
-      if (bytes is! Uint8List ||
-          xlsx is! bool ||
-          xlsx != DatasetWorkbook.hasZipSignature(bytes)) {
-        throw const FormatException('xlsx');
-      }
-      final workbook = xlsx
-          ? await compute(DatasetWorkbook.decode, bytes)
-          : null;
-      if (!mounted || !current()) return;
-      if (workbook?.exportScope case final scope?) {
-        if (scope.cafeId != workspace.cafeId) {
-          _notice(
-            'This export belongs to another workspace.',
-            'Eksport ini milik ruang kerja lain.',
-          );
-          return;
-        }
-        final sheets = await service.readDatasetExport(
-          start: scope.start,
-          end: scope.end,
-        );
-        if (!mounted || !current()) return;
-        final latest = await compute(DatasetWorkbook.encodeExport, (
-          cafeId: workspace.cafeId,
-          start: scope.start,
-          end: scope.end,
-          sheets: sheets,
-        ));
-        final verified = await compute(DatasetWorkbook.decode, latest);
-        if (!mounted || !current()) return;
-        final counts = workbook!.compareExport(verified);
-        await showDialog<void>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            title: Text(_text('Dataset verification', 'Pengesahan dataset')),
-            content: Text(
-              _text(
-                'Skip: ${counts.skip}\nReview: ${counts.review}\nKeep: ${counts.keep}\nReporting only: ${counts.reporting}',
-                'Langkau: ${counts.skip}\nSemak: ${counts.review}\nKekal: ${counts.keep}\nLaporan sahaja: ${counts.reporting}',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: Text(_text('Close', 'Tutup')),
-              ),
-            ],
-          ),
-        );
-        return;
-      }
-      final historical =
-          workbook?.hasSales ?? DatasetPreview.isHistoricalCsv(bytes);
-      final hasCatalog =
-          workbook != null &&
-          (workbook.sheets.containsKey('Ingredients') ||
-              workbook.sheets.containsKey('Menus'));
-      final coordinator = widget.datasetImport;
-      if ((historical || workbook != null) && coordinator == null) {
-        _notice(
-          'Dataset import is unavailable.',
-          'Import dataset tidak tersedia.',
-        );
-        return;
-      }
-      final namespace = historical || workbook != null
-          ? await coordinator!.portableSource(bytes)
-          : '';
-      if (!current()) return;
-      final period = !historical
-          ? null
-          : workbook == null
-          ? DatasetPreview.historicalCsvPeriod(bytes, namespace)
-          : DatasetPreview.historicalPeriodForDates(
-              namespace,
-              workbook.sheets['Sales History']!.map(
-                (row) => row['business date'] ?? '',
-              ),
-            );
-      final inventory = historical && !hasCatalog
-          ? const <InventoryItem>[]
-          : await widget.readDatasetInventory();
-      if (!current()) return;
-      final menus = <({String name, int priceSen, String? priceBasis})>[];
-      final saleMenus = <({String id, String name})>[];
-      for (final inactive in [false, true]) {
-        BusinessJson? cursor;
-        final seen = <String>{};
-        final cursors = <String>{};
-        do {
-          final BusinessJson page;
-          try {
-            page = await service.readWorkspaceMenus(
-              cursor: cursor,
-              inactive: inactive,
-            );
-          } on BusinessInsightsFailure {
-            if (current()) {
-              _notice(
-                'Could not load workspace menus. Check your connection and try again.',
-                'Menu ruang kerja tidak dapat dimuatkan. Semak sambungan dan cuba lagi.',
-              );
-            }
-            return;
-          } on FormatException {
-            if (current()) {
-              _notice(
-                'The workspace menu list could not be checked completely.',
-                'Senarai menu ruang kerja tidak dapat disemak sepenuhnya.',
-              );
-            }
-            return;
-          }
-          if (!current()) return;
-          for (final raw in page['menus'] as List) {
-            final menu = businessObject(raw);
-            if (!seen.add(menu['menuId'] as String) || seen.length > 1000) {
-              throw const FormatException('workspace');
-            }
-            if (menu['configuration'] == 'registered') {
-              saleMenus.add((
-                id: menu['menuId'] as String,
-                name: menu['menuName'] as String,
-              ));
-            }
-            menus.add((
-              name: menu['menuName'] as String,
-              priceSen: menu['sellingPriceSen'] as int,
-              priceBasis: menu['sellingPriceBasis'] as String?,
-            ));
-          }
-          final next = page['nextCursor'];
-          cursor = next == null ? null : businessObject(next);
-          if (cursor != null &&
-              (!cursors.add(cursor['menuId'] as String) ||
-                  cursors.length > 100)) {
-            throw const FormatException('workspace');
-          }
-        } while (cursor != null);
-      }
-      final catalog = historical && !hasCatalog
-          ? null
-          : await InventoryCatalog.load(bundle);
-      if (!current()) return;
-      final preview = workbook != null
-          ? DatasetPreview.readWorkbook(
-              workbook,
-              namespace: namespace,
-              period: period,
-              inventory: inventory,
-              menus: saleMenus,
-            )
-          : period == null
-          ? DatasetPreview.read(
-              bytes,
-              inventory: inventory,
-              menus: menus,
-              catalog: catalog,
-            )
-          : DatasetPreview.readHistoricalSales(
-              bytes,
-              period: period,
-              menus: saleMenus,
-            );
-      if (!mounted || !current()) return;
-      DatasetRegistrationPlan? plan;
-      ConfirmableDatasetImport? bound;
-      Map<int, String> blockers = const {};
-      var oversized = false;
-      String? admissionError;
-      try {
-        plan = preview.registrationPlan().withCatalogIngredientPhotos(
-          catalog?.photoForName,
-        );
-        if (!mounted || !current()) return;
-        if (coordinator != null &&
-            (plan.newIngredients.isNotEmpty ||
-                plan.newMenus.isNotEmpty ||
-                plan.historicalSales.isNotEmpty)) {
-          bound = workbook == null
-              ? coordinator.bind(plan)
-              : await coordinator.preflightMixed(
-                  plan,
-                  period: period,
-                  historicalSales: plan.historicalSales,
-                );
-        }
-      } on DatasetPlanException catch (error) {
-        blockers = error.rows;
-      } on BusinessInsightsFailure catch (error) {
-        oversized = error.code == 'too-large';
-        if (!oversized) {
-          admissionError = switch (error.code) {
-            'historical-period-conflict' => _text(
-              'Sales already exist in this date range. Check Import History.',
-              'Jualan sudah wujud dalam julat tarikh ini. Semak Sejarah Import.',
-            ),
-            'historical-transaction-conflict' => _text(
-              'A sale in this file conflicts with a recorded sale.',
-              'Jualan dalam fail ini bercanggah dengan jualan yang direkodkan.',
-            ),
-            _ => _text(
-              'Could not verify this import. Try opening the file again.',
-              'Import ini tidak dapat disahkan. Cuba buka fail semula.',
-            ),
-          };
-        }
-      }
-      if (!mounted || !current()) return;
-      final decisions = bound?.admissionDecisions ?? const <int, String>{};
-      final requiresReview = decisions.containsValue('review');
-      final review = await showDialog<bool>(
-        context: context,
-        builder: (context) => ListenableBuilder(
-          listenable: workspace,
-          builder: (context, _) => _DatasetPreviewDialog(
-            preview: current() ? preview : null,
-            plan: plan,
-            blockers: blockers,
-            oversized: oversized,
-            admissionError: admissionError,
-            canRegister: current() && bound != null && !requiresReview,
-            decisions: decisions,
-          ),
-        ),
+  (int, String) _groupFor(BusinessJson menu) {
+    final id = menu['classificationId'];
+    final label = workspaceMenuClassifications[id];
+    if (label != null) {
+      return (
+        workspaceMenuClassifications.keys.toList().indexOf(id as String),
+        label,
       );
-      if (!mounted ||
-          review != true ||
-          !current() ||
-          coordinator == null ||
-          bound == null ||
-          !identical(widget.datasetImport, coordinator)) {
-        return;
-      }
-      final confirmedPlan = bound;
-      final counts = plan!;
-      final confirmedPeriod = period;
-      final destination = workspace.businessName?.trim();
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => ListenableBuilder(
-          listenable: workspace,
-          builder: (_, _) => AlertDialog(
-            title: Text(
-              _text('Confirm dataset import', 'Sahkan import dataset'),
-            ),
-            content: Text(
-              confirmedPeriod != null
-                  ? _text(
-                      'Import ${counts.historicalSales.length} historical sales for ${confirmedPeriod.start} through ${confirmedPeriod.end} into ${destination?.isNotEmpty == true ? destination : 'this workspace'}? Confirm only if these sales belong to this destination. Rows commit separately. Historical sales do not deduct stock.',
-                      'Import ${counts.historicalSales.length} rekod jualan sejarah bagi ${confirmedPeriod.start} hingga ${confirmedPeriod.end} ke ${destination?.isNotEmpty == true ? destination : 'ruang kerja ini'}? Sahkan hanya jika jualan ini milik destinasi ini. Baris disimpan berasingan. Jualan sejarah tidak menolak stok.',
-                    )
-                  : workbook != null
-                  ? _text(
-                      'Import the reviewed workbook? Rows commit separately. Omitted records are kept.',
-                      'Import buku kerja yang disemak? Baris disimpan berasingan. Rekod yang tidak disertakan dikekalkan.',
-                    )
-                  : _text(
-                      'Register ${counts.newIngredients.length} new ingredients and ${counts.newMenus.length} new menus? Each row commits separately. Committed rows remain if other rows fail.',
-                      'Daftar ${counts.newIngredients.length} bahan baharu dan ${counts.newMenus.length} menu baharu? Setiap baris disimpan secara berasingan. Baris yang disimpan kekal jika baris lain gagal.',
-                    ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(_text('Cancel', 'Batal')),
-              ),
-              FilledButton(
-                onPressed: current()
-                    ? () => Navigator.pop(dialogContext, true)
-                    : null,
-                child: Text(
-                  workbook != null || historical
-                      ? _text('Confirm Import', 'Sahkan Import')
-                      : _text('Register', 'Daftar'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-      bool canRun() =>
-          current() && identical(widget.datasetImport, coordinator);
-      if (confirmed == true && canRun()) {
-        await _showDatasetRun(
-          coordinator,
-          () => coordinator.startRegistration(confirmedPlan),
-        );
-      }
-    } on PlatformException catch (error) {
-      if (current()) {
-        if (error.code == 'type') {
-          _notice(
-            'Choose a CSV or XLSX document.',
-            'Pilih dokumen CSV atau XLSX.',
-          );
-        } else if (error.code == 'size') {
-          _notice(
-            'The file is too large. CSV limit: 256 KiB. XLSX limit: 1 MiB.',
-            'Fail terlalu besar. Had CSV: 256 KiB. Had XLSX: 1 MiB.',
-          );
-        } else {
-          _notice(
-            'The document could not be opened.',
-            'Dokumen tidak dapat dibuka.',
-          );
-        }
-      }
-    } on FormatException catch (error) {
-      if (current()) {
-        final message = switch (error.message) {
-          'size' => (
-            'Choose a nonempty CSV up to 256 KiB.',
-            'Pilih CSV sehingga 256 KiB yang tidak kosong.',
-          ),
-          'headers' => (
-            'Use distinct recognized CSV column headings.',
-            'Gunakan tajuk lajur CSV dikenali yang unik.',
-          ),
-          'rows' => (
-            'The CSV can contain at most 500 data rows.',
-            'CSV boleh mengandungi maksimum 500 baris data.',
-          ),
-          'columns' => (
-            'Use the same column count on every row, up to 24.',
-            'Gunakan bilangan lajur yang sama pada setiap baris, sehingga 24.',
-          ),
-          'xlsx' => (
-            'Choose a supported XLSX workbook with valid values and references.',
-            'Pilih buku kerja XLSX yang disokong dengan nilai dan rujukan yang sah.',
-          ),
-          'xlsx-required-fields' => (
-            'Add these columns to the workbook:\n${error.source}',
-            'Tambah lajur ini pada buku kerja:\n${error.source}',
-          ),
-          'dataset-source' => (
-            'Could not identify this file. Try selecting it again.',
-            'Fail ini tidak dapat dikenal pasti. Cuba pilih semula.',
-          ),
-          'historical-period' => (
-            'Check the sales dates. Use YYYY-MM-DD with no future dates.',
-            'Semak tarikh jualan. Gunakan YYYY-MM-DD tanpa tarikh akan datang.',
-          ),
-          'workspace' => (
-            'The workspace menu list could not be checked completely.',
-            'Senarai menu ruang kerja tidak dapat disemak sepenuhnya.',
-          ),
-          _ => (
-            'Check the CSV encoding and quoted values.',
-            'Semak pengekodan CSV dan nilai berpetikan.',
-          ),
-        };
-        _notice(message.$1, message.$2);
-      }
-    } catch (_) {
-      if (current()) {
-        _notice('The preview is unavailable.', 'Pratonton tidak tersedia.');
-      }
-    } finally {
-      if (mounted) setState(() => _datasetOpening = false);
     }
+    return switch (menu['categoryId']) {
+      'beverage' => (18, 'Beverage'),
+      'food' => (19, 'Food'),
+      _ => (20, 'Unclassified'),
+    };
   }
-
-  (int, String) _groupFor(Object? categoryId) => switch (categoryId) {
-    'beverage' => (1, _text('Beverage', 'Minuman')),
-    'food' => (2, _text('Food', 'Makanan')),
-    _ => (3, _text('Unclassified', 'Tiada kategori')),
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -2678,7 +2135,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           ?widget.stock?[businessObject(row)['itemId']],
       ];
       final categories = linked.map((item) => item.category).toSet();
-      final group = _groupFor(menu['categoryId']);
+      final group = _groupFor(menu);
       final name = (menu['menuName'] as String).toLowerCase();
       if (!name.contains(query) &&
           !group.$2.toLowerCase().contains(query) &&
@@ -2768,15 +2225,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                                 _text('Archived Menus', 'Menu Diarkibkan'),
                               ),
                             ),
-                            if (_canPreviewDataset)
-                              PopupMenuItem(
-                                value: 'dataset',
-                                enabled: !_datasetOpening,
-                                child: Text(
-                                  _text('Import Dataset', 'Import Set Data'),
-                                ),
-                              ),
-                            if (_canPreviewDataset)
+                            if (_canDownloadDataset)
                               PopupMenuItem(
                                 value: 'dataset-download',
                                 enabled: !_datasetOpening,
@@ -2785,15 +2234,6 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                                     'Download Dataset',
                                     'Muat Turun Dataset',
                                   ),
-                                ),
-                              ),
-                            if (_canPreviewDataset &&
-                                widget.datasetImport != null)
-                              PopupMenuItem(
-                                value: 'dataset-recover',
-                                enabled: !_datasetOpening,
-                                child: Text(
-                                  _text('Import History', 'Sejarah Import'),
                                 ),
                               ),
                             if (_manage && recoveryVisible)
@@ -2813,12 +2253,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                           return;
                         }
 
-                        if (value == 'dataset') {
-                          unawaited(_previewDataset());
-                        } else if (value == 'dataset-download') {
+                        if (value == 'dataset-download') {
                           unawaited(_downloadDataset());
-                        } else if (value == 'dataset-recover') {
-                          unawaited(_recoverDataset());
                         } else if (value == 'recover') {
                           unawaited(_recover());
                         } else {
@@ -2860,7 +2296,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                         ),
                       ),
                       TextButton(
-                        onPressed: _busy ? null : () => _load(reset: true),
+                        onPressed: _busy ? null : () => _load(reset: !_loaded),
                         child: Text(_text('Retry', 'Cuba lagi')),
                       ),
                     ],
@@ -2884,7 +2320,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                   refresh: () async {
                     if (!_busy) await _load(reset: true);
                   },
-                  loadMore: _cursor == null || _busy || _loading ? null : _load,
+                  loadMore: _cursor == null || _busy || _loading || _failed
+                      ? null
+                      : _loadNext,
                 ),
               ),
             ],
@@ -2901,500 +2339,6 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       !_loaded || _failed
           ? null
           : _text('$count ${count == 1 ? 'menu' : 'menus'}', '$count menu'),
-    );
-  }
-}
-
-class _DatasetPreviewDialog extends StatelessWidget {
-  const _DatasetPreviewDialog({
-    required this.preview,
-    required this.plan,
-    required this.blockers,
-    required this.oversized,
-    required this.canRegister,
-    this.admissionError,
-    this.decisions = const {},
-  });
-
-  final DatasetRegistrationPlan? plan;
-  final Map<int, String> blockers;
-  final bool oversized, canRegister;
-  final String? admissionError;
-  final Map<int, String> decisions;
-
-  final DatasetPreview? preview;
-
-  @override
-  Widget build(BuildContext context) {
-    final ms = Localizations.localeOf(context).languageCode == 'ms';
-    String t(String en, String my) => ms ? my : en;
-    String field(ImportField value) => switch (value) {
-      ImportField.type => t('Record type', 'Jenis rekod'),
-      ImportField.ingredient => t('Ingredient name', 'Nama bahan'),
-      ImportField.menu => t('Menu name', 'Nama menu'),
-      ImportField.name => t('Name', 'Nama'),
-      ImportField.ingredientCategory => t(
-        'Ingredient category',
-        'Kategori bahan',
-      ),
-      ImportField.menuCategory => t('Menu category', 'Kategori menu'),
-      ImportField.category => t('Category', 'Kategori'),
-      ImportField.quantity => t('Stock quantity', 'Kuantiti stok'),
-      ImportField.unit => t('Stock unit', 'Unit stok'),
-      ImportField.expiry => t('Expiry date', 'Tarikh luput'),
-      ImportField.cost => t('Purchase cost', 'Kos belian'),
-      ImportField.purchaseQuantity => t('Purchase quantity', 'Kuantiti belian'),
-      ImportField.purchaseUnit => t('Purchase unit', 'Unit belian'),
-      ImportField.requirements => t(
-        'Ingredient requirements',
-        'Keperluan bahan',
-      ),
-      ImportField.yield => t('Serving yield', 'Jumlah hidangan'),
-      ImportField.price => t('Selling price', 'Harga jualan'),
-      ImportField.priceBasis => t('Price basis', 'Asas harga'),
-      ImportField.sourceTransaction => t(
-        'Source transaction ID',
-        'ID transaksi sumber',
-      ),
-      ImportField.businessDate => t('Business date', 'Tarikh perniagaan'),
-      ImportField.menuId => t('Menu ID', 'ID menu'),
-      ImportField.revenue => t('Revenue', 'Hasil jualan'),
-    };
-    String issue(ImportIssue value) => switch (value) {
-      ImportIssue.missing => t('Missing information', 'Maklumat tidak lengkap'),
-      ImportIssue.invalid => t(
-        'Invalid value or relationship',
-        'Nilai atau hubungan tidak sah',
-      ),
-      ImportIssue.duplicate => t(
-        'Duplicate dataset record',
-        'Rekod dataset pendua',
-      ),
-      ImportIssue.conflict => t('Conflicting values', 'Nilai bercanggah'),
-      ImportIssue.ambiguous => t(
-        'Ambiguous record or ingredient',
-        'Rekod atau bahan tidak jelas',
-      ),
-      ImportIssue.incompatible => t('Incompatible units', 'Unit tidak sepadan'),
-      ImportIssue.unresolved => t(
-        'Unresolved ingredient',
-        'Bahan belum dipadankan',
-      ),
-      ImportIssue.unconfirmed => t(
-        'Needs Owner confirmation',
-        'Perlu pengesahan Pemilik',
-      ),
-      ImportIssue.unsafe => t(
-        'Spreadsheet expression blocked',
-        'Ungkapan hamparan disekat',
-      ),
-    };
-    final data = preview;
-    return AlertDialog(
-      title: Text(t('Dataset preview', 'Pratonton dataset')),
-      content: data == null
-          ? Text(t('Workspace access changed.', 'Akses ruang kerja berubah.'))
-          : SizedBox(
-              width: 560,
-              height: MediaQuery.sizeOf(context).height * .55,
-              child: ListView.builder(
-                itemCount: data.rows.length + 1,
-                itemBuilder: (context, index) {
-                  if (index == 0) {
-                    int count(bool Function(ImportPreviewRow) match) =>
-                        data.rows.where(match).length;
-                    final metrics = [
-                      if (data.rows.any((row) => row.kind == ImportKind.sale))
-                        (
-                          t('Historical sales', 'Jualan sejarah'),
-                          plan?.historicalSales.length ?? 0,
-                        ),
-                      (
-                        t('New ingredients', 'Bahan baharu'),
-                        plan?.newIngredients.length ?? 0,
-                      ),
-                      (
-                        t('New menus', 'Menu baharu'),
-                        plan?.newMenus.length ?? 0,
-                      ),
-                      (t('Blocked rows', 'Baris disekat'), blockers.length),
-                      (
-                        t(
-                          'Optional costs unavailable',
-                          'Kos pilihan tidak tersedia',
-                        ),
-                        count(
-                          (row) =>
-                              row.kind == ImportKind.ingredient &&
-                              row.purchaseRate == null,
-                        ),
-                      ),
-
-                      (t('Rows', 'Baris'), data.rows.length),
-                      (
-                        t('Valid ingredients', 'Bahan sah'),
-                        count(
-                          (row) =>
-                              row.kind == ImportKind.ingredient && row.valid,
-                        ),
-                      ),
-                      (
-                        t('Valid menus', 'Menu sah'),
-                        count(
-                          (row) => row.kind == ImportKind.menu && row.valid,
-                        ),
-                      ),
-                      (
-                        t('Existing matches', 'Padanan sedia ada'),
-                        count((row) => row.existing),
-                      ),
-                      (
-                        t('Duplicate rows', 'Baris pendua'),
-                        count(
-                          (row) => row.issues.contains(ImportIssue.duplicate),
-                        ),
-                      ),
-                      (
-                        t('Missing information', 'Maklumat tidak lengkap'),
-                        count(
-                          (row) => row.issues.contains(ImportIssue.missing),
-                        ),
-                      ),
-                      (
-                        t('Invalid records', 'Rekod tidak sah'),
-                        count((row) => !row.valid),
-                      ),
-                      (
-                        t('Owner review', 'Semakan Pemilik'),
-                        count((row) => row.review),
-                      ),
-                    ];
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (decisions.isNotEmpty)
-                          Text(
-                            t(
-                              'Omitted records are kept.',
-                              'Rekod yang tidak disertakan dikekalkan.',
-                            ),
-                          ),
-                        Text(
-                          admissionError ??
-                              (oversized
-                                  ? t(
-                                      'This import is too large. Split the file and keep related rows together.',
-                                      'Import terlalu besar. Bahagikan fail dan kekalkan baris berkaitan bersama.',
-                                    )
-                                  : canRegister
-                                  ? t(
-                                      'Review the rows before confirming registration.',
-                                      'Semak baris sebelum mengesahkan pendaftaran.',
-                                    )
-                                  : t(
-                                      'Read-only preview. No records will be imported.',
-                                      'Pratonton baca sahaja. Tiada rekod akan diimport.',
-                                    )),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Wrap(
-                          spacing: AppSpacing.md,
-                          runSpacing: AppSpacing.xs,
-                          children: [
-                            for (final (label, value) in metrics)
-                              Text('$label: $value'),
-                          ],
-                        ),
-                        ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
-                          title: Text(t('Detected columns', 'Lajur dikesan')),
-                          children: [
-                            for (var i = 0; i < data.headers.length; i++)
-                              ListTile(
-                                dense: true,
-                                title: Text(
-                                  data.headers[i],
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                subtitle: Text(switch (data.mapping[i]) {
-                                  final mapped? => field(mapped),
-                                  null => t('Unmapped', 'Tidak dipetakan'),
-                                }),
-                              ),
-                          ],
-                        ),
-                      ],
-                    );
-                  }
-                  final row = data.rows[index - 1];
-                  final names =
-                      [
-                            ImportField.ingredient,
-                            ImportField.menu,
-                            ImportField.name,
-                            ImportField.menuId,
-                            ImportField.sourceTransaction,
-                          ]
-                          .map((key) => row.values[key])
-                          .nonNulls
-                          .where((name) => name.isNotEmpty);
-                  final name = names.firstOrNull ?? t('Unnamed', 'Tanpa nama');
-                  final line = t('Row', 'Baris');
-                  final status = [
-                    if (row.existing) t('Existing match', 'Padanan sedia ada'),
-                    ...row.issues.map(issue),
-                    if (blockers.containsKey(row.number) && !row.review)
-                      t('Registration blocked', 'Pendaftaran disekat'),
-                    if (!row.review && !blockers.containsKey(row.number))
-                      switch (decisions[row.number]) {
-                        'add' => t('Add', 'Tambah'),
-                        'skip' => t('Skip', 'Langkau'),
-                        'review' => t('Owner review', 'Semakan Pemilik'),
-                        _ => t('Valid', 'Sah'),
-                      },
-                  ].join(' ? ');
-                  return ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: Text(
-                      '$line ${row.number} ? $name',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(status),
-                    children: [
-                      if (row.kind == ImportKind.menu)
-                        ListTile(
-                          dense: true,
-                          title: Text(
-                            t('Preview category', 'Kategori pratonton'),
-                          ),
-                          subtitle: Text(switch (row.menuCategoryId) {
-                            'food' => t('Food', 'Makanan'),
-                            'beverage' => t('Beverage', 'Minuman'),
-                            _ => t('Unclassified', 'Tiada kategori'),
-                          }),
-                        ),
-                      if (row.kind == ImportKind.menu && row.priceSen != null)
-                        ListTile(
-                          dense: true,
-                          title: Text(businessMoneyLabel(row.priceSen!)),
-                          subtitle: Text(
-                            row.confirmedPerServing
-                                ? t('Per serving', 'Setiap hidangan')
-                                : t(
-                                    'Price basis unspecified',
-                                    'Asas harga belum ditetapkan',
-                                  ),
-                          ),
-                        ),
-                      if (row.kind == ImportKind.ingredient &&
-                          row.purchaseRate == null)
-                        ListTile(
-                          dense: true,
-                          title: Text(t('Purchase cost', 'Kos belian')),
-                          subtitle: Text(t('Unavailable', 'Tidak tersedia')),
-                        ),
-                      for (final entry in row.values.entries)
-                        if (entry.value.isNotEmpty)
-                          ListTile(
-                            dense: true,
-                            title: Text(field(entry.key)),
-                            subtitle: Text(entry.value),
-                          ),
-                    ],
-                  );
-                },
-              ),
-            ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(t('Close', 'Tutup')),
-        ),
-        if (canRegister)
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(t('Review registration', 'Semak pendaftaran')),
-          ),
-      ],
-    );
-  }
-}
-
-class _DatasetRunDialog extends StatelessWidget {
-  const _DatasetRunDialog({required this.coordinator});
-
-  final DatasetImportCoordinator coordinator;
-
-  @override
-  Widget build(BuildContext context) {
-    final ms = Localizations.localeOf(context).languageCode == 'ms';
-    String t(String en, String my) => ms ? my : en;
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        coordinator,
-        coordinator.service.workspace,
-      ]),
-      builder: (context, _) {
-        final result = coordinator.progress;
-        final running = coordinator.running;
-        final failure = coordinator.error;
-        final conflict =
-            failure is BusinessInsightsFailure &&
-                const {
-                  'historical-period-conflict',
-                  'historical-transaction-conflict',
-                }.contains(failure.code)
-            ? failure.code
-            : null;
-        final committed =
-            result?.rows.values
-                .where((row) => row.state == DatasetRowState.committed)
-                .length ??
-            0;
-        return PopScope(
-          canPop: !running,
-          child: AlertDialog(
-            title: Text(t('Dataset import', 'Import dataset')),
-            content: SizedBox(
-              width: 460,
-              height: MediaQuery.sizeOf(context).height * .45,
-              child: ListView(
-                children: [
-                  if (running) const LinearProgressIndicator(),
-                  if (!coordinator.hasSession)
-                    Text(
-                      t(
-                        'Workspace access changed.',
-                        'Akses ruang kerja berubah.',
-                      ),
-                    )
-                  else if (conflict == 'historical-transaction-conflict')
-                    Text(
-                      t(
-                        'The source transaction already has different recorded values.',
-                        'Transaksi sumber sudah mempunyai nilai rekod yang berbeza.',
-                      ),
-                    )
-                  else if (conflict != null)
-                    Text(
-                      t(
-                        'Existing sales or another reservation protect this period.',
-                        'Jualan sedia ada atau tempahan lain melindungi tempoh ini.',
-                      ),
-                    )
-                  else if (coordinator.cancelled)
-                    Text(t('Import cancelled', 'Import dibatalkan'))
-                  else if (failure != null)
-                    Text(
-                      t(
-                        'Import check interrupted. Open Import History for receipts.',
-                        'Semakan import terhenti. Buka Sejarah Import untuk resit.',
-                      ),
-                    )
-                  else if (result?.completed == true)
-                    Text(t('Import complete', 'Import selesai'))
-                  else if (!running && result?.partiallyCompleted == true)
-                    Text(
-                      t(
-                        'Import partially complete',
-                        'Import selesai sebahagian',
-                      ),
-                    ),
-                  if (result != null) ...[
-                    Text(
-                      t(
-                        '$committed of ${result.rows.length} rows committed',
-                        '$committed daripada ${result.rows.length} baris disimpan',
-                      ),
-                    ),
-                    for (final entry in result.rows.entries)
-                      ListTile(
-                        dense: true,
-                        title: Text('${t('Row', 'Baris')} ${entry.key}'),
-                        subtitle: Text(switch (entry.value.state) {
-                          DatasetRowState.committed =>
-                            result.observedRows.contains(entry.key)
-                                ? t(
-                                    'Commit verified by receipt',
-                                    'Simpanan disahkan melalui resit',
-                                  )
-                                : t('Committed', 'Disimpan'),
-                          DatasetRowState.pending => t('Pending', 'Menunggu'),
-                          DatasetRowState.definitivelyRejected => t(
-                            'Rejected',
-                            'Ditolak',
-                          ),
-                          DatasetRowState.blockedDependency => t(
-                            'Waiting for ingredient receipt',
-                            'Menunggu resit bahan',
-                          ),
-                          DatasetRowState.outcomeUnknown => t(
-                            'Outcome unknown',
-                            'Hasil belum diketahui',
-                          ),
-                        }),
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            actions: [
-              if (running) ...[
-                if (coordinator.canCancel)
-                  TextButton(
-                    onPressed: () async {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (confirmation) => AlertDialog(
-                          title: Text(t('Cancel import?', 'Batalkan import?')),
-                          content: Text(
-                            t(
-                              'Committed rows are kept. Open Import History for uncertain outcomes.',
-                              'Baris yang disimpan dikekalkan. Buka Sejarah Import untuk hasil yang belum diketahui.',
-                            ),
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () =>
-                                  Navigator.pop(confirmation, false),
-                              child: Text(
-                                t('Keep importing', 'Teruskan import'),
-                              ),
-                            ),
-                            FilledButton(
-                              onPressed: () =>
-                                  Navigator.pop(confirmation, true),
-                              child: Text(
-                                t('Cancel Import', 'Batalkan Import'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirmed == true && context.mounted) {
-                        coordinator.requestCancel();
-                      }
-                    },
-                    child: Text(t('Cancel Import', 'Batalkan Import')),
-                  ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(t('Hide', 'Sembunyi')),
-                ),
-              ] else
-                TextButton(
-                  onPressed: () {
-                    coordinator.acknowledge();
-                    Navigator.pop(context);
-                  },
-                  child: Text(t('Close', 'Tutup')),
-                ),
-            ],
-          ),
-        );
-      },
     );
   }
 }
@@ -3442,17 +2386,43 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
   double _railExtent = 64;
   double _unfilteredOffset = 0;
   double _catalogScrollExtent = 0;
+  double _contentExtent = 0;
+  bool _paginationScheduled = false;
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_syncCategory);
+    _scroll.addListener(_onScroll);
   }
 
   @override
   void didUpdateWidget(covariant _WorkspaceMenuCatalog oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.query == oldWidget.query || !_scroll.hasClients) return;
+    if (!_scroll.hasClients) return;
+    if (widget.query == oldWidget.query) {
+      // New rows can extend a category above the viewport.
+      final group = _active.value;
+      final start = _starts[group];
+      if (widget.query.isEmpty &&
+          group != null &&
+          start != null &&
+          widget.grouped.containsKey(group) &&
+          oldWidget.grouped.isNotEmpty &&
+          widget.grouped.values.fold<int>(0, (n, rows) => n + rows.length) >
+              oldWidget.grouped.values.fold<int>(
+                0,
+                (n, rows) => n + rows.length,
+              )) {
+        final offset = _scroll.offset - start;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final next = _starts[group];
+          if (mounted && _scroll.hasClients && next != null && next != start) {
+            _scroll.jumpTo((next + offset).clamp(0.0, _catalogScrollExtent));
+          }
+        });
+      }
+      return;
+    }
     if (oldWidget.query.isEmpty) _unfilteredOffset = _scroll.offset;
     final offset = widget.query.isEmpty ? _unfilteredOffset : 0.0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -3460,6 +2430,30 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
         _scroll.jumpTo(offset.clamp(0.0, _catalogScrollExtent));
       }
     });
+  }
+
+  void _onScroll() {
+    _syncCategory();
+    _schedulePagination();
+  }
+
+  void _schedulePagination() {
+    if (_paginationScheduled || widget.loadMore == null) return;
+    _paginationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _paginationScheduled = false;
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      // Search filters the pages locally, so scan the remaining cursor chain
+      // while a query is active. For browsing, ignore decorative end padding.
+      if (widget.query.isNotEmpty ||
+          (position.hasContentDimensions &&
+              _contentExtent - position.pixels - position.viewportDimension <=
+                  240)) {
+        widget.loadMore?.call();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
@@ -3749,18 +2743,17 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
           widget.bottomInset,
           bounds.maxHeight - (offset - lastStart),
         );
-        if (groups.isEmpty && !widget.loading && !widget.unavailable) {
+        _contentExtent = offset;
+        if (groups.isEmpty &&
+            !widget.loading &&
+            !widget.unavailable &&
+            !widget.hasMore) {
           rows.add((
             112 * scale,
             Center(
               child: Text(
                 widget.query.isNotEmpty
-                    ? widget.hasMore
-                          ? _text(
-                              'No matches in loaded menus.',
-                              'Tiada padanan dalam menu dimuatkan.',
-                            )
-                          : _text('No matching menus.', 'Tiada menu sepadan.')
+                    ? _text('No matching menus.', 'Tiada menu sepadan.')
                     : widget.inactive
                     ? _text('No inactive menus.', 'Tiada menu tidak aktif.')
                     : _text(
@@ -3769,15 +2762,6 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
                       ),
                 textAlign: TextAlign.center,
               ),
-            ),
-          ));
-        }
-        if (widget.hasMore) {
-          rows.add((
-            56.0,
-            TextButton(
-              onPressed: widget.loadMore,
-              child: Text(_text('Load more', 'Muat lagi')),
             ),
           ));
         }
@@ -3792,6 +2776,7 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _syncCategory();
         });
+        _schedulePagination();
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4536,6 +3521,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
   late final TextEditingController _price;
   late final TextEditingController _yield;
   String? _categoryId;
+  String? _classificationId;
   bool _categoryEdited = false;
   bool _pricePerServing = false;
 
@@ -4607,6 +3593,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       unawaited(_loadPhotoStatus());
     }
     _categoryId = menu?['categoryId'] as String?;
+    _classificationId = menu?['classificationId'] as String?;
     _pricePerServing =
         menu == null || menu['sellingPriceBasis'] == 'per_serving';
     final price = menu?['sellingPriceSen'] as int? ?? 0;
@@ -5135,6 +4122,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       'menuName': _name.text.trim(),
       'sellingPriceSen': businessMoneySen(_price.text),
       if (_categoryEdited || _categoryId != null) 'categoryId': _categoryId,
+      if (_categoryEdited) 'classificationId': _classificationId,
       if (_pricePerServing) 'sellingPriceBasis': 'per_serving',
       'servingYield': int.parse(_yield.text.trim()),
       'savedRecipeId': widget.menu?['savedRecipeId'],
@@ -5236,31 +4224,43 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         const SizedBox(height: AppSpacing.md),
                         DropdownButtonFormField<String>(
                           key: const ValueKey('workspace-menu-category-field'),
-                          initialValue: _categoryId ?? '',
+                          initialValue: _classificationId ?? _categoryId ?? '',
                           decoration: InputDecoration(
                             labelText: _text('Menu category', 'Kategori menu'),
                           ),
                           items: [
-                            DropdownMenuItem(
+                            const DropdownMenuItem(
                               value: '',
-                              child: Text(
-                                _text('Unclassified', 'Tiada kategori'),
-                              ),
+                              child: Text('Unclassified'),
                             ),
+                            for (final entry
+                                in workspaceMenuClassifications.entries)
+                              DropdownMenuItem(
+                                value: entry.key,
+                                child: Text(entry.value),
+                              ),
                             DropdownMenuItem(
                               value: 'food',
-                              child: Text(_text('Food', 'Makanan')),
+                              child: Text('Food'),
                             ),
                             DropdownMenuItem(
                               value: 'beverage',
-                              child: Text(_text('Beverage', 'Minuman')),
+                              child: Text('Beverage'),
                             ),
                           ],
                           onChanged: _saving
                               ? null
                               : (value) => setState(() {
                                   _categoryEdited = true;
-                                  _categoryId = value == '' ? null : value;
+                                  final broad =
+                                      workspaceMenuClassificationCategory(
+                                        value,
+                                      );
+                                  _classificationId = broad == null
+                                      ? null
+                                      : value;
+                                  _categoryId =
+                                      broad ?? (value == '' ? null : value);
                                 }),
                         ),
                         const SizedBox(height: AppSpacing.md),

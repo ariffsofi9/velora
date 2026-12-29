@@ -23,7 +23,7 @@ import 'package:velora/screens/home/widgets_home/recent_activity_card.dart';
 import 'package:velora/screens/notifications/notification_service.dart';
 import 'package:velora/screens/notifications/notifications_page.dart';
 import 'package:velora/screens/suggestions/business_insights_page.dart';
-import 'package:velora/screens/suggestions/suggestions_page.dart';
+import 'suggestions_page_fixture.dart';
 import 'dashboard_test_fakes.dart';
 import 'home_saved_recipes_injection_test.dart' show E8SavedFixture, e8Session;
 

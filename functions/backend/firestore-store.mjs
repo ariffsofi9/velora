@@ -58,12 +58,16 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
     parseTimestamp(doc.createTime); parseTimestamp(doc.updateTime);
     return decode({mapValue: {fields: doc.fields === undefined ? {} : doc.fields}});
   }
-  async function rollback(transaction) {
+  async function rollback(transaction, metrics) {
     let active = true;
     try {
       await wait(async () => {
         const token = await accessToken();
         if (!active || !validToken(token)) return;
+        if (metrics) {
+          metrics.rpcCount++;
+          metrics.cleanupRpcCount++;
+        }
         await http(`${endpoint}:rollback`, {method: 'POST',
           headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
           body: JSON.stringify({transaction})});
@@ -71,7 +75,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
     } catch { /* Cleanup cannot resolve uncertainty or replace the original error. */ }
     finally { active = false; }
   }
-  async function runTransaction(callback, readOnly = false, readTime = null) {
+  async function runTransaction(callback, readOnly = false, readTime = null, metrics) {
     if (typeof callback !== 'function') invalid('invalid-operation');
     const ctx = {active: true, committing: false, originalSet: false};
     function clock() {
@@ -95,7 +99,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
       return timeoutMs - Math.max(time - start, performance.now() - wall);
     }
     function check() { if (!ctx.active || remaining() <= 0) throw expired(); }
-    async function rpc(method, data, queryUrl) {
+    async function rpc(method, data, queryUrl, bindingQuery = false) {
       let active = true;
       const episode = ctx.episode;
       check();
@@ -109,12 +113,25 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               (['batchGet', 'runQuery'].includes(method) && ctx.readsClosed)) invalid('transaction-closed');
           if (!validToken(token)) invalid('credential-unavailable');
           if (method === 'commit') ctx.committing = true;
+          const query = metrics && bindingQuery
+            ? {responseBytes: null, matchingDocuments: null, latencyMs: null} : null;
+          if (metrics) metrics.rpcCount++;
+          if (query) metrics.bindingQueries.push(query);
+          const queryStart = query ? performance.now() : 0;
           let r;
           try { r = await http(queryUrl ?? `${endpoint}:${method}`, {method: 'POST',
             headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'}, body,
+            ...(query ? {measureResponse: true} : {}),
             ...(method === 'commit' ? {mutation: true} : {}),
             ...(['batchGet', 'runQuery'].includes(method) ? {firestoreRpc: method} : {})}); }
           catch { throw new FirestoreStoreError('unavailable', ctx.committing ? 'unknown' : 'precommit', ctx.committing); }
+          finally {
+            if (query) {
+              query.latencyMs = performance.now() - queryStart;
+              query.responseBytes = r?.responseBytes ?? null;
+              if (r?.status === 200) query.matchingDocuments = r.data.filter(row => row.document !== undefined).length;
+            }
+          }
           check();
           if (!active) throw Error();
           if (r.status === 200) return r.data;
@@ -144,6 +161,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
     async function perform() {
       for (let attempt = 0; attempt < attempts; attempt++) {
         check();
+        if (metrics && attempt > 0) metrics.retryCount++;
         ctx.committing = false;
         ctx.episode = (ctx.episode ?? 0) + 1;
         ctx.readsClosed = false;
@@ -380,6 +398,9 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
             const prefix = invitations ? `${root}/${collectionId}/` :
               `${name(parent)}/${collectionId}/`;
             const structuredQuery = {from: [{collectionId}], orderBy: [{field: {fieldPath: '__name__'}, direction: 'ASCENDING'}], limit};
+            if (input?.externalIds) structuredQuery.where = {fieldFilter: {
+              field: {fieldPath: 'externalId'}, op: 'IN',
+              value: {arrayValue: {values: input.externalIds.map(stringValue => ({stringValue}))}}}};
             if (input?.staffOnly) structuredQuery.where = {fieldFilter: {
               field: {fieldPath: 'role'}, op: 'EQUAL', value: {stringValue: 'staff'}}};
             if (archived !== null) structuredQuery.where = {fieldFilter: {
@@ -441,7 +462,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
             const rows = await rpc('runQuery', {transaction, structuredQuery},
               invitations ? `${endpoint}:runQuery` :
                 `${endpoint}/cafes/${segment}${input?.datasetImportId == null ? '' :
-                  `/dataset_imports/${input.datasetImportId}`}:runQuery`);
+                  `/dataset_imports/${input.datasetImportId}`}:runQuery`, input?.externalIds !== undefined);
             if (!Array.isArray(rows) || rows.length > limit + 2) invalid('invalid-response');
             const result = [], seen = new Set();
             for (const row of rows) {
@@ -550,6 +571,13 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               query(cafeId, 'workspace_invitations', 21, {includeArchived: true, cursor, email}),
           } : {}),
           inventory: (cafeId, limit) => query(cafeId, 'inventory', limit),
+          datasetBindings: (cafeId, externalIds) => {
+            if (!Array.isArray(externalIds) || !externalIds.length || externalIds.length > 25 ||
+                externalIds.some(id => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/.test(id))) {
+              invalid('invalid-query');
+            }
+            return query(cafeId, 'dataset_source_records', 51, {includeArchived: true, externalIds});
+          },
           datasetExportRecords: (cafeId, section, limit, cursor) => {
             const collection = {ingredients: 'inventory', bindings: 'dataset_source_records',
               imports: 'dataset_imports'}[section];
@@ -664,7 +692,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
           ctx.readsClosed = true;
           if (readOnly) {
             ctx.rollbackStarted = true;
-            await rollback(transaction);
+            await rollback(transaction, metrics);
             check();
             return result;
           }
@@ -699,7 +727,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
           }
           if (transaction && ctx.active && !ctx.committing && !error?.outcomeUnknown && !error?.uncertain) {
             ctx.rollbackStarted = true;
-            await rollback(transaction);
+            await rollback(transaction, metrics);
           }
           if (aborts.has(error) && ctx.active && attempt + 1 < attempts) {
             check();
@@ -725,13 +753,16 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
       if (!ctx.active && ctx.transaction && !ctx.committing && !ctx.rollbackStarted &&
           !error?.outcomeUnknown && !error?.uncertain) {
         ctx.rollbackStarted = true;
-        await rollback(ctx.transaction);
+        await rollback(ctx.transaction, metrics);
       }
       throw error;
     }
-    finally { ctx.active = false; }
+    finally {
+      ctx.active = false;
+      if (metrics) metrics.transactionMs = performance.now() - wall;
+    }
   }
   return Object.freeze({projectId, databaseId, runTransaction, timestamp, toTimestamp, deleteValue,
-    runReadOnlyTransaction: (callback, readTime = null) => runTransaction(callback, true, readTime),
+    runReadOnlyTransaction: (callback, readTime = null, metrics) => runTransaction(callback, true, readTime, metrics),
     capabilities: Object.freeze({serverTimestamps: true, deleteFields: true})});
 }

@@ -10,6 +10,45 @@ import 'platform_journal_store.dart';
 import 'profile_photo_processor.dart';
 import 'workspace_session.dart';
 
+const workspaceMenuClassifications = <String, String>{
+  'coffee_series': "Coffee Series",
+  'tea_series': "Tea Series",
+  'matcha_series': "Matcha Series",
+  'chocolate_series': "Chocolate Series",
+  'other_beverages': "Other Beverages",
+  'breakfast': "Breakfast",
+  'appetizers_snacks': "Appetizers & Snacks",
+  'soups': "Soups",
+  'salads': "Salads",
+  'sandwiches_burgers': "Sandwiches & Burgers",
+  'main_courses': "Main Courses",
+  'pasta_noodles': "Pasta & Noodles",
+  'pizza': "Pizza",
+  'side_dishes': "Side Dishes",
+  'bakery_pastries': "Bakery & Pastries",
+  'desserts': "Desserts",
+  'kids_meals': "Kids' Meals",
+  'combos': "Combos",
+};
+
+String? workspaceMenuClassificationCategory(Object? id) {
+  if (!workspaceMenuClassifications.containsKey(id)) return null;
+  return const {
+        'coffee_series',
+        'tea_series',
+        'matcha_series',
+        'chocolate_series',
+        'other_beverages',
+      }.contains(id)
+      ? 'beverage'
+      : 'food';
+}
+
+bool _validMenuClassification(Object? id, Object? category) =>
+    id == null ||
+    (workspaceMenuClassificationCategory(id) != null &&
+        workspaceMenuClassificationCategory(id) == category);
+
 typedef BusinessJson = Map<String, Object?>;
 
 class BusinessInsightsFailure implements Exception {
@@ -121,9 +160,6 @@ class BusinessInsightsTransport {
     '/workspace-menu/photo-read',
     '/workspace-menu/photo-write',
     '/workspace-menu/photo-reconcile',
-    '/dataset-import/status',
-    '/dataset-import/preflight',
-    '/dataset-import/row',
     '/dataset-export/read',
   };
 
@@ -135,12 +171,8 @@ class BusinessInsightsTransport {
     'failed-precondition': 409,
     'historical-period-conflict': 409,
     'historical-transaction-conflict': 409,
-    'dataset-review-required': 409,
-    'dataset-identity-conflict': 409,
     'resource-exhausted': 429,
   };
-
-  static const datasetRequestMaxBytes = 64 * 1024;
 
   Future<BusinessJson> post(
     String route,
@@ -152,11 +184,17 @@ class BusinessInsightsTransport {
       throw const BusinessInsightsFailure('invalid-route');
     }
 
-    final datasetImport = route.startsWith('/dataset-import/');
     final photoWrite = route == '/workspace-menu/photo-write';
+    // In the supported continuation contract, a digest-bearing issue is a
+    // cache check. Fresh admission requires a separate issue without a digest.
+    final promotionCacheCheck =
+        body['action'] == 'issue' &&
+        body['continuation'] == true &&
+        body['cachedContext'] is String;
     final mutation =
-        (route == '/ai/promotion' && body['action'] != 'status') ||
-        route == '/dataset-import/row' ||
+        (route == '/ai/promotion' &&
+            body['action'] != 'status' &&
+            !promotionCacheCheck) ||
         route == '/sales/record' ||
         route == '/sales/correct' ||
         photoWrite ||
@@ -167,10 +205,7 @@ class BusinessInsightsTransport {
         route == '/workspace-menu/restore';
     final encoded = jsonEncode(body);
 
-    if (utf8.encode(encoded).length >
-        (datasetImport
-            ? datasetRequestMaxBytes
-            : (photoWrite ? 48 * 1024 : 8192))) {
+    if (utf8.encode(encoded).length > (photoWrite ? 48 * 1024 : 8192)) {
       throw const BusinessInsightsFailure('too-large');
     }
 
@@ -633,21 +668,11 @@ class BusinessInsightsService {
     }
   }
 
-  Future<Map<String, List<BusinessJson>>> readDatasetExport({
-    required String start,
-    required String end,
-  }) async {
-    final revision = workspace.authorityRevision;
-    void check() {
-      requireCurrent();
-      if (!workspace.isOwner || workspace.authorityRevision != revision) {
-        throw const BusinessInsightsFailure('permission-denied');
-      }
-    }
-
+  Future<List<BusinessJson>> Function(String, {String? importId})
+  _datasetSectionReader(String start, String end, void Function() check) {
     String? snapshot;
     var requests = 0;
-    Future<List<BusinessJson>> read(String section, {String? importId}) async {
+    return (String section, {String? importId}) async {
       final rows = <BusinessJson>[];
       final ids = <String>{};
       final cursors = <String>{};
@@ -700,8 +725,22 @@ class BusinessInsightsService {
         }
       } while (cursor != null);
       return rows;
+    };
+  }
+
+  Future<Map<String, List<BusinessJson>>> readDatasetExport({
+    required String start,
+    required String end,
+  }) async {
+    final revision = workspace.authorityRevision;
+    void check() {
+      requireCurrent();
+      if (!workspace.isOwner || workspace.authorityRevision != revision) {
+        throw const BusinessInsightsFailure('permission-denied');
+      }
     }
 
+    final read = _datasetSectionReader(start, end, check);
     final ingredients = await read('ingredients');
     final menus = await read('menus');
     final sales = await read('sales');
@@ -965,6 +1004,10 @@ class BusinessInsightsService {
       if (menu['cafeId'] != workspace.cafeId ||
           menu['configuration'] != 'registered' ||
           !const [null, 'food', 'beverage'].contains(menu['categoryId']) ||
+          !_validMenuClassification(
+            menu['classificationId'],
+            menu['categoryId'],
+          ) ||
           !const [null, 'per_serving'].contains(menu['sellingPriceBasis']) ||
           menu['state'] != mode ||
           (photoVersion == null
@@ -1382,13 +1425,15 @@ class BusinessSalesCoordinator {
     }
   }
 
-  // Only a pending receipt identity is stored. Completed advice is not cached.
+  // Keep the original ticket identity separate from the locale-scoped cache.
   String get _promotionSlot => '${journal._slot}/promotion';
   static final _promotionTicket = RegExp(r'^[a-f0-9]{64}$');
   static final _promotionMonth = RegExp(r'^\d{4}-(0[1-9]|1[0-2])$');
 
   Future<BusinessJson> businessRecommendation({
     required bool recover,
+    bool entryOnly = false,
+    String? locale,
     required void Function() requirePage,
   }) => _exclusive(() async {
     final workspace = service.workspace;
@@ -1406,7 +1451,18 @@ class BusinessSalesCoordinator {
     final saved = await engine.transaction((tx) => tx.read(_promotionSlot));
     check();
     String month = malaysiaBusinessDate(DateTime.now()).substring(0, 7);
+    final currentMonth = month;
     String? ticket;
+    String? ticketLocale = locale;
+    var continuation = locale != null;
+    String getRecord() => jsonEncode({
+      'month': month,
+      'ticketId': ticket,
+      'locale': ?ticketLocale,
+      if (continuation) 'continuation': true,
+    });
+    final cacheSlot = '$_promotionSlot/cache/$locale';
+    BusinessJson? cached;
 
     Future<BusinessJson> request(String action) async {
       check();
@@ -1415,6 +1471,10 @@ class BusinessSalesCoordinator {
         'action': action,
         'month': month,
         'resultVersion': 2,
+        'adviceLocale': ?ticketLocale,
+        if (continuation) 'continuation': true,
+        if (action == 'issue' && cached != null)
+          'cachedContext': cached['contextDigest'],
         if (action != 'issue') 'ticketId': ticket,
       }, requireEpisode: check);
       check();
@@ -1437,15 +1497,56 @@ class BusinessSalesCoordinator {
       }
       ticket = id;
       month = storedMonth;
-      // Existing tickets are observed only, including after a page restart.
+      final storedLocale = record['locale'];
+      if (storedLocale != null &&
+          storedLocale != 'en' &&
+          storedLocale != 'ms') {
+        throw const BusinessInsightsFailure('pending-operation');
+      }
+      ticketLocale = storedLocale as String?;
+      continuation = record['continuation'] == true && ticketLocale != null;
+      // Resume from the original ticket without requesting provider dispatch.
       recover = true;
     } else if (recover) {
-      return const {'status': 'unavailable'};
+      return {'status': entryOnly ? 'ready' : 'unavailable'};
     }
 
     if (!recover) {
-      final issued = await request('issue');
+      if (locale != null) {
+        final value = await engine.transaction((tx) => tx.read(cacheSlot));
+        check();
+        if (value is String) {
+          try {
+            cached = _validateBusinessRecommendation(
+              jsonDecode(value),
+              month,
+              locale,
+            );
+          } on FormatException {
+            cached = null;
+          } on BusinessInsightsFailure {
+            cached = null;
+          }
+        }
+      }
+      if (entryOnly) {
+        // With a digest, issue checks the cache without admitting a ticket.
+        // A miss must never fall through to the manual admission path.
+        if (cached != null &&
+            (await request('issue'))['status'] == 'cache-match') {
+          return {'status': 'completed', 'result': cached};
+        }
+        return const {'status': 'ready'};
+      }
+      var issued = await request('issue');
+      if (continuation && cached != null && issued['status'] == 'cache-miss') {
+        cached = null;
+        issued = await request('issue');
+      }
       if (issued['status'] == 'insufficient-data') return issued;
+      if (issued['status'] == 'cache-match' && cached != null) {
+        return {'status': 'completed', 'result': cached};
+      }
       final id = issued['ticketId'];
       if (issued['status'] != 'issued' ||
           id is! String ||
@@ -1459,39 +1560,72 @@ class BusinessSalesCoordinator {
         if (current != null && current != BusinessSalesJournal._cleared) {
           return false;
         }
-        await tx.put(
-          _promotionSlot,
-          jsonEncode({'month': month, 'ticketId': id}),
-        );
+        await tx.put(_promotionSlot, getRecord());
         return true;
       });
       check();
       if (!claimed) throw const BusinessInsightsFailure('pending-operation');
     }
 
-    final response = await request(recover ? 'status' : 'generate');
-    final status = response['status'];
+    String status;
     BusinessJson? result;
-    if (status == 'completed') {
-      result = _validateBusinessRecommendation(response['result'], month);
-    } else if (status != 'pending' &&
-        !(recover ? status == 'unavailable' : status == 'insufficient-data')) {
-      throw const BusinessInsightsFailure('invalid-response');
+    try {
+      var response = await request(recover ? 'status' : 'generate');
+      if (continuation && response['status'] == 'pending') {
+        response = await request('settle');
+      }
+      final state = response['status'];
+      if (state == 'completed') {
+        result = _validateBusinessRecommendation(
+          response['result'],
+          month,
+          ticketLocale,
+        );
+      } else if (state != 'pending' &&
+          !(state == 'unavailable' && (recover || continuation) ||
+              !recover && state == 'insufficient-data')) {
+        throw const BusinessInsightsFailure('invalid-response');
+      }
+      status = state as String;
+    } on BusinessInsightsFailure {
+      check();
+      // Recovery starts with status on the persisted ticket, even after a
+      // malformed response or a rejection after the issue step.
+      throw const BusinessInsightsFailure('pending-operation');
     }
     if (status != 'pending') {
       await engine.transaction((tx) async {
         final current = await tx.read(_promotionSlot);
         check();
-        if (current == jsonEncode({'month': month, 'ticketId': ticket})) {
+        if (current == getRecord()) {
+          if (result != null && ticketLocale != null) {
+            await tx.put(
+              '$_promotionSlot/cache/$ticketLocale',
+              jsonEncode(result),
+            );
+          }
           await tx.put(_promotionSlot, BusinessSalesJournal._cleared);
         }
       });
       check();
     }
-    return {'status': status, 'result': ?result};
+    if (result != null &&
+        (month != currentMonth ||
+            (ticketLocale != null && ticketLocale != locale))) {
+      return const {'status': 'unavailable'};
+    }
+    return {
+      'status': status,
+      'result': ?result,
+      if (recover) 'recovered': true,
+    };
   });
 
-  BusinessJson _validateBusinessRecommendation(Object? raw, String month) {
+  BusinessJson _validateBusinessRecommendation(
+    Object? raw,
+    String month,
+    String? locale,
+  ) {
     final result = businessObject(raw);
     final days = result['recordedDays'];
     final rows = result['recommendations'];
@@ -1503,9 +1637,59 @@ class BusinessSalesCoordinator {
         days < 0 ||
         days > 31 ||
         rows is! List ||
-        rows.isEmpty ||
+        (rows.isEmpty && locale == null) ||
         rows.length > 3) {
       throw const BusinessInsightsFailure('invalid-response');
+    }
+    if (locale != null) {
+      final advice = businessObject(result['advice']);
+      final digest = result['contextDigest'];
+      final day = result['businessDay'];
+      final parsedDay = day is String ? DateTime.tryParse(day) : null;
+      bool text(Object? value, [int? max]) =>
+          value is String &&
+          value.trim().isNotEmpty &&
+          (max == null || value.length <= max);
+      final actions = advice['actions'];
+      final prose = [
+        advice['situation'],
+        advice['outlook'],
+        advice['strategy'],
+        advice['reason'],
+      ];
+      final identities = <String>{};
+      if (result['locale'] != locale ||
+          digest is! String ||
+          !_promotionTicket.hasMatch(digest) ||
+          day is! String ||
+          day.length != 10 ||
+          !day.startsWith('$month-') ||
+          parsedDay == null ||
+          parsedDay.toIso8601String().substring(0, 10) != day ||
+          days == 0 ||
+          !prose.every((value) => value == null || value is String) ||
+          actions is! List ||
+          actions.length > 3 ||
+          !actions.every(text) ||
+          (actions.isEmpty && !prose.any(text))) {
+        throw const BusinessInsightsFailure('invalid-response');
+      }
+      for (final value in rows) {
+        final row = businessObject(value);
+        final id = row['menuId'];
+        final quantity = row['recordedQuantity'];
+        if (row.length != 4 ||
+            id is! String ||
+            !text(id, 123) ||
+            !identities.add(id) ||
+            !text(row['menuName'], 120) ||
+            quantity is! int ||
+            quantity < 0 ||
+            row['ready'] is! bool) {
+          throw const BusinessInsightsFailure('invalid-response');
+        }
+      }
+      return result;
     }
     final categories = <Object?>{};
     final menus = <Object?>{};
@@ -2097,6 +2281,7 @@ class WorkspaceMenuCoordinator {
       'servingYield',
       'sellingPriceSen',
       'categoryId',
+      'classificationId',
       'sellingPriceBasis',
     };
 
@@ -2110,6 +2295,7 @@ class WorkspaceMenuCoordinator {
     final categoryId = value['categoryId'];
     final priceBasis = value['sellingPriceBasis'];
     if (!const [null, 'food', 'beverage'].contains(categoryId) ||
+        !_validMenuClassification(value['classificationId'], categoryId) ||
         !const [null, 'per_serving'].contains(priceBasis)) {
       throw const FormatException(
         'Invalid Menu category or selling price basis.',
@@ -2207,6 +2393,8 @@ class WorkspaceMenuCoordinator {
       'servingYield': servings,
       'sellingPriceSen': price,
       if (value.containsKey('categoryId')) 'categoryId': categoryId,
+      if (value.containsKey('classificationId'))
+        'classificationId': value['classificationId'],
       if (value.containsKey('sellingPriceBasis'))
         'sellingPriceBasis': priceBasis,
     };
@@ -2490,6 +2678,7 @@ List<BusinessDemandForecast> businessDemandForecasts(
   BusinessJson data, {
   DateTime? now,
   BusinessJson? previousMonth,
+  bool useObservedOperatingDays = false,
 }) {
   try {
     final instant = now ?? DateTime.now();
@@ -2519,7 +2708,7 @@ List<BusinessDemandForecast> businessDemandForecasts(
       final raw = snapshot['salesHistory'];
       if (coverage['salesComplete'] != true ||
           raw is! List ||
-          raw.length > 120) {
+          raw.length > 1000) {
         return const [];
       }
       for (final value in raw) {
@@ -2599,6 +2788,7 @@ List<BusinessDemandForecast> businessDemandForecasts(
     final grouped = <String, Map<int, double>>{};
     final names = <String, String>{};
     final latestEvents = <String, ({int day, String id})>{};
+    final operatingDays = <int>{};
 
     for (final entry in sales.entries) {
       if (reversed.contains(entry.key)) continue;
@@ -2608,6 +2798,7 @@ List<BusinessDemandForecast> businessDemandForecasts(
 
       // Do not train on today's unfinished sales.
       if (day >= today) continue;
+      if (useObservedOperatingDays) operatingDays.add(day);
 
       final menuId = event['menuId'] as String;
       final name = event['menuName'] as String;
@@ -2628,8 +2819,16 @@ List<BusinessDemandForecast> businessDemandForecasts(
     final results = <BusinessDemandForecast>[];
 
     for (final entry in grouped.entries) {
+      final days = entry.value;
+      if (useObservedOperatingDays) {
+        // The ledger cannot establish menu availability before its first sale.
+        final firstSale = days.keys.reduce((a, b) => a < b ? a : b);
+        for (final day in operatingDays) {
+          if (day >= firstSale) days.putIfAbsent(day, () => 0);
+        }
+      }
       final points =
-          entry.value.entries
+          days.entries
               .map<_DemandPoint>((row) => (day: row.key, quantity: row.value))
               .toList()
             ..sort((a, b) => a.day.compareTo(b.day));

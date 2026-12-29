@@ -19,7 +19,9 @@ export async function bundleWorkerFixture(contents) {
         namespace: 'fixture',
       }));
       builder.onLoad({filter: /./, namespace: 'fixture'}, async args => ({
-        contents: await readFile(args.path, 'utf8'), resolveDir: dirname(args.path),
+        contents: await readFile(args.path, 'utf8'),
+        loader: extname(args.path) === '.json' ? 'json' : 'js',
+        resolveDir: dirname(args.path),
       }));
     }}]});
   return result.outputFiles[0].text;

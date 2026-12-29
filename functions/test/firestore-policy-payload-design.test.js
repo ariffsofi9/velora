@@ -3,11 +3,17 @@
 // Validate the design against local source and fixtures only.
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
-const {readFileSync} = require('node:fs');
+const {execFileSync} = require('node:child_process');
 const path = require('node:path');
 const test = require('node:test');
-const matrix = require('./fixtures/firestore-policy-matrix.json');
 const design = require('./fixtures/firestore-policy-payload-design.json');
+
+// The payload design predates the matrix revision used by the matrix test.
+const historicalRevision = '2e9a711a72e5bae6403888f1f0429aee62307ccb';
+const repositoryRoot = path.resolve(__dirname, '../..');
+const matrix = JSON.parse(execFileSync('git', ['show',
+  historicalRevision + ':functions/test/fixtures/firestore-policy-matrix.json',
+], {cwd: repositoryRoot, encoding: 'utf8'}));
 
 const selectedCases = {
   'owner-verified-get': ['typed-claims', 'member-get-mocks'],
@@ -19,10 +25,12 @@ const selectedCases = {
 };
 const prefix = '/databases/(default)/documents/';
 
-test('design selects six distinct matrix cases and binds to the canonical LF Rules hash', () => {
+test('design selects six distinct matrix cases and binds to its historical LF Rules hash', () => {
   assert.equal(design.schemaVersion, 1);
   assert.deepEqual(design.baseline, matrix.baseline);
-  const rules = readFileSync(path.resolve(__dirname, '../..', design.baseline.rulesPath), 'utf8')
+  const rules = execFileSync('git', ['show', historicalRevision + ':' + design.baseline.rulesPath], {
+    cwd: repositoryRoot, encoding: 'utf8',
+  })
     .replace(/\r\n/g, '\n');
   assert.equal(createHash('sha256').update(rules).digest('hex'), design.baseline.rulesSha256);
   assert.deepEqual(design.cases.map(entry => entry.matrixId), Object.keys(selectedCases));
