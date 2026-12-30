@@ -666,6 +666,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  WorkspaceActivityRepository _activityFeed(int limit) {
+    final sales = _businessInsightsService;
+    return sales == null
+        ? _activityRepository
+        : UnifiedWorkspaceActivityReader(_activityRepository, sales, limit: limit);
+  }
+
   void _configurePages() {
     _pages = [
       DashboardPage(
@@ -676,10 +683,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         aiService: _recipeService,
         workspaceSession: widget.workspaceSession,
         inventoryRepository: _inventoryRepository,
-        activityRepository: _activityRepository,
+        activityRepository: _activityFeed(5),
         savedRecipesRepository:
             widget.savedRecipesRepository ?? _realSavedRecipes,
         onInsightsTap: () => _changePage(2),
+        onAccountTap: () => _changePage(3),
         onInventoryTap: () => _changePage(1),
         onMenuTap: () {
           _menuJump.value++;
@@ -693,6 +701,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       InventoryPage(
         menuService: _businessInsightsService,
+        menuSales: _businessSalesCoordinator,
         menuCoordinator: _workspaceMenuCoordinator,
         menuCookNow: _cookNow,
         menuAi: _recipeService,
@@ -783,7 +792,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _openActivity() {
     final session = widget.workspaceSession;
-    _openFeature((_) => ActivityPage(workspaceSession: session));
+    final reader = _activityFeed(20);
+    _openFeature((_) => ActivityPage(workspaceSession: session, activityReader: reader,
+      salesCoordinator: _businessSalesCoordinator,
+    ));
   }
 
   @override

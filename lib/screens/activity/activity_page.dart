@@ -1,3 +1,7 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
+import '../../services/business_insights_service.dart' show businessMoneyLabel, businessObject, BusinessSalesCoordinator, BusinessInsightsFailure;
+import '../../logic/inventory_quantity_codec.dart' show menuGrossMarginLabel;
+import '../suggestions/business_insights_page.dart' show BusinessReversalDialog;
 import 'package:velora/logic/inventory_quantity_display.dart';
 import 'package:flutter/material.dart';
 
@@ -8,17 +12,19 @@ import '../../models/workspace_activity.dart';
 import '../../repositories/workspace_activity_repository.dart';
 import '../../services/workspace_session.dart';
 
-enum _ActivityFilter { all, stockIn, stockOut, other }
+enum _ActivityFilter { all, sales, inventory, stockIn, stockOut, other }
 
 class ActivityPage extends StatefulWidget {
   final WorkspaceSession workspaceSession;
   final WorkspaceActivityReader? activityReader;
+  final BusinessSalesCoordinator? salesCoordinator;
   final ({String id, String name})? item;
 
   const ActivityPage({
     super.key,
     required this.workspaceSession,
     this.activityReader,
+    this.salesCoordinator,
     this.item,
   });
 
@@ -36,10 +42,13 @@ class _ActivityPageState extends State<ActivityPage> {
   bool _loadingMore = false;
   _ActivityFilter _filter = _ActivityFilter.all;
   int _generation = 0;
+  late final _detailWorkspace = ValueNotifier(widget.workspaceSession);
 
   @override
   void initState() {
     super.initState();
+    widget.workspaceSession.addListener(_authorityChanged);
+    widget.workspaceSession.invalidated.addListener(_authorityChanged);
     _configureReader();
     _loadFirstPage();
   }
@@ -47,6 +56,15 @@ class _ActivityPageState extends State<ActivityPage> {
   @override
   void didUpdateWidget(covariant ActivityPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.workspaceSession, widget.workspaceSession)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _detailWorkspace.value = widget.workspaceSession;
+      });
+      oldWidget.workspaceSession.removeListener(_authorityChanged);
+      oldWidget.workspaceSession.invalidated.removeListener(_authorityChanged);
+      widget.workspaceSession.addListener(_authorityChanged);
+      widget.workspaceSession.invalidated.addListener(_authorityChanged);
+    }
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         !identical(oldWidget.activityReader, widget.activityReader) ||
         oldWidget.item?.id != widget.item?.id) {
@@ -59,6 +77,60 @@ class _ActivityPageState extends State<ActivityPage> {
       _loading = false;
       _loadingMore = false;
       _loadFirstPage();
+    }
+  }
+
+  void _authorityChanged() {
+    if (!mounted) return;
+    setState(() {
+      _generation++;
+      _activities.clear();
+      _cursor = null;
+      _loading = false;
+      _loadingMore = false;
+      _failure = null;
+      _loadMoreFailure = null;
+    });
+    if (widget.workspaceSession.canReadCached) _loadFirstPage();
+  }
+
+  @override
+  void dispose() {
+    widget.workspaceSession.removeListener(_authorityChanged);
+    widget.workspaceSession.invalidated.removeListener(_authorityChanged);
+    _detailWorkspace.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reverseSale(WorkspaceActivity activity) async {
+    final coordinator = widget.salesCoordinator;
+    final session = widget.workspaceSession;
+    final revision = session.authorityRevision;
+    bool current() => mounted && session.isActive && session.isOwner &&
+        revision == session.authorityRevision &&
+        identical(session, widget.workspaceSession) &&
+        identical(coordinator, widget.salesCoordinator);
+    if (coordinator == null || !identical(coordinator.service.workspace, session) ||
+        !current() || activity.sale?['canReverse'] != true) {
+      return;
+    }
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => BusinessReversalDialog(menuName: activity.itemName ?? ''),
+    );
+    if (reason == null || !current()) return;
+    try {
+      await coordinator.correct(originalEventId: activity.id, reason: reason);
+      if (!current()) return;
+      await _loadFirstPage();
+    } on BusinessInsightsFailure catch (error) {
+      if (!mounted || !current()) return;
+      final ms = Localizations.localeOf(context).languageCode == 'ms';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        error.outcomeUnknown
+          ? (ms ? 'Pembalikan belum disahkan. Semak pemulihan jualan di Analisis.' : 'Reversal unconfirmed. Check sales recovery in Insights.')
+          : (ms ? 'Pembalikan tidak dapat disahkan.' : 'Unable to confirm reversal.'),
+      )));
     }
   }
 
@@ -185,7 +257,7 @@ class _ActivityPageState extends State<ActivityPage> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                     child: Text(
                       widget.item == null
-                          ? 'Track changes to your inventory.'
+                          ? 'Review recorded sales and inventory activity.'
                           : 'Track changes to this item.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
@@ -200,9 +272,14 @@ class _ActivityPageState extends State<ActivityPage> {
                       runSpacing: 4,
                       children: [
                         _filterChip(_ActivityFilter.all, 'All'),
-                        _filterChip(_ActivityFilter.stockIn, 'Stock In'),
-                        _filterChip(_ActivityFilter.stockOut, 'Stock Out'),
-                        _filterChip(_ActivityFilter.other, 'Other'),
+                        if (_reader is UnifiedWorkspaceActivityReader) ...[
+                          _filterChip(_ActivityFilter.sales, 'Sales'),
+                          _filterChip(_ActivityFilter.inventory, 'Inventory'),
+                        ] else ...[
+                          _filterChip(_ActivityFilter.stockIn, 'Stock In'),
+                          _filterChip(_ActivityFilter.stockOut, 'Stock Out'),
+                          _filterChip(_ActivityFilter.other, 'Other'),
+                        ],
                       ],
                     ),
                   ),
@@ -219,6 +296,14 @@ class _ActivityPageState extends State<ActivityPage> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final selected = _filter == filter;
+    if (Localizations.localeOf(context).languageCode == 'ms') {
+      label = switch (filter) {
+        _ActivityFilter.all => 'Semua',
+        _ActivityFilter.sales => 'Jualan',
+        _ActivityFilter.inventory => 'Inventori',
+        _ => label,
+      };
+    }
 
     return ChoiceChip(
       label: Text(label),
@@ -248,13 +333,13 @@ class _ActivityPageState extends State<ActivityPage> {
   bool _matchesFilter(WorkspaceActivity activity) {
     if (widget.item != null) return true;
 
-    final stock = activity.type == WorkspaceActivityType.inventoryStockAdjusted;
-
     return switch (_filter) {
       _ActivityFilter.all => true,
-      _ActivityFilter.stockIn => stock && activity.direction == 'in',
-      _ActivityFilter.stockOut => stock && activity.direction == 'out',
-      _ActivityFilter.other => !stock,
+      _ActivityFilter.sales => !activity.type.isInventory,
+      _ActivityFilter.inventory => activity.type.isInventory,
+      _ActivityFilter.stockIn => activity.type == WorkspaceActivityType.inventoryStockAdjusted && activity.direction == 'in',
+      _ActivityFilter.stockOut => activity.type == WorkspaceActivityType.inventoryStockAdjusted && activity.direction == 'out',
+      _ActivityFilter.other => activity.type != WorkspaceActivityType.inventoryStockAdjusted,
     };
   }
 
@@ -345,7 +430,7 @@ class _ActivityPageState extends State<ActivityPage> {
     }
 
     final visible = _activities.where(_matchesFilter).toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ..sort(compareWorkspaceActivities);
 
     if (visible.isEmpty && _cursor == null) {
       final itemOnly = widget.item != null;
@@ -422,6 +507,13 @@ class _ActivityPageState extends State<ActivityPage> {
               key: ValueKey('activity-${activity.id}'),
               activity: activity,
               currentUid: widget.workspaceSession.uid,
+              workspace: widget.workspaceSession,
+              detailWorkspace: _detailWorkspace,
+              useSheet: _reader is UnifiedWorkspaceActivityReader,
+              onReverse: activity.sale?['canReverse'] == true &&
+                      widget.workspaceSession.isOwner && widget.salesCoordinator != null
+                  ? () => _reverseSale(activity)
+                  : null,
               verifiedItemName: widget.item?.id == activity.itemId
                   ? widget.item?.name
                   : null,
@@ -485,12 +577,20 @@ class _ActivityPageState extends State<ActivityPage> {
 class _ActivityCard extends StatefulWidget {
   final WorkspaceActivity activity;
   final String currentUid;
+  final WorkspaceSession workspace;
+  final ValueListenable<WorkspaceSession> detailWorkspace;
+  final bool useSheet;
+  final VoidCallback? onReverse;
   final String? verifiedItemName;
 
   const _ActivityCard({
     super.key,
     required this.activity,
     required this.currentUid,
+    required this.workspace,
+    required this.detailWorkspace,
+    required this.useSheet,
+    this.onReverse,
     this.verifiedItemName,
   });
 
@@ -509,9 +609,60 @@ class _ActivityCardState extends State<_ActivityCard> {
   bool get _stockIn => _stock && activity.direction == 'in';
 
   String get _quantity {
+    if (activity.sale?['revenueSen'] case final int revenue) return businessMoneyLabel(revenue);
     if (!_stock) return '';
     final sign = _stockIn ? '+' : '\u2212';
     return '$sign${inventoryQuantityDisplay(activity.quantity, activity.unit)}';
+  }
+
+  Future<void> _showDetails() async {
+    final workspace = widget.workspace;
+    final revision = workspace.authorityRevision;
+    final reverse = widget.onReverse;
+    final detailWorkspace = widget.detailWorkspace;
+    final shouldReverse = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => ListenableBuilder(
+        listenable: Listenable.merge([workspace, workspace.invalidated, detailWorkspace]),
+        builder: (context, _) {
+          if (!mounted || !identical(detailWorkspace.value, workspace) ||
+              !workspace.canReadCached ||
+              workspace.authorityRevision != revision) {
+            return const SizedBox.shrink();
+          }
+          final ms = Localizations.localeOf(context).languageCode == 'ms';
+          return SafeArea(child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  Expanded(child: Text(InventoryActivityLabels.itemName(
+                    context, activity.itemName ?? widget.verifiedItemName))),
+                  if (reverse != null && workspace.isOwner)
+                    PopupMenuButton<bool>(
+                      onSelected: (_) => Navigator.pop(sheet, true),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(value: true, child: Text(ms ? 'Balikkan jualan' : 'Reverse Sale')),
+                      ],
+                    ),
+                  const CloseButton(),
+                ]),
+                _details(context),
+              ],
+            ),
+          ));
+        },
+      ),
+    );
+    if (shouldReverse == true && mounted && workspace.isActive && workspace.isOwner &&
+        identical(detailWorkspace.value, workspace) &&
+        workspace.authorityRevision == revision) {
+      reverse?.call();
+    }
   }
 
   Widget _details(BuildContext context) {
@@ -521,7 +672,38 @@ class _ActivityCardState extends State<_ActivityCard> {
     final previous = activity.previousQuantity;
     final resulting = activity.resultingQuantity;
     final unit = activity.unit;
+    final sale = activity.sale;
+    final deductions = sale?['linkedDeductions'] as List? ?? const [];
     final details = <String>[
+      if (widget.useSheet) '${MaterialLocalizations.of(context).formatFullDate(activity.createdAt.toLocal())} ? ' '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(activity.createdAt.toLocal()))}',
+      if (widget.useSheet && sale == null && activity.quantity != null && activity.unit != null)
+        inventoryQuantityDisplay(activity.quantity, activity.unit),
+      if (sale != null) ...[
+        'Quantity: ${sale['quantity']}',
+        'Selling price: ${businessMoneyLabel(sale['unitPriceSen'] as int)}',
+        'Revenue: ${businessMoneyLabel(sale['revenueSen'] as int)}',
+        'Business date: ${sale['businessDate']}',
+        if (widget.workspace.isOwner && sale['unitCostSen'] is int)
+          if (sale['unitCostSen'] case final int cost)
+          'Recorded cost: ${businessMoneyLabel(cost * (sale['quantity'] as int))}',
+        if (widget.workspace.isOwner && sale['grossProfitSen'] is int)
+          if (sale['grossProfitSen'] case final int profit) ...[
+            'Gross profit: ${businessMoneyLabel(profit)}',
+            if (menuGrossMarginLabel(profit, sale['revenueSen'] as int) case final margin?)
+              'Margin: $margin',
+          ],
+        if (activity.type == WorkspaceActivityType.saleReversal)
+          'Financial-only reversal. Original sale: ${sale['originalEventId']}'
+        else if (deductions.isEmpty)
+          'Ingredient deduction information unavailable.'
+        else ...[
+          'Prepare & sell',
+          for (final row in deductions)
+            '${businessObject(row)['itemId']}: ${businessObject(row)['quantity']} ${businessObject(row)['unit']}',
+        ],
+      ],
+      if (activity.reason case final reason?)
+        if (!reason.startsWith('Recipe stock-out ')) 'Reason: $reason',
       'By: ${activity.actorUid == widget.currentUid ? 'You' : 'Team member'}',
       if (activity.type == WorkspaceActivityType.inventoryCreated)
         'Initial quantity: ${inventoryQuantityDisplay(activity.quantity, activity.unit)}',
@@ -621,7 +803,7 @@ class _ActivityCardState extends State<_ActivityCard> {
           button: true,
           expanded: _expanded,
           child: InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
+            onTap: widget.useSheet ? _showDetails : () => setState(() => _expanded = !_expanded),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(

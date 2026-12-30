@@ -6,7 +6,8 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'dart:math' as math;
+import 'package:flutter/services.dart';
+import '../../widgets/auth/brand_intro.dart';
 
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_activity_repository.dart';
@@ -43,6 +44,7 @@ class DashboardPage extends StatefulWidget {
   final NotificationService? notifications;
   final VoidCallback? onCheckNotifications;
   final VoidCallback? onInsightsTap;
+  final VoidCallback? onAccountTap;
   final VoidCallback? onMenuTap;
   final VoidCallback? onWorkspaceTap;
   final Listenable? menuChanges;
@@ -66,6 +68,7 @@ class DashboardPage extends StatefulWidget {
     this.notifications,
     this.onCheckNotifications,
     this.onInsightsTap,
+    this.onAccountTap,
     this.onMenuTap,
     this.onWorkspaceTap,
     this.menuChanges,
@@ -89,7 +92,6 @@ class _DashboardPageState extends State<DashboardPage> {
   MaterialPageRoute<void>? _businessRoute;
   Future<List<BusinessJson>>? _menus;
   Future<BusinessJson>? _previousMonth;
-  bool _lastSevenDays = true;
   Future<BusinessJson>? _month;
   int? _businessRevision;
   String? _businessMonth;
@@ -107,7 +109,7 @@ class _DashboardPageState extends State<DashboardPage> {
     _configure();
     widget.workspaceSession.addListener(_businessAuthorityChanged);
     widget.menuChanges?.addListener(_refreshBusiness);
-    _configureBusiness();
+    _configureBusiness(shareInitial: true);
   }
 
   @override
@@ -190,12 +192,12 @@ class _DashboardPageState extends State<DashboardPage> {
 
   void _refreshBusiness() => setState(_configureBusiness);
 
-  void _configureBusiness() {
+  void _configureBusiness({bool shareInitial = false}) {
     final service = _businessService;
     _businessRevision = widget.workspaceSession.authorityRevision;
     _menus = service == null ? null : _readMenus(service);
     _businessMonth = malaysiaBusinessDate(DateTime.now()).substring(0, 7);
-    _month = service?.readMonth(_businessMonth!);
+    _month = service?.readMonth(_businessMonth!, shareInitial: shareInitial);
     _previousMonth = null;
     _readPreviousMonth();
     // These reads may finish while verified inventory is still loading.
@@ -204,8 +206,6 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   DateTime get _today => DateTime.parse(malaysiaBusinessDate(DateTime.now()));
-
-  bool get _periodCrossesMonth => _today.day < 7;
 
   void _readPreviousMonth() {
     final month = businessForecastPriorMonth(DateTime.now());
@@ -261,19 +261,12 @@ class _DashboardPageState extends State<DashboardPage> {
   String _label(String en, String ms) =>
       Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
 
-  Widget _section(Widget child, {Color? color}) => Card(
-    key: const ValueKey('dashboard-ai-briefing'),
-    margin: EdgeInsets.zero,
-    color: color,
-    elevation: 0,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-    ),
-    child: Padding(padding: const EdgeInsets.all(AppSpacing.md), child: child),
-  );
-
-  Widget _heading(String title, {Widget? action}) => Row(
+  Widget _heading(
+    String title, {
+    Widget? action,
+    CrossAxisAlignment alignment = CrossAxisAlignment.center,
+  }) => Row(
+    crossAxisAlignment: alignment,
     children: [
       Expanded(
         child: Semantics(
@@ -299,99 +292,51 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _briefing(
     AsyncSnapshot<BusinessJson> snapshot,
     List<BusinessDemandForecast> forecasts,
+    List<BusinessJson> activeMenus,
   ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final forecast = forecasts.firstOrNull;
-    final days = forecast?.daily.values.toList();
-    final semantics = days == null
-        ? ''
-        : days.map((value) => value.toStringAsFixed(1)).join(', ');
-    final servings = days?.firstOrNull;
-    final status = snapshot.hasError
-        ? _label('Forecast unavailable.', 'Ramalan tidak tersedia.')
-        : snapshot.connectionState == ConnectionState.waiting
-        ? _label('Loading forecast...', 'Memuatkan ramalan...')
-        : snapshot.hasData
-        ? _label(
-            'Insufficient sales data for a forecast.',
-            'Data jualan tidak mencukupi untuk ramalan.',
-          )
-        : _label('Forecast unavailable.', 'Ramalan tidak tersedia.');
-    return _section(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _heading(_label("Today's AI Briefing", 'Ringkasan AI Hari Ini')),
-          const SizedBox(height: AppSpacing.sm),
+    final ids = activeMenus.map((menu) => menu['menuId']).toSet();
+    final forecast = forecasts
+        .where((item) => ids.contains(item.menuId))
+        .firstOrNull;
+    final servings = forecast?.daily.values.firstOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(_label("Tomorrow's Demand", 'Permintaan Esok')),
+        const SizedBox(height: AppSpacing.sm),
+        if (forecast != null && servings != null) ...[
           Text(
-            _label('DEMAND FORECAST', 'RAMALAN PERMINTAAN'),
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant,
+            forecast.menuName,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          Text(
+            _label(
+              'Expected demand: approximately ${servings.round()} servings',
+              'Jangkaan permintaan: kira-kira ${servings.round()} hidangan',
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          if (forecast == null || servings == null)
-            Text(status, style: theme.textTheme.bodyMedium)
-          else ...[
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _label(
-                      '${servings.toStringAsFixed(1)} servings',
-                      '${servings.toStringAsFixed(1)} hidangan',
-                    ),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Semantics(
-                  label: _label(
-                    'Daily serving estimates: $semantics',
-                    'Anggaran hidangan harian: $semantics',
-                  ),
-                  child: SizedBox(
-                    width: 64,
-                    height: 28,
-                    child: CustomPaint(
-                      painter: _DashboardChart(
-                        days!,
-                        colors.primary,
-                        colors.outlineVariant,
-                        trend: true,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            Text(
-              _label('Estimated demand tomorrow', 'Anggaran permintaan esok'),
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              _label(
-                'Review stock for ${forecast.menuName} before preparing.',
-                'Semak stok ${forecast.menuName} sebelum menyediakan.',
-              ),
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-          _action(
+        ] else
+          Text(
+            snapshot.connectionState == ConnectionState.waiting
+                ? _label('Loading forecast...', 'Memuatkan ramalan...')
+                : snapshot.hasData && !snapshot.hasError
+                ? _label(
+                    'Insufficient sales data for a forecast.',
+                    'Data jualan tidak mencukupi untuk ramalan.',
+                  )
+                : _label('Forecast unavailable.', 'Ramalan tidak tersedia.'),
+          ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: _action(
             _label('View Forecast', 'Lihat ramalan'),
             _businessService == null
                 ? null
                 : () => _openInsights(BusinessInsightsSection.forecast),
             arrow: true,
           ),
-        ],
-      ),
-      color: theme.brightness == Brightness.light
-          ? const Color(0xFFEDF5F5)
-          : colors.surfaceContainer,
+        ),
+      ],
     );
   }
 
@@ -404,46 +349,41 @@ class _DashboardPageState extends State<DashboardPage> {
   ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return InkWell(
-      onTap: tap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 54),
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      key: ValueKey(('dashboard-recommendation', type)),
+      color: colors.surface,
+      shape: DashboardContent.cardOutline(theme, radius: AppRadius.card),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        onTap: tap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          child: Row(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: colors.secondaryContainer,
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                ),
-                child: Icon(icon, size: 17, color: colors.primary),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+              Row(
+                children: [
+                  Icon(icon, size: 17, color: colors.primary),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
                       type,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: colors.primary,
                       ),
                     ),
-                    if (name != null)
-                      Text(name, style: theme.textTheme.titleSmall),
-                    Text(description, style: theme.textTheme.bodySmall),
-                  ],
-                ),
+                  ),
+                  if (tap != null) const Icon(Icons.chevron_right, size: 16),
+                ],
               ),
-              if (tap != null)
-                Icon(
-                  Icons.chevron_right,
-                  size: 17,
-                  color: colors.onSurfaceVariant,
-                ),
+              const SizedBox(height: AppSpacing.xs),
+              if (name != null) ...[
+                Text(name, style: theme.textTheme.titleSmall),
+                const SizedBox(height: AppSpacing.xs),
+              ],
+              Text(description, style: theme.textTheme.bodySmall),
             ],
           ),
         ),
@@ -642,14 +582,14 @@ class _DashboardPageState extends State<DashboardPage> {
               )
             : tomorrow == null || preparation == null
             ? _label(
-                'Stock covers the batch. Qualified forecast unavailable.',
-                'Stok mencukupi untuk kelompok ini. Ramalan layak tidak tersedia.',
+                'Batch ready. Forecast unavailable.',
+                'Kelompok sedia. Ramalan tiada.',
               )
             : _label(
-                'Prepare $preparation servings for $target. Forecast: ${tomorrow.toStringAsFixed(1)}. Stock capacity: $preparationCapacity servings.'
-                    '${nearExpiryIngredient == null ? '' : ' Review $nearExpiryIngredient condition (near expiry).'}',
-                'Sediakan $preparation hidangan untuk $target. Ramalan: ${tomorrow.toStringAsFixed(1)}. Kapasiti stok: $preparationCapacity hidangan.'
-                    '${nearExpiryIngredient == null ? '' : ' Semak keadaan $nearExpiryIngredient (hampir luput).'}',
+                'Prepare $preparation servings tomorrow.'
+                    '${nearExpiryIngredient == null ? '' : ' Check $nearExpiryIngredient (near expiry).'}',
+                'Sediakan $preparation hidangan esok.'
+                    '${nearExpiryIngredient == null ? '' : ' Semak $nearExpiryIngredient (hampir luput).'}',
               ),
         widget.onMenuTap ?? widget.onInventoryTap,
       ),
@@ -659,12 +599,12 @@ class _DashboardPageState extends State<DashboardPage> {
         menuById[promotion?['menuId']]?['menuName'] as String?,
         promotion == null
             ? _label(
-                'No sales-backed, batch-ready menu.',
-                'Tiada menu sedia kelompok dengan bukti jualan.',
+                'No sales-backed, ready menu.',
+                'Tiada menu sedia dengan bukti jualan.',
               )
             : _label(
-                '${promotion['quantity']} net servings sold this month. Stock covers the batch.',
-                '${promotion['quantity']} hidangan jualan bersih bulan ini. Stok mencukupi untuk kelompok.',
+                '${promotion['quantity']} net servings sold this month.',
+                '${promotion['quantity']} hidangan jualan bersih bulan ini.',
               ),
         _showInsights,
       ),
@@ -677,19 +617,16 @@ class _DashboardPageState extends State<DashboardPage> {
                 "Restock ${InventoryQuantityCodec.format(predictedRestock.shortageBase, predictedRestock.item.unit)} ${predictedRestock.item.unit} for $target forecast demand.",
                 'Tambah ${InventoryQuantityCodec.format(predictedRestock.shortageBase, predictedRestock.item.unit)} ${predictedRestock.item.unit} untuk ramalan $target.',
               )
-            : restock == null
+            : restock == null || analytics != null && sales == null
             ? restockEvidence
-            : '${_label('Stock threshold reminder.', 'Peringatan ambang stok.')} $restockEvidence',
+            : _label('Stock threshold reminder.', 'Peringatan ambang stok.'),
         predictedRestock != null ? widget.onInventoryTap : _lowStockTap,
       ),
       _recommendation(
         _label('INSIGHTS', 'ANALISIS'),
         Icons.insights_outlined,
-        null,
-        _label(
-          'View sales, forecasts and business advice.',
-          'Lihat jualan, ramalan dan panduan perniagaan.',
-        ),
+        _label('Business Insights', 'Analisis Perniagaan'),
+        _label('Sales, forecasts and advice.', 'Jualan, ramalan dan panduan.'),
         _showInsights,
       ),
     ];
@@ -699,26 +636,29 @@ class _DashboardPageState extends State<DashboardPage> {
       children: [
         _heading(
           _label('Recommended for You', 'Cadangan untuk anda'),
+          alignment: CrossAxisAlignment.start,
           action: _action(_label('View All', 'Lihat semua'), _showInsights),
         ),
-        const SizedBox(height: AppSpacing.xs),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final twoColumns =
-                constraints.maxWidth >= 320 &&
-                MediaQuery.textScalerOf(context).scale(14) <= 19;
-            final width = twoColumns
-                ? (constraints.maxWidth - AppSpacing.md) / 2
-                : constraints.maxWidth;
-            return Wrap(
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.sm,
-              children: [
-                for (final recommendation in recommendations)
-                  SizedBox(width: width, child: recommendation),
+        const SizedBox(height: AppSpacing.sm),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var column = 0; column < 2; column++) ...[
+                if (column > 0) const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: recommendations[column]),
+                      const SizedBox(height: AppSpacing.sm),
+                      Expanded(child: recommendations[column + 2]),
+                    ],
+                  ),
+                ),
               ],
-            );
-          },
+            ],
+          ),
         ),
       ],
     );
@@ -736,183 +676,71 @@ class _DashboardPageState extends State<DashboardPage> {
     return businessObject(result['sales']);
   }
 
-  Widget _performance(
-    AsyncSnapshot<BusinessJson> snapshot,
-    AsyncSnapshot<BusinessJson> previous,
-  ) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final sale = _sales(snapshot.data);
-    final priorSale = _sales(previous.data);
-    final days = <String, BusinessJson>{
-      for (final row in _rows(priorSale?['daily']))
-        if (row['date'] is String) row['date'] as String: row,
-      for (final row in _rows(sale?['daily']))
-        if (row['date'] is String) row['date'] as String: row,
-    };
+  Widget _performance(AsyncSnapshot<BusinessJson> snapshot) {
     final now = _today;
-    final dates = [
-      for (var i = _lastSevenDays ? 6 : now.day - 1; i >= 0; i--)
-        now.subtract(Duration(days: i)).toIso8601String().substring(0, 10),
-    ];
-    final current =
-        snapshot.connectionState != ConnectionState.waiting &&
-        sale != null &&
-        (!_lastSevenDays ||
-            !_periodCrossesMonth ||
-            previous.connectionState != ConnectionState.waiting &&
-                priorSale != null);
-    final daily = <BusinessJson>[
-      if (current)
-        for (final date in dates)
-          if (days[date] case final row?)
-            if (row['revenueSen'] is int) row,
-    ];
-    final aggregate = sale == null ? null : businessObject(sale['totals']);
-    final int? revenue = !current
-        ? null
-        : !_lastSevenDays
-        ? (aggregate?['revenueSen'] as int?)
-        : daily.fold<int>(
-            0,
-            (total, row) => total + (row['revenueSen'] as int),
-          );
-    final int? profit = !current
-        ? null
-        : !_lastSevenDays
-        ? (aggregate?['grossProfitSen'] as int?)
-        : daily.isEmpty || daily.any((row) => row['grossProfitSen'] is! int)
-        ? null
-        : daily.fold<int>(
-            0,
-            (total, row) => total + (row['grossProfitSen'] as int),
-          );
-    final bars = <double?>[
-      for (final date in dates)
-        if (current && days[date]?['revenueSen'] is int)
-          (days[date]!['revenueSen'] as int).toDouble()
-        else
-          null,
-    ];
-    final chartLabel = _label(
-      'Recorded daily sales revenue',
-      'Hasil jualan harian direkodkan',
-    );
-    final chartValues = [
-      for (var i = 0; i < dates.length; i++)
-        if (bars[i] case final value?)
-          '${dates[i]} ${businessMoneyLabel(value.toInt())}',
-    ];
+    final sales = _sales(snapshot.data);
+    final totals = sales == null ? null : businessObject(sales['totals']);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _heading(
-          _label('Business Overview', 'Ringkasan Perniagaan'),
-          action: PopupMenuButton<bool>(
-            tooltip: _label('Sales period', 'Tempoh jualan'),
-            initialValue: _lastSevenDays,
-            onSelected: (value) => setState(() {
-              _lastSevenDays = value;
-              if (value) _readPreviousMonth();
-            }),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                value: true,
-                child: Text(_label('Last 7 days', '7 hari terakhir')),
-              ),
-              PopupMenuItem(
-                value: false,
-                child: Text(_label('This month', 'Bulan ini')),
-              ),
-            ],
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _lastSevenDays
-                        ? _label('Last 7 days', '7 hari terakhir')
-                        : _label('This month', 'Bulan ini'),
-                    style: theme.textTheme.labelSmall,
-                  ),
-                  const Icon(Icons.expand_more, size: 16),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
           children: [
-            Expanded(
-              child: _metric(_label('Sales revenue', 'Hasil jualan'), revenue),
+            Text(
+              _label('Business Overview', 'Ringkasan Perniagaan'),
+              maxLines: 1,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: _metric(
-                _label('Estimated gross profit', 'Anggaran untung kasar'),
-                profit,
-              ),
+            Text(
+              MaterialLocalizations.of(context).formatMonthYear(now),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        if (snapshot.connectionState == ConnectionState.waiting ||
-            _lastSevenDays &&
-                _periodCrossesMonth &&
-                previous.connectionState == ConnectionState.waiting)
+        IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(
+                child: _metric(
+                  _label('Total Sales', 'Jumlah jualan'),
+                  totals?['revenueSen'] as int?,
+                ),
+              ),
+              if (widget.workspaceSession.isOwner) ...[
+                const VerticalDivider(width: AppSpacing.lg),
+                Expanded(
+                  child: _metric(
+                    _label('Estimated gross profit', 'Anggaran untung kasar'),
+                    totals?['grossProfitSen'] as int?,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (snapshot.connectionState == ConnectionState.waiting)
           Text(_label('Loading performance...', 'Memuatkan prestasi...'))
-        else if (!current)
+        else if (sales == null)
           Text(
             _label(
               'Sales records unavailable for this period.',
               'Rekod jualan tempoh ini tidak tersedia.',
             ),
           )
-        else if (chartValues.isEmpty)
-          Text(
-            _label(
-              'No recorded sales in this period.',
-              'Tiada jualan direkodkan dalam tempoh ini.',
-            ),
-          )
-        else ...[
-          Semantics(
+        else
+          BusinessRevenueChart(
             key: const ValueKey('dashboard-sales-chart'),
-            label: '$chartLabel. ${chartValues.join(', ')}',
-            child: SizedBox(
-              height: 112,
-              child: CustomPaint(
-                painter: _DashboardChart(
-                  bars,
-                  colors.primary,
-                  colors.outlineVariant,
-                  fill: theme.brightness == Brightness.light
-                      ? const Color(0xFFD8EAEA)
-                      : colors.secondaryContainer,
-                ),
-              ),
-            ),
+            rows: weeklySalesRows(now, _rows(sales['daily'])),
+            ms: _label('en', 'ms') == 'ms',
+            weekly: true,
+            compact: true,
+            framed: false,
           ),
-          if (_lastSevenDays)
-            Row(
-              children: [
-                for (final date in dates)
-                  Expanded(
-                    child: Text(
-                      MaterialLocalizations.of(
-                        context,
-                      ).narrowWeekdays[DateTime.parse(date).weekday % 7],
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall,
-                    ),
-                  ),
-              ],
-            ),
-        ],
-        const SizedBox(height: AppSpacing.sm),
-        const Divider(height: 1),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: _action(
@@ -930,14 +758,17 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _metric(String label, int? amount) {
     final theme = Theme.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(label, style: theme.textTheme.bodySmall),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall,
+        ),
         const SizedBox(height: AppSpacing.xs),
         Text(
-          amount == null
-              ? _label('Unavailable', 'Tidak tersedia')
-              : businessMoneyLabel(amount),
+          amount == null ? '-' : businessMoneyLabel(amount),
+          textAlign: TextAlign.center,
           style: theme.textTheme.titleSmall?.copyWith(
             color: theme.colorScheme.primary,
           ),
@@ -993,7 +824,56 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.firestore == null
+        ? FirebaseAuth.instance.currentUser
+        : null;
+    final verifiedUser =
+        user?.uid == widget.workspaceSession.uid && user?.emailVerified == true
+        ? user
+        : null;
+    const darkTheme = Brightness.dark;
     return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: AppSpacing.minTouchTarget,
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(
+          statusBarColor: AppColors.primary,
+        ),
+        title: Theme(
+          data: Theme.of(context).copyWith(brightness: darkTheme),
+          child: const Row(
+            children: [
+              VeloraBrandSymbol(size: 28, useSplashPalette: true),
+              SizedBox(width: AppSpacing.sm),
+              VeloraWordmark(height: 16),
+            ],
+          ),
+        ),
+        actions: [
+          Theme(
+            data: Theme.of(
+              context,
+            ).copyWith(colorScheme: const ColorScheme.dark()),
+            child: _buildNotificationBell(),
+          ),
+          if (widget.onAccountTap != null)
+            IconButton(
+              tooltip: _label('Account', 'Akaun'),
+              onPressed: widget.onAccountTap,
+              icon: CircleAvatar(
+                radius: 14,
+                foregroundImage: verifiedUser?.photoURL?.isNotEmpty == true
+                    ? NetworkImage(verifiedUser!.photoURL!)
+                    : null,
+                child: const Icon(Icons.person_outline, size: 17),
+              ),
+            ),
+        ],
+      ),
       body: SafeArea(
         bottom: false,
         child: StreamBuilder<List<InventoryItem>>(
@@ -1007,7 +887,6 @@ class _DashboardPageState extends State<DashboardPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _buildNotificationBell(),
                       const InventoryHealthCard(unavailable: true),
                       if (_hasVerifiedInventory)
                         _action(
@@ -1058,26 +937,30 @@ class _DashboardPageState extends State<DashboardPage> {
                           : null,
                       businessIdentity: widget.workspaceSession.businessName,
                       onWorkspaceTap: widget.onWorkspaceTap,
-                      notificationBell: _buildNotificationBell(),
+                      notificationBell: const SizedBox.shrink(),
                       totalItems: items.length,
                       activeMenus: menus.data?.length.toString() ?? '\u2014',
                       lowStock: low,
                       onInventoryTap: widget.onInventoryTap,
                       onMenuTap: widget.onMenuTap ?? widget.onInventoryTap,
                       onLowStockTap: _lowStockTap,
-                      briefing: _briefing(month, forecasts),
+                      briefing: _briefing(
+                        month,
+                        forecasts,
+                        menus.data ?? const [],
+                      ),
                       recommendations: _recommendations(
                         items,
                         menus.data ?? const [],
                         forecasts,
                         month.data,
                       ),
-                      businessPerformance: _performance(month, previous),
+                      businessPerformance: _performance(month),
                       recentActivity: RecentActivityCard(
                         workspaceSession: widget.workspaceSession,
                         activityRepository: _activityRepository,
                         refreshRevision: _activityRefreshRevision,
-                        previewLimit: 3,
+                        previewLimit: 5,
                         dashboardDensity: true,
                         onViewAll: widget.onActivityTap,
                       ),
@@ -1091,78 +974,6 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
     );
   }
-}
-
-class _DashboardChart extends CustomPainter {
-  final List<double?> values;
-  final Color accent, grid;
-  final Color? fill;
-  final bool trend;
-
-  _DashboardChart(
-    this.values,
-    this.accent,
-    this.grid, {
-    this.fill,
-    this.trend = false,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (values.isEmpty || size.isEmpty) return;
-    final known = values.whereType<double>().toList();
-    if (known.isEmpty) return;
-    final max = math.max(known.reduce(math.max), 1.0);
-    final paint = Paint()..color = accent;
-    if (trend && values.length >= 2) {
-      final path = Path();
-      for (var i = 0; i < known.length; i++) {
-        final x = i * size.width / (values.length - 1);
-        final y = size.height - (known[i] / max) * (size.height - 4) - 2;
-        if (i == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      canvas.drawPath(
-        path,
-        paint
-          ..strokeWidth = 1.6
-          ..style = PaintingStyle.stroke,
-      );
-      return;
-    }
-    final gridPaint = Paint()..color = grid;
-    for (var i = 1; i <= 3; i++) {
-      final y = i * size.height / 3;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-    final slot = size.width / values.length;
-    final width = math.min(slot * .52, 26.0);
-    final last = values.lastIndexWhere((value) => value != null);
-    for (var i = 0; i < values.length; i++) {
-      final value = values[i];
-      if (value == null) continue;
-      final height = value / max * (size.height - 4);
-      final x = (i + .5) * slot - width / 2;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x, size.height - height, width, height),
-          const Radius.circular(2),
-        ),
-        paint..color = i == last ? accent : fill ?? accent,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashboardChart oldDelegate) =>
-      oldDelegate.values != values ||
-      oldDelegate.accent != accent ||
-      oldDelegate.grid != grid ||
-      oldDelegate.fill != fill ||
-      oldDelegate.trend != trend;
 }
 
 class _DashboardSkeleton extends StatelessWidget {

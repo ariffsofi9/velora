@@ -562,7 +562,7 @@ class _LoginField extends StatelessWidget {
             ),
             hintText: hint,
             hintStyle: theme.textTheme.bodyMedium?.copyWith(
-              color: const Color(0xFF79685A),
+              color: const Color(0xFF666666),
               fontSize: 14,
               fontWeight: FontWeight.w400,
             ),

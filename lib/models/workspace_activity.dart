@@ -6,9 +6,12 @@ enum WorkspaceActivityType {
   inventoryUpdateNoop,
   inventoryStockAdjusted,
   inventoryArchived,
-  inventoryRestored;
+  inventoryRestored,
+  sale,
+  saleReversal;
 
   bool get isInventory => switch (this) {
+    sale || saleReversal => false,
     inventoryCreated ||
     inventoryUpdated ||
     inventoryUpdateNoop ||
@@ -34,6 +37,8 @@ class WorkspaceActivity {
   final List<String> changedFields;
   final bool? updated;
   final String? reason;
+  final Map<String, Object?>? sale;
+  final String? timestampKey;
 
   const WorkspaceActivity({
     required this.id,
@@ -51,6 +56,8 @@ class WorkspaceActivity {
     required this.changedFields,
     required this.updated,
     required this.reason,
+    this.sale,
+    this.timestampKey,
   });
 
   WorkspaceActivity withItemName(String name) => WorkspaceActivity(
@@ -69,6 +76,8 @@ class WorkspaceActivity {
     changedFields: changedFields,
     updated: updated,
     reason: reason,
+    sale: sale,
+    timestampKey: timestampKey,
   );
 
   factory WorkspaceActivity.fromMap(String id, Map<String, dynamic> data) {
@@ -99,6 +108,9 @@ class WorkspaceActivity {
     _identity(data['requestHash'], 'request hash');
 
     switch (type) {
+      case WorkspaceActivityType.sale:
+      case WorkspaceActivityType.saleReversal:
+        throw const FormatException('Unsupported inventory activity.');
       case WorkspaceActivityType.inventoryCreated:
         if (quantity == null || quantity < 0 || !_supportedUnit(unit)) {
           throw const FormatException('Invalid creation activity.');
@@ -166,6 +178,9 @@ class WorkspaceActivity {
       actorUid: _identity(data['actorUid'], 'actor UID'),
       type: type,
       createdAt: _timestamp(data['createdAt']),
+      timestampKey: data['createdAt'] is Timestamp
+          ? activityTimestampKey(_timestamp(data['createdAt']), (data['createdAt'] as Timestamp).nanoseconds)
+          : null,
       itemName: _optionalName(data['itemName']) ?? _optionalName(metadataName),
       quantity: quantity,
       unit: unit is String ? unit : null,
@@ -237,4 +252,10 @@ class WorkspaceActivity {
     DateTime date => date,
     _ => throw const FormatException('Invalid activity timestamp.'),
   };
+}
+
+String activityTimestampKey(DateTime date, [int? nanos]) {
+  final utc = date.toUtc();
+  final fraction = nanos ?? utc.millisecond * 1000000 + utc.microsecond * 1000;
+  return '${utc.toIso8601String().substring(0, 19)}.${fraction.toString().padLeft(9, '0')}Z';
 }

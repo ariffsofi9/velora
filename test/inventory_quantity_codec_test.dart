@@ -5,6 +5,40 @@ import 'package:velora/models/inventory_item.dart';
 
 void main() {
   test(
+    'equivalent purchase rates produce the same ingredient profit and margin',
+    () {
+      const requirement = (
+        itemId: 'coffee',
+        quantity: '18',
+        unit: 'g',
+        stockUnit: 'g',
+      );
+      for (final (amount, quantity, unit) in [
+        (8000, '1', 'kg'),
+        (4000, '0.5', 'kg'),
+        (4000, '500', 'g'),
+      ]) {
+        final cost = estimateMenuIngredientCost(
+          requirements: [requirement],
+          rates: {
+            'coffee': IngredientPurchaseCost.parse({
+              'amountSen': amount,
+              'quantity': quantity,
+              'unit': unit,
+            }),
+          },
+          yield: 1,
+        );
+        expect(cost, (batchSen: 144, perServingSen: 144));
+        final profit = 750 - cost!.perServingSen;
+        expect(profit, 606);
+        expect(menuGrossMarginLabel(profit, 750), '80.80%');
+        expect(menuGrossMarginLabel(profit, 0), isNull);
+      }
+    },
+  );
+
+  test(
     'menu costing converts litres, kilograms and pieces with exact rounding',
     () {
       IngredientPurchaseCost rate(int amount, String quantity, String unit) =>

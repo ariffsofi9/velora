@@ -33,7 +33,8 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     this.onCooked,
   }) : _menu = null,
        _menuPhoto = null,
-       readPreparationCosts = null;
+       readPreparationCosts = null,
+       _selectedPortions = null;
 
   const WorkspaceRecipeDetails._menuPreparation({
     super.key,
@@ -44,9 +45,11 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     required this.cookNow,
     required this.onCooked,
     required this.readPreparationCosts,
+    required int? selectedPortions,
     required Future<Uint8List?> Function()? menuPhoto,
     required ({String id, String cafeId, int version, int servingYield}) menu,
   }) : _menu = menu,
+       _selectedPortions = selectedPortions,
        _menuPhoto = menuPhoto,
        bookmark = null,
        metadata = null;
@@ -59,6 +62,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     required bool Function() isCurrent,
     WorkspaceInventoryTransport? cookNow,
     VoidCallback? onCooked,
+    int? selectedPortions,
     Future<Uint8List?> Function()? menuPhoto,
     Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)?
     readPreparationCosts,
@@ -69,7 +73,9 @@ class WorkspaceRecipeDetails extends StatefulWidget {
     final servingYield = registeredMenu['servingYield'];
     final name = registeredMenu['menuName'];
     final requirements = registeredMenu['ingredientRequirements'];
-    if (registeredMenu['configuration'] != 'registered' ||
+    if ((selectedPortions != null &&
+            (selectedPortions < 1 || selectedPortions > 20)) ||
+        registeredMenu['configuration'] != 'registered' ||
         registeredMenu['state'] != 'active' ||
         !SavedRecipeValidation.id(menuId) ||
         !SavedRecipeValidation.id(cafeId) ||
@@ -91,6 +97,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
       isCurrent: isCurrent,
       cookNow: cookNow,
       onCooked: onCooked,
+      selectedPortions: selectedPortions,
       readPreparationCosts: readPreparationCosts,
       menuPhoto: menuPhoto,
       menu: (
@@ -104,6 +111,7 @@ class WorkspaceRecipeDetails extends StatefulWidget {
 
   final ({String id, String cafeId, int version, int servingYield})? _menu;
   final Future<Uint8List?> Function()? _menuPhoto;
+  final int? _selectedPortions;
 
   final SavedRecipeContent recipe;
   final ValueListenable<Map<String, InventoryItem>?> inventory;
@@ -500,7 +508,8 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 ingredient,
                 widget.inventory.value,
                 now,
-                portions: widget._menu?.servingYield ?? 1,
+                portions:
+                    widget._selectedPortions ?? widget._menu?.servingYield ?? 1,
                 allowUnitNormalization: true,
               );
 
@@ -773,7 +782,7 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
     }
 
     final menu = widget._menu;
-    _portions = menu?.servingYield ?? 1;
+    _portions = widget._selectedPortions ?? menu?.servingYield ?? 1;
     final recipe = widget.recipe;
     final transport = widget.cookNow;
     final enabled = transport?.supportsRecipeStockOut == true;
@@ -1067,29 +1076,33 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                         ms ? 'Hidangan' : 'Servings',
                                         style: _sectionStyle(context),
                                       ),
-                                      _stepper(
-                                        ms,
-                                        () => setSheetState(() {}),
-                                        enabled:
-                                            !_cooking &&
-                                            !uncertain &&
-                                            !finished &&
-                                            !subset,
-                                      ),
+                                      if (widget._selectedPortions != null)
+                                        Text('$portions')
+                                      else
+                                        _stepper(
+                                          ms,
+                                          () => setSheetState(() {}),
+                                          enabled:
+                                              !_cooking &&
+                                              !uncertain &&
+                                              !finished &&
+                                              !subset,
+                                        ),
                                     ],
                                   ),
-                                  Text(
-                                    widget._menu != null
-                                        ? (ms
-                                              ? '1× menggunakan kuantiti asal bahan.'
-                                              : '1× uses the original ingredient quantities.')
-                                        : ms
-                                        ? '1× menggunakan kuantiti asal resipi.'
-                                        : '1× uses the original recipe quantities.',
-                                    style: small?.copyWith(
-                                      color: colors.onSurfaceVariant,
+                                  if (widget._selectedPortions == null)
+                                    Text(
+                                      widget._menu != null
+                                          ? (ms
+                                                ? '1× menggunakan kuantiti asal bahan.'
+                                                : '1× uses the original ingredient quantities.')
+                                          : ms
+                                          ? '1× menggunakan kuantiti asal resipi.'
+                                          : '1× uses the original recipe quantities.',
+                                      style: small?.copyWith(
+                                        color: colors.onSurfaceVariant,
+                                      ),
                                     ),
-                                  ),
                                   const SizedBox(height: 12),
                                   const Divider(height: 1),
                                   const SizedBox(height: 16),
@@ -1137,8 +1150,12 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                                                             excluded.remove(id);
                                                           } else {
                                                             excluded.add(id);
-                                                            _portions = menu
-                                                                .servingYield;
+                                                            if (widget
+                                                                    ._selectedPortions ==
+                                                                null) {
+                                                              _portions = menu
+                                                                  .servingYield;
+                                                            }
                                                           }
                                                         });
                                                       },
@@ -1362,7 +1379,8 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                 widget.recipe,
                 widget.inventory.value,
                 now,
-                portions: widget._menu?.servingYield ?? 1,
+                portions:
+                    widget._selectedPortions ?? widget._menu?.servingYield ?? 1,
               )
             : null;
         final rows = current
@@ -1372,7 +1390,10 @@ class _WorkspaceRecipeDetailsState extends State<WorkspaceRecipeDetails> {
                       i,
                       widget.inventory.value,
                       now,
-                      portions: widget._menu?.servingYield ?? 1,
+                      portions:
+                          widget._selectedPortions ??
+                          widget._menu?.servingYield ??
+                          1,
                       allowUnitNormalization: true,
                     ),
                   )

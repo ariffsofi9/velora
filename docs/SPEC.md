@@ -415,3 +415,367 @@ Required dependencies must retain the verified Business AI request, settlement, 
 ### Source baseline reconciliation
 
 Retain the qualified observed-operating-day Forecast, detailed Menu classification, Dataset Import retirement, bounded Business AI and Phase 4A presentation and recovery behavior. Keep canonical online startup, verified email, workspace isolation and existing SQLite receipts. The persistent workspace-cache and offline-lease trials remain deferred. Worker 94 and Build 60 remain the successful live references. Phase 4A is locally verified and awaits Owner physical acceptance.
+
+### Build 61 release preparation
+
+Verify the matching Worker bundle against the approved source and retained REAL configuration. Verify Build 61 as a signed production release for `com.example.velora`, version `1.0.0`, build `61`, including signing continuity and SHA-256. This documentation checkpoint records requirements and does not establish artifact or physical acceptance.
+
+### Matching Worker verification and Build 61 blocker
+
+The matching Worker must retain the qualified REAL configuration and verified module provenance. Build 61 release acceptance requires Android resource linking, signed APK metadata, certificate continuity and SHA-256. Resource linking failed at the pinned baseline, so APK acceptance is blocked.
+
+### Corrected Android splash and verified Build 61
+
+Android launch uses an inline solid rectangle retaining #101C1D. Build 61 passed native linking and signed APK verification for com.example.velora, 1.0.0, build 61. Device acceptance remains pending.
+
+### Build 61 startup diagnosis hold
+
+A startup repair must preserve native-to-Flutter handoff, Firebase initialization, canonical session restoration and current routing. Build 61 blank startup is reported and its failing boundary remains unconfirmed. Build 62 and physical acceptance are pending.
+
+### Build 61 runtime diagnosis interrupted
+
+Confirm the installed Build 61 version and capture the failing startup under a stable authorized connection. A device listing or package path does not establish the failing startup boundary.
+
+### Build 62 visual lock and restoration hold
+
+Build 62 must retain the approved dark teal splash with centered official logo and wordmark and the approved subtle three-dot animation. Keep that visual treatment independent of startup initialization and verified session routing. The earlier light-splash candidate is ineligible for release.
+
+### Build 62 dark teal diagnostic candidate
+
+The reconstructed splash uses a solid dark teal background, centered official logo and wordmark, and a subtle three-dot reveal within the existing animation. Loading visuals do not change startup timing or routing. Build 62 release metadata and signing passed offline verification. Physical acceptance remains required.
+
+### Build 63 native launch isolation
+
+During Build 63 isolation, the native launch appearance may match Build 60. The Flutter dark teal splash with centered logo, wordmark and three-dot animation remains the unchanged Build 62 implementation. The result is an isolation candidate with physical acceptance pending.
+
+### Build 63 failure and Build 60 recovery gate
+
+Startup recovery preserves canonical online startup, existing SQLite recovery, approved Business AI and the dark teal Flutter splash. Build 60 is the working physical reference. Build 64 requires an evidence-supported correction or an approved complete-baseline recovery. Deferred workspace cache and offline authorization cannot be reintroduced through an automatic rollback.
+
+### Build 60 source provenance recovery
+
+Android release preparation must include the existing generated Flutter plugin registrant and verify its packaged class before physical startup testing. Preserve canonical initialization, startup routing and SQLite receipts. No deferred workspace cache or authority lease is authorized by the packaging finding.
+
+### Build 64 startup release gate
+
+An isolated Android release must use the existing Flutter tooling with the locked offline dependencies to generate standard plugin registration, compile the native registrant and verify its DEX class before export. Preserve canonical startup, official dark teal Flutter splash, authorization and existing SQLite receipts. Build 64 passed the packaging checks and still requires Owner physical startup acceptance. No deferred workspace cache, offline authority lease or additional inventory guard was restored.
+
+### Phase 4C Dashboard design checkpoint
+
+Dashboard uses a compact teal app bar, authenticated greeting and workspace heading, compact one-line overview and scoped period totals, flat inventory metrics, Tomorrow's Demand, four equal-width recommendation tiles and existing flat recent activity. Missing data stays unavailable and profit remains unavailable without sufficient costing. Preserve startup, Forecast precision and algorithms, actions, navigation, locale, theme and responsive behavior. Phase 4C physical acceptance remains pending.
+
+
+### Phase 4C.2 Menu categories and combined Build 65
+
+Present Coffee, Tea & Matcha, Other Drinks, Meals and Bakery for the approved sets of existing classification IDs. Retain other classifications presented to the view and preserve existing record classification, menu and image sizes, sidebar dimensions, two-column layout, scrolling, search and actions. Localized headings use English and Malay. Combined Android acceptance includes startup, Dashboard and Menu on the Owner's devices.
+
+
+### Phase 4C.3 Insights and Build 66
+
+The selected month controls the Sales summary, weekly revenue, Menu Performance and history. Weekly bars preserve exact recorded revenue on selection and do not treat unobserved days as zero. Forecast shows the actual target date and rounds expected quantities only for display. Keep the existing detail and recorded history data. Business AI continues to require a manual Generate tap for fresh advice and keeps quota, cache, receipt recovery, optional sections and Groq-only generation. No new data query, service or destination is required for this presentation.
+
+### Add Menu Save and Build 66 reconciliation
+
+Save Menu must retain a valid draft after a confirmed pre-dispatch failure and allow an explicit retry. If dispatch might have occurred, keep the existing original-receipt recovery and never infer persistence from navigation or a retry. Preserve legitimate form, ingredient, cost, workspace and Owner gates. Build 66 is locally qualified, signed and exported. Owner physical acceptance is pending. The Menu Details ZUS-inspired refinement and main-ingredient hero simplification are deferred. Firestore usage remains constrained based on the latest retained Owner report of approximately 49,000 of 50,000 daily reads. No fresh usage measurement was made. Live AI recommendation quality and cache reuse remain pending.
+
+### Build 67 Save Menu release checkpoint
+
+The approved Save Menu acceptance case requires a matched ingredient and reviewed quantity and unit, a single deliberate create, and a confirmed persistence receipt before success is shown. A pre-dispatch failure preserves the draft and permits explicit retry under existing authority rules. Build 67 is locally qualified and awaits Owner physical acceptance. Menu Details and main-ingredient hero refinement remain deferred.
+
+### Flutter Splash branding colour correction
+
+The Flutter Splash logo uses AppDarkColors.primary (#88D1D1) and the wordmark uses AppDarkColors.text (#EAF4F4). Keep their original masks, size, layout, animations and timing. Preserve shared branding outside Splash and the native Android launch configuration.
+
+### 2026-12-30 - Splash dual-tone correction
+
+Splash symbol retains two tones: theme teal #88D1D1 and original cream #E8D9C9. Preserve original geometry, size, position, transparency, wordmark, background, loading animation and startup functionality.
+
+
+### Build 69A Dashboard and Insights
+
+Monthly Sales uses calendar weeks clipped to the displayed month, adaptive RM scaling and a bounded selected-bar date and exact amount tooltip. Dashboard uses the existing current-month snapshot and Insights uses its month selector. The unified Business AI report preserves validated content, supporting sales and manual actions. Show financial values only where supported. Dataset Import remains removed and cancelled. Download Dataset and its existing permissions remain active.
+
+
+### Build 69B Menu Details and Add Menu
+
+Menu Details initially shows up to three ordered ingredients and allows expansion to the complete list. Preserve quantities, availability, verified batch revenue, price and preparation. Add Menu places Add Ingredient above the rows and provides a reason while Save is disabled. Keep persisting only through the existing guarded create and receipt lifecycle. Download Dataset remains active and Dataset Import remains cancelled.
+
+
+### Build 69C and consolidated Android candidate
+
+Invite Staff uses the existing teal primary action with unchanged authority and invitation flow. Historical gross profit requires recorded per-sale unit cost for remaining net sales. Preserve missing-cost states and matching reversal amounts without backfill. Dataset Import remains cancelled and Download Dataset stays active.
+
+
+### Build 70A Dashboard refinement
+
+Dashboard uses soft neutral one-dp card outlines in Light Mode and theme-adaptive outlines in Dark Mode. Business Overview contains a single outline, centered equal-width metric cells, a hyphen for missing financial values and the inline exact weekly tooltip chart. Recommendation cards form a two-by-two grid with a common content-driven height. Preserve all current actions and calculations.
+
+### Consolidated Build 70
+
+Use a circular Menu Details hero, a three-ingredient preview with full-list access, a flat Menu Overview and expandable available Owner costing. Omit menu descriptions until a supported field exists. Registered preparation quantity stays in the existing review. Preserve stock checks and receipt-confirmed mutations, and display historical Sales cost as unavailable when required records are missing. Show a hyphen for missing Insights financial metrics and a formatted zero for actual zero. Defer quantity relocation and AI generation refinement until separate authorization.
+
+
+### Build 70 Dashboard physical feedback refinement
+
+Keep Recommended for You as four equally sized cards in a responsive 2 by 2 grid with concise localized copy, 12 dp padding and 8 dp gaps. Keep computed values and semantic conditions intact. Use tomorrow only for the existing next-business-date target. Recent Activity remains locked.
+
+
+### Build 71 Dashboard sizing and Android candidate
+
+Dashboard recommendation cards take the height needed by the tallest card at the current width and text scale. Keep 12 dp internal padding, 8 dp grid gaps and the 12 dp View Forecast gap. Use the packaged font when measuring layout. Menu descriptions, quantity relocation and AI generation refinements remain deferred.
+
+### Build 71 Owner physical UI/UX acceptance
+
+Build 71 is the locked physical UI/UX baseline for the nine Owner-submitted checks. Preserve the accepted phone and tablet presentation. Menu descriptions and bottom quantity relocation remain deferred.
+
+### Forecast final refinement
+
+Show Tomorrow or Weekly using actual forecast dates and rounded display quantities only. Synchronize menu row labels and retain precise daily details, recorded history and the methodology limitation. Historical month selection retains its existing eligibility rules. Monthly requires a verified future monthly calculation contract. Preserve existing unavailable preparation and stock states by omitting unsupported fields.
+
+
+### Build 72 Forecast and Dashboard outlines
+
+Monthly Forecast is CANCELLED by Owner decision, superseding the prior deferral. Tomorrow and Weekly Forecast remain active. Monthly Sales remains active. Dashboard uses a 1 dp medium neutral-grey outline on existing cards without a nested chart border. Preserve the accepted geometry and theme-adaptive dark outline.
+
+
+## Post-Build 72 Forecast presentation
+
+Forecast uses the existing Tomorrow and Weekly selector, a compact horizontal overview with an approximately 48 dp image, and an outlined list of at most five menus per page. Keep every eligible menu accessible through local paging and sort by highest demand, lowest demand or name. Keep all menu rows collapsed initially and at most one expanded. Ground explanations and preparation guidance in the existing estimates. Tomorrow shows the next-day estimate and Weekly shows seven daily estimates. Preserve separately labelled recorded history. Forecast Performance starts collapsed, shows model and validation count with MAE and RMSE, and handles unavailable metrics explicitly. MAPE remains in the calculation and contract and is removed from the UI. Preserve English/Malay, Light/Dark Mode and adaptive layouts.
+
+
+## Business AI point formatting
+
+Business AI uses concise, evidence-grounded points in Current Business Situation, Next Month Outlook, Recommended Strategy and Reason. Suggested Actions are numbered on display. Support English and Malay, preserve report sections and response fields, and keep existing cached advice readable.
+
+### Business AI flat layout R2 - 20261230-204725-527
+
+- STATUS: Locally qualified; physical acceptance pending.
+- MODIFY: Flat Business AI report, centered Total Sales,
+  balanced 1dp dividers and aligned supporting sales data.
+- REMOVE: Outer report card and redundant internal padding.
+- REPLACE: Combined supporting sales text with separate
+  menu-name and quantity widgets preserving existing values.
+- TEST: Updated the existing presentation assertion to
+  verify separate values, row alignment and flat report.
+- PREVIOUS R1: 81 tests passed; one obsolete combined-text
+  expectation failed. Source and documentation rolled back.
+- R2 VERIFICATION: Scoped analysis and focused V47 Business
+  AI widget qualification passed. Protected hashes matched.
+- KEEP: Qualified bullet and number renderer, cached data,
+  Forecast, backend, Groq prompt, security and all unrelated
+  functionality.
+- ADD / CANCEL / MERGE: No additional feature changes.
+- SOURCE: lib\screens\suggestions\business_insights_page.dart
+- TEST FILE: test\ai_insights_scoped_test.dart
+- PRODUCTION: No production requests or Firestore operations.
+- APK / GITHUB: Unchanged.
+- RISKS: Physical layout and live AI output acceptance pending.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-BusinessAI-Flat-R2-20261230-204725-527
+
+### Build 73 - Consolidated offline APK - 20261230-205544-306
+
+- STATUS: Locally packaged and verified; physical acceptance pending.
+- MODIFY: Temporary Android build version only; restored after build.
+- ADD: Build 73 APK in Downloads.
+- KEEP: All qualified application source, backend, tests, assets,
+  existing APKs, security and architecture.
+- REMOVE / CANCEL / REPLACE / MERGE: None.
+- INCLUDED: Build 72 Dashboard baseline, qualified Forecast compact
+  refinement, Business AI point formatting and flat report R2.
+- VERIFICATION: Existing qualified test evidence reused. No repeated
+  regression suite. APK package, version, signature, archive and
+  three compiled Flutter architectures verified.
+- APK: C:\Users\23000\Downloads\Velora 1.0 - Build 73.apk
+- PACKAGE: com.example.velora
+- VERSION: 1.0.0
+- VERSION CODE: 73
+- SHA256: 1CAAF1C3BB8A2718C1B3A925C77B381E546B8899C862D9AC0C473BF4B83D5ABB
+- SIZE: 72367373 bytes
+- SIGNER: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+- SIGNING: Existing evaluation signer, not final production signing.
+- FIREBASE / BACKEND: No production operations or deployment.
+- GROQ: Locally qualified prompt remains pending Worker deployment
+  and live output qualification.
+- CHROME: Temporary preview deferred; network isolation not verified.
+- GITHUB: No commit or push; source reconciliation remains pending.
+- RISKS: Physical phone/tablet acceptance and live AI qualification
+  remain pending. Final release not approved.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-Build73-20261230-205544-306
+
+
+## Post-Build 73 Menu initial loading
+
+Inventory Menu must load all authorized pages and publish the complete menu count together. Do not expose a partial catalog or count on failure. Retry restarts the existing bounded cursor chain. Ordinary scrolling, tab reuse, category navigation and search do not request further catalog pages. Preserve lazy grid rendering, menu order, existing action refreshes and workspace restrictions. Initial entry may make more bounded requests than an earlier visit that stopped after page one.
+
+
+## Add Item and Edit Item purchase-cost gate
+
+Proposed mandatory purchase-cost entry is pending authorization scope. The active contract permits only Owner purchase-cost writes. Keep existing Staff create and metadata-edit access, read-only Edit Item stock, and independent Stock In and Stock Out.
+
+
+## Owner-only ingredient purchase information
+
+Owner secure saves require a valid purchase price, quantity and compatible unit. Add defaults purchase quantity and unit to entered stock and allows an explicit override. Edit never derives cost quantity from remaining stock. Explicit valid zero remains distinct from missing. Staff forms omit cost. Missing or incompatible legacy rates remain unavailable for costing and do not block unrelated operations.
+
+
+## Linked Menu costing verification
+
+Subsequent Owner Menu Details opens must use the current linked purchase rates. Missing rates remain unavailable. Preserve existing serving and batch estimates and the existing per_serving price basis.
+
+
+## Menu Details and preparation quantity
+
+Registered Menu Details keeps the 104 dp circular photo, centers price and basis, shows up to three ingredients initially and uses the existing View All behavior. The sticky footer displays selected servings and estimated batch revenue. Show Owner costing as flat estimates with missing values as dashes. Stock deductions require secure confirmation. Preserve the existing subset rules and supported per_serving basis.
+
+
+## Final UI/UX checkpoint and costing guidance
+
+For incomplete Owner costing show ?Complete ingredient purchase information in Edit Item to view menu costing.? Malay: ?Lengkapkan maklumat pembelian bahan dalam Edit Item untuk melihat kos menu.? Hide the guidance when costing is complete. Keep missing-value dashes, integrated quantity selection and secure preparation. Additional costing actions and navigation are cancelled. Build 74 is on hold and physical acceptance is pending.
+
+
+## Final Insights Sales presentation
+
+Use one outlined Financial Overview and Monthly Sales card with 16 dp padding and a 1 dp #AEB7B7 Light border or the existing Dark outline. Center total sales and three equal metric columns. Show a compact dated revenue-change row, unabridged RM ticks and a flat ranked Menu Performance list. Preserve exact chart data and existing sales actions. Keep Sell Menu and Activity History pending separate implementation and Build 74 on hold.
+
+
+## Sell Menu contract gate
+
+The active contract separates registered preparation and sales. Existing ledger-only sales and historical sales remain without ingredient deductions. Reversal retains the original event and does not restore inventory. New atomic Sell Menu semantics require explicit approval.
+
+
+## Dual Sell Menu financial snapshot gate
+
+Active operations remain preparation with ingredient deductions and ledger-only sale recording. The pending dual workflow uses an explicit declaration for Already prepared and one atomic transaction for Prepare & sell. Financial-only reversal is retained. No prepared-stock balance, inventory restoration or new collection is approved. Exact batch costing and existing sales receipt validation require a compatibility decision.
+
+
+## Option B and financial visibility gate
+
+Option B accepts 2 sen Menu Costing and 3 sen ledger cost in the retained three-serving example. Missing costs remain unavailable. Keep the explicit Already prepared declaration, proposed atomic Prepare & sell, and existing ledger-only reversal. No prepared-stock tracking is approved. Owner-only derived financial visibility must cover shared sales history and aggregate views.
+
+
+## Dual Sell Menu and financial visibility
+
+Require explicit Already prepared or Prepare & sell selection at the existing 1?20 serving quantity. Already prepared is a declaration and does not deduct stock or assume historical cost. Prepare & sell is available on the existing production recipe-deduction configuration and uses one transaction. Option B rounds per serving for the ledger and retains full-batch Menu Costing. Option A is not selected. Keep standalone preparation, financial-only reversal, Staff operational access and Owner-only derived financial data. No prepared-stock tracking or new collection.
+
+
+## Activity integration contract gate
+
+Keep existing inventory and sales access pending equivalent replacement coverage. Group deductions only through verified receipts. Missing historical sale mode, price basis and preparation metadata remain unavailable. Preserve Owner financial visibility and Staff operational access.
+
+
+## Chronological sales activity read
+
+Use a 1 to 20 row chronological sales page with a timestamp and document identity cursor. Maintain the original monthly ledger and historical access. Draw deduction details only from verified receipts and leave unclassified sales unclassified.
+
+
+## Unified activity Flutter checkpoint
+
+Use recorded transaction timestamps, independent source cursors and bound reads. Unified history filters are All, Sales and Inventory. Group by verified receipt identity and retain unknown historical classification. Existing Record Sale, monthly Sales History and Reverse Sale remain available.
+
+
+## Activity Details and reversal access
+
+Show original transaction details and Owner-only financial fields. Use existing reversal confirmation, duplicate protection and recoverable receipts. Keep compatibility entry points for unavailable chronological history and original recovery. The activity index and coordinated client and Worker rollout are pending.
+
+
+## Global Teal theme checkpoint
+
+Approved Light branding uses primary #146B70 and secondary symbol #88D1D1. Dark keeps cream #E8D9C9, teal #88D1D1 and the existing #FAF7F2 wordmark. Preserve original logo geometry, dimensions, transparency, typography, layout and animation.
+
+
+## Activity History qualification and Teal reconciliation
+
+Activity Details hide protected data and reversal controls when the originating authority is invalidated or replaced. Preserve chronological grouping and monthly history compatibility for records without usable transaction timestamps or recovery coverage. Keep financial-only reversal and standalone Record Sale.
+
+
+## Initial monthly read reuse
+
+Initial monthly reads may be shared only while in flight and only within the current service and authority revision. Preserve current mutation refresh and external freshness mechanisms. Navigation-return refresh and inventory subscription consolidation remain outside this scoped change.
+
+
+## Build 74 availability and compatibility gate
+
+Build 74 must preserve all qualified functionality. Menu and Insights retain actual loading, incomplete and error states. The last verified Worker does not support unified Activity, integrated registered sales or current protected Staff responses. Keep existing evaluation signing, package identity and old APKs. Preview is cancelled.
+
+
+## Build 74 coordinated release checkpoint
+
+Keep complete initial Menu loading, local browsing, stale-workspace rejection, recoverable failed-page Retry, shared concurrent initial monthly requests and incomplete-coverage withholding. Five prior offline Menu and Insights checks remain valid local evidence. Preserve Staff financial redaction and receipt-based recovery. Require a ready Activity index and matching Worker before Build 74 packaging.
+
+
+## Build 74 rollout and APK checkpoint
+
+Build 74 local qualification reuses the 35-menu, Retry, stale-workspace, concurrent request sharing and localized Insights evidence. Worker 95 contract and deployment metadata are verified. Live Menu, Insights, Activity and role-specific behavior remain pending. Preserve compatibility entry points and cancelled scope decisions.
+
+## Build 74 - Owner Acceptance and FULL LOCK
+
+Decision date: 2026-12-31.
+
+- STATUS: Build 74 is Owner-accepted and FULL LOCK.
+- LOCK: All approved UI/UX, functionality, security,
+  branding, localization and AI implementation.
+- KEEP: Groq, Smart Menu, Recipe Suggestions, Business AI,
+  Forecast, Smart Cache, validation, quota and recovery.
+- DEFER: Final AI Generation Refinement is removed from
+  the active roadmap by explicit Owner decision.
+- CANCEL: Unnecessary APK rebuilds, repeated development,
+  unrelated cleanup and redesign.
+- KEEP: Dataset Import remains cancelled.
+  Download Dataset remains active and locked.
+- KEEP: Android smartphone and tablet scope.
+  iOS remains cancelled.
+- KEEP: Worker 95 production baseline.
+- ADD: Accepted APK publication through GitHub Releases.
+- MERGE: Remaining Android release administration into
+  FYP handover.
+- KEEP: Web deployment is for UAT only, subject to
+  compatibility, security and Owner approval.
+  Production Web remains outside original FYP scope.
+- KEEP: Primary-only changes remain preserved separately.
+  They are not represented as accepted Build 74 source.
+- VERIFICATION: Owner acceptance is distinct from
+  automated tests and live production qualification.
+  Unverified requirements are not marked as passed.
+- RISKS: Previous Firestore availability problems were
+  suspected to involve quota; root cause was not confirmed.
+- SOURCE: The isolated release snapshot is selected for
+  publication. Complete independent source-to-APK
+  provenance has not been established.
+- GITHUB: Publication status must be verified separately.
+- ROLLBACK: Preserve original workspaces, scoped backups,
+  accepted APK and existing Worker rollback evidence.
+
+### Accepted Android artifact
+
+Package: com.example.velora
+Version: 1.0.0
+Version code: 74
+File: Velora 1.0 - Build 74.apk
+Bytes: 79007225
+SHA256:
+618749E8479609A7D57C722461150326A75AE3A5E6A36845DB8D88C4932907A6
+
+Existing Android evaluation signing is retained.
+This is not a claim of Play Store readiness.
+
+### Backend baseline
+
+Worker: 95
+Version ID: 3cfd1031-2689-497e-a398-e1b5eb856754
+
+### Active Master Plan
+
+1. Android development and Owner acceptance:
+   COMPLETED / FULL LOCK.
+2. AI development:
+   OWNER ACCEPTED / FULL LOCK.
+3. GitHub synchronization and accepted APK release:
+   CURRENT.
+4. Web App deployment for UAT:
+   PENDING compatibility and security qualification.
+5. FYP handover:
+   PENDING.
+
+This checkpoint supersedes conflicting historical plans.
+No new application development or production operation
+is authorized by this documentation update.

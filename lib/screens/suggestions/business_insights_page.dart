@@ -2,6 +2,7 @@ import 'widgets_suggestions/discover_recipe_thumbnail.dart'
     show DiscoverRecipePhotoCatalog;
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import '../../models/inventory_item.dart';
 import '../../repositories/workspace_saved_recipe_repository.dart';
 import 'dart:math' as math;
@@ -10,6 +11,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 
 import '../../services/business_insights_service.dart';
+import '../../services/workspace_session.dart';
 import '../../services/secure_ai_service.dart'
     show SecureAiService, SecureAiDailyQuota;
 
@@ -54,6 +56,45 @@ import '../../services/secure_ai_service.dart'
   );
 }
 
+List<BusinessJson> weeklySalesRows(DateTime month, List<BusinessJson> daily) {
+  final recorded = <String, int>{
+    for (final row in daily)
+      if (row['date'] is String &&
+          row['revenueSen'] is int &&
+          row['status'] != 'unobserved')
+        row['date'] as String: row['revenueSen'] as int,
+  };
+  final end = DateTime.utc(month.year, month.month + 1);
+  String date(DateTime day) => day.toIso8601String().substring(0, 10);
+  final weeks = <BusinessJson>[];
+  var first = DateTime.utc(month.year, month.month);
+  while (first.isBefore(end)) {
+    final nextMonday = first.add(Duration(days: 8 - first.weekday));
+    final next = nextMonday.isBefore(end) ? nextMonday : end;
+    var observed = false;
+    var total = 0;
+    for (
+      var day = first;
+      day.isBefore(next);
+      day = day.add(const Duration(days: 1))
+    ) {
+      final value = recorded[date(day)];
+      if (value != null) {
+        observed = true;
+        total += value;
+      }
+    }
+    final last = next.subtract(const Duration(days: 1));
+    weeks.add({
+      'date': '${date(first)} – ${date(last)}',
+      'label': '${first.day}–${last.day}',
+      'revenueSen': observed ? total : null,
+    });
+    first = next;
+  }
+  return weeks;
+}
+
 enum BusinessInsightsSection { forecast, salesHistory }
 
 class BusinessInsightsPage extends StatefulWidget {
@@ -87,6 +128,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   final _initialSectionKey = GlobalKey();
   bool _positionedSection = false;
   int _selectedSection = 0;
+  bool _weeklyForecast = false;
+  int _forecastSort = 0;
+  int _forecastPage = 0;
+  (String, bool, int, int, String)? _expandedForecast;
+  bool _showSlowMoving = false;
   SecureAiDailyQuota? _quota;
   int _quotaRequest = 0;
 
@@ -347,7 +393,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (context) => _BusinessRecordSheet(menus: menus),
+      builder: (context) => _BusinessRecordSheet(
+        menus: menus,
+        workspace: service.workspace,
+        revision: revision,
+      ),
     );
 
     if (!mounted ||
@@ -389,7 +439,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     final reason = await showDialog<String>(
       context: context,
       builder: (context) =>
-          _BusinessReversalDialog(menuName: '${event['menuName'] ?? ''}'),
+          BusinessReversalDialog(menuName: '${event['menuName'] ?? ''}'),
     );
 
     if (!mounted ||
@@ -528,25 +578,39 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
 
   Widget _sectionSelector() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 4,
+    child: Row(
       children: [
         for (final (index, label) in [
           (0, _label('Sales', 'Jualan')),
           (1, _label('Forecast', 'Ramalan')),
           (2, _label('Business AI', 'AI Perniagaan')),
         ])
-          ChoiceChip(
-            label: Text(label),
-            selected: _selectedSection == index,
-            onSelected: (_) {
-              if (_selectedSection == index) return;
-              setState(() => _selectedSection = index);
-              if (index == 2) {
-                _requestRecommendation(recover: false, entryOnly: true);
-              }
-            },
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: ChoiceChip(
+                showCheckmark: false,
+                label: SizedBox(
+                  width: double.infinity,
+                  child: Text(label, textAlign: TextAlign.center),
+                ),
+                selected: _selectedSection == index,
+                selectedColor: Theme.of(context).colorScheme.primary,
+                backgroundColor: Theme.of(context).colorScheme.surface,
+                labelStyle: TextStyle(
+                  color: _selectedSection == index
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : Theme.of(context).colorScheme.onSurface,
+                ),
+                onSelected: (_) {
+                  if (_selectedSection == index) return;
+                  setState(() => _selectedSection = index);
+                  if (index == 2) {
+                    _requestRecommendation(recover: false, entryOnly: true);
+                  }
+                },
+              ),
+            ),
           ),
       ],
     ),
@@ -565,13 +629,19 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         ? stored
         : null;
     final advice = _map(result?['advice']);
+    final snapshot = _data;
+    final financial =
+        snapshot?['month'] == result?['month'] &&
+            _map(snapshot?['coverage'])?['salesComplete'] == true
+        ? _map(_map(snapshot?['sales'])?['totals'])
+        : null;
     final period = result == null
         ? null
         : _label(
             "Recorded sales: ${result['month']}-01 to ${result['businessDay']}",
             "Jualan direkodkan: ${result['month']}-01 hingga ${result['businessDay']}",
           );
-    return _section(_label('AI business recommendations', 'Cadangan perniagaan AI'), [
+    return _section(_label('Business recommendations', 'Cadangan perniagaan'), [
       if (!widget.mainDestination)
         Text(
           _label(
@@ -620,79 +690,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             'Cadangan tidak tersedia.',
           ),
         }),
-      if (advice != null) ...[
-        for (final (label, key) in [
-          (
-            _label('Current Business Situation', 'Keadaan Perniagaan Semasa'),
-            'situation',
-          ),
-          (_label('Next Month Outlook', 'Tinjauan Bulan Hadapan'), 'outlook'),
-          (_label('Recommended Strategy', 'Strategi Disyorkan'), 'strategy'),
-          (_label('Suggested Actions', 'Tindakan Dicadangkan'), 'actions'),
-          (_label('Reason', 'Sebab'), 'reason'),
-        ])
-          if (key == 'actions'
-              ? (advice[key] as List).isNotEmpty
-              : (advice[key] as String?)?.trim().isNotEmpty == true) ...[
-            const SizedBox(height: AppSpacing.xl),
-            Text(label, style: theme.textTheme.titleSmall),
-            const SizedBox(height: AppSpacing.xs),
-            if (key == 'actions')
-              for (final action in advice[key] as List)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ExcludeSemantics(child: Text('•', style: paragraph)),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: Text(action as String, style: paragraph)),
-                    ],
-                  ),
-                )
-            else
-              Text(advice[key] as String, style: paragraph),
-          ],
-        const Divider(height: AppSpacing.xxl),
-        Text(period!, style: evidenceStyle),
-        const SizedBox(height: AppSpacing.sm),
-        for (final row in _rows(result!['recommendations']))
-          Text(
-            _label(
-              "${row['menuName']} · ${row['recordedQuantity']} units sold",
-              "${row['menuName']} · ${row['recordedQuantity']} unit terjual",
-            ),
-            style: paragraph,
-          ),
-      ] else if (result != null) ...[
-        Text(
-          _label(
-            "Evidence: ${result['month']} · ${result['recordedDays']} recorded sales days",
-            "Bukti: ${result['month']} · ${result['recordedDays']} hari jualan direkodkan",
-          ),
-          style: evidenceStyle,
-        ),
-        for (final row in _rows(result['recommendations']))
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            title: Text(row['menuName'] as String),
-            subtitle: Text(switch (row['category']) {
-              'prepare' => _label(
-                "Review preparation for ${row['servings']} servings.",
-                "Semak penyediaan untuk ${row['servings']} hidangan.",
-              ),
-              'promote' => _label(
-                "Consider promoting this menu. Recorded sales: ${row['recordedQuantity']} servings.",
-                "Pertimbangkan promosi menu ini. Jualan direkodkan: ${row['recordedQuantity']} hidangan.",
-              ),
-              _ => _label(
-                "Review ingredient shortages for ${row['servings']} servings.",
-                "Semak kekurangan bahan untuk ${row['servings']} hidangan.",
-              ),
-            }),
-          ),
-      ],
       if (widget.mainDestination) ...[
         const SizedBox(height: AppSpacing.lg),
         Align(
@@ -716,7 +713,205 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
           ),
         ),
       ],
+      if (result != null) ...[
+        const SizedBox(height: AppSpacing.sm),
+        Column(
+          key: const ValueKey('business-ai-unified-report'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              _label('Business Summary', 'Ringkasan Perniagaan'),
+              style: theme.textTheme.titleMedium,
+            ),
+            Text(period!, style: evidenceStyle),
+            if (financial != null)
+              Text(
+                _label(
+                  'Total sales: ${_money(financial['revenueSen'])}',
+                  'Jumlah jualan: ${_money(financial['revenueSen'])}',
+                ),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge,
+              ),
+            if (advice != null) ...[
+              Divider(
+                thickness: 1,
+                height: 25,
+                color: theme.brightness == Brightness.light
+                    ? const Color(0xFFB5BDBD)
+                    : theme.colorScheme.outline,
+              ),
+              Text(
+                _label('Business Analysis', 'Analisis Perniagaan'),
+                style: theme.textTheme.titleMedium,
+              ),
+              for (final (label, key, icon) in [
+                (
+                  _label(
+                    'Current Business Situation',
+                    'Keadaan Perniagaan Semasa',
+                  ),
+                  'situation',
+                  Icons.insights_outlined,
+                ),
+                (
+                  _label('Next Month Outlook', 'Tinjauan Bulan Hadapan'),
+                  'outlook',
+                  Icons.calendar_today_outlined,
+                ),
+                (
+                  _label('Recommended Strategy', 'Strategi Disyorkan'),
+                  'strategy',
+                  Icons.lightbulb_outline,
+                ),
+                (
+                  _label('Suggested Actions', 'Tindakan Dicadangkan'),
+                  'actions',
+                  Icons.checklist,
+                ),
+                (_label('Reason', 'Sebab'), 'reason', Icons.info_outline),
+              ])
+                if (key == 'actions'
+                    ? (advice[key] as List).isNotEmpty
+                    : (advice[key] as String?)?.trim().isNotEmpty == true) ...[
+                  Divider(
+                    thickness: 1,
+                    height: 25,
+                    color: theme.brightness == Brightness.light
+                        ? const Color(0xFFB5BDBD)
+                        : theme.colorScheme.outline,
+                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(icon, size: 16, color: theme.colorScheme.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  _recommendationPoints(
+                    key == 'actions'
+                        ? (advice[key] as List).cast<String>()
+                        : (advice[key] as String).split(
+                            RegExp(r'(?:^|\s)•\s+'),
+                          ),
+                    paragraph,
+                    numbered: key == 'actions',
+                  ),
+                ],
+              Divider(
+                thickness: 1,
+                height: 25,
+                color: theme.brightness == Brightness.light
+                    ? const Color(0xFFB5BDBD)
+                    : theme.colorScheme.outline,
+              ),
+              Text(
+                _label('Supporting Sales Data', 'Data Sokongan Jualan'),
+                style: theme.textTheme.titleMedium,
+              ),
+              Text(period, style: evidenceStyle),
+              for (final row in _rows(result['recommendations']))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text("${row['menuName']}", style: paragraph),
+                      ),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Text(
+                          _label(
+                            "${row['recordedQuantity']} units sold",
+                            "${row['recordedQuantity']} unit terjual",
+                          ),
+                          textAlign: TextAlign.end,
+                          style: paragraph,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ] else ...[
+              Text(
+                _label(
+                  "Evidence: ${result['month']} · ${result['recordedDays']} recorded sales days",
+                  "Bukti: ${result['month']} · ${result['recordedDays']} hari jualan direkodkan",
+                ),
+                style: evidenceStyle,
+              ),
+              for (final row in _rows(result['recommendations']))
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(row['menuName'] as String),
+                  subtitle: Text(switch (row['category']) {
+                    'prepare' => _label(
+                      "Review preparation for ${row['servings']} servings.",
+                      "Semak penyediaan untuk ${row['servings']} hidangan.",
+                    ),
+                    'promote' => _label(
+                      "Consider promoting this menu. Recorded sales: ${row['recordedQuantity']} servings.",
+                      "Pertimbangkan promosi menu ini. Jualan direkodkan: ${row['recordedQuantity']} hidangan.",
+                    ),
+                    _ => _label(
+                      "Review ingredient shortages for ${row['servings']} servings.",
+                      "Semak kekurangan bahan untuk ${row['servings']} hidangan.",
+                    ),
+                  }),
+                ),
+            ],
+
+            Text(
+              _label(
+                'AI-generated business insights',
+                'Analisis perniagaan dijana AI',
+              ),
+              style: evidenceStyle,
+            ),
+          ],
+        ),
+      ],
     ]);
+  }
+
+  Widget _recommendationPoints(
+    List<String> values,
+    TextStyle? style, {
+    required bool numbered,
+  }) {
+    final prefix = RegExp(r'^(?:\d+[.)]|•|[①-⑳])\s+');
+    final points = values
+        .map((value) => value.trim().replaceFirst(prefix, ''))
+        .where((value) => value.isNotEmpty)
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, point) in points.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpacing.xs),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(numbered ? '${index + 1}.' : '•', style: style),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(point, style: style)),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
   bool _loading = false;
@@ -740,7 +935,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
 
     widget.service.workspace.addListener(_authorityChanged);
 
-    _load();
+    _load(shareInitial: true);
   }
 
   @override
@@ -788,7 +983,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool shareInitial = false}) async {
     if (!mounted) return;
 
     final request = ++_request;
@@ -803,7 +998,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     });
 
     try {
-      final result = await service.readMonth(month);
+      final result = await service.readMonth(month, shareInitial: shareInitial);
 
       if (!mounted ||
           request != _request ||
@@ -860,7 +1055,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       return;
     }
 
-    setState(() => _month = next);
+    setState(() {
+      _month = next;
+      _forecastPage = 0;
+      _expandedForecast = null;
+    });
 
     _load();
   }
@@ -902,19 +1101,23 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     );
   }
 
-  Widget _metric(String label, String value) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 6),
-            Text(value, style: Theme.of(context).textTheme.titleLarge),
-          ],
+  Widget _metric(String label, String value, {bool primary = false}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
-      ),
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          style: primary
+              ? Theme.of(context).textTheme.headlineSmall
+              : Theme.of(context).textTheme.titleMedium,
+        ),
+      ],
     );
   }
 
@@ -954,7 +1157,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     required String label,
   }) {
     if (field == 'revenueSen') {
-      return _BusinessRevenueChart(
+      return BusinessRevenueChart(
         rows: rows,
         ms: Localizations.localeOf(context).languageCode == 'ms',
       );
@@ -1042,7 +1245,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         .toSet();
 
     if (comparable.length < 2 || quantities.length < 2) {
-      return _notice(
+      return Text(
         _label(
           'Insufficient sales data for comparison.',
           'Data jualan tidak mencukupi untuk perbandingan.',
@@ -1061,25 +1264,30 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
 
   Widget _menuList(List<BusinessJson> menus) {
     if (menus.isEmpty) {
-      return _notice(_label('No recorded menus.', 'Tiada menu direkodkan.'));
+      return Text(_label('No recorded menus.', 'Tiada menu direkodkan.'));
     }
 
     return Column(
       children: menus
           .map((menu) {
-            return Card(
-              child: ListTile(
-                leading: _BusinessMenuPhoto(
-                  photoId: menu['photoId'],
-                  title: menu['menuName']?.toString() ?? '',
+            return Column(
+              children: [
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: _BusinessMenuPhoto(
+                    photoId: menu['photoId'],
+                    title: menu['menuName']?.toString() ?? '',
+                  ),
+                  title: Text('${menu['menuName'] ?? '-'}'),
+                  subtitle: Text(
+                    '${_label('Quantity', 'Kuantiti')}: '
+                    '${_number(menu['quantity'])}',
+                  ),
+                  trailing: Text(_money(menu['revenueSen'])),
                 ),
-                title: Text('${menu['menuName'] ?? '-'}'),
-                subtitle: Text(
-                  '${_label('Quantity', 'Kuantiti')}: '
-                  '${_number(menu['quantity'])}',
-                ),
-                trailing: Text(_money(menu['revenueSen'])),
-              ),
+                const Divider(height: 1, thickness: 1),
+              ],
             );
           })
           .toList(growable: false),
@@ -1101,50 +1309,46 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                   candidate['originalEventId'] == event['eventId'],
             );
 
-            return Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ListTile(
-                    leading: _BusinessMenuPhoto(
-                      photoId: event['photoId'],
-                      title: event['menuName']?.toString() ?? '',
-                    ),
-                    title: Text('${event['menuName'] ?? '-'}'),
-                    subtitle: Text(
-                      '${event['businessDate'] ?? '-'}\n'
-                      '${reversed ? _label('Reversal', 'Pembalikan') : _label('Sale', 'Jualan')}'
-                      ' · ${_label('Quantity', 'Kuantiti')}: '
-                      '${_number(event['quantity'])}',
-                    ),
-                    trailing: Text(_money(event['revenueSen'])),
-                    onTap:
-                        _canRecord &&
-                            widget.service.workspace.isOwner &&
-                            !reversed &&
-                            !alreadyReversed
-                        ? () => _reverseSale(event)
-                        : null,
+            final canReverse =
+                _canRecord &&
+                widget.service.workspace.isOwner &&
+                !reversed &&
+                !alreadyReversed;
+            return Column(
+              children: [
+                ListTile(
+                  dense: true,
+                  leading: _BusinessMenuPhoto(
+                    photoId: event['photoId'],
+                    title: event['menuName']?.toString() ?? '',
                   ),
-                  if (_canRecord &&
-                      widget.service.workspace.isOwner &&
-                      !reversed &&
-                      !alreadyReversed)
-                    Align(
-                      alignment: AlignmentDirectional.centerEnd,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: TextButton(
-                          onPressed: () => _reverseSale(event),
-                          child: Text(
-                            _label('Reverse sale', 'Balikkan jualan'),
-                          ),
+                  title: Text('${event['menuName'] ?? '-'}'),
+                  subtitle: Text(
+                    '${event['businessDate'] ?? '-'}\n'
+                    '${reversed ? _label('Reversal', 'Pembalikan') : _label('Sale', 'Jualan')}'
+                    ' · ${_label('Quantity', 'Kuantiti')}: ${_number(event['quantity'])}',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_money(event['revenueSen'])),
+                      if (canReverse)
+                        PopupMenuButton<bool>(
+                          onSelected: (_) => _reverseSale(event),
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: true,
+                              child: Text(
+                                _label('Reverse sale', 'Balikkan jualan'),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 1),
+              ],
             );
           })
           .toList(growable: false),
@@ -1233,93 +1437,512 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       );
     }
 
+    final target = forecasts.first.daily.keys.first;
+    double estimate(BusinessDemandForecast forecast) =>
+        _weeklyForecast ? forecast.total : forecast.daily[target]!;
+    final ranked = [...forecasts.indexed]
+      ..sort((a, b) {
+        final order = switch (_forecastSort) {
+          1 => estimate(a.$2).compareTo(estimate(b.$2)),
+          2 => a.$2.menuName.toLowerCase().compareTo(
+            b.$2.menuName.toLowerCase(),
+          ),
+          _ => estimate(b.$2).compareTo(estimate(a.$2)),
+        };
+        return order == 0 ? a.$1.compareTo(b.$1) : order;
+      });
+    final lead = forecasts.reduce((a, b) => estimate(b) > estimate(a) ? b : a);
+    const pageSize = 5;
+    final pageCount = (ranked.length + pageSize - 1) ~/ pageSize;
+    final page = _forecastPage.clamp(0, pageCount - 1);
+    final first = page * pageSize;
+    final visible = ranked
+        .skip(first)
+        .take(pageSize)
+        .map((entry) => entry.$2)
+        .toList();
+    (String, bool, int, int, String) expansionKey(BusinessDemandForecast row) =>
+        (target, _weeklyForecast, _forecastSort, page, row.menuId);
+    final end = lead.daily.keys.last;
+    final dates = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final period = _weeklyForecast
+        ? '${dates.formatCompactDate(DateTime.parse(target))} – ${dates.formatCompactDate(DateTime.parse(end))}'
+        : dates.formatFullDate(DateTime.parse(target));
+    final demand = _weeklyForecast ? lead.total : lead.daily[target]!;
+    final menuSales = {
+      for (final menu in _rows(_map(data['sales'])?['menus']))
+        menu['menuId']: menu,
+    };
+    final methodology = _label(
+      'The forecast excludes completed days with no recorded workspace sales. This can overestimate demand if the business opened on those days.',
+      'Ramalan mengecualikan hari lengkap tanpa rekod jualan ruang kerja. Permintaan mungkin terlebih anggar jika perniagaan dibuka pada hari tersebut.',
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _notice(
-          _label(
-            'Estimated sales for the next 7 days. The forecast excludes completed days with no recorded workspace sales. This can overestimate demand if the business opened on those days.',
-            'Anggaran jualan 7 hari seterusnya mengecualikan hari lengkap tanpa rekod jualan ruang kerja. Permintaan mungkin terlebih anggar jika perniagaan dibuka pada hari tersebut.',
-          ),
+        Wrap(
+          spacing: AppSpacing.xs,
+          children: [
+            for (final (weekly, label) in [
+              (false, _label('Tomorrow', 'Esok')),
+              (true, _label('Weekly', 'Mingguan')),
+            ])
+              ChoiceChip(
+                showCheckmark: false,
+                label: Text(label),
+                selected: _weeklyForecast == weekly,
+                onSelected: (_) => setState(() {
+                  _weeklyForecast = weekly;
+                  _forecastPage = 0;
+                  _expandedForecast = null;
+                }),
+              ),
+          ],
         ),
-        const SizedBox(height: 8),
-        for (final forecast in forecasts)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ExpansionTile(
-              leading: _BusinessMenuPhoto(
-                photoId: null,
-                title: forecast.menuName,
-              ),
-              title: Text(forecast.menuName),
-              subtitle: Text(
-                '${_label('Estimated quantity', 'Anggaran kuantiti')}: '
-                '${forecast.total.toStringAsFixed(1)}\n'
-                '${forecast.observations} '
-                '${_label('recorded days', 'hari direkodkan')}',
-              ),
-              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            side: BorderSide(
+              color: theme.brightness == Brightness.light
+                  ? const Color(0xFFB5BDBD)
+                  : colors.outline,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    forecast.model == 'moving-average'
-                        ? _label(
-                            'Model: Moving Average',
-                            'Model: Purata Bergerak',
-                          )
-                        : _label(
-                            'Model: Linear Regression',
-                            'Model: Regresi Linear',
-                          ),
-                  ),
+                Text(
+                  _label('Demand Overview', 'Ringkasan Permintaan'),
+                  style: theme.textTheme.titleSmall,
                 ),
-                const SizedBox(height: 8),
-                if (widget.mainDestination && forecast.historical.isNotEmpty)
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: Text(
-                      _label(
-                        'Recorded daily quantities',
-                        'Kuantiti harian direkodkan',
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 48,
+                      child: _BusinessMenuPhoto(
+                        photoId: menuSales[lead.menuId]?['photoId'],
+                        title: lead.menuName,
                       ),
                     ),
-                    children: [
-                      for (final entry in forecast.historical.entries)
-                        Row(
-                          children: [
-                            Expanded(child: Text(entry.key)),
-                            Text(entry.value.toStringAsFixed(0)),
-                          ],
-                        ),
-                    ],
-                  ),
-                for (final entry in forecast.daily.entries)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Row(
-                      children: [
-                        Expanded(child: Text(entry.key)),
-                        Text(entry.value.toStringAsFixed(1)),
-                      ],
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            lead.menuName,
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            period,
+                            key: const ValueKey('forecast-period'),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          Text(
+                            _label(
+                              'Highest estimated demand',
+                              'Anggaran permintaan tertinggi',
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                const Divider(),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    '${_label('Validation observations', 'Pemerhatian pengesahan')}: '
-                    '${forecast.validationObservations}\n'
-                    'MAE: ${forecast.mae.toStringAsFixed(2)}\n'
-                    'RMSE: ${forecast.rmse.toStringAsFixed(2)}\n'
-                    'MAPE: ${forecast.mape == null ? '-' : '${forecast.mape!.toStringAsFixed(1)}%'}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '≈ ${demand.round()}',
+                            key: const ValueKey('forecast-serving-estimate'),
+                            semanticsLabel: _label(
+                              'Approximately ${demand.round()} servings',
+                              'Kira-kira ${demand.round()} hidangan',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: colors.primary,
+                            ),
+                          ),
+                          Text(
+                            _label('servings', 'hidangan'),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _label('Menu Forecast', 'Ramalan Menu'),
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            PopupMenuButton<int>(
+              tooltip: _label('Sort forecasts', 'Isih ramalan'),
+              icon: const Icon(Icons.filter_list, size: 18),
+              initialValue: _forecastSort,
+              onSelected: (sort) => setState(() {
+                _forecastSort = sort;
+                _forecastPage = 0;
+                _expandedForecast = null;
+              }),
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 0,
+                  child: Text(_label('Highest demand', 'Permintaan tertinggi')),
+                ),
+                PopupMenuItem(
+                  value: 1,
+                  child: Text(_label('Lowest demand', 'Permintaan terendah')),
+                ),
+                PopupMenuItem(
+                  value: 2,
+                  child: Text(_label('Name (A-Z)', 'Nama (A-Z)')),
+                ),
+              ],
+            ),
+            IconButton(
+              tooltip: _label('About this forecast', 'Tentang ramalan ini'),
+              icon: const Icon(Icons.info_outline, size: 17),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: Text(
+                    _label('About this forecast', 'Tentang ramalan ini'),
+                  ),
+                  content: Text(methodology),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: Text(
+                        MaterialLocalizations.of(
+                          dialogContext,
+                        ).closeButtonLabel,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        Text(
+          _label(
+            'Forecasts are based on recorded sales to help you estimate future menu demand, plan ingredient purchases and prepare sufficient stock.',
+            'Ramalan berdasarkan rekod jualan untuk membantu anda menganggarkan permintaan menu, merancang pembelian bahan dan menyediakan stok yang mencukupi.',
+          ),
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          _weeklyForecast
+              ? _label('NEXT 7 DAYS', '7 HARI SETERUSNYA')
+              : _label('TOMORROW', 'ESOK'),
+          style: theme.textTheme.labelSmall?.copyWith(color: colors.primary),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(
+              color: theme.brightness == Brightness.light
+                  ? const Color(0xFFB5BDBD)
+                  : colors.outline,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            child: ExpansionPanelList(
+              key: ValueKey((target, _weeklyForecast, _forecastSort, page)),
+              elevation: 0,
+              materialGapSize: 0,
+              expandedHeaderPadding: EdgeInsets.zero,
+              dividerColor: colors.outlineVariant,
+              expansionCallback: (index, expanded) => setState(() {
+                _expandedForecast = expanded
+                    ? expansionKey(visible[index])
+                    : null;
+              }),
+              children: [
+                for (final forecast in visible)
+                  ExpansionPanel(
+                    isExpanded: _expandedForecast == expansionKey(forecast),
+                    canTapOnHeader: true,
+                    backgroundColor: colors.surface,
+                    headerBuilder: (context, expanded) => ListTile(
+                      dense: true,
+                      contentPadding: const EdgeInsetsDirectional.only(
+                        start: AppSpacing.sm,
+                      ),
+                      leading: _BusinessMenuPhoto(
+                        photoId: menuSales[forecast.menuId]?['photoId'],
+                        title: forecast.menuName,
+                      ),
+                      title: Text(forecast.menuName),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _label(
+                              'Estimated demand: ${estimate(forecast).round()} servings',
+                              'Anggaran permintaan: ${estimate(forecast).round()} hidangan',
+                            ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.primary,
+                            ),
+                          ),
+                          Text(
+                            _label(
+                              'Based on ${forecast.observations} observed operating days',
+                              'Berdasarkan ${forecast.observations} hari operasi diperhatikan',
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    body: _expandedForecast == expansionKey(forecast)
+                        ? _forecastDetails(forecast, target, estimate(forecast))
+                        : const SizedBox.shrink(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (pageCount > 1)
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              IconButton(
+                tooltip: _label(
+                  'Previous forecast page',
+                  'Halaman ramalan sebelumnya',
+                ),
+                onPressed: page == 0
+                    ? null
+                    : () => setState(() {
+                        _forecastPage = page - 1;
+                        _expandedForecast = null;
+                      }),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Text(
+                _label(
+                  '${first + 1}–${first + visible.length} of ${ranked.length} · Page ${page + 1}/$pageCount',
+                  '${first + 1}–${first + visible.length} daripada ${ranked.length} · Halaman ${page + 1}/$pageCount',
+                ),
+              ),
+              IconButton(
+                tooltip: _label(
+                  'Next forecast page',
+                  'Halaman ramalan seterusnya',
+                ),
+                onPressed: page + 1 == pageCount
+                    ? null
+                    : () => setState(() {
+                        _forecastPage = page + 1;
+                        _expandedForecast = null;
+                      }),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
       ],
+    );
+  }
+
+  Widget _forecastDetails(
+    BusinessDemandForecast forecast,
+    String target,
+    double estimate,
+  ) {
+    final theme = Theme.of(context);
+    final model = forecast.model == 'moving-average'
+        ? _label('Moving average', 'Purata bergerak')
+        : _label('Linear regression', 'Regresi linear');
+    final period = _weeklyForecast
+        ? _label('the next seven days', 'tujuh hari seterusnya')
+        : _label('tomorrow', 'esok');
+    final guide = estimate.round();
+    final peak = forecast.daily.values.fold<double>(0, math.max);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _label('Why this forecast?', 'Mengapa ramalan ini?'),
+            style: theme.textTheme.titleSmall,
+          ),
+          Text(
+            _label(
+              '$model used ${forecast.observations} observed operating days to estimate about $guide servings for $period.',
+              '$model menggunakan ${forecast.observations} hari operasi diperhatikan untuk menganggarkan kira-kira $guide hidangan bagi $period.',
+            ),
+          ),
+          const Divider(height: AppSpacing.lg),
+          Text(
+            _label('Preparation Guide', 'Panduan Penyediaan'),
+            style: theme.textTheme.titleSmall,
+          ),
+          Text(
+            _label(
+              'Plan around $guide servings for $period and check ingredient availability before preparing.',
+              'Rancang kira-kira $guide hidangan bagi $period dan semak ketersediaan bahan sebelum menyediakan.',
+            ),
+          ),
+          if (_weeklyForecast) ...[
+            const Divider(height: AppSpacing.lg),
+            Text(
+              _label('Daily Demand Forecast', 'Ramalan Permintaan Harian'),
+              style: theme.textTheme.titleSmall,
+            ),
+            for (final entry in forecast.daily.entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Text(entry.key, style: theme.textTheme.bodySmall),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: LinearProgressIndicator(
+                        value: peak == 0 ? 0 : entry.value / peak,
+                        minHeight: 5,
+                        semanticsLabel: entry.key,
+                        semanticsValue: entry.value.toStringAsFixed(1),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      entry.value.toStringAsFixed(1),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+          ] else
+            Text(
+              '$target · ${forecast.daily[target]!.toStringAsFixed(1)} ${_label('servings', 'hidangan')}',
+            ),
+          if (widget.mainDestination && forecast.historical.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: Text(
+                _label(
+                  'Recorded daily quantities',
+                  'Kuantiti harian direkodkan',
+                ),
+              ),
+              children: [
+                _chart(
+                  [
+                    for (final entry in forecast.historical.entries)
+                      {'date': entry.key, 'quantity': entry.value},
+                  ],
+                  'quantity',
+                  label: _label('Recorded sales', 'Jualan direkodkan'),
+                ),
+                for (final entry in forecast.historical.entries)
+                  Row(
+                    children: [
+                      Expanded(child: Text(entry.key)),
+                      Text(entry.value.toStringAsFixed(0)),
+                    ],
+                  ),
+              ],
+            ),
+
+          const Divider(height: AppSpacing.lg),
+          ExpansionTile(
+            dense: true,
+            tilePadding: EdgeInsets.zero,
+            title: Text(_label('Forecast Performance', 'Prestasi Ramalan')),
+            children: [
+              Text(
+                '$model · ${forecast.validationObservations} ${_label('validation observations', 'pemerhatian pengesahan')}',
+              ),
+              Row(
+                children: [
+                  for (final (label, value, info) in [
+                    (
+                      'MAE',
+                      forecast.mae,
+                      _label(
+                        'Average absolute error in servings.',
+                        'Purata ralat mutlak dalam hidangan.',
+                      ),
+                    ),
+                    (
+                      'RMSE',
+                      forecast.rmse,
+                      _label(
+                        'Error in servings that gives more weight to large misses.',
+                        'Ralat dalam hidangan yang memberi lebih berat kepada kesilapan besar.',
+                      ),
+                    ),
+                  ])
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(label),
+                              Tooltip(
+                                message: info,
+                                triggerMode: TooltipTriggerMode.tap,
+                                child: const Padding(
+                                  padding: EdgeInsets.all(8),
+                                  child: Icon(Icons.info_outline, size: 15),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            value.isFinite
+                                ? value.toStringAsFixed(2)
+                                : _label('Unavailable', 'Tidak tersedia'),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              if (forecast.mae.isFinite)
+                Text(
+                  _label(
+                    'During validation, estimates differed by ${forecast.mae.toStringAsFixed(2)} servings on average.',
+                    'Semasa pengesahan, anggaran berbeza sebanyak ${forecast.mae.toStringAsFixed(2)} hidangan secara purata.',
+                  ),
+                ),
+              Text(
+                _label(
+                  'Use this estimate as a planning guide.',
+                  'Gunakan anggaran ini sebagai panduan perancangan.',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -1338,6 +1961,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       ];
     }
 
+    final owner = widget.service.workspace.isOwner;
     final totals = _map(sales['totals']) ?? const {};
     final revenue = totals['revenueSen'];
     final profit = totals['grossProfitSen'];
@@ -1347,83 +1971,171 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       _rows(sales['daily']),
       today: malaysiaBusinessDate(DateTime.now()),
     );
-    final comparison = change == null
-        ? null
-        : _label(
-            'Recorded revenue change, ${change.prior} to ${change.latest}: ${businessMoneyLabel(change.deltaSen)}.',
-            'Perubahan hasil direkodkan, ${change.prior} hingga ${change.latest}: ${businessMoneyLabel(change.deltaSen)}.',
-          );
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final outline = theme.brightness == Brightness.light
+        ? const Color(0xFFAEB7B7)
+        : colors.outline;
+    String moneyOrDash(Object? value) =>
+        value is int ? businessMoneyLabel(value) : '-';
 
     return [
-      _section(_label('Monthly overview', 'Ringkasan bulanan'), [
-        if (comparison != null) Text(comparison),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final columns = width >= 720 ? 4 : 2;
-            final itemWidth = (width - (columns - 1) * 8) / columns;
-
-            return Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                SizedBox(
-                  width: itemWidth,
-                  child: _metric(
-                    _label('Revenue', 'Hasil jualan'),
-                    _money(revenue),
-                  ),
+      Card(
+        key: const ValueKey('sales-financial-overview'),
+        margin: const EdgeInsets.only(bottom: 20),
+        elevation: 0,
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: outline),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _label('Financial overview', 'Ringkasan kewangan'),
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              _metric(
+                _label('Total sales', 'Jumlah jualan'),
+                moneyOrDash(revenue),
+                primary: true,
+              ),
+              const Divider(height: 16, thickness: 1),
+              IntrinsicHeight(
+                child: Row(
+                  children: [
+                    if (owner) ...[
+                      Expanded(
+                        child: _metric(
+                          _label('Cost', 'Kos'),
+                          moneyOrDash(cost),
+                        ),
+                      ),
+                      const VerticalDivider(width: 8, thickness: 1),
+                      Expanded(
+                        child: _metric(
+                          _label('Gross profit', 'Untung kasar'),
+                          moneyOrDash(profit),
+                        ),
+                      ),
+                      const VerticalDivider(width: 8, thickness: 1),
+                    ],
+                    Expanded(
+                      child: _metric(
+                        _label('Quantity sold', 'Kuantiti dijual'),
+                        totals['quantity']?.toString() ?? '-',
+                      ),
+                    ),
+                  ],
                 ),
-                SizedBox(
-                  width: itemWidth,
-                  child: _metric(
-                    _label('Cost', 'Kos'),
-                    cost == null &&
-                            totals['unknownCostQuantity'] is int &&
-                            (totals['unknownCostQuantity'] as int) > 0
-                        ? _label('Not recorded', 'Tidak direkodkan')
-                        : _money(cost),
-                  ),
-                ),
-                SizedBox(
-                  width: itemWidth,
-                  child: _metric(
-                    _label('Gross profit', 'Untung kasar'),
-                    _money(profit),
-                  ),
-                ),
-                SizedBox(
-                  width: itemWidth,
-                  child: _metric(
-                    _label('Quantity sold', 'Kuantiti dijual'),
-                    _number(totals['quantity']),
-                  ),
+              ),
+              if (change != null) ...[
+                const Divider(height: 16, thickness: 1),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _label('Revenue change', 'Perubahan hasil'),
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            _label(
+                              '${change.prior} to ${change.latest}',
+                              '${change.prior} hingga ${change.latest}',
+                            ),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      switch (change.deltaSen.sign) {
+                        -1 => Icons.trending_down,
+                        0 => Icons.trending_flat,
+                        _ => Icons.trending_up,
+                      },
+                      color: change.deltaSen < 0
+                          ? colors.error
+                          : colors.primary,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        businessMoneyLabel(change.deltaSen),
+                        textAlign: TextAlign.end,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            );
-          },
-        ),
-      ]),
-      _section(_label('Monthly sales', 'Jualan bulanan'), [
-        if (_businessAllSalesReversed(_rows(data['salesHistory'])))
-          _notice(
-            _label(
-              'No net sales for this month. All recorded sales were reversed.',
-              'Tiada jualan bersih bulan ini. Semua jualan direkodkan telah dibalikkan.',
-            ),
-          )
-        else
-          _chart(
-            _rows(sales['daily']),
-            'revenueSen',
-            label: _label('Daily revenue (sen)', 'Hasil harian (sen)'),
+              const Divider(height: 20, thickness: 1),
+              Text(
+                _label('Monthly Sales', 'Jualan bulanan'),
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              if (_businessAllSalesReversed(_rows(data['salesHistory'])))
+                Text(
+                  _label(
+                    'No net sales for this month. All recorded sales were reversed.',
+                    'Tiada jualan bersih bulan ini. Semua jualan direkodkan telah dibalikkan.',
+                  ),
+                ),
+              BusinessRevenueChart(
+                rows: weeklySalesRows(_month, _rows(sales['daily'])),
+                ms: _label('en', 'ms') == 'ms',
+                weekly: true,
+                framed: false,
+                salesAxis: true,
+              ),
+            ],
           ),
-      ]),
-      _section(_label('Best-selling menus', 'Menu paling laris'), [
-        _menuList(_rows(sales['bestSelling'])),
-      ]),
-      _section(_label('Slow-moving menus', 'Menu kurang laris'), [
-        _businessSlowMoving(sales),
+        ),
+      ),
+      _section(_label('Menu performance', 'Prestasi menu'), [
+        Row(
+          children: [
+            for (final (slow, label) in [
+              (false, _label('Best-selling', 'Paling laris')),
+              (true, _label('Slow-moving', 'Kurang laris')),
+            ])
+              Expanded(
+                child: Semantics(
+                  selected: _showSlowMoving == slow,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: _showSlowMoving == slow
+                              ? colors.primary
+                              : colors.outlineVariant,
+                          width: _showSlowMoving == slow ? 2 : 1,
+                        ),
+                      ),
+                    ),
+                    child: TextButton(
+                      onPressed: () => setState(() => _showSlowMoving = slow),
+                      child: Text(label, textAlign: TextAlign.center),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (_showSlowMoving)
+          _businessSlowMoving(sales)
+        else
+          _menuList(_rows(sales['bestSelling'])),
       ]),
       KeyedSubtree(
         key: widget.initialSection == BusinessInsightsSection.salesHistory
@@ -1591,10 +2303,9 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              FilledButton.icon(
+                              FilledButton(
                                 onPressed: _canRecord ? _openRecordSale : null,
-                                icon: const Icon(Icons.add),
-                                label: Text(
+                                child: Text(
                                   _label('Record sale', 'Rekod jualan'),
                                 ),
                               ),
@@ -1762,7 +2473,14 @@ class _BusinessChartPainter extends CustomPainter {
 class _BusinessRecordSheet extends StatefulWidget {
   final List<BusinessJson> menus;
 
-  const _BusinessRecordSheet({required this.menus});
+  final WorkspaceSession workspace;
+  final int revision;
+
+  const _BusinessRecordSheet({
+    required this.menus,
+    required this.workspace,
+    required this.revision,
+  });
 
   @override
   State<_BusinessRecordSheet> createState() => _BusinessRecordSheetState();
@@ -1863,7 +2581,9 @@ class _BusinessRecordSheetState extends State<_BusinessRecordSheet> {
       'menuName': _name.text.trim(),
       'quantity': quantity,
       'unitPrice': _price.text.trim(),
-      'unitCost': _cost.text.trim().isEmpty ? null : _cost.text.trim(),
+      'unitCost': !widget.workspace.isOwner || _cost.text.trim().isEmpty
+          ? null
+          : _cost.text.trim(),
       'businessDate': _date,
       'menuId': _selected?['menuId'],
       'savedRecipeId': _selected?['savedRecipeId'],
@@ -1873,6 +2593,19 @@ class _BusinessRecordSheetState extends State<_BusinessRecordSheet> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.workspace,
+      builder: (context, _) {
+        if (!widget.workspace.isActive ||
+            widget.workspace.authorityRevision != widget.revision) {
+          return const SizedBox.shrink();
+        }
+        return _content(context);
+      },
+    );
+  }
+
+  Widget _content(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
@@ -1979,7 +2712,8 @@ class _BusinessRecordSheetState extends State<_BusinessRecordSheet> {
                     validator: (value) => _moneyValidator(value),
                   ),
                   const SizedBox(height: 12),
-                  TextFormField(
+                  if (widget.workspace.isOwner)
+                    TextFormField(
                     controller: _cost,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
@@ -2025,17 +2759,17 @@ class _BusinessRecordSheetState extends State<_BusinessRecordSheet> {
   }
 }
 
-class _BusinessReversalDialog extends StatefulWidget {
+class BusinessReversalDialog extends StatefulWidget {
   final String menuName;
 
-  const _BusinessReversalDialog({required this.menuName});
+  const BusinessReversalDialog({super.key, required this.menuName});
 
   @override
-  State<_BusinessReversalDialog> createState() =>
-      _BusinessReversalDialogState();
+  State<BusinessReversalDialog> createState() =>
+      BusinessReversalDialogState();
 }
 
-class _BusinessReversalDialogState extends State<_BusinessReversalDialog> {
+class BusinessReversalDialogState extends State<BusinessReversalDialog> {
   final _reason = TextEditingController();
   final _form = GlobalKey<FormState>();
 
@@ -2212,25 +2946,59 @@ class _BusinessMenuPhoto extends StatelessWidget {
   }
 }
 
-class _BusinessRevenueChart extends StatefulWidget {
+class BusinessRevenueChart extends StatefulWidget {
   final List<BusinessJson> rows;
   final bool ms;
 
-  const _BusinessRevenueChart({required this.rows, required this.ms});
+  final bool weekly;
+  final bool compact;
+  final bool framed;
+  final bool salesAxis;
+
+  const BusinessRevenueChart({
+    super.key,
+    required this.rows,
+    required this.ms,
+    this.weekly = false,
+    this.compact = false,
+    this.framed = true,
+    this.salesAxis = false,
+  });
 
   @override
-  State<_BusinessRevenueChart> createState() => _BusinessRevenueChartState();
+  State<BusinessRevenueChart> createState() => _BusinessRevenueChartState();
 }
 
-class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
+class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
   int? _selected;
 
   @override
-  void didUpdateWidget(covariant _BusinessRevenueChart oldWidget) {
+  void didUpdateWidget(covariant BusinessRevenueChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.rows, widget.rows)) {
+    if (!listEquals(
+      oldWidget.rows.map((row) => (row['date'], row['revenueSen'])).toList(),
+      widget.rows.map((row) => (row['date'], row['revenueSen'])).toList(),
+    )) {
       _selected = null;
     }
+  }
+
+  Widget _frame(ThemeData theme, Widget child) {
+    if (!widget.framed) return child;
+    final colors = theme.colorScheme;
+    return Card(
+      elevation: 0,
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: BorderSide(
+          color: theme.brightness == Brightness.light
+              ? const Color(0xFFB5BDBD)
+              : colors.outline,
+        ),
+      ),
+      child: child,
+    );
   }
 
   @override
@@ -2253,6 +3021,9 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
         .toList(growable: false);
 
     if (!values.any((value) => value != null)) {
+      if (!widget.framed) {
+        return Text(widget.ms ? 'Tiada data direkodkan.' : 'No recorded data.');
+      }
       return Card(
         child: Padding(
           padding: const EdgeInsets.all(14),
@@ -2271,43 +3042,113 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
       if (value > high) high = value.toDouble();
     }
 
-    // Use one rounded scale for both tick labels and the painter.
-    if (low == high) high = low + 1;
+    var divisions = 4;
+    if (widget.salesAxis) {
+      // Choose a readable 1/2/5 interval in integer sen. Include zero as a tick.
+      final minSen = (low * 100).round();
+      final maxSen = (high * 100).round();
+      final target = math.max(1, (maxSen - minSen) / divisions);
+      var magnitude = 1;
+      while (magnitude * 10 <= target) {
+        magnitude *= 10;
+      }
+      final step = [
+        1,
+        2,
+        5,
+        10,
+      ].map((factor) => factor * magnitude).firstWhere((sen) => sen >= target);
+      final first = (minSen / step).floor();
+      final last = math.max(first + 1, (maxSen / step).ceil());
+      low = first * step / 100;
+      high = last * step / 100;
+      divisions = last - first;
+    } else {
+      // Use one rounded scale for both tick labels and the painter.
+      if (low == high) high = low + 1;
 
-    final rawRange = high - low;
-    final tickStep = rawRange <= 10
-        ? (rawRange * 25).ceil() / 100
-        : (rawRange / 4).ceilToDouble();
+      final rawRange = high - low;
+      final tickStep = rawRange <= 10
+          ? (rawRange * 25).ceil() / 100
+          : (rawRange / 4).ceilToDouble();
 
-    low = (low / tickStep).floor() * tickStep;
-    high = low + tickStep * 4;
+      low = (low / tickStep).floor() * tickStep;
+      high = low + tickStep * 4;
 
-    // Preserve all observed values, including negative revenue.
-    final observedHigh = values.whereType<num>().fold<double>(
-      0,
-      (maximum, value) => value > maximum ? value.toDouble() : maximum,
-    );
+      // Preserve all observed values, including negative revenue.
+      final observedHigh = values.whereType<num>().fold<double>(
+        0,
+        (maximum, value) => value > maximum ? value.toDouble() : maximum,
+      );
 
-    if (high < observedHigh) {
-      final requiredStep = (observedHigh - low) / 4;
-      final adjustedStep = rawRange <= 10
-          ? (requiredStep * 100).ceil() / 100
-          : requiredStep.ceilToDouble();
+      if (high < observedHigh) {
+        final requiredStep = (observedHigh - low) / 4;
+        final adjustedStep = rawRange <= 10
+            ? (requiredStep * 100).ceil() / 100
+            : requiredStep.ceilToDouble();
 
-      high = low + adjustedStep * 4;
+        high = low + adjustedStep * 4;
+      }
     }
 
     final selected = _selected;
     final style = theme.textTheme.bodySmall;
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    final chartHeight = widget.salesAxis
+        ? math.max(
+            128.0,
+            MediaQuery.textScalerOf(context).scale(18) * divisions,
+          )
+        : !widget.framed
+        ? 112.0 +
+              (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 28.0)
+        : widget.compact
+        ? 96.0
+        : 160.0;
+    final labels = List.generate(divisions + 1, (index) {
+      final tick = high - (high - low) * index / divisions;
+      if (!widget.salesAxis) {
+        return widget.weekly && index.isOdd
+            ? ''
+            : tick.toStringAsFixed(
+                ((high - low) / 4) % 1 == 0 && low % 1 == 0 ? 0 : 2,
+              );
+      }
+      final sen = (tick * 100).round();
+      final absolute = sen.abs();
+      final whole = MaterialLocalizations.of(
+        context,
+      ).formatDecimal(absolute ~/ 100);
+      final cents = absolute % 100;
+      return '${sen < 0 ? '-' : ''}RM$whole'
+          '${cents == 0 ? '' : '.${cents.toString().padLeft(2, '0')}'}';
+    });
+    var axisWidth = 64.0;
+    if (widget.salesAxis) {
+      for (final label in labels) {
+        final painter = TextPainter(
+          text: TextSpan(text: label, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout();
+        axisWidth = math.max(axisWidth, painter.width.ceilToDouble());
+        painter.dispose();
+      }
+    }
+    return _frame(
+      theme,
+      Padding(
+        padding: widget.framed ? const EdgeInsets.all(14) : EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.ms ? 'Hasil harian (RM)' : 'Daily revenue (RM)'),
-            if (selected != null &&
+            if (!widget.salesAxis)
+              Text(
+                widget.weekly
+                    ? (widget.ms ? 'Jualan bulanan (RM)' : 'Monthly Sales (RM)')
+                    : (widget.ms ? 'Hasil harian (RM)' : 'Daily revenue (RM)'),
+              ),
+            if (!widget.weekly &&
+                selected != null &&
                 selected < values.length &&
                 values[selected] != null)
               Padding(
@@ -2324,25 +3165,19 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  width: 64,
-                  height: 160,
+                  width: axisWidth,
+                  height: chartHeight,
                   child: Stack(
                     clipBehavior: Clip.none,
-                    children: List.generate(5, (index) {
-                      final tick = high - (high - low) * index / 4;
-
+                    children: List.generate(labels.length, (index) {
                       return Positioned(
-                        top: index * 40.0,
+                        top: index * chartHeight / divisions,
                         left: 0,
                         right: 0,
                         child: FractionalTranslation(
                           translation: const Offset(0, -0.5),
                           child: Text(
-                            tick.toStringAsFixed(
-                              ((high - low) / 4) % 1 == 0 && low % 1 == 0
-                                  ? 0
-                                  : 2,
-                            ),
+                            labels[index],
                             textAlign: TextAlign.end,
                             style: style,
                             maxLines: 1,
@@ -2359,33 +3194,101 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
                     builder: (context, constraints) {
                       final slot = constraints.maxWidth / values.length;
 
+                      void select(double x) {
+                        if (slot <= 0) return;
+                        final index = (x / slot).floor().clamp(
+                          0,
+                          values.length - 1,
+                        );
+                        setState(
+                          () => _selected =
+                              values[index] == null || _selected == index
+                              ? null
+                              : index,
+                        );
+                      }
+
+                      final selectedValue = selected == null
+                          ? null
+                          : values[selected];
+                      final tooltipWidth = math.min(
+                        176.0,
+                        constraints.maxWidth,
+                      );
                       return GestureDetector(
                         key: const ValueKey('revenue-chart'),
                         behavior: HitTestBehavior.opaque,
-                        onTapUp: (details) {
-                          if (slot <= 0) return;
-
-                          final index = (details.localPosition.dx / slot)
-                              .floor()
-                              .clamp(0, values.length - 1)
-                              .toInt();
-
-                          setState(() {
-                            _selected = values[index] == null ? null : index;
-                          });
-                        },
+                        onTapUp: (details) => select(details.localPosition.dx),
+                        onLongPressStart: (details) =>
+                            select(details.localPosition.dx),
                         child: SizedBox(
-                          height: 160,
+                          height: chartHeight,
                           width: double.infinity,
-                          child: CustomPaint(
-                            painter: _BusinessRevenuePainter(
-                              values: values,
-                              low: low,
-                              high: high,
-                              selected: selected,
-                              barColor: colors.primary,
-                              gridColor: colors.outlineVariant,
-                            ),
+                          child: Stack(
+                            children: [
+                              Positioned.fill(
+                                child: CustomPaint(
+                                  painter: _BusinessRevenuePainter(
+                                    values: values,
+                                    bars: widget.weekly,
+                                    divisions: divisions,
+                                    low: low,
+                                    high: high,
+                                    selected: selected,
+                                    barColor: colors.primary,
+                                    gridColor: colors.outlineVariant,
+                                  ),
+                                ),
+                              ),
+                              if (widget.weekly &&
+                                  selected != null &&
+                                  selectedValue != null)
+                                Positioned(
+                                  left:
+                                      ((selected + .5) * slot -
+                                              tooltipWidth / 2)
+                                          .clamp(
+                                            0.0,
+                                            constraints.maxWidth - tooltipWidth,
+                                          ),
+                                  top:
+                                      (chartHeight *
+                                                  (high -
+                                                      math.max(
+                                                        0,
+                                                        selectedValue,
+                                                      )) /
+                                                  (high - low) -
+                                              44)
+                                          .clamp(0.0, chartHeight - 44),
+                                  width: tooltipWidth,
+                                  child: IgnorePointer(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: colors.inverseSurface,
+                                        borderRadius: BorderRadius.circular(
+                                          AppSpacing.xs,
+                                        ),
+                                      ),
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(
+                                          AppSpacing.xs,
+                                        ),
+                                        child: Text(
+                                          "${widget.rows[selected]['date']}\n${businessMoneyLabel(widget.rows[selected]['revenueSen'] as int)}",
+                                          key: const ValueKey(
+                                            'selected-revenue',
+                                          ),
+                                          textAlign: TextAlign.center,
+                                          style: style?.copyWith(
+                                            color: colors.onInverseSurface,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       );
@@ -2396,17 +3299,19 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
             ),
             const SizedBox(height: 8),
             Padding(
-              padding: const EdgeInsets.only(left: 72),
+              padding: EdgeInsets.only(left: axisWidth + 8),
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final slot = constraints.maxWidth / values.length;
-                  final indices = <int>{
-                    0,
-                    (values.length - 1) ~/ 4,
-                    (values.length - 1) ~/ 2,
-                    (values.length - 1) * 3 ~/ 4,
-                    values.length - 1,
-                  };
+                  final indices = widget.weekly
+                      ? List.generate(values.length, (index) => index)
+                      : <int>{
+                          0,
+                          (values.length - 1) ~/ 4,
+                          (values.length - 1) ~/ 2,
+                          (values.length - 1) * 3 ~/ 4,
+                          values.length - 1,
+                        };
 
                   return SizedBox(
                     width: constraints.maxWidth,
@@ -2426,9 +3331,13 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
                             child: FractionalTranslation(
                               translation: const Offset(-0.5, 0),
                               child: Text(
-                                '${widget.rows[index]['date'] ?? ''}'
-                                    .split('-')
-                                    .last,
+                                widget.weekly
+                                    ? (widget.ms
+                                          ? 'M${index + 1}'
+                                          : 'W${index + 1}')
+                                    : '${widget.rows[index]['date'] ?? ''}'
+                                          .split('-')
+                                          .last,
                                 key: ValueKey('revenue-axis-$index'),
                                 style: style,
                               ),
@@ -2443,14 +3352,18 @@ class _BusinessRevenueChartState extends State<_BusinessRevenueChart> {
             const SizedBox(height: 8),
             Text(
               widget.ms
-                  ? 'Tekan titik untuk melihat hasil jualan.'
-                  : 'Tap a point to view recorded revenue.',
+                  ? (widget.weekly
+                        ? 'Tekan bar untuk melihat hasil jualan.'
+                        : 'Tekan titik untuk melihat hasil jualan.')
+                  : (widget.weekly
+                        ? 'Tap a bar to view recorded revenue.'
+                        : 'Tap a point to view recorded revenue.'),
               style: style,
             ),
             Text(
               widget.ms
                   ? 'Ruang kosong menunjukkan tarikh tanpa pemerhatian.'
-                  : 'Gaps indicate unobserved dates.',
+                  : 'Gaps indicate weeks with no recorded revenue.',
               style: style,
             ),
           ],
@@ -2468,8 +3381,13 @@ class _BusinessRevenuePainter extends CustomPainter {
   final Color barColor;
   final Color gridColor;
 
+  final bool bars;
+  final int divisions;
+
   const _BusinessRevenuePainter({
     required this.values,
+    required this.bars,
+    required this.divisions,
     required this.low,
     required this.high,
     required this.selected,
@@ -2490,8 +3408,8 @@ class _BusinessRevenuePainter extends CustomPainter {
       ..color = gridColor
       ..strokeWidth = 0.7;
 
-    for (var i = 0; i <= 4; i++) {
-      final position = size.height * i / 4;
+    for (var i = 0; i <= divisions; i++) {
+      final position = size.height * i / divisions;
 
       canvas.drawLine(Offset(0, position), Offset(size.width, position), grid);
     }
@@ -2517,6 +3435,28 @@ class _BusinessRevenuePainter extends CustomPainter {
 
       final current = Offset(slot * (i + 0.5), y(value.toDouble()));
 
+      if (bars) {
+        final zero = y(0);
+        final top = math.min(size.height - 1, math.min(zero, current.dy));
+        final bottom = math.min(
+          size.height,
+          math.max(top + 1, math.max(zero, current.dy)),
+        );
+        final width = math.min(slot * .58, 44.0);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTRB(
+              current.dx - width / 2,
+              top,
+              current.dx + width / 2,
+              bottom,
+            ),
+            const Radius.circular(4),
+          ),
+          point,
+        );
+        continue;
+      }
       if (previous != null) {
         canvas.drawLine(previous, current, line);
       }
@@ -2541,6 +3481,7 @@ class _BusinessRevenuePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BusinessRevenuePainter oldDelegate) =>
       oldDelegate.values != values ||
+      oldDelegate.divisions != divisions ||
       oldDelegate.low != low ||
       oldDelegate.high != high ||
       oldDelegate.selected != selected ||

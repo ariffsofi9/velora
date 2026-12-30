@@ -101,16 +101,19 @@ class _EditItemPageState extends State<EditItemPage> {
   bool get _hasVerifiedContext =>
       widget.workspaceSession != null && _item.id.trim().isNotEmpty;
 
+  bool get _requiresPurchaseCost =>
+      widget.workspaceSession?.isOwner == true &&
+      widget.updater is HttpsWorkspaceInventory;
+
   @override
   void initState() {
     super.initState();
     final repository = widget.repository;
     final workspace = widget.workspaceSession;
-    if (workspace?.isOwner == true &&
+    if (_requiresPurchaseCost &&
         workspace?.isActive == true &&
         repository != null &&
-        identical(repository.session, workspace) &&
-        widget.updater is HttpsWorkspaceInventory) {
+        identical(repository.session, workspace)) {
       _initialCost = repository
           .readPurchaseCosts([widget.item.id])
           .then((rates) => rates[widget.item.id]);
@@ -203,7 +206,11 @@ class _EditItemPageState extends State<EditItemPage> {
 
     Map<String, Object>? cost;
     try {
-      cost = _purchaseCost.currentState?.draft();
+      final fields = _purchaseCost.currentState;
+      if (_requiresPurchaseCost && fields == null) {
+        throw const FormatException('Purchase information unavailable.');
+      }
+      cost = fields?.draft();
     } on FormatException {
       _showMessage(
         Localizations.localeOf(context).languageCode == 'ms'
@@ -478,15 +485,6 @@ class _EditItemPageState extends State<EditItemPage> {
             ),
           ],
         ),
-        if (_initialCost != null &&
-            widget.workspaceSession?.isActive == true &&
-            widget.workspaceSession?.isOwner == true)
-          IngredientPurchaseCostFields(
-            key: _purchaseCost,
-            stockUnit: _item.unit,
-            enabled: _editable,
-            initial: _initialCost,
-          ),
         InventoryFormSection(
           title: (Localizations.localeOf(context).languageCode == 'ms'
               ? 'Maklumat Stok'
@@ -528,6 +526,15 @@ class _EditItemPageState extends State<EditItemPage> {
                 ],
               ),
             ),
+            if (_initialCost != null &&
+                widget.workspaceSession?.isActive == true &&
+                widget.workspaceSession?.isOwner == true)
+              IngredientPurchaseCostFields(
+                key: _purchaseCost,
+                stockUnit: _item.unit,
+                enabled: _editable,
+                initial: _initialCost,
+              ),
           ],
         ),
         InventoryFormSection(

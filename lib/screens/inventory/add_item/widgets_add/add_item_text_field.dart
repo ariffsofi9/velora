@@ -7,7 +7,7 @@ import '../../../../models/cafe_workspace.dart';
 import '../../../../logic/inventory_quantity_codec.dart';
 import '../../../../services/business_insights_service.dart'
     show businessMoneyLabel, businessMoneySen;
-import 'add_item_header.dart' show InventoryFormSection;
+import 'add_item_dropdown.dart';
 
 class InventoryFormField extends StatelessWidget {
   const InventoryFormField({
@@ -77,6 +77,7 @@ class AddItemTextField extends StatelessWidget {
     this.onChanged,
     this.error,
     this.keyboardType,
+    this.helperText,
   });
 
   final String label;
@@ -86,6 +87,7 @@ class AddItemTextField extends StatelessWidget {
   final FocusNode? focusNode;
   final ValueChanged<String>? onChanged;
   final String? error;
+  final String? helperText;
   final TextInputType? keyboardType;
 
   @override
@@ -105,7 +107,7 @@ class AddItemTextField extends StatelessWidget {
         context,
         hint: hint,
         error: error,
-      ),
+      ).copyWith(helperText: helperText, helperMaxLines: 2),
     ),
   );
 }
@@ -716,8 +718,8 @@ class IngredientPurchaseCostFieldsState
   bool _dirty = false;
   bool _ready = false;
   bool _failed = false;
-  bool _clear = false;
-  bool _hadRate = false;
+  bool _customQuantity = false;
+  bool _customInitialized = false;
 
   String _text(String en, String ms) =>
       Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
@@ -740,12 +742,9 @@ class IngredientPurchaseCostFieldsState
         setState(() {
           _ready = true;
           if (rate != null) {
-            _hadRate = true;
-            if (_units.contains(rate.unit)) {
-              _amount.text = businessMoneyLabel(rate.amountSen).substring(3);
-              _quantity.text = rate.quantity;
-              _unit = rate.unit;
-            }
+            _amount.text = businessMoneyLabel(rate.amountSen).substring(3);
+            _quantity.text = rate.quantity;
+            _unit = rate.unit;
           }
         });
       },
@@ -756,105 +755,120 @@ class IngredientPurchaseCostFieldsState
   }
 
   @override
-  void didUpdateWidget(covariant IngredientPurchaseCostFields oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_units.contains(_unit)) {
-      _unit = widget.stockUnit;
-      _amount.clear();
-      _quantity.clear();
-      _dirty = false;
-      _clear = false;
-    }
-  }
-
-  @override
   void dispose() {
     _amount.dispose();
     _quantity.dispose();
     super.dispose();
   }
 
-  Map<String, Object>? draft() {
-    if (!_ready || !_dirty || _failed) return null;
-    if (_clear) return const {};
-    final amount = _amount.text.trim();
-    final quantity = _quantity.text.trim();
-    if (!_hadRate && amount.isEmpty && quantity.isEmpty) return null;
-    return IngredientPurchaseCost.parse({
-      'amountSen': businessMoneySen(amount),
-      'quantity': quantity,
-      'unit': _unit,
-    }).toJson();
+  Map<String, Object>? draft({String? initialStockQuantity}) {
+    if (!_ready || _failed) {
+      throw const FormatException('Purchase information unavailable.');
+    }
+    final useStock = widget.initial == null && !_customQuantity;
+    final unit = useStock ? widget.stockUnit : _unit;
+    if (!_units.contains(unit)) {
+      throw const FormatException('Incompatible purchase unit.');
+    }
+    final rate = IngredientPurchaseCost.parse({
+      'amountSen': businessMoneySen(_amount.text),
+      'quantity': (useStock ? initialStockQuantity ?? '' : _quantity.text)
+          .trim(),
+      'unit': unit,
+    });
+    return widget.initial != null && !_dirty ? null : rate.toJson();
   }
 
   @override
   Widget build(BuildContext context) {
     final enabled = widget.enabled && _ready && !_failed;
-    return InventoryFormSection(
-      title: _text('Purchase cost (optional)', 'Kos belian (pilihan)'),
+    final editing = widget.initial != null;
+    final units = {..._units, _unit};
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_failed)
           Text(
             _text(
-              'Purchase rate unavailable.',
-              'Kadar kos belian tidak tersedia.',
+              'Purchase information unavailable. Reopen Edit Item to retry.',
+              'Maklumat pembelian tidak tersedia. Buka semula Sunting Item.',
             ),
           )
         else if (!_ready)
           Text(
-            _text('Loading purchase rate...', 'Memuatkan kadar kos belian...'),
+            _text(
+              'Loading purchase information...',
+              'Memuatkan maklumat pembelian...',
+            ),
           )
         else ...[
-          if (_hadRate)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(_text('Clear purchase cost', 'Padam kos belian')),
-              value: _clear,
-              onChanged: enabled
-                  ? (value) => setState(() {
-                      _dirty = true;
-                      _clear = value == true;
+          AddItemTextField(
+            label: _text('Purchase Price (RM)', 'Harga Belian (RM)'),
+            controller: _amount,
+            hint: '0.00',
+            helperText: _text(
+              'Enter the total purchase cost.',
+              'Masukkan jumlah kos pembelian.',
+            ),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            enabled: enabled,
+            onChanged: (_) => _dirty = true,
+          ),
+          if (!editing)
+            TextButton(
+              onPressed: enabled
+                  ? () => setState(() {
+                      if (!_customInitialized) {
+                        _unit = widget.stockUnit;
+                        _customInitialized = true;
+                      }
+                      _customQuantity = !_customQuantity;
                     })
                   : null,
-            ),
-          if (!_clear) ...[
-            AddItemTextField(
-              label: _text('Purchase cost (RM)', 'Kos belian (RM)'),
-              controller: _amount,
-              hint: _text('Optional', 'Pilihan'),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+              child: Text(
+                _customQuantity
+                    ? _text(
+                        'Use initial stock quantity',
+                        'Guna kuantiti stok awal',
+                      )
+                    : _text(
+                        'Purchased a different quantity?',
+                        'Beli kuantiti berbeza?',
+                      ),
               ),
-              enabled: enabled,
-              onChanged: (_) => _dirty = true,
             ),
-            AddItemTextField(
-              label: _text('Purchase quantity', 'Kuantiti belian'),
-              controller: _quantity,
-              hint: _text('Example: 1', 'Contoh: 1'),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              enabled: enabled,
-              onChanged: (_) => _dirty = true,
-            ),
-            DropdownButtonFormField<String>(
-              key: ValueKey(_units.first),
-              initialValue: _unit,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: _text('Purchase unit', 'Unit belian'),
-              ),
-              items: [
-                for (final unit in _units)
-                  DropdownMenuItem(value: unit, child: Text(unit)),
+          if (editing || _customQuantity) ...[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: AddItemTextField(
+                    label: _text('Purchase quantity', 'Kuantiti belian'),
+                    controller: _quantity,
+                    hint: '1',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    enabled: enabled,
+                    onChanged: (_) => _dirty = true,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: AddItemDropdown(
+                    label: _text('Purchase unit', 'Unit belian'),
+                    value: _unit,
+                    items: units.toList(),
+                    onChanged: enabled
+                        ? (value) => setState(() {
+                            _unit = value;
+                            _dirty = true;
+                          })
+                        : null,
+                  ),
+                ),
               ],
-              onChanged: enabled
-                  ? (value) => setState(() {
-                      if (value != null) _unit = value;
-                      _dirty = true;
-                    })
-                  : null,
             ),
           ],
         ],

@@ -347,7 +347,9 @@ test('transactional Staff sale records menu and event', async () => {
   assert.equal(result.type, 'sale');
   assert.deepEqual(f.records.get('cafes/cafe-a/dataset_imports/historical-periods-v1').periods, []);
   assert.equal(result.revenueSen, 2550);
-  assert.equal(result.grossProfitSen, 1350);
+  assert.equal(result.unitCostSen, null);
+  assert.equal(result.grossProfitSen, null);
+  assert.equal(f.records.get(`cafes/cafe-a/sales_events/${result.eventId}`).grossProfitSen, 1350);
   assert.equal(f.writes(), 3);
   assert.equal(f.records.get('cafes/cafe-a/inventory/rice').quantity, 20);
 });
@@ -460,7 +462,7 @@ test('Owner reversal preserves original event and negates totals', async () => {
 
   assert.equal(reversal.quantity, -first.quantity);
   assert.equal(reversal.revenueSen, -first.revenueSen);
-  assert.equal(reversal.grossProfitSen, -first.grossProfitSen);
+  assert.equal(reversal.grossProfitSen, -original.grossProfitSen);
   assert.deepEqual(f.records.get(originalPath), original);
   assert.equal(f.writes(), 5);
 });

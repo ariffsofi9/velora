@@ -379,7 +379,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                                   prefixIcon: Icon(
                                     Icons.mail_outline,
                                     size: 20,
-                                    color: Color(0xFF734627),
+                                    color: Color(0xFF146B70),
                                   ),
                                   constraints: BoxConstraints(minHeight: 48),
                                   contentPadding: EdgeInsets.symmetric(

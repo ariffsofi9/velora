@@ -624,9 +624,11 @@ void main() {
     await settleRoster(tester);
     expect(find.text('Verified Owner'), findsOneWidget);
     expect(find.text('Bakery Faris'), findsOneWidget);
-    final invite = tester
-        .widget<FilledButton>(find.byKey(const ValueKey('invite-staff-button')))
-        .onPressed!;
+    final button = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('invite-staff-button')),
+    );
+    expect(button.style?.backgroundColor?.resolve({}), const Color(0xFF146B70));
+    final invite = button.onPressed!;
     workspace.invalidate();
     await tester.pumpWidget(page());
     invite();

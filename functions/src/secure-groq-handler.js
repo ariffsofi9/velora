@@ -1948,7 +1948,7 @@ async function requestGroqStructuredResult({
             'Ground observations in recorded facts and label proposals and possibilities. Avoid unsupported customer behavior, staffing levels or shifts, margins, shortages and guaranteed outcomes. ' +
             'Resolve recorded shortages before selling unready menus and never suggest expired stock. ' +
             'Return a JSON object using relevant fields: situation, outlook, strategy, reason (text), actions (suggestions), references (supplied menu references). ' +
-            'Optional fields may be omitted. Write natural, professional advice in the selected language. Summarize the situation, use relevant recorded figures, and explain each useful action without repeating the same point. Use plain punctuation and put each distinct action in its own actions entry. VELORA supplies canonical menu facts.'
+            'Optional fields may be omitted. Write natural, professional advice in the selected language. Use concise points with one meaningful idea per point. Use relevant recorded figures and avoid paragraphs, filler and repetition. Keep situation, outlook, strategy and reason as strings, prefixing each point with the bullet marker \u2022 and separating points with spaces. Use plain punctuation and put each distinct action in its own actions entry without numbering; the app adds numbers. VELORA supplies canonical menu facts.'
           : business
           ? 'Select one to three practical business recommendations. ' +
             'Use only supplied candidate references. ' +

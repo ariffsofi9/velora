@@ -277,7 +277,7 @@ class _SignUpPageState extends State<SignUpPage> {
               style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF302018),
+                color: Color(0xFF292929),
               ),
             ),
           ),
@@ -294,7 +294,7 @@ class _SignUpPageState extends State<SignUpPage> {
               floatingLabelStyle: const TextStyle(fontSize: 0, height: 0),
               hintText: hint,
               hintStyle: const TextStyle(fontSize: 14),
-              prefixIcon: Icon(icon, size: 20, color: const Color(0xFF734627)),
+              prefixIcon: Icon(icon, size: 20, color: const Color(0xFF146B70)),
               suffixIcon: suffix,
               constraints: const BoxConstraints(minHeight: 48),
               contentPadding: const EdgeInsets.symmetric(

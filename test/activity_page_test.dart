@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:velora/services/business_insights_service.dart';
+import 'platform_journal_store_test.dart' as journal;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -129,6 +134,121 @@ class _CursorSource implements WorkspaceActivityDataSource {
 Widget _app(Widget home) => MaterialApp(theme: AppTheme.light, home: home);
 
 void main() {
+  for (final (owner, replaceWorkspace) in [(true, false), (true, true), (false, false)]) {
+    testWidgets('Unified activity sale sheet owner=$owner replacement=$replaceWorkspace', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = owner ? const Size(393, 852) : const Size(1024, 900);
+      addTearDown(tester.view.reset);
+      final session = WorkspaceSession.fromVerified(CafeWorkspace(
+        cafeId: 'cafe-a', uid: owner ? 'owner-a' : 'staff-a', ownerUid: 'owner-a',
+        role: owner ? CafeRole.owner : CafeRole.staff,
+      ));
+      addTearDown(session.dispose);
+      final id = List.filled(64, 'a').join();
+      var reversed = false;
+      final calls = <String>[];
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        calls.add(path);
+        final body = jsonDecode(request.body) as Map;
+        final sale = <String, Object?>{
+          'eventId': id, 'menuId': 'rice', 'menuName': 'Recorded Rice',
+          'type': 'sale', 'quantity': 2, 'unitPriceSen': 750, 'revenueSen': 1500,
+          'unitCostSen': owner ? 100 : null, 'grossProfitSen': owner ? 1300 : null,
+          'businessDate': '2026-12-31', 'createdAt': '2031-01-01T00:00:00.000000000Z',
+          if (owner && !reversed) 'canReverse': true,
+          'linkedDeductions': [{'activityId': 'unused', 'itemId': 'rice', 'quantity': 80, 'unit': 'g'}],
+        };
+        Map<String, Object?> result;
+        if (path == '/sales/correct') {
+          expect(body['originalEventId'], id);
+          expect(body['reason'], 'Wrong sale');
+          reversed = true;
+          result = {'schemaVersion': 1};
+        } else if (path == '/sales/status') {
+          expect(body['operation'], 'correct');
+          result = {'schemaVersion': 1, 'status': 'committed', 'result': {
+            ...sale, 'schemaVersion': 1, 'eventId': List.filled(64, 'b').join(),
+            'type': 'reversal', 'originalEventId': id, 'quantity': -2,
+            'revenueSen': -1500, 'grossProfitSen': -1300, 'replayed': true,
+            'savedRecipeId': null, 'photoId': null,
+          }};
+        } else {
+          expect(path, '/sales/activity');
+          result = {'schemaVersion': 1, 'cafeId': session.cafeId,
+            'activities': [sale], 'nextCursor': null};
+        }
+        return http.Response(jsonEncode(result), 200, headers: {'content-type': 'application/json'});
+      });
+      addTearDown(client.close);
+      final sales = BusinessInsightsService(workspace: session, currentWorkspace: () => session,
+        transport: BusinessInsightsTransport(origin: Uri.https('fixture.invalid'), client: client,
+          freshToken: () async => 'fixture', requireCurrent: () {}));
+      final reader = UnifiedWorkspaceActivityReader(
+        WorkspaceActivityRepository(session: session, dataSource: _CursorSource()),
+        sales,
+      );
+      final activeWorkspace = ValueNotifier(session);
+      addTearDown(activeWorkspace.dispose);
+      final replacement = _session('other-cafe');
+      addTearDown(replacement.dispose);
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(owner ? 'en' : 'ms'), supportedLocales: const [Locale('en'), Locale('ms')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: owner ? AppTheme.light : AppTheme.dark,
+        home: ValueListenableBuilder<WorkspaceSession>(
+          valueListenable: activeWorkspace,
+          builder: (_, active, _) => ActivityPage(
+            workspaceSession: active,
+            activityReader: identical(active, session) ? reader : _Reader([
+              const WorkspaceActivityPage(activities: []),
+            ]),
+          salesCoordinator: BusinessSalesCoordinator(service: sales,
+            journal: BusinessSalesJournal(store: journal.store(journal.FakeTransactionalJournalEngine()),
+              projectId: 'fixture', workspace: session)))),
+      ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, owner ? 'Inventory' : 'Inventori'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recorded Rice'), findsNothing);
+      await tester.tap(find.widgetWithText(ChoiceChip, owner ? 'Sales' : 'Jualan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recorded Rice'));
+      await tester.pumpAndSettle();
+      expect(find.text('rice: 80 g'), findsOneWidget);
+      expect(find.text('Gross profit: RM 13.00'), owner ? findsOneWidget : findsNothing);
+      expect(find.byType(PopupMenuButton<bool>), owner ? findsOneWidget : findsNothing);
+      if (replaceWorkspace) {
+        activeWorkspace.value = replacement;
+        await tester.pumpAndSettle();
+        expect(find.text('Gross profit: RM 13.00'), findsNothing);
+        expect(find.text('Recorded Rice'), findsNothing);
+        expect(find.byType(PopupMenuButton<bool>), findsNothing);
+      } else if (owner) {
+        await tester.tap(find.byType(PopupMenuButton<bool>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Reverse Sale'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextFormField), 'Wrong sale');
+        await tester.tap(find.widgetWithText(FilledButton, 'Reverse sale'));
+        await tester.pumpAndSettle();
+        expect(calls, ['/sales/activity', '/sales/correct', '/sales/status', '/sales/activity']);
+        await tester.tap(find.text('Recorded Rice'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PopupMenuButton<bool>), findsNothing);
+        expect(find.text('Gross profit: RM 13.00'), findsOneWidget);
+        session.invalidate();
+        await tester.pumpAndSettle();
+        expect(find.text('Gross profit: RM 13.00'), findsNothing);
+        expect(find.text('Recorded Rice'), findsNothing);
+        expect(find.byType(PopupMenuButton<bool>), findsNothing);
+      } else {
+        expect(calls, ['/sales/activity']);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Global Activity and Item History use the Malay removal label', (
     tester,
   ) async {
@@ -812,6 +932,52 @@ void main() {
       );
     },
   );
+
+  testWidgets('Dashboard shows five latest logical activities with View all', (tester) async {
+    final session = _session('cafe-a');
+    addTearDown(session.dispose);
+    final client = MockClient((request) async {
+      final body = jsonDecode(request.body) as Map;
+      expect(request.url.path, '/sales/activity');
+      expect(body['limit'], 5);
+      return http.Response(jsonEncode({
+        'schemaVersion': 1, 'cafeId': session.cafeId, 'nextCursor': null,
+        'activities': [{
+          'eventId': List.filled(64, 'a').join(), 'menuId': 'rice',
+          'menuName': 'Latest sale', 'type': 'sale', 'quantity': 2, 'revenueSen': 1500,
+          'createdAt': '2030-01-01T00:00:00.000000000Z',
+          'linkedDeductions': [{'activityId': 'page-0'}],
+        }],
+      }), 200, headers: {'content-type': 'application/json'});
+    });
+    addTearDown(client.close);
+    final source = _CursorSource();
+    final sales = BusinessInsightsService(workspace: session, currentWorkspace: () => session,
+      transport: BusinessInsightsTransport(origin: Uri.https('fixture.invalid'), client: client,
+        freshToken: () async => 'fixture', requireCurrent: () {}));
+    var opened = false;
+    await tester.pumpWidget(_app(Scaffold(body: RecentActivityCard(
+      workspaceSession: session,
+      activityRepository: UnifiedWorkspaceActivityReader(
+        WorkspaceActivityRepository(session: session, dataSource: source), sales, limit: 5),
+      previewLimit: 5,
+      onViewAll: () => opened = true,
+    ))));
+    await tester.pumpAndSettle();
+    final names = ['Latest sale', 'Item 1', 'Item 2', 'Item 3', 'Item 4'];
+    for (var i = 0; i < names.length; i++) {
+      expect(find.text(names[i]), findsOneWidget);
+      if (i > 0) {
+        expect(tester.getTopLeft(find.text(names[i])).dy,
+          greaterThan(tester.getTopLeft(find.text(names[i - 1])).dy));
+      }
+    }
+    expect(find.text('Item 0'), findsNothing);
+    expect(find.text('Item 5'), findsNothing);
+    expect(source.positions, [null]);
+    await tester.tap(find.text('View all'));
+    expect(opened, isTrue);
+  });
 
   testWidgets('dashboard entry action remains explicit and functional', (
     tester,

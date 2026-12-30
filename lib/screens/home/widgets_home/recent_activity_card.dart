@@ -1,3 +1,4 @@
+import '../../../services/business_insights_service.dart' show businessMoneyLabel;
 import 'package:velora/logic/inventory_quantity_display.dart';
 import 'package:flutter/material.dart';
 
@@ -97,6 +98,7 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
   }
 
   String _quantity(WorkspaceActivity activity) {
+    if (activity.sale?['revenueSen'] case final int revenue) return businessMoneyLabel(revenue);
     if (activity.type != WorkspaceActivityType.inventoryStockAdjusted) {
       return '';
     }
@@ -380,9 +382,17 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
                 }
 
                 final docs = [...snapshot.data!.activities]
-                  ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+                  ..sort(compareWorkspaceActivities);
 
                 final visible = docs.take(widget.previewLimit).toList();
+
+                if (visible.length < widget.previewLimit &&
+                    snapshot.data!.nextCursor != null &&
+                    widget.activityRepository is UnifiedWorkspaceActivityReader) {
+                  return Text(Localizations.localeOf(context).languageCode == 'ms'
+                      ? 'Aktiviti terkini belum lengkap. Lihat semua aktiviti.'
+                      : 'Recent activity coverage is incomplete. View all activity.');
+                }
 
                 if (visible.isEmpty) {
                   return _emptyState(context);

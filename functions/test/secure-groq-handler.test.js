@@ -3306,6 +3306,10 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
   ]) {
     bt('Bounded Business AI sends trusted planning dates in ' + locale, async () => {
       const f = setup();
+      const points = locale === 'ms'
+        ? ['• Semak stok.', '• Pantau jualan.']
+        : ['• Review stock.', '• Track sales.'];
+      f.state.advicePatch = {outlook: points.join('\n')};
       f.state.providerTime = Date.parse(instant);
       const mode = {adviceLocale: locale, continuation: true};
       const issued = await f.call('issue', undefined, mode);
@@ -3330,6 +3334,7 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
       ba.equal(settled.status, 'completed');
       ba.equal(settled.result.schemaVersion, 2);
       ba.equal(settled.result.locale, locale);
+      ba.equal(settled.result.advice.outlook, points.join(' '));
       ba.equal(settled.result.businessDay, supplied.through);
       ba.equal(f.state.providerCalls, 1);
     });

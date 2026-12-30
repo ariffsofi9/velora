@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:velora/services/business_insights_service.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -144,6 +148,57 @@ WorkspaceActivityDocument _document(String id, Map<String, dynamic> data) =>
     WorkspaceActivityDocument(id: id, data: data, cursorToken: 'cursor-$id');
 
 void main() {
+  test('unified reader buffers both sources and groups tied deductions', () async {
+    final session = _session('cafe-a');
+    addTearDown(session.dispose);
+    final same = DateTime.utc(2030, 1, 1);
+    final inventory = WorkspaceActivityRepository(session: session, dataSource:
+      _PagedSource([
+        WorkspaceActivityDocument(id: 'linked', data: _created(createdAt: same), cursorToken: 'linked'),
+        WorkspaceActivityDocument(id: 'manual', data: _created(createdAt: same), cursorToken: 'manual'),
+        WorkspaceActivityDocument(id: 'old', data: _created(createdAt: DateTime.utc(2029)), cursorToken: 'old'),
+      ]));
+    final calls = <Object?>[];
+    var fail = true;
+    final firstId = List.filled(64, 'b').join();
+    final secondId = List.filled(64, 'a').join();
+    const time = '2030-01-01T00:00:00.000000000Z';
+    final client = MockClient((request) async {
+      expect(request.url.path, '/sales/activity');
+      final body = jsonDecode(request.body) as Map;
+      final cursor = body['cursor'];
+      calls.add(cursor);
+      if (cursor != null && fail) return http.Response('{}', 503);
+      return http.Response(jsonEncode({
+        'cafeId': session.cafeId, 'schemaVersion': 1,
+        'activities': [{
+          'eventId': cursor == null ? firstId : secondId,
+          'menuId': 'menu', 'menuName': 'Rice', 'type': 'sale', 'quantity': 2,
+          'createdAt': time, 'revenueSen': 500,
+          if (cursor != null) 'linkedDeductions': [{'activityId': 'linked'}],
+        }],
+        'nextCursor': cursor == null ? {'timestamp': time, 'id': firstId} : null,
+      }), 200, headers: {'content-type': 'application/json'});
+    });
+    addTearDown(client.close);
+    final sales = BusinessInsightsService(workspace: session,
+      currentWorkspace: () => session,
+      transport: BusinessInsightsTransport(origin: Uri.https('fixture.invalid'),
+        freshToken: () async => 'synthetic-token', client: client, requireCurrent: () {}));
+    final feed = UnifiedWorkspaceActivityReader(inventory, sales, limit: 1);
+    await expectLater(feed.getActivities(), throwsA(isA<WorkspaceActivityException>()));
+    fail = false;
+    WorkspaceActivityCursor? cursor;
+    final result = <String>[];
+    do {
+      final page = await feed.getActivities(cursor: cursor);
+      result.addAll(page.activities.map((activity) => activity.id));
+      cursor = page.nextCursor;
+    } while (cursor != null);
+    expect(result, [firstId, secondId, 'manual', 'old']);
+    expect(calls, [null, {'timestamp': time, 'id': firstId}, null, {'timestamp': time, 'id': firstId}]);
+  });
+
   test('strict model accepts only supported verified audit schemas', () {
     expect(
       WorkspaceActivity.fromMap('created', _created()).type,

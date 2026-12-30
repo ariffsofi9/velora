@@ -514,7 +514,7 @@ function planRecipeStock(item, row, cafeId, businessDate) {
     previousQuantity: available / scale(unit), unit};
 }
 
-async function recipeStockOut({auth, data, store, timestamp, now = Date.now, observe = false, qualify}) {
+async function recipeStockOut({auth, data, store, timestamp, now = Date.now, observe = false, qualify, transaction: sharedTransaction}) {
   const uid = auth?.uid;
   if (!validId(uid) || auth.token?.email_verified !== true) {
     throw new InventoryStockError('unauthenticated', 'Verified authentication is required.');
@@ -524,7 +524,7 @@ async function recipeStockOut({auth, data, store, timestamp, now = Date.now, obs
     generation: episode.expectedMembershipGeneration, itemIds: items.map(row => row.itemId)});
   if (qualify && !ownerUid) throw new InventoryStockError('permission-denied', 'Recipe qualification is restricted.');
   const qualification = ownerUid ? {cafeId: episode.expectedCafeId, ownerUid} : undefined;
-  return store.runTransaction(async transaction => {
+  const execute = async transaction => {
     const {cafeId, ownerUid: activeOwner, generation} = await resolveActiveMembership(transaction, uid, qualification);
     assertMutationEpisode(episode, cafeId, generation, InventoryStockError);
     if (menu?.subset && activeOwner !== uid) {
@@ -609,7 +609,8 @@ async function recipeStockOut({auth, data, store, timestamp, now = Date.now, obs
     });
     transaction.create(receiptPath, {...binding, createdAt, results});
     return result(results, true);
-  });
+  };
+  return sharedTransaction ? execute(sharedTransaction) : store.runTransaction(execute);
 }
 
 module.exports = {

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/core/theme/app_tokens.dart';
 import 'package:velora/screens/auth/account_selection_page.dart';
 import 'package:velora/screens/auth/login_page.dart';
 import 'package:velora/screens/auth/splash_page.dart';
@@ -214,6 +215,38 @@ void main() {
     );
     final splashTheme = Theme.of(tester.element(find.byType(BrandIntro)));
     expect(splashTheme.scaffoldBackgroundColor, const Color(0xFF101C1D));
+    Image brandingImage(Type widgetType) => tester.widget<Image>(
+      find.descendant(
+        of: find.byType(widgetType),
+        matching: find.byType(Image),
+      ),
+    );
+
+    final symbol = brandingImage(VeloraBrandSymbol);
+    expect(symbol.color, isNull);
+    expect(
+      tester
+          .widget<VeloraBrandSymbol>(find.byType(VeloraBrandSymbol))
+          .useSplashPalette,
+      isTrue,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(VeloraBrandSymbol),
+        matching: find.byType(ColorFiltered),
+      ),
+      findsOneWidget,
+    );
+    expect(symbol.colorBlendMode, BlendMode.srcIn);
+    expect(symbol.width, 112);
+    expect(symbol.height, 112);
+
+    final wordmark = brandingImage(VeloraWordmark);
+    expect(wordmark.color, AppDarkColors.text);
+    expect(wordmark.colorBlendMode, BlendMode.srcIn);
+    expect(wordmark.height, 30);
+    expect(wordmark.fit, BoxFit.contain);
+
     final assetNames = tester
         .widgetList<Image>(find.byType(Image))
         .map((image) => image.image)
@@ -235,6 +268,9 @@ void main() {
       Theme.of(tester.element(find.byType(VeloraBrandSymbol))).brightness,
       Brightness.light,
     );
+
+    expect(brandingImage(VeloraBrandSymbol).color, isNull);
+    expect(brandingImage(VeloraWordmark).color, isNull);
 
     // The surrounding MaterialApp still retains the dark theme.
     expect(

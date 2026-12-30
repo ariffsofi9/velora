@@ -217,7 +217,8 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
           }
         }
         function monthlyLedgerQuery(cafeId, collectionId, input) {
-          const fields = ['month', 'limit', 'afterTime', 'afterId'];
+          const chronologicalSales = collectionId === 'sales_events';
+          const fields = ['limit', 'afterTime', 'afterId', ...(chronologicalSales ? [] : ['month'])];
 
           // Keep native timestamp precision for pagination.
           const canonicalTime = value => {
@@ -236,16 +237,16 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
             throw failure;
           };
 
-          if (!['inventory_movements', 'recipe_stock_receipts'].includes(collectionId) ||
+          if (!['inventory_movements', 'recipe_stock_receipts', 'sales_events'].includes(collectionId) ||
               !ownKeys(input, fields) ||
               !fields.every(key => Object.hasOwn(input, key)) ||
-              typeof input.month !== 'string' ||
-              !/^[2-9]\d{3}-(0[1-9]|1[0-2])$/.test(input.month) ||
+              (!chronologicalSales && (typeof input.month !== 'string' ||
+                !/^[2-9]\d{3}-(0[1-9]|1[0-2])$/.test(input.month))) ||
               !Number.isInteger(input.limit) ||
-              input.limit < 1 || input.limit > 101) rejectQuery();
+              input.limit < 1 || input.limit > (chronologicalSales ? 21 : 101)) rejectQuery();
 
           const {month, limit, afterTime, afterId} = input;
-          const [year, number] = month.split('-').map(Number);
+          const [year, number] = (month ?? '2000-01').split('-').map(Number);
           if (year === 9999 && number === 12) rejectQuery();
 
           const start = new Date(
@@ -263,7 +264,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
 
           if (!(afterTime === null && afterId === null) &&
               (!cursorTime || !validId(afterId) ||
-                cursorTime < first || cursorTime >= last)) rejectQuery();
+                (!chronologicalSales && (cursorTime < first || cursorTime >= last)))) rejectQuery();
 
           return read(async () => {
             const segment = firestoreCafeSegment(cafeId);
@@ -279,7 +280,10 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
 
             const structuredQuery = {
               from: [{collectionId}],
-              where: {
+              where: chronologicalSales ? {
+                fieldFilter: {field: {fieldPath: 'type'}, op: 'IN',
+                  value: {arrayValue: {values: ['sale', 'reversal'].map(stringValue => ({stringValue}))}}},
+              } : {
                 compositeFilter: {
                   op: 'AND',
                   filters: [
@@ -289,8 +293,8 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
                 },
               },
               orderBy: [
-                {field: {fieldPath: 'createdAt'}, direction: 'ASCENDING'},
-                {field: {fieldPath: '__name__'}, direction: 'ASCENDING'},
+                {field: {fieldPath: 'createdAt'}, direction: chronologicalSales ? 'DESCENDING' : 'ASCENDING'},
+                {field: {fieldPath: '__name__'}, direction: chronologicalSales ? 'DESCENDING' : 'ASCENDING'},
               ],
               limit,
             };
@@ -349,14 +353,13 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
               const rawTime = row.document.fields?.createdAt?.timestampValue;
               const time = canonicalTime(rawTime);
 
-              if (!time || time < first || time >= last ||
-                  (previousTime !== null &&
-                    (time < previousTime ||
-                      (time === previousTime &&
-                        Buffer.compare(
-                          Buffer.from(id),
-                          Buffer.from(previousId)
-                        ) <= 0)))) invalid('invalid-response');
+              const order = previousTime === null ? 0 :
+                time === previousTime ? Buffer.compare(Buffer.from(id), Buffer.from(previousId)) :
+                  time > previousTime ? 1 : -1;
+              if (!time || (!chronologicalSales && (time < first || time >= last)) ||
+                  (previousTime !== null && (chronologicalSales ? order >= 0 : order <= 0))) {
+                invalid('invalid-response');
+              }
 
               const data = document(row.document, full);
 
@@ -367,7 +370,10 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
                 invalid('invalid-response');
               }
 
-              if (collectionId === 'recipe_stock_receipts' &&
+              if (chronologicalSales && (!['sale', 'reversal'].includes(data.type) || data.eventId !== id)) {
+                invalid('invalid-response');
+              }
+              if ((chronologicalSales || collectionId === 'recipe_stock_receipts') &&
                   !/^[a-f0-9]{64}$/.test(id)) invalid('invalid-response');
 
               result.push({id, data, cursorTime: time});
@@ -615,6 +621,7 @@ export function createFirestoreStore({projectId, realWorker, databaseId = '(defa
             query(cafeId, 'sales_events', 1, {
               start, end, cursor: null, afterDate: null, includeArchived: true,
             }),
+          salesActivity: (cafeId, input) => monthlyLedgerQuery(cafeId, 'sales_events', input),
           salesEvents: (cafeId, input) => {
             const fields = [
               'start', 'end', 'limit', 'afterDate', 'afterId',

@@ -430,3 +430,369 @@ The bounded promotion handler calls `stagePromotion` in the quota module. The tr
 The publishable snapshot includes the verified bounded promotion handler, quota and `stagePromotion` operation, trusted sales context reader and Firestore adapters. It also includes the previously qualified detailed Menu classification and Dataset Import retirement. Dashboard and Insights use the approved observed-operating-day Forecast sampling and retained history limit. The historical Suggestions widget remains a test-only fixture.
 
 Android startup and Flutter workspace session source use the protected Build 56 pre-lease versions. Deferred workspace-cache and authority-lease trials remain outside the published source. Canonical online startup, existing SQLite receipt recovery and the production Build 60 and Worker 94 contracts are preserved.
+
+### Build 61 release preparation
+
+The matching release will use the retained REAL Worker configuration and existing Android production and signing configuration from an isolated checkout of the verified source baseline. Deferred workspace-cache and lease work remains outside the release snapshot.
+
+### Matching Worker verification and Build 61 blocker
+
+The verified Worker package preserves the Worker 94 runtime configuration and includes the two approved Business AI input changes. The pinned Android source fails resource linking: the launch layer list supplies a direct color literal where android:drawable requires a resource reference. No functional source was edited during release preparation.
+
+### Corrected Android splash and verified Build 61
+
+The base and v21 launch layer lists now use inline rectangle shapes with the existing #101C1D solid fill. Theme references and color-valued attributes stay the same. Neither XML file is a Worker input, so the verified executable and runtime configuration remain compatible.
+
+### Build 61 startup diagnosis hold
+
+Build 60 and Build 61 evidence preserves the Flutter engine, launcher activity, core Firebase initialization and session restoration source. Build 61 changed splash presentation and uses the published pre-lease native activity and workspace-session implementations. The startup comparison does not establish which boundary failed on the reported device. Identify native launch, first Flutter frame, Firebase initialization or session routing before a repair.
+
+### Build 61 runtime diagnosis interrupted
+
+ADB reached Android user 0 and resolved the installed app path. The device went offline before a cold launch, so no native, Flutter, initialization or session-routing boundary was observed.
+
+### Build 62 visual lock and restoration hold
+
+The Build 60 and Build 61 Flutter splash state lifecycle, session restoration, navigation gate and logo and wordmark animation are identical on source comparison. The changed wrapper selects light or dark presentation, and native launch resources provide the associated background. Restoring the five verified startup files therefore also restores the previous visual treatment. The current pinned splash has no separate three-dot indicator in the inspected widget. Its approved asset or source reference remains to be established.
+
+### Build 62 dark teal diagnostic candidate
+
+The splash uses the Build 60 widget and builder structure with a dark presentation subtree. The existing responsive layout and official brand assets are reused. Three dots fade in with the existing animation and have no timer, completion callback or routing responsibility. Existing native launch colors and the light status bar icon treatment match the dark presentation. Startup initialization and session routing are unchanged.
+
+### Build 63 native launch isolation
+
+Build 63 uses the exact Build 60 base and v21 launch drawables plus the day and night launch theme definitions. The existing manifest LaunchTheme and Flutter NormalTheme references are unchanged. No other version-specific launch override was present. Flutter splash, authentication and routing are unchanged. The Flutter application and engine libraries match Build 62 across all three packaged ABIs.
+
+### Build 63 failure and Build 60 recovery gate
+
+Build 60 packaged the native workspace-cache channel and Build 63 does not. The authority-lease and mutation-guard additions in the retained Build 60-era workspace session source are excluded from the publication baseline. No production Dart caller of the cache channel or offline lease was identified. Both source variants retain Flutter engine registration and the SQLite journal plugin. The packaged manifests differ only by version code and engine bytes match across the three ABIs. The startup dependency remains unconfirmed.
+
+### Build 60 source provenance recovery
+
+The standard Flutter Android plugin registrant is a generated Java source ignored by Git. The working Build 60 packages its class in DEX. The isolated direct Gradle flow for Builds 61?63 lacked the generated Java source and the resulting APKs lack the class definition. In Build 60 the registrant invokes Firebase Auth, Core and Firestore, lifecycle, image picker and SharedPreferences registrations. This missing integration can affect Firebase initialization before the first Flutter frame. Device causation remains pending. SQLite and canonical workspace startup remain in scope to preserve, and no deferred cache or lease dependency was established.
+
+### Android isolated release plugin generation
+
+Build 64 regenerates the standard Android GeneratedPluginRegistrant using the existing Flutter SDK and pinned dependency configuration. Java compilation and packaged DEX inspection verified registration for Firestore, Firebase Auth, Firebase Core, Android lifecycle, Image Picker and SharedPreferences. The generated file stays ignored by Git. The isolated release workflow must generate and verify it before Gradle and verify the class in DEX after Gradle.
+
+The Flutter splash and startup routing remain unchanged, and the native launch resources remain the Build 63 isolation baseline. Canonical workspace verification and SQLite recovery remain intact. No manual plugin registration, native workspace cache or offline authority lease was added.
+
+### Phase 4C Dashboard design checkpoint
+
+Phase 4C changes Dashboard presentation and connects the Account avatar to the existing Home Account tab. Weekly presentation aggregates the existing daily sales rows into current and preceding seven-day periods. Monthly presentation uses the existing month-to-date total and prior snapshot when available. The Dashboard adds no reads for comparison and identifies unavailable prior coverage and partial current coverage. Financial calculations, Forecast models, recommendation selection, SQLite and startup/plugin registration are unchanged.
+
+
+### Phase 4C.2 Menu categories and combined Build 65
+
+Inventory Menu groups known classification IDs only in the presentation layer. Group labels feed the existing category sections and rail. Search accepts both previous classification labels and grouped labels. Other classifications already delivered to the view retain their labels. Service validation, Firestore classifications and menu relationships remain as before.
+
+
+### Phase 4C.3 Insights and Build 66
+
+The Insights view groups existing daily sales snapshots into Monday-start calendar weeks clipped to the selected month. The chart preserves zero, unavailable and unobserved values. Sales, reversal and Business AI callbacks keep their existing service and authorization contracts. Forecast presentation uses existing dated projections, menu photos when present in the snapshot and existing recorded demand history. Insights lacks the linked recipe and usable-stock inputs for stock-capacity or preparation estimates. The Dashboard keeps its existing stock-aware calculation and chart scaling.
+
+### Add Menu Save and Build 66 reconciliation
+
+In the isolated source, WorkspaceMenuCoordinator.mutate records the existing transport dispatch callback. A create failure before dispatch releases only its own journal claim after rechecking Owner authority. The editor retains the draft for a deliberate retry. A request that may have been dispatched still follows the original receipt recovery path. The local defect correction does not change the Worker contract, Firestore schemas, atomic writes, receipt identifiers or authorization. Build 66 predates the local correction. Firestore usage remains constrained based on the latest retained Owner report of approximately 49,000 of 50,000 daily reads. No fresh usage measurement was made. Live AI recommendation quality and cache reuse remain pending.
+
+### Build 67 Save Menu release checkpoint
+
+The reconciled WorkspaceMenuCoordinator repair releases the matching create claim when failure occurs before the existing HTTP dispatch boundary and Owner authority remains current. Once dispatch is possible, the same journal and receipt-only recovery apply. No backend or schema changes. The end-to-end offline Smart Menu fixture uses mocked HTTP and local journal state.
+
+### Flutter Splash branding colour correction
+
+SplashPage passes optional colours to the existing VeloraBrandSymbol and VeloraWordmark renderers. Source-in blending uses the existing PNG alpha masks. Shared callers still omit tint. Android native launch, global theme definitions and startup routing are unchanged.
+
+### 2026-12-30 - Splash dual-tone correction
+
+Splash opts into a ColorFilter.matrix on the existing dark symbol. Brown #BB9377 maps to #88D1D1; cream #E8D9C9 and alpha remain unchanged. Default symbol consumers retain their existing rendering.
+
+
+### Build 69A Dashboard and Insights
+
+Dashboard and Insights reuse weeklySalesRows and BusinessRevenueChart with compact and detailed heights. The renderer uses recorded daily revenue and preserves month clipping, calendar week boundaries, gaps, zeroes and negative totals. Current Dashboard snapshots and the Insights month selector retain their existing data wiring. Business AI presents existing records and advice with no backend or contract changes.
+
+
+### Build 69B Menu Details and Add Menu
+
+Menu Details renders ingredients in their existing order and conditionally displays verified cost rows without changing formulas. Add Menu eligibility reuses existing validators. The create coordinator and its pre-dispatch claim release and uncertain-dispatch receipt observation are unchanged.
+
+
+### Build 69C and consolidated Android candidate
+
+Sales records capture optional unitCostSen at the sale and retain it on reversal. The complete-period gross profit is unavailable when net quantities lack recorded cost. Imported historical rows explicitly carry null cost. Dashboard and Insights use the same grossProfitSen for the equivalent snapshot. Menu Details estimates still use existing purchase costs, quantities, compatible units and yield.
+
+
+### Build 70A Dashboard refinement
+
+Dashboard reuses BusinessRevenueChart in optional inline mode, with framed presentation kept as the default for Insights. Financial values use the same existing aggregates. The recommendation grid uses intrinsic content size and equal flex allocation in both columns. Recent Activity retains its original rendering and data wiring.
+
+### Consolidated Build 70
+
+The sticky Menu Details footer shows the existing estimated batch revenue for explicitly per-serving prices and a full-width preparation action. Quantity selection remains in the existing confirmation flow. The source has no supported menu description field. Costing requires verified purchase rates joined by ingredient identity and compatible units.
+
+
+### Build 70 Dashboard physical feedback refinement
+
+Recommended for You keeps the same evidence selection and routing. The display uses concise copy, existing card sizing, and local spacing. Recent Activity retains its existing widget and wiring.
+
+
+### Build 71 Dashboard sizing and Android candidate
+
+Recommended for You keeps the existing equal-height intrinsic grid, 12 dp padding, 8 dp gaps and current navigation. The earlier 205 dp phone measurement resulted from fallback-font wrapping in the widget fixture. No runtime sizing rule was added.
+
+### Build 71 Owner physical UI/UX acceptance
+
+The accepted Build 71 UI/UX baseline is locked. This checkpoint records Owner physical acceptance only. AI Generation Refinement is pending and existing runtime contracts remain in force.
+
+### Forecast final refinement
+
+businessDemandForecasts in lib/services/business_insights_service.dart supplies seven dated daily estimates and their total. Forecast presents the first day or that existing total. Observations count completed workspace operating days from each menu first recorded sale, including per-menu zeros on days with other workspace sales. The Insights snapshot lacks the linked recipe requirements and usable inventory used by Dashboard to calculate preparation and stock capacity. No service calls or algorithm changes.
+
+
+### Build 72 Forecast and Dashboard outlines
+
+DashboardContent.cardOutline uses #AEB7B7 in Light Mode and the existing neutral outline token in Dark Mode. The accepted Overview uses the inline chart with no nested border. The existing seven-day Forecast contract is preserved. Monthly Forecast is CANCELLED by Owner decision, superseding the prior deferral. Tomorrow and Weekly Forecast remain active. Monthly Sales remains active.
+
+
+## Post-Build 72 Forecast presentation
+
+The isolated release change in lib/screens/suggestions/business_insights_page.dart derives Forecast sorting, five-item pages and accordion state from the existing loaded forecasts. Sorting compares raw demand and retains the original order for ties. Period, sorting, page and month changes reset the selection. Period changes reuse the loaded data. Existing month navigation, recorded history, daily estimates, model selection, validation, MAPE and transport contracts remain intact. No request or listener was added.
+
+
+## Business AI point formatting
+
+The Business AI prompt requests bullet markers within existing string fields and one unnumbered action per existing actions entry. Markers survive whitespace normalization. The Flutter report renders points and numbers locally and accepts plain cached text. No response field, validation, data-loading or recovery change.
+
+### Business AI flat layout R2 - 20261230-204725-527
+
+- STATUS: Locally qualified; physical acceptance pending.
+- MODIFY: Flat Business AI report, centered Total Sales,
+  balanced 1dp dividers and aligned supporting sales data.
+- REMOVE: Outer report card and redundant internal padding.
+- REPLACE: Combined supporting sales text with separate
+  menu-name and quantity widgets preserving existing values.
+- TEST: Updated the existing presentation assertion to
+  verify separate values, row alignment and flat report.
+- PREVIOUS R1: 81 tests passed; one obsolete combined-text
+  expectation failed. Source and documentation rolled back.
+- R2 VERIFICATION: Scoped analysis and focused V47 Business
+  AI widget qualification passed. Protected hashes matched.
+- KEEP: Qualified bullet and number renderer, cached data,
+  Forecast, backend, Groq prompt, security and all unrelated
+  functionality.
+- ADD / CANCEL / MERGE: No additional feature changes.
+- SOURCE: lib\screens\suggestions\business_insights_page.dart
+- TEST FILE: test\ai_insights_scoped_test.dart
+- PRODUCTION: No production requests or Firestore operations.
+- APK / GITHUB: Unchanged.
+- RISKS: Physical layout and live AI output acceptance pending.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-BusinessAI-Flat-R2-20261230-204725-527
+
+### Build 73 - Consolidated offline APK - 20261230-205544-306
+
+- STATUS: Locally packaged and verified; physical acceptance pending.
+- MODIFY: Temporary Android build version only; restored after build.
+- ADD: Build 73 APK in Downloads.
+- KEEP: All qualified application source, backend, tests, assets,
+  existing APKs, security and architecture.
+- REMOVE / CANCEL / REPLACE / MERGE: None.
+- INCLUDED: Build 72 Dashboard baseline, qualified Forecast compact
+  refinement, Business AI point formatting and flat report R2.
+- VERIFICATION: Existing qualified test evidence reused. No repeated
+  regression suite. APK package, version, signature, archive and
+  three compiled Flutter architectures verified.
+- APK: C:\Users\23000\Downloads\Velora 1.0 - Build 73.apk
+- PACKAGE: com.example.velora
+- VERSION: 1.0.0
+- VERSION CODE: 73
+- SHA256: 1CAAF1C3BB8A2718C1B3A925C77B381E546B8899C862D9AC0C473BF4B83D5ABB
+- SIZE: 72367373 bytes
+- SIGNER: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+- SIGNING: Existing evaluation signer, not final production signing.
+- FIREBASE / BACKEND: No production operations or deployment.
+- GROQ: Locally qualified prompt remains pending Worker deployment
+  and live output qualification.
+- CHROME: Temporary preview deferred; network isolation not verified.
+- GITHUB: No commit or push; source reconciliation remains pending.
+- RISKS: Physical phone/tablet acceptance and live AI qualification
+  remain pending. Final release not approved.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-Build73-20261230-205544-306
+
+
+## Post-Build 73 Menu initial loading
+
+In lib/screens/inventory/inventory_page.dart, the former catalog scroll and search callbacks fetched subsequent pages after publishing the first page. The Menu loader now traverses the existing 10-record cursor chain sequentially and publishes only after the terminal cursor. Per-request authority checks and cross-page duplicate rejection remain. The retained tab state reuses the completed list, and the lazy grid remains. Backend contract, Ingredients loading and offline restrictions are unchanged.
+
+
+## Add Item and Edit Item purchase-cost gate
+
+inventory-create.js and inventory-update.js reject purchaseCost writes for non-Owners. A universal form requirement would conflict with existing Staff create and metadata-edit flows. Reviewing Menu costing also confirmed that the supported selling-price basis is per_serving, with missing basis treated as unavailable for revenue-based estimates.
+
+
+## Owner-only ingredient purchase information
+
+Add Item and Edit Item reuse the existing purchase-cost codec and secure request fields. Add preserves the entered quantity and unit before stock normalization. Edit validates saved purchase data and omits the cost field on unchanged metadata saves. The existing menu details and preparation readers request linked private costs for Owners. Costing, the per_serving price basis, backend and authorization contracts were held.
+
+
+## Linked Menu costing verification
+
+Linked Menu qualification used the existing readPurchaseCosts seam with a mutable fixture. Reopening obtained the updated rate and recomputed serving cost, batch cost and gross margin on the existing per_serving basis. No application code or backend contract changed.
+
+
+## Menu Details and preparation quantity
+
+inventory_page.dart owns the Menu Details serving selection and passes it to workspace_recipe_details.dart for review. The registered Menu review renders the selected quantity without a second stepper. Existing callers without a selection keep the legacy review control. Owner subset preparation retains its configured-yield rule. Existing stock and costing calculations are reused. The selector triggers no requests or mutations.
+
+
+## Final UI/UX checkpoint and costing guidance
+
+Menu costing keeps the existing Owner gate and shows informational guidance after loading when the estimate is unavailable. This checkpoint changes only the two localized strings. The proposed shortcut, additional navigation and missing-ingredient selector are cancelled. Costing and secure preparation contracts remain locked. Build 74 is on hold and physical acceptance is pending.
+
+
+## Final Insights Sales presentation
+
+The Insights Sales presentation opts into adaptive full-currency ticks on the existing shared chart. Dashboard and Forecast retain the existing chart defaults. Weekly aggregation, revenue comparison, ranking, permissions and transaction flows remain unchanged. The outlined card replaces the former cardless decision. Sell Menu and Activity History remain separate design directions. Build 74 is on hold.
+
+
+## Sell Menu contract gate
+
+Registered preparation and sales use separate transactions and recovery paths. Preparation receipts cover deductions and movement/activity records; recordSale creates an independent financial event using a submitted price. Existing reversals affect only the ledger. There is no durable linkage that identifies prepared servings already deducted for a later sale. Sale and deduction must share one atomic transaction and recoverable identity if an integrated path is approved.
+
+
+## Dual Sell Menu financial snapshot gate
+
+The dual design supersedes removal of standalone preparation. The existing sale event stores integer unitCostSen and checks grossProfitSen as quantity times unit profit in the sales handler, Insights reader and Flutter receipt validator. Existing Menu Costing rounds an aggregate batch cost once. The retained three-serving fixture rounds to 2 sen per batch and 1 sen per serving, which the ledger would multiply to 3 sen. Preserving both exact results requires explicit approval of the integrated financial snapshot contract. Ingredient purchase rates remain Owner-only, and sale and preparation currently have independent recovery records.
+
+
+## Option B and financial visibility gate
+
+Option B keeps batch estimates in Menu Costing and the current rounded per-serving ledger formula. Option A was not selected. The existing monthly endpoint authorizes active Staff and returns publicEvent records with unitCostSen and grossProfitSen, plus totals containing gross profit. Originating an integrated sale as Owner does not scope later reads to Owner. Private ingredient rates are Owner-only. Integrated sales require a safe projection policy for derived amounts and aggregate inference before implementation.
+
+
+## Dual Sell Menu and financial visibility
+
+The registered sale descriptor binds menu version and preparation plan to the existing sale operation identity. The existing recipe stock handler stages deductions in the sales transaction and records its existing stock receipt under the sale event identity. Existing sales status and SQLite recovery confirm the committed event. Owner status and history retain financial values. Verified Staff membership receives null protected receipt values and operational-only aggregates. Sales and Dashboard views also gate financial metrics by role and reuse existing authority invalidation. The typed ledger and Firestore collections remain unchanged.
+
+
+## Activity integration contract gate
+
+The inventory activity reader pages 20 records by createdAt. Sales history is an Insights business-month snapshot, with bounded reads and incomplete coverage withheld. A cross-month latest-five or chronological feed needs a bounded sales cursor and backend receipt projection. Integrated stock receipts use the sale event ID as their operation ID, but the activity reader does not expose that join. Existing ledger events do not persist the registered-sale mode separately.
+
+
+## Chronological sales activity read
+
+The read-only sales activity endpoint uses original createdAt timestamps and document identities in descending order, keeps nanosecond cursor precision, reads at most 21 sale or reversal rows, and batches receipt lookups for the returned sales. It scopes receipt identity by workspace, actor, generation and sale event ID. Staff financial values remain redacted. Business-month Insights continues separately.
+
+
+## Unified activity Flutter checkpoint
+
+The Flutter merge uses original timestamps and stable identities with independent continuation buffers. Receipt IDs are carried across pages, and stock entries are suppressed only after linked sale evidence is read. Queries are bounded. Unavailable sources fail the page so it can be retried. The sales index remains undeployed.
+
+
+## Activity Details and reversal access
+
+The chronological sales endpoint batch-reads existing reversal markers for Owners to project eligibility. Activity Details uses original recorded values and shares the existing financial-only confirmation and journal-backed coordinator. Unknown historic pricing basis and preparation metadata are not inferred.
+
+
+## Global Teal theme checkpoint
+
+The existing PNG carries the Dark symbol colours, so the Splash runtime Dark tint was removed. Geometry, dimensions and alpha remain as qualified. Existing theme, authentication, layout and animation structure is retained.
+
+
+## Activity History qualification and Teal reconciliation
+
+Open activity details now observe a scoped session invalidation signal and workspace replacement. The fix in workspace_session.dart and activity_page.dart leaves transaction and permission contracts intact. The chronological reader depends on recorded transaction timestamps. Monthly history remains available for coverage outside that contract.
+
+
+## Initial monthly read reuse
+
+The existing BusinessInsightsService owns a pending-future map keyed by month and authority revision for opted-in Dashboard and Insights initialization. Entries are removed on completion or error. Explicit reads bypass and detach the pending entry. No completed monthly data is cached by this change.
+
+
+## Build 74 availability and compatibility gate
+
+Worker 94 retains workspace menu and business-month Insights routes. Its verified executable lacks /sales/activity, registeredSale and Staff financial projections. The latest unified reader requires the sales route and fails the page when that dependency fails, affecting even existing inventory activity in Recent Activity and Activity History. Coordinated Worker and Activity index rollout or an approved compatibility repair is required.
+
+
+## Build 74 coordinated release checkpoint
+
+Worker 94 serves the existing Menu and monthly Insights contracts in the retained release evidence. The matching candidate adds the chronological /sales/activity contract, registeredSale, staffSalesSummary and the point-based Business AI prompt. Activity requires the sales_events COLLECTION composite index on type ASC and createdAt DESC. Remote index readiness is unverified.
+
+
+## Build 74 rollout and APK checkpoint
+
+Cloudflare rest-api Worker 95 serves 100% and matches the isolated Android release contracts for chronological Activity, registered sales, Staff financial projection, monthly Insights, Menu and the Business AI point prompt. Firebase velora-73222 has the READY sales_events COLLECTION composite index type ASC, createdAt DESC with the document ID tiebreaker. The existing inventory_movements index remains READY. Runtime and all 18 version bindings match Worker 94.
+
+## Build 74 - Owner Acceptance and FULL LOCK
+
+Decision date: 2026-12-31.
+
+- STATUS: Build 74 is Owner-accepted and FULL LOCK.
+- LOCK: All approved UI/UX, functionality, security,
+  branding, localization and AI implementation.
+- KEEP: Groq, Smart Menu, Recipe Suggestions, Business AI,
+  Forecast, Smart Cache, validation, quota and recovery.
+- DEFER: Final AI Generation Refinement is removed from
+  the active roadmap by explicit Owner decision.
+- CANCEL: Unnecessary APK rebuilds, repeated development,
+  unrelated cleanup and redesign.
+- KEEP: Dataset Import remains cancelled.
+  Download Dataset remains active and locked.
+- KEEP: Android smartphone and tablet scope.
+  iOS remains cancelled.
+- KEEP: Worker 95 production baseline.
+- ADD: Accepted APK publication through GitHub Releases.
+- MERGE: Remaining Android release administration into
+  FYP handover.
+- KEEP: Web deployment is for UAT only, subject to
+  compatibility, security and Owner approval.
+  Production Web remains outside original FYP scope.
+- KEEP: Primary-only changes remain preserved separately.
+  They are not represented as accepted Build 74 source.
+- VERIFICATION: Owner acceptance is distinct from
+  automated tests and live production qualification.
+  Unverified requirements are not marked as passed.
+- RISKS: Previous Firestore availability problems were
+  suspected to involve quota; root cause was not confirmed.
+- SOURCE: The isolated release snapshot is selected for
+  publication. Complete independent source-to-APK
+  provenance has not been established.
+- GITHUB: Publication status must be verified separately.
+- ROLLBACK: Preserve original workspaces, scoped backups,
+  accepted APK and existing Worker rollback evidence.
+
+### Accepted Android artifact
+
+Package: com.example.velora
+Version: 1.0.0
+Version code: 74
+File: Velora 1.0 - Build 74.apk
+Bytes: 79007225
+SHA256:
+618749E8479609A7D57C722461150326A75AE3A5E6A36845DB8D88C4932907A6
+
+Existing Android evaluation signing is retained.
+This is not a claim of Play Store readiness.
+
+### Backend baseline
+
+Worker: 95
+Version ID: 3cfd1031-2689-497e-a398-e1b5eb856754
+
+### Active Master Plan
+
+1. Android development and Owner acceptance:
+   COMPLETED / FULL LOCK.
+2. AI development:
+   OWNER ACCEPTED / FULL LOCK.
+3. GitHub synchronization and accepted APK release:
+   CURRENT.
+4. Web App deployment for UAT:
+   PENDING compatibility and security qualification.
+5. FYP handover:
+   PENDING.
+
+This checkpoint supersedes conflicting historical plans.
+No new application development or production operation
+is authorized by this documentation update.

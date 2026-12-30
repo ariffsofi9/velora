@@ -1,3 +1,4 @@
+import '../services/business_insights_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/inventory_item.dart';
@@ -77,6 +78,7 @@ class FirestoreWorkspaceActivityDataSource
     Query<Map<String, dynamic>> query = _db
         .collection(path)
         .orderBy('createdAt', descending: descending)
+        .orderBy(FieldPath.documentId, descending: descending)
         .limit(limit);
     if (startAfter != null) {
       if (startAfter is! DocumentSnapshot<Map<String, dynamic>>) {
@@ -242,4 +244,162 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
       );
     }
   }
+}
+
+// Keep unconsumed rows from both sources in the continuation, not in shared
+// mutable repository state. A failed page can be retried with the same cursor.
+class UnifiedWorkspaceActivityReader extends WorkspaceActivityRepository {
+  UnifiedWorkspaceActivityReader(this.inventory, this.sales, {this.limit = 20})
+      : super(session: sales.workspace, dataSource: inventory._dataSource);
+
+  final WorkspaceActivityRepository inventory;
+  final BusinessInsightsService sales;
+  final int limit;
+
+  @override
+  Future<WorkspaceActivityPage> getActivities({WorkspaceActivityCursor? cursor}) async {
+    final session = sales.workspace;
+    final revision = session.authorityRevision;
+    if (cursor != null && (!identical(cursor._session, session) ||
+        cursor._token is! _ActivityContinuation ||
+        cursor._token.revision != revision)) {
+      throw const WorkspaceActivityException(WorkspaceActivityFailure.permissionDenied);
+    }
+    final prior = cursor?._token as _ActivityContinuation?;
+    final stock = [...?prior?.stock];
+    final transactions = [...?prior?.sales];
+    final linked = {...?prior?.linked};
+    var nextStock = prior?.nextStock;
+    var nextSale = prior?.nextSale;
+    var stockDone = prior?.stockDone ?? false;
+    var salesDone = prior?.salesDone ?? false;
+    void check() {
+      sales.requireCurrent();
+      if (session.authorityRevision != revision) {
+        throw const WorkspaceActivityException(WorkspaceActivityFailure.permissionDenied);
+      }
+    }
+    Future<void> loadStock() async {
+      final page = await inventory.getActivities(cursor: nextStock);
+      check();
+      stock.addAll(page.activities);
+      nextStock = page.nextCursor;
+      stockDone = nextStock == null;
+    }
+    Future<void> loadSales() async {
+      final page = await sales.transport.post('/sales/activity', {
+        'expectedCafeId': session.cafeId,
+        'expectedMembershipGeneration': session.membershipGeneration,
+        'limit': limit,
+        'cursor': ?nextSale,
+      }, requireEpisode: check);
+      check();
+      if (page['cafeId'] != session.cafeId || page['schemaVersion'] != 1 ||
+          page['activities'] is! List || (page['activities'] as List).length > limit) {
+        throw const FormatException('Invalid sales activity page.');
+      }
+      for (final raw in page['activities'] as List) {
+        final row = businessObject(raw);
+        final timestamp = row['createdAt'] as String;
+        final date = DateTime.parse(timestamp);
+        final id = row['eventId'] as String;
+        final type = row['type'];
+        if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(id) ||
+            !RegExp(r'^[0-9T:.Z-]{30}$').hasMatch(timestamp) ||
+            !['sale', 'reversal'].contains(type) ||
+            (!session.isOwner && (row['unitCostSen'] != null || row['grossProfitSen'] != null))) {
+          throw const FormatException('Invalid sales activity.');
+        }
+        transactions.add(WorkspaceActivity(
+          id: id, cafeId: session.cafeId, itemId: row['menuId'] as String,
+          actorUid: row['actorUid'] as String? ?? '',
+          type: type == 'sale' ? WorkspaceActivityType.sale : WorkspaceActivityType.saleReversal,
+          createdAt: date, timestampKey: timestamp, itemName: row['menuName'] as String,
+          quantity: row['quantity'] as int, unit: null, direction: null,
+          previousQuantity: null, resultingQuantity: null, changedFields: const [],
+          updated: null, reason: row['reason'] as String?, sale: row,
+        ));
+        for (final value in (row['linkedDeductions'] as List? ?? const [])) {
+          linked[businessObject(value)['activityId'] as String] = timestamp;
+        }
+      }
+      final continuation = page['nextCursor'];
+      if (continuation != null && (page['activities'] as List).isEmpty) {
+        throw const FormatException('Empty continued page.');
+      }
+      nextSale = continuation == null ? null : businessObject(continuation);
+      salesDone = nextSale == null;
+    }
+
+    final rows = <WorkspaceActivity>[];
+    try {
+      check();
+      var reads = 0;
+      while (rows.length < limit && reads < 8) {
+        if (stock.isEmpty && !stockDone) { await loadStock(); reads++; }
+        if (transactions.isEmpty && !salesDone) { await loadSales(); reads++; }
+        if (stock.isEmpty && transactions.isEmpty) break;
+        if (stock.isNotEmpty) {
+          final time = stock.first.timestampKey ?? activityTimestampKey(stock.first.createdAt);
+          // Both records in an atomic commit use the same server timestamp.
+          // Read through sales at that timestamp before emitting any stock row.
+          if (!salesDone && (nextSale!['timestamp'] as String).compareTo(time) >= 0) {
+            await loadSales();
+            reads++;
+            continue;
+          }
+          if (linked.containsKey(stock.first.id)) {
+            linked.remove(stock.removeAt(0).id);
+            continue;
+          }
+        }
+        if (stock.isEmpty || (transactions.isNotEmpty &&
+            compareWorkspaceActivities(transactions.first, stock.first) <= 0)) {
+          rows.add(transactions.removeAt(0));
+        } else {
+          rows.add(stock.removeAt(0));
+        }
+      }
+      check();
+    } on WorkspaceActivityException {
+      rethrow;
+    } catch (_) {
+      throw const WorkspaceActivityException(WorkspaceActivityFailure.unavailable);
+    }
+    // Once the inventory stream is below a commit time, its IDs are settled.
+    final stockTime = stock.firstOrNull;
+    if (stockTime != null) {
+      final watermark = stockTime.timestampKey ?? activityTimestampKey(stockTime.createdAt);
+      linked.removeWhere((_, timestamp) => timestamp.compareTo(watermark) > 0);
+    } else if (stockDone) {
+      linked.clear();
+    }
+    return WorkspaceActivityPage(
+      activities: rows,
+      nextCursor: stockDone && salesDone && stock.isEmpty && transactions.isEmpty
+          ? null
+          : WorkspaceActivityCursor._(session, _ActivityContinuation(
+              revision, stock, transactions, nextStock, nextSale, stockDone, salesDone, linked,
+            )),
+    );
+  }
+}
+
+int compareWorkspaceActivities(WorkspaceActivity a, WorkspaceActivity b) {
+  final time = (b.timestampKey ?? activityTimestampKey(b.createdAt))
+      .compareTo(a.timestampKey ?? activityTimestampKey(a.createdAt));
+  if (time != 0) return time;
+  final source = (a.type.isInventory ? 1 : 0).compareTo(b.type.isInventory ? 1 : 0);
+  return source != 0 ? source : b.id.compareTo(a.id);
+}
+
+class _ActivityContinuation {
+  const _ActivityContinuation(this.revision, this.stock, this.sales, this.nextStock,
+    this.nextSale, this.stockDone, this.salesDone, this.linked);
+  final int revision;
+  final List<WorkspaceActivity> stock, sales;
+  final WorkspaceActivityCursor? nextStock;
+  final BusinessJson? nextSale;
+  final bool stockDone, salesDone;
+  final Map<String, String> linked;
 }

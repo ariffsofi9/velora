@@ -289,6 +289,93 @@ export async function readBusinessMonth(
   });
 }
 
+function staffSalesSummary(summary) {
+  const operational = ({quantity, revenueSen}) => ({quantity, revenueSen});
+  const menu = ({menuId, menuName, photoId, savedRecipeId, ...totals}) =>
+    ({menuId, menuName, photoId, savedRecipeId, ...operational(totals)});
+  return {
+    ...summary,
+    totals: operational(summary.totals),
+    daily: summary.daily.map(({date, status, ...totals}) =>
+      ({date, status, ...operational(totals)})),
+    menus: summary.menus.map(menu),
+    bestSelling: summary.bestSelling.map(menu),
+    slowMoving: summary.slowMoving.map(menu),
+  };
+}
+
+async function readSalesActivity(store, uid, data) {
+  const {episode, payload} = episodes.mutationEpisode(data, sales.SalesError);
+  const {limit, cursor = null} = payload;
+  if (Object.keys(payload).some(key => !['limit', 'cursor'].includes(key)) ||
+      !Number.isInteger(limit) || limit < 1 || limit > 20 ||
+      (cursor !== null && (!cursor || Object.keys(cursor).length !== 2 ||
+        typeof cursor.timestamp !== 'string' ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{9}Z$/.test(cursor.timestamp) ||
+        !Number.isFinite(Date.parse(cursor.timestamp)) ||
+        new Date(cursor.timestamp).toISOString().slice(0, 19) !== cursor.timestamp.slice(0, 19) ||
+        typeof cursor.id !== 'string' || !/^[a-f0-9]{64}$/.test(cursor.id)))) {
+    throw new sales.SalesError('invalid-argument', 'Invalid activity cursor or page size.');
+  }
+
+  return store.runTransaction(async tx => {
+    const {cafeId, role} = await sales.authorizeSalesTransaction(tx, uid, episode);
+    const rows = await tx.salesActivity(cafeId, {
+      limit: limit + 1, afterTime: cursor?.timestamp ?? null, afterId: cursor?.id ?? null,
+    });
+    const page = rows.slice(0, limit);
+    const digest = value => createHash('sha256').update(value).digest('hex');
+    const candidates = page.filter(({data}) => data.type === 'sale' &&
+      typeof data.actorUid === 'string' && Number.isSafeInteger(data.membershipGeneration));
+    const operations = candidates.map(({id, data}) =>
+      digest(`recipe-stock-out.v1\0${data.actorUid}\0${cafeId}\0${id}`));
+    const receipts = operations.length ? await tx.getMany(operations.map(key =>
+      `cafes/${cafeId}/recipe_stock_receipts/${key}`)) : [];
+    const saleIds = role === 'owner'
+      ? page.filter(({data}) => data.type === 'sale').map(({id}) => id) : [];
+    const reversals = saleIds.length ? await tx.getMany(saleIds.map(id =>
+      `cafes/${cafeId}/sales_events/reversed_${id}`)) : [];
+    const reversible = new Set(saleIds.filter((_, index) => reversals[index] === null));
+    const deductions = new Map();
+    for (const [index, {id, data}] of candidates.entries()) {
+      const receipt = receipts[index];
+      if (receipt?.schemaVersion !== 1 || receipt.cafeId !== cafeId ||
+          receipt.operationId !== id || receipt.actorUid !== data.actorUid ||
+          receipt.generation !== data.membershipGeneration ||
+          !/^[a-f0-9]{64}$/.test(receipt.payloadHash ?? '') ||
+          !Array.isArray(receipt.results) || receipt.results.length < 1 ||
+          receipt.results.length > 10) continue;
+      const ids = new Set();
+      if (!receipt.results.every(row => {
+        if (!row || typeof row.itemId !== 'string' || !row.itemId ||
+            row.itemId.includes('/') || ids.has(row.itemId) ||
+            !Number.isSafeInteger(row.quantity) || row.quantity <= 0 ||
+            !['g', 'kg', 'ml', 'L', 'pcs'].includes(row.unit)) return false;
+        ids.add(row.itemId);
+        return true;
+      })) continue;
+      deductions.set(id, receipt.results.map(({itemId, quantity, unit}) => {
+        const childKey = digest(`${operations[index]}\0${itemId}`);
+        const requestHash = digest(`${data.actorUid}\0${cafeId}\0${childKey}`);
+        return {itemId, quantity, unit, activityId: `inventory_stock_${requestHash}`};
+      }));
+    }
+    const last = page.at(-1);
+    return {
+      schemaVersion: 1, cafeId,
+      activities: page.map(({id, data, cursorTime}) => ({
+        ...sales.publicEvent(data, false, role === 'owner'),
+        createdAt: cursorTime,
+        ...(reversible.has(id) ? {canReverse: true} : {}),
+        ...(deductions.has(id) ? {linkedDeductions: deductions.get(id)} : {}),
+        ...(typeof data.actorUid === 'string' ? {actorUid: data.actorUid} : {}),
+        ...(data.type === 'reversal' && typeof data.reason === 'string' ? {reason: data.reason} : {}),
+      })),
+      nextCursor: rows.length > limit ? {timestamp: last.cursorTime, id: last.id} : null,
+    };
+  });
+}
+
 async function readMonthly(store, uid, data, guard) {
   const {episode, payload} = episodes.mutationEpisode(data, sales.SalesError);
   if (Object.keys(payload).length !== 1 || !Object.hasOwn(payload, 'month') ||
@@ -298,7 +385,7 @@ async function readMonthly(store, uid, data, guard) {
   const {month, start, end} = insights.monthRange(payload.month);
 
   return store.runTransaction(async tx => {
-    const {cafeId} = await sales.authorizeSalesTransaction(tx, uid, episode);
+    const {cafeId, role} = await sales.authorizeSalesTransaction(tx, uid, episode);
     const salesRows = await monthlyPages(
       (limit, cursor) => tx.salesEvents(cafeId, {start, end, limit,
         afterDate: cursor?.data.businessDate ?? null, afterId: cursor?.id ?? null}),
@@ -328,8 +415,10 @@ async function readMonthly(store, uid, data, guard) {
           receiptsComplete: inventory.receiptsComplete,
           unmatchedRecipeMovements: inventory.unmatchedRecipeMovements,
         },
-        sales: salesSummary,
-        salesHistory: salesSummary ? events.map(event => sales.publicEvent(event)) : null,
+        sales: role === 'owner' || !salesSummary ? salesSummary : staffSalesSummary(salesSummary),
+        salesHistory: salesSummary
+          ? events.map(event => ({...sales.publicEvent(event, false, role === 'owner'),
+            ...(event.createdAt instanceof Date ? {createdAt: event.createdAt.toISOString()} : {})})) : null,
         inventory: insights.monthlyInventory({cafeId, month,
           movements: inventory.movements, complete: inventory.complete}),
       };
@@ -533,12 +622,14 @@ export const salesRoutes = Object.freeze([
   '/sales/record',
   '/sales/correct',
   '/sales/status',
+  '/sales/activity',
 ]);
 
 export function createSalesHttp({
   projectId,
   storeProjectId,
   realWorker,
+  enableIntegratedSale = false,
   verifyIdentity,
   store,
   timestamp,
@@ -614,6 +705,7 @@ export function createSalesHttp({
       store: guardedStore,
       timestamp,
       now,
+      enableIntegratedSale,
       validatePhoto: id => photoIds.has(id),
     });
 
@@ -635,10 +727,11 @@ export function createSalesHttp({
           return service.mutateMenu(auth.uid, data.operation, data.original, true);
         }],
       ] : []),
+      ['/sales/activity', ({auth, data}) => readSalesActivity(guardedStore, auth.uid, data)],
       [insightsRoute, ({auth, data}) => readMonthly(guardedStore, auth.uid, data, guard)],
       ['/sales/record', ({auth, data}) => {
         guard();
-        return service.recordSale(auth.uid, data);
+        return service.recordSale(auth.uid, data, auth);
       }],
       ['/sales/correct', ({auth, data}) => {
         guard();

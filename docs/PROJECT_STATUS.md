@@ -715,3 +715,424 @@ The publication snapshot reconciles the accumulated approved changes from `71050
 - The isolated snapshot passed three targeted Flutter tests for English and Malay Business AI and the dark-teal splash-to-Welcome transition. Scoped Dart analysis reported no issues. Static dependency checks verified settlement, Forecast and test fixture symbols and found no references to the retired files or deferred lease modules. Reused the existing 4/4 quality-refinement and 13/13 Phase 4A results. No full regression or physical retest.
 - Preserved Worker 94 as live baseline and rollback target. Build 60 SHA-256 `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC` and the retained Worker executable hash matched. Zero production Firestore operations, live Groq requests, authenticated Worker requests, deployments or APK rebuilds. Live content quality, live cache reuse, Owner physical Phase 4A acceptance and final release remain pending.
 - Evidence and verified six-document backup: `C:/Users/23000/AppData/Local/Temp/VELORA-Approved-Publication-20261230-060720`. The explicit source manifest records the prior baseline, file provenance and local exclusions. If a published source correction is needed, use a reviewed follow-up or revert commit and a normal push. Preserve unrelated local edits and avoid changing the production Worker or APK.
+
+### Build 61 release preparation
+
+GitHub `origin/main` matched the approved source baseline `0716b47aff7f171cf8521b5279d9e88ebe9308a7` before this documentation checkpoint. The isolated checkout started clean. No Build 61 APK or matching Worker bundle was produced or verified in this checkpoint. Artifact provenance, APK metadata and signature, and physical acceptance remain pending. Worker 94 and Builds 57?60 were outside the write scope. The primary workspace and its deferred files were preserved.
+
+### Matching Worker verification and Build 61 blocker
+
+Source `0716b47aff7f171cf8521b5279d9e88ebe9308a7` produced one network-blocked Wrangler 4.171.0 dry-run REAL Worker bundle. All 57 package files and 53 source-map inputs were verified. The AI HTTP adapter and Groq handler were the only bundled input differences relative to Worker 94. Executable SHA-256 `60F238014B6D6971F999DD17BCA26B28DE123C12DE6975732111D74D23B43AB0`, source-map SHA-256 `3F996E9E7DE79F1D3E5D0787A7F15C2985066F3701C495BF888E7263647450E4`, package manifest SHA-256 `633CAA4525610282F8E8E0151085782973C929CB2BB02900DC4EC36221804D5A`, and retained runtime configuration SHA-256 `19F6D77E1985F514953DF716A98CDF0796B35853D0AF85BF0AA774B9F84D055E`. Evidence is under `C:/Users/23000/AppData/Local/Temp/VELORA-Build61-Release-20261230-115155`.
+
+The fresh clone omitted ignored Gradle wrapper files. Copying the existing wrapper into the isolated checkout allowed one offline Gradle release execution with the retained production Dart definitions. Flutter release compilation passed, but `:app:processReleaseResources` failed. AAPT rejected `#101C1D` as an `android:drawable` reference at `android/app/src/main/res/drawable-v21/launch_background.xml:4`. The base drawable contains the same literal. No APK existed for export, signature or hash verification. The temporary version override was restored byte-for-byte.
+
+Worker 94, Builds 57?60 and deferred primary working files matched retained hashes. No production calls or deployments occurred. Release preparation remains partial. Approve a resource-only correction and pin the corrected source before a matching release can be prepared. The build failure does not change earlier widget or XML parse results, which did not cover Android resource linking.
+
+### Corrected Android splash and verified Build 61
+
+Both launch backgrounds replaced incompatible android:drawable color literals with inline solid rectangles in #101C1D. Launch theme references, branding and transition logic were preserved. Verified backups are in `splash-before`.
+
+Offline Gradle passed Android resource linking and :app:assembleRelease in 1m 13s using the retained production definitions and existing signing and release configuration. The temporary Build 61 override was restored. Exported `C:/Users/23000/Downloads/Velora 1.0 - Build 61.apk` (77,320,360 bytes). Verified package com.example.velora, version 1.0.0, build 61, non-debuggable release, APK Signature Scheme v2 and signer continuity. APK SHA-256 `629193084008C62C4E944B1F32E82E0565A439F1E4070DA908E7ED41014D68F7`, signer SHA-256 `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. Export matched Gradle output. Builds 57?60 retained their hashes.
+
+Reused the verified Worker from `0716b47aff7f171cf8521b5279d9e88ebe9308a7`. Executable SHA-256 `60F238014B6D6971F999DD17BCA26B28DE123C12DE6975732111D74D23B43AB0`, source map `3F996E9E7DE79F1D3E5D0787A7F15C2985066F3701C495BF888E7263647450E4`, runtime configuration `19F6D77E1985F514953DF716A98CDF0796B35853D0AF85BF0AA774B9F84D055E`. All 57 package inputs verified. The two changed Android files do not affect Worker inputs. No Worker rebuild, production operations, deployment, installation or repeated regression tests.
+
+Evidence is under `C:/Users/23000/AppData/Local/Temp/VELORA-Build61-Release-20261230-115155`. Worker 94 remains the live baseline and rollback target. Build 61 physical acceptance, live Business AI quality, live cache reuse and final release remain pending.
+
+### Build 61 startup diagnosis hold
+
+The Owner reported a blank startup on Build 61. SHA-256 matched Build 60 `C287BBC0263C5791EA0D970A887C8E46F9258D5582967BFD4A2DABE1418332EC` and Build 61 `629193084008C62C4E944B1F32E82E0565A439F1E4070DA908E7ED41014D68F7`. Release source is `0d981ed784f867b53d1050a679803f7446296d83`. The retained Build 60 workflow and verified Build 61 build use the same production Dart definitions and release configuration.
+
+Inspected the retained startup source and published release source. The main entry point, Firebase configuration, AuthService, WorkspaceGate, WorkspaceResolver, brand intro, manifest source and Gradle build script matched. Both APKs expose the same launcher entry. The sampled engine binary and all four splash brand images matched. Build 61 has the dark theme splash and corrected launch resources. Its native resource linking already passed. MainActivity and WorkspaceSession differ from the retained primary release-era source because the Build 61 publication selected the pre-lease variants. The invitation startup callbacks and SQLite plugin registration remain in the published MainActivity. These are source differences and do not establish the cause of the blank screen.
+
+No authorized Android device was available for failing-launch evidence. The missing evidence is a bounded trace from the affected Build 61 launch, with device model and Android version, launch timestamp, whether the blank screen is before or after the logo, first Flutter frame or exception, and Firebase/session-routing outcome. Preserve app data and recovery journals. No ADB, source repair, startup test rerun, APK rebuild, backend or production operation. Build 62 is blocked until the failing boundary is identified. App Bar work remains on hold.
+
+Documentation updates are local in the isolated release source workspace with verified pre-edit copies and scoped startup source reference copies in `C:/Users/23000/AppData/Local/Temp/VELORA-Build61-Startup-20261230-121625`. No commit or push. Restore only the six changed documentation files if rollback is required.
+
+### Build 61 runtime diagnosis interrupted
+
+The authorized device ae4cdc440507 initially reported device state, model 21061119AG and product selene_global. Android user 0 was active. Package manager resolved a base APK for com.example.velora, but dumpsys package and the subsequent package query returned device offline before versionCode or versionName could be verified. Per the stop condition, no launch, logcat capture, reconnect attempt, source repair, tests or Build 62 rebuild followed. App data, authentication state and the recovery journal were left in place. No Git push or backend/production operation. Resume only with a stable connection and installed Build 61 verification.
+
+### Build 62 visual lock and restoration hold
+
+The working Build 60 and blank Build 61 are Owner-reported. ADB remains discontinued and the runtime cause is unconfirmed. Exact pre-Phase 4A startup files and the splash test matched the protected manifest. Six focused tests, scoped analysis, Android resource linking and one isolated Build 62 Gradle build passed for the earlier authorized light-splash restoration. The new visual lock arrived before export. The resulting intermediate APK is withheld because it uses the old appearance. It was not exported or physically tested.
+
+The comparison found no changed Flutter splash initialization, restoration, timing or navigation logic to restore separately. The visual scope cannot be changed under the latest instruction. Restored the six isolated files byte-for-byte to their pre-trial Build 61 contents and restored the Gradle version override. Existing logo and wordmark assets and their animation remain. The inspected splash source contains no three-dot indicator, and the exact approved three-dot source or reference was not supplied in this checkpoint. No speculative implementation or second build.
+
+Builds 57?61 and deferred primary files matched retained hashes. Worker artifacts were preserved. No ADB, production operations, deployments, Git commit or push. Evidence, test logs and verified backups are in `C:/Users/23000/AppData/Local/Temp/VELORA-Build62-Restoration-20261230-122657`. Continue after identifying a reproducible startup boundary that can be repaired without changing the approved visual treatment, and confirm the three-dot implementation from its approved source or reference.
+
+### Build 62 dark teal diagnostic candidate
+
+Build 62 dark teal diagnostic candidate is exported at `C:/Users/23000/Downloads/Velora 1.0 - Build 62.apk` (77,320,360 bytes, SHA-256 `B4CF12F48BC72769927167DE0CDAFC0E03CB41DB0AC9F0C82CBD904676EAE1E8`). Offline Gradle linked Android resources and assembled the release in 1m 39s. Verified com.example.velora, version 1.0.0, build 62, non-debuggable release, APK Signature Scheme v2, ZIP integrity and signer SHA-256 `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. Export matched the build output and the temporary version override was restored.
+
+The only release source difference from Build 61 is `lib/screens/auth/splash_page.dart`. The splash uses the retained Build 60 widget structure with the existing dark teal theme and official brand assets. It adds a subtle staggered three-dot reveal during the existing wordmark animation and light status bar icons. The corrected Build 61 Android dark teal launch resources were reused. Startup lifecycle and session restoration methods, routing callbacks and animation durations remained unchanged. No extra timer or navigation gate was added.
+
+Six focused Flutter tests passed. Scoped Dart analysis found no issues. Protected source comparison confirmed the native launch resources and test source match Build 61. Builds 57?61, Worker artifacts and deferred working files were preserved. No ADB, production operations, Worker deployment, installation, commit or push.
+
+Evidence and verified backup are in `C:/Users/23000/AppData/Local/Temp/VELORA-Build62-Teal-20261230-123137`. The blank-screen cause remains unconfirmed. This is a controlled UI-only diagnostic candidate. Owner physical startup and splash acceptance remain pending. Roll back the isolated source using the verified pre-edit splash file if needed. Build 60 remains the reported working Android baseline.
+
+### Build 63 native launch isolation
+
+Owner physical results: Build 60 opened normally, Build 61 showed a blank screen, and Build 62 showed a blank dark teal screen without the Flutter logo, wordmark or dots. Flutter splash reconstruction did not resolve startup on the affected device. These observations justify isolating native launch resources and do not confirm the root cause.
+
+Restored exact hash-matched Build 60 bytes from the pre-Phase 4A backup for both launch_background.xml variants and values/styles.xml and values-night/styles.xml. The Build 62 Flutter splash and launcher manifest stayed byte-for-byte unchanged. The retained Build 62 Flutter tests were reused. Build 63 passed native resource linking, packaged launcher theme resolution and one offline release assembly in 45 seconds. The packaged Flutter application and engine libraries match Build 62 across all three ABIs.
+
+Exported `C:/Users/23000/Downloads/Velora 1.0 - Build 63.apk` (77,320,196 bytes). Verified com.example.velora, version 1.0.0, build 63, non-debuggable release, archive integrity, APK Signature Scheme v2 and signer continuity. APK SHA-256 `397DEAD543C31F804C9B59241FE0CBDC8C38364FC80156D3E5011028CCDA6AA0`, signer SHA-256 `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. Export matches the Gradle output. The temporary version override was restored. Builds 57?62 and deferred working files matched retained hashes.
+
+Evidence and four pre-change native files are in `C:/Users/23000/AppData/Local/Temp/VELORA-Build63-Native-20261230-124349`. For local rollback, restore those four verified native files only. No ADB, Flutter source change, backend change, production operation, Worker deployment, GitHub push or APK installation. Build 63 requires Owner physical startup acceptance. Worker 94 remains the live baseline and App Bar work stays on hold.
+
+### Build 63 failure and Build 60 recovery gate
+
+Owner reports Build 60 opens and Builds 61, 62 and 63 show blank startup. Both Flutter presentation reconstruction and restoring exact Build 60 native launch resources failed on the affected device. Keep Dashboard, App Bar and cosmetics suspended.
+
+The verified Build 60 APK, retained production Dart definitions and release-era startup source hashes were used for comparison. The retained source matches the earlier protected record for the inspected startup paths, but no complete Build 60 build-time source snapshot was found. The Build 60 and Build 63 packaged manifests differ only in version code. All three engine binaries match. The retained entry point and Firebase/Auth/WorkspaceGate source and Gradle settings match the Build 63 counterparts. Existing SQLite journal registration remains present in both native sources.
+
+The Build 60 APK DEX contains the native velora/workspace_cache channel, which Build 63 intentionally excludes. The retained MainActivity source adds channel registration and cache helpers. The retained workspace_session.dart includes the offline authority lease and mutation guards. No Dart startup caller of the cache channel or lease was found in the inspected source. The extra captureMutationSession checks serve inventory mutation paths. The differences establish a publication boundary, with no proven missing startup dependency. Reinstating the two files wholesale would restore deferred workspace-security work. No evidence supports doing so as a startup fix.
+
+Build 64 held. Keep Build 60 as the Owner-confirmed usable artifact. Recover a complete hash-pinned Build 60 source snapshot, including its build inputs, before a controlled recovery build in isolation. If verified reproduction requires the deferred cache or lease code, obtain Owner approval for that exact boundary and verify it independently before carrying forward approved Business AI and dark teal splash. Preserve existing app data and recovery journals. Do not infer a safe downgrade procedure.
+
+Verified Builds 57?63 and deferred working files remained byte-for-byte intact. No ADB, source repair, tests, build, production requests, backend changes, Git commit or push. Source comparison and verified pre-edit documentation backups are in `C:/Users/23000/AppData/Local/Temp/VELORA-Build63-Recovery-20261230-125503`. For documentation rollback, use only the six verified copies. Worker 94 remains preserved. Physical acceptance and exact runtime cause remain open.
+
+### Build 60 provenance recovery and plugin packaging finding
+
+The Build 60 APK matches the retained primary Gradle output byte-for-byte. All three packaged Flutter application libraries match their retained stripped Gradle outputs. The corresponding Flutter build ID, file cache, kernel input stamp and app.dill were retained. Git history and reflog contain no Build 60 source commit and no stash was listed. Build 60 was produced from a mixed working tree.
+
+Recovered 367 project paths that match the recorded Flutter file-cache digests, including 123 Dart files, 243 assets and pubspec.yaml. All 16 remaining recorded Dart files match exact byte sequences in the retained kernel, though their file-cache digests differ. Those 16 are also identical to Build 63 ignoring checkout line endings. Another 46 assets were recovered from the APK and match current asset bytes. They are recorded separately from file-cache matches. The exact Build 60 package-config bytes, the complete native and generated build-time source tree, and a repository-wide build-time manifest were not recovered. The generated Java source retained now lacks a contemporaneous Build 60 source hash. The retained compiled registrant and packaged DEX establish its behavior and presence.
+
+Build 60 defines io.flutter.plugins.GeneratedPluginRegistrant in classes.dex. Builds 61, 62 and 63 do not define it. The corresponding generated Java file exists in the primary workspace, is ignored by android/.gitignore, and is absent in the isolated release tree. Build 63 records compileReleaseJavaWithJavac NO-SOURCE. This confirms a missing packaging input, with a direct path to missing plugin initialization before Flutter first frame. No device evidence yet confirms that this is the sole cause of the blank screen.
+
+The proposed scoped recovery is to regenerate the standard Android plugin registrant in the isolated release checkout using the retained approved toolchain and production configuration before the offline Gradle task. Verify its initialization bindings and DEX class definition before physical qualification. This requires separate approval. Keep the dark teal splash and existing Business AI. Do not restore deferred MainActivity workspace cache, offline authority lease or extra inventory guards.
+
+Evidence and verified documentation backups are in `C:/Users/23000/AppData/Local/Temp/VELORA-Build60-Provenance-20261230-125955`. The recovered trees are partial evidence, and no application source was restored or repaired. No APK build, ADB, production operations, deployment, Git commit or push. Builds 57?63, Worker artifacts, working-tree changes and existing app data remain preserved.
+
+### Build 64 verified plugin packaging recovery
+
+- Build 60 contains `io.flutter.plugins.GeneratedPluginRegistrant` in its packaged DEX. Builds 61?63 lacked the class because the ignored Java file was absent; Build 63's Java task recorded NO-SOURCE. Build 64 used supported Flutter `pub get --offline --enforce-lockfile` to regenerate the standard registrant in the isolated workspace. The lockfile and protected startup files matched their pre-generation hashes.
+- The six generated registrations matched the retained Build 60 evidence: Cloud Firestore, Firebase Auth, Firebase Core, Android lifecycle, Image Picker and SharedPreferences. `:app:compileReleaseJavaWithJavac` compiled the generated class. The packaged `classes.dex` defines `GeneratedPluginRegistrant` and `registerWith` and contains the six native registration markers. Android resource linking passed. Future isolated builds must check both Java compilation and the packaged class.
+- One offline Gradle release build completed in 1m 13s using the retained production definitions and signing configuration. Temporary version override restored. Exported `C:/Users/23000/Downloads/Velora 1.0 - Build 64.apk` (78,298,381 bytes). Verified package `com.example.velora`, version `1.0.0`, build `64`, non-debuggable release, ZIP integrity, signature scheme v2, and signer SHA-256 `D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D`. Exported APK matched the Gradle output at SHA-256 `5B5443F8681614BBD6D16BF3C50EBD812435C5588CF1B9BAC8E9CA13DE821FEF`.
+- Flutter splash, Firebase initialization, auth, routing, SQLite recovery and Business AI stayed unchanged. No deferred workspace cache or lease, extra guards, dependency changes or manual registration. Builds 57?63, deferred working files and Worker artifacts matched retained hashes. No ADB, install, production operations, Groq, deployment, Git commit or push. Reused previous verification without repeating regression suites.
+- Evidence is in `C:/Users/23000/AppData/Local/Temp/VELORA-Build64-Registrant-20261230-130432`. Build 64 corrects the confirmed packaging omission. The reported blank startup remains subject to Owner physical verification. The updated Master Plan is Startup Recovery ? Final UI/UX Refinement ? Simplified Profit Costing ? Final Business AI Acceptance ? UAT ? Final Release.
+
+### Phase 4C Dashboard design checkpoint
+
+- The Owner reported Build 64 startup acceptance 7/7. Retained APK SHA-256 verified as `5B5443F8681614BBD6D16BF3C50EBD812435C5588CF1B9BAC8E9CA13DE821FEF`. Startup files and generated Android plugin registrant matched retained hashes.
+- Phase 4C changed `lib/screens/dashboard/dashboard_page.dart`, `lib/widgets/dashboard/dashboard_content.dart` and the Account callback in `lib/screens/home/home_page.dart`. It adds the compact solid teal branded bar, separate greeting and workspace heading, single-line Business Overview, compact Weekly/Monthly selection, dynamic currency chart with exact-date tap detail, flat inventory and Tomorrow's Demand, and equal-height paired recommendation tiles. The existing flat dashboard activity variant, destinations, notification badge and bottom navigation remain in use.
+- The Dashboard reuses existing snapshots only. It shows the current rolling seven-day total or current month-to-date total. The previous week is shown only when rows establish its total, and the previous month is shown only when the existing prior snapshot is available. Missing prior data remains unavailable. Days with no recorded row are not presented as observed zero sales. No Forecast algorithm, financial formula or costing change.
+- Focused offline Dashboard suites passed 66/66. Both English-phone and Malay-tablet fixtures subsequently passed added checks for Weekly/Monthly totals, one-line heading, compact App Bar and a dynamic RM0/RM5k/RM10k axis. Scoped Dart analysis reported no issues. No Dashboard physical acceptance or new APK.
+- Latest usage was Owner-reported at approximately 49,000 of 50,000 daily Firestore reads. The Menu and Insights unavailable cause remains unconfirmed. Zero production operations, Groq requests, deployment, ADB, APK rebuild, commit or push. Simplified Profit Costing remains deferred.
+- Backups and test logs are in `C:/Users/23000/AppData/Local/Temp/VELORA-Phase4C-Dashboard-backup`. Roll back only the three application files, the Dashboard test and six documents from their copies. The primary checkout and deferred work were left untouched.
+
+
+### Phase 4C.2 Menu categories and combined Build 65
+
+Dashboard qualification retained at 66/66. Modified lib/screens/inventory/inventory_page.dart and test/inventory_secure_edit_test.dart in the isolated release source. Targeted Menu widget tests passed 3/3, covering grouping, 35 records across paginated responses, an additional existing classification, legacy search, category navigation and existing phone/tablet layouts. Existing validation still defines which classifications reach the view. Build 65 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 65.apk. Package com.example.velora, version 1.0.0, build 65, non-debuggable. APK SHA-256 81439CB1532E5A5350BA443C5D0D3F399F6877C8A858B6BFC0DEFBBAEDCB7440. The v2 signature and Build 64 signer continuity were verified (signer SHA-256 D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D). The generated Android plugin registrant, registerWith and all six native registrations were verified in DEX. Owner physical acceptance is pending. Dart analysis reported no source issues and exited after a sandbox-denied telemetry write. One offline Gradle assembly succeeded in 2m 23s using the retained hashed production definitions. The temporary version override was restored. Builds 57–64 retained their pre-build hashes. Evidence and verified scoped backups are in C:\Users\23000\AppData\Local\Temp/VELORA-Phase4C2-Menu-backup. Roll back only the scoped source, test and documentation copies. Build 64 remains the accepted startup reference. Firebase, Groq, Worker, ADB and GitHub were outside this batch.
+
+
+### Phase 4C.3 Insights and Build 66
+
+Phase 4C.3 modified lib/screens/suggestions/business_insights_page.dart, lib/screens/dashboard/dashboard_page.dart, test/ai_insights_scoped_test.dart and test/dashboard_page_test.dart in the isolated release source. Nine focused Insights checks passed, including eight mocked Business AI and coverage fixtures and the calendar grouping case. A separate weekly chart, month selection and dated Forecast widget check passed. Both targeted Dashboard fixtures passed for the affected presentation. Reused the remaining 66-test Dashboard and 3-test Menu checkpoint evidence where inputs were unchanged. Final scoped Dart analysis and local diff checks passed. One offline Gradle release assembly completed in 2m 9s using the retained production Dart definitions and signing configuration. The temporary version override was restored. Build 66 was locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 66.apk. Package com.example.velora, version 1.0.0, build 66, non-debuggable release. APK SHA-256 DF0A2BA93F5D4DA1F0C7F4DB099B0A6BC6E53F0DA97B8D9F2D6625DE61BA60F9. Verified the v2 signature, continuity with Build 64 (signer D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D), ZIP CRC, Java compiler output and all six native plugin registrations in the packaged registrant. Builds 57 through 65 matched their retained hashes. Owner physical acceptance is pending. Backups and logs: C:\Users\23000\AppData\Local\Temp/VELORA-Phase4C3-backup. Roll back only the touched source, test and documentation files from their verified copies. Build 65 is the preceding local release and Build 64 is the accepted startup reference.
+
+### Add Menu Save and Build 66 reconciliation
+
+Build 66 is locally qualified, signed and exported. Owner physical acceptance is pending. Export: C:/Users/23000/Downloads/Velora 1.0 - Build 66.apk. The reported Save Menu failure is the current functional priority. An offline widget fixture confirmed that a token refresh failure before request dispatch left the create journal claimed. The coordinator then attempted receipt observation for a request that had never been sent and the editor treated the draft as unresolved. The actual Build 66 incident remains unverified. In the isolated source, WorkspaceMenuCoordinator.mutate records the existing transport dispatch callback. A create failure before dispatch releases only its own journal claim after rechecking Owner authority. The editor retains the draft for a deliberate retry. A request that may have been dispatched still follows the original receipt recovery path. The repaired Owner fixture passed pre-dispatch failure, definitive HTTP 429, invalid quantity, duplicate Save, confirmed create and edit, and inventory non-mutation checks. Existing Owner and Staff Menu fixtures passed before the repair. Two focused AI transport fixtures verified original-ticket recovery. Scoped Dart analysis passed. The correction modifies lib/services/business_insights_service.dart and test/inventory_secure_edit_test.dart in the isolated source only. The Menu Details ZUS-inspired refinement and main-ingredient hero simplification are deferred. Firestore usage remains constrained based on the latest retained Owner report of approximately 49,000 of 50,000 daily reads. No fresh usage measurement was made. Live AI recommendation quality and cache reuse remain pending. No production operation, Groq dispatch, deployment, APK rebuild, commit or push. Verified backups and logs are in C:\Users\23000\AppData\Local\Temp\VELORA-AddMenu-Diagnosis. Roll back the two scoped source/test files and the six documents from their matching copies if needed.
+
+### Build 67 Save Menu release checkpoint
+
+Build 67 is locally qualified, signed and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 67.apk. Package com.example.velora, version 1.0.0, build 67, non-debuggable release. SHA-256 3868C701554768C977D4AEED6DE69251E7FD075C586A918479EEEC3F833FDA59. Owner physical acceptance is pending. The reconciled functional paths are lib/services/business_insights_service.dart and test/inventory_secure_edit_test.dart. The targeted Owner fixture passed 1/1, including Smart Menu autofill with 1 L of the matched ingredient, a single create despite repeated taps, no success before receipt confirmation, confirmed visible delivery, and unchanged stock. Existing pre-dispatch, 429, invalid quantity, edit and Owner/Staff evidence was retained. Scoped Dart analysis and diff checks passed. Offline Gradle reused the production definitions and signing configuration, and the temporary properties override was restored. Standard Android registrant, packaged DEX registration, all six plugins, ZIP CRC, v2 signature and signing certificate continuity were verified. Signer SHA-256 D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D. Builds 57 through 66 matched retained hashes. The original Build 66 device incident remains unverified. Backups and evidence: C:\Users\23000\AppData\Local\Temp/VELORA-Build67-qualification. Roll back only the scoped source, test and documents using their matching backups. Build 66 remains the preceding qualified artifact.
+
+### Flutter Splash branding colour correction
+
+Flutter Splash now uses AppDarkColors.primary (#88D1D1) for the logo and AppDarkColors.text (#EAF4F4) for the wordmark. Exact changes: lib/screens/auth/splash_page.dart, lib/widgets/auth/brand_intro.dart and test/welcome_page_test.dart in both source workspaces. Three focused tests passed in each workspace for tint and asset geometry, Welcome branding, session routing and reduced motion. Scoped Dart analysis passed in both. Build 67 and retained Builds 57 through 66 matched their hashes. No APK rebuild, production access, deployment, commit or push. Visual acceptance is pending. Backups and logs: C:\Users\23000\AppData\Local\Temp/VELORA-Splash-Colour-Qualification. Roll back only the three scoped source/test files and six documents from the matching verified copies.
+
+### 2026-12-30 - Splash dual-tone correction
+
+Dual-tone Splash correction passed colour endpoint checks, scoped analysis, Welcome/Splash regression and protected-file verification in both source workspaces. New APK and physical acceptance remain pending.
+
+
+### Build 69A Dashboard and Insights
+
+Build 69A used the inspected Build 67 isolated source with the later dual-tone Splash changes. Owner-reported Build 68 rejection has no verified root cause. Modified lib/screens/dashboard/dashboard_page.dart, lib/widgets/dashboard/dashboard_content.dart, lib/screens/suggestions/business_insights_page.dart, test/dashboard_page_test.dart and test/ai_insights_scoped_test.dart in the isolated source. Twenty focused tests and one additional exact chart interaction test passed. Scoped Dart analysis and diff checks passed. Verified 387 protected source hashes and 23 retained APK hashes. Source manifest SHA-256 376E9A2DB614A5A0C924DCBFBAB02CB391CE622818EF6FA2540C0A62C62DBC2C. Business AI response lacks authoritative average and peak sales metrics for the report period. No APK or production operations. Scoped backups, manifests and logs: C:\Users\23000\AppData\Local\Temp/VELORA-Build69A. Restore only scoped files from the corresponding copies.
+
+
+### Build 69B Menu Details and Add Menu
+
+Build 69B modifies lib/screens/inventory/inventory_page.dart and test/inventory_secure_edit_test.dart in the qualified Build 69A isolated release source. The earlier button could look actionable for invalid drafts because only operation state and unresolved matches gated enablement. Add Menu now reports the blocking reason and enables Save once valid. The Owner-reported device incident was not reproduced. Mocked token refresh failure, HTTP 429, one create after repeat taps, HTTP 503 after dispatch with receipt-confirmed success, and unchanged inventory were qualified. Five focused fixtures passed, with additional assertions in the Owner fixture for picker placement, available batch revenue and omitted unavailable cost rows. Scoped analysis passed. Preserved 515 protected source hashes, including Build 69A and the backend, and 23 APK hashes. Manifest SHA-256 0DA6289DCCC55D9D76DF3BF887B1795453E0C4B05C66835F1C347C1B3EE208D0. Evidence and scoped backups: C:\Users\23000\AppData\Local\Temp/VELORA-Build69B.
+
+
+### Build 69C and consolidated Android candidate
+
+Build 69 is locally qualified, signed and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 69.apk. Package com.example.velora, version 1.0.0, build 69, non-debuggable. SHA-256 4D5EE2471D16E522A28087706F31EA3A37A7B49999D616B3CBADAD79BDEE0928, 78396685 bytes. Owner physical acceptance is pending. Build 69C modifies lib/screens/team/team_management_page.dart and test/team_management_test.dart in primary and release source. Five costing fixtures and five Flutter fixtures passed. Scoped analysis passed and prior 21 Build 69A checks and 5 Build 69B fixtures were retained. Main entry point and AOT inputs were verified from the qualified isolated tree on 0716b47aff7f171cf8521b5279d9e88ebe9308a7 plus scoped local changes. Verified compiled Flutter payload, assets, native registrant and six plugin bindings, ZIP CRC, v2 signature and signer continuity. Signer SHA-256 D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D. The existing evaluation signer is the Android Debug certificate. Verified 513 protected source files and 23 prior APKs. Build 68 physical rejection remains unexplained. No production, deployment, Git commit or push. Backups and evidence: C:\Users\23000\AppData\Local\Temp/VELORA-Build69C. Roll back only scoped source and documentation from matching copies.
+
+
+### Build 70A Dashboard refinement
+
+Build 70A continued from the exact Build 69 isolated source. Build 69 APK SHA-256 4D5EE2471D16E522A28087706F31EA3A37A7B49999D616B3CBADAD79BDEE0928. No new Owner physical acceptance evidence was supplied. Modified lib/screens/dashboard/dashboard_page.dart, lib/widgets/dashboard/dashboard_content.dart, lib/screens/suggestions/business_insights_page.dart solely for shared inline chart support, and test/dashboard_page_test.dart. Eleven focused checks passed initially, and four final checks passed including three rerun fixtures and one additional scoped financial fixture. Scoped Dart analysis and diff checks passed. Verified 513 protected source hashes and 24 retained APKs. Protected manifest SHA-256 73D0A4FD5D58CD5FECB7C33457CC93C0959DD2F0C545EA87E09E0B5BB88F6654. Backups and evidence: C:\Users\23000\AppData\Local\Temp/VELORA-Build70A. Restore only scoped files and matching documents to roll back.
+
+### Consolidated Build 70
+
+Build 70 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 70.apk. Package com.example.velora, version 1.0.0, build 70, non-debuggable. SHA-256 8280D4998D74760A3620B641D5413985DBEC852960DC62F456CCC2E75C56EFA5, 78396685 bytes. Owner smartphone and tablet acceptance is pending. The qualified Build 70A isolated source supplied all release inputs. Modified lib/screens/inventory/inventory_page.dart, lib/screens/suggestions/business_insights_page.dart, test/inventory_secure_edit_test.dart and test/ai_insights_scoped_test.dart. Focused offline qualification covered five Menu and ten Insights fixtures. Scoped Dart analysis and diff checks passed. Quantity relocation and AI generation refinements are deferred. The preparation implementation and its test were restored byte-for-byte after the scope narrowed. No menu description was added. Existing costing formulas remain locked. Manifest SHA-256 807067B5DEF70BDE11614E2790D671953B66EAA36807DC4D770FE7BB1C2D456D. Verified AOT inputs and three compiled architectures, ZIP CRC, all six native plugin registrations, version and signer continuity. Signer SHA-256 D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D, Android Debug evaluation certificate. All 24 previous APKs were preserved. Source changes remain in the isolated release source. Backups and logs: C:\Users\23000\AppData\Local\Temp/VELORA-Build70-final. Restore only those scoped files and matching documentation backups if needed.
+
+
+### Build 70 Dashboard physical feedback refinement
+
+Build 70 physical feedback identified tall Dashboard recommendation cards and excess visual spacing. The isolated release changes modify lib/screens/dashboard/dashboard_page.dart, lib/widgets/dashboard/dashboard_content.dart and test/dashboard_page_test.dart. Two final localized Dashboard fixtures passed and eight Recent Activity checks passed in the preceding run. Scoped analysis and diff checks passed. At 1.2x text scale, the fixture card heights changed from 241 to 205 dp on the English phone and 153 to 117 dp on the Malay tablet. The resulting section gap is 12 dp. Verified 514 protected source files and 25 APKs. Protected manifest SHA-256 177D1BF821DD816E5B4F93F99FEA22F08DB161CD6DC4D1E089E253BCDBB63BFE. Backups and logs: C:\Users\23000\AppData\Local\Temp/VELORA-Build70-feedback. Restore only scoped source, tests and matching documents. No APK rebuild or device acceptance of the refinement.
+
+
+### Build 71 Dashboard sizing and Android candidate
+
+Build 71 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 71.apk. Package com.example.velora, version 1.0.0, build 71, non-debuggable. SHA-256 412D63FF300B1D485039F008D5FEBB5DC37FF4F588C46B713E19064FEF9B9D13, 78396685 bytes. Owner physical acceptance is pending. Updated test/dashboard_page_test.dart to load existing Plus Jakarta Sans assets and verify compact cards, equal dimensions and the 12 dp View Forecast gap. Earlier fallback-font fixtures measured 205 dp on phone and 117 dp on tablet. With the bundled font, the same runtime source measured 117 and 95 dp before and after the test correction. Two focused fixtures and scoped Dart analysis passed. Reused earlier Dashboard and Recent Activity tests. Verified 514 protected source hashes and 25 retained APKs. Manifest SHA-256 177D1BF821DD816E5B4F93F99FEA22F08DB161CD6DC4D1E089E253BCDBB63BFE. Verified compile inputs, all three AOT architectures, ZIP CRC, six native plugin registrations, version and signer continuity. Signer D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D, Android Debug evaluation certificate. Restored temporary Gradle properties. Evidence: C:\Users\23000\AppData\Local\Temp/VELORA-Build70-feedback. Roll back documentation from build71-docs-before. The release subfolder contains the verified pre-feedback rollback copies of scoped Dashboard files.
+
+### Build 71 Owner physical UI/UX acceptance
+
+Owner physical acceptance: Build 71 passed all nine submitted UI/UX checks, including smartphone and tablet responsiveness. Accepted artifact: C:/Users/23000/Downloads/Velora 1.0 - Build 71.apk. Locally reverified SHA-256: 412D63FF300B1D485039F008D5FEBB5DC37FF4F588C46B713E19064FEF9B9D13. This acceptance applies to the submitted UI/UX checks. Final Android release, live AI qualification and Web UAT remain separate gates. AI Generation Refinement is next and pending. Menu descriptions and bottom quantity relocation remain deferred.
+
+### Forecast final refinement
+
+From accepted Build 71, modified lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart in the isolated release workspace only. Eight focused checks passed and both localized phone and tablet fixtures passed again with bundled Plus Jakarta Sans and 1.2x text scaling. Scoped analysis and diff checks passed. Verified 515 protected source hashes and 26 retained APKs. Manifest SHA-256 A1AE79492BF361396527D148284AB3320FA66C7FA6CDDDE03EDC3CDCB41D206C. Build 71 SHA-256 412D63FF300B1D485039F008D5FEBB5DC37FF4F588C46B713E19064FEF9B9D13. No device verification of the refinement or APK rebuild. Verified backup and logs: C:\Users\23000\AppData\Local\Temp/VELORA-Forecast-Final. Restore only the two touched source/test files and matching docs to roll back.
+
+
+### Build 72 Forecast and Dashboard outlines
+
+Build 72 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 72.apk. Package com.example.velora, version 1.0.0, build 72, non-debuggable. SHA-256 F9513748476BF2BF76B2EB9CD15EC5E82FF16A6F99811897F43453EB1707712E, 78462221 bytes. Owner physical acceptance is pending. Qualified source inspection found the accepted inline chart, centered metrics, hyphen, compact recommendation dimensions and 12 dp gap. The screenshot discrepancy was not reproduced in the inspected source and its cause remains unverified. Modified lib/widgets/dashboard/dashboard_content.dart and test/dashboard_page_test.dart in the isolated release source only. Three focused Dashboard fixtures passed with bundled Plus Jakarta Sans. Scoped analysis and diff checks passed. Retained Forecast verification; Forecast files are unchanged. Verified 513 protected source files and 26 prior APKs. Protected manifest SHA-256 4A6FCE60C23FF5FD1DBA1F6110E29E11930D1B03A2B06399F2F7E8B9EE1622E3. Verified APK CRC, AOT inputs and three compiled architectures, native registrant and six plugin bindings, v2 signature and compatible evaluation signer D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D. Restored temporary Gradle properties. Backups and evidence: C:\Users\23000\AppData\Local\Temp/VELORA-Build72. Restore only scoped source, test and matching documents for rollback. Monthly Forecast is CANCELLED by Owner decision, superseding the prior deferral. Tomorrow and Weekly Forecast remain active. Monthly Sales remains active.
+
+
+## Post-Build 72 Forecast presentation
+
+The isolated post-Build 72 Forecast changes are locally qualified. Two focused widget cases passed after correcting the test scroll to the collapsed Performance control. Five companion checks passed for incomplete sales coverage, December-to-January rollover, zero-actual MAPE, constant-demand perfect predictions and chronological holdout. Scoped analysis found no issues. The fixtures used intercepted HTTP, a synthetic token and fake journal/quota data, with no production initialization. The 515 protected paths and 27 retained APK hashes matched. The scoped backup and verification logs are in %TEMP%/VELORA-Forecast-Compact. Restore the two scoped source/test files and six documents from their corresponding backup folders to roll back. Physical acceptance remains pending. No APK build, deployment, commit or push occurred.
+
+
+## Business AI point formatting
+
+The isolated post-Forecast source is locally qualified for Business AI point formatting. Two mocked handler checks passed for English/Malay settlement with bullet markers, and two mocked widget checks passed for English phone and Malay tablet rendering, long legacy text and receipt/cache compatibility. Scoped Dart analysis was clean. Protected hashes and scoped diff checks matched. No production operations, APK rebuild, deployment, commit or push. Live output quality and physical acceptance remain pending. Scoped rollback backup: %TEMP%/VELORA-BusinessAI-Points. Restore the two source files, two test files and each workspace?s six documents from the matching backup folder.
+
+### Business AI flat layout R2 - 20261230-204725-527
+
+- STATUS: Locally qualified; physical acceptance pending.
+- MODIFY: Flat Business AI report, centered Total Sales,
+  balanced 1dp dividers and aligned supporting sales data.
+- REMOVE: Outer report card and redundant internal padding.
+- REPLACE: Combined supporting sales text with separate
+  menu-name and quantity widgets preserving existing values.
+- TEST: Updated the existing presentation assertion to
+  verify separate values, row alignment and flat report.
+- PREVIOUS R1: 81 tests passed; one obsolete combined-text
+  expectation failed. Source and documentation rolled back.
+- R2 VERIFICATION: Scoped analysis and focused V47 Business
+  AI widget qualification passed. Protected hashes matched.
+- KEEP: Qualified bullet and number renderer, cached data,
+  Forecast, backend, Groq prompt, security and all unrelated
+  functionality.
+- ADD / CANCEL / MERGE: No additional feature changes.
+- SOURCE: lib\screens\suggestions\business_insights_page.dart
+- TEST FILE: test\ai_insights_scoped_test.dart
+- PRODUCTION: No production requests or Firestore operations.
+- APK / GITHUB: Unchanged.
+- RISKS: Physical layout and live AI output acceptance pending.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-BusinessAI-Flat-R2-20261230-204725-527
+
+### Build 73 - Consolidated offline APK - 20261230-205544-306
+
+- STATUS: Locally packaged and verified; physical acceptance pending.
+- MODIFY: Temporary Android build version only; restored after build.
+- ADD: Build 73 APK in Downloads.
+- KEEP: All qualified application source, backend, tests, assets,
+  existing APKs, security and architecture.
+- REMOVE / CANCEL / REPLACE / MERGE: None.
+- INCLUDED: Build 72 Dashboard baseline, qualified Forecast compact
+  refinement, Business AI point formatting and flat report R2.
+- VERIFICATION: Existing qualified test evidence reused. No repeated
+  regression suite. APK package, version, signature, archive and
+  three compiled Flutter architectures verified.
+- APK: C:\Users\23000\Downloads\Velora 1.0 - Build 73.apk
+- PACKAGE: com.example.velora
+- VERSION: 1.0.0
+- VERSION CODE: 73
+- SHA256: 1CAAF1C3BB8A2718C1B3A925C77B381E546B8899C862D9AC0C473BF4B83D5ABB
+- SIZE: 72367373 bytes
+- SIGNER: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+- SIGNING: Existing evaluation signer, not final production signing.
+- FIREBASE / BACKEND: No production operations or deployment.
+- GROQ: Locally qualified prompt remains pending Worker deployment
+  and live output qualification.
+- CHROME: Temporary preview deferred; network isolation not verified.
+- GITHUB: No commit or push; source reconciliation remains pending.
+- RISKS: Physical phone/tablet acceptance and live AI qualification
+  remain pending. Final release not approved.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-Build73-20261230-205544-306
+
+
+## Post-Build 73 Menu initial loading
+
+Post-Build 73 Menu initial loading is locally qualified in the isolated release source. The focused test in test/inventory_secure_edit_test.dart passed with 35 synthetic menus, four successful bounded page requests, count before scrolling, local category and search, tab reuse, failed-page Retry and stale workspace response rejection. Scoped Dart analysis and diff checks passed. Protected source hashes and 28 retained APK hashes matched. No production operations or quota consumption occurred. Backup: %TEMP%/VELORA-Menu-Initial-Loading. Restore the two scoped code/test files and the six documents from their corresponding backup folders to roll back.
+
+
+## Add Item and Edit Item purchase-cost gate
+
+Source inspection confirmed the purchase-cost authorization conflict before implementation. No application or test files were changed. Owner-only mandatory validation versus a separately approved role and contract change requires an Owner decision. Full costing qualification remains pending. Scoped documentation rollback is in %TEMP%/VELORA-Ingredient-Costing-Gate. No production or packaging operations occurred.
+
+
+## Owner-only ingredient purchase information
+
+Owner-only purchase information is implemented and locally checked in the isolated Build 73 source. Eight focused Flutter tests and four mocked backend checks passed. Scoped Dart analysis passed. Equivalent RM80/kg rates produce RM1.44 for 18 g, RM6.06 estimated ingredient-based profit at RM7.50 and the existing 80.80% margin display. Linked Menu cost read flow was inspected. An end-to-end change through a linked Menu and physical responsive acceptance remain pending. No production operations or packaging. Rollback backup: %TEMP%/VELORA-Owner-Purchase.
+
+
+## Linked Menu costing verification
+
+One additional offline widget test passed for linked Menu cost refresh. Initially missing rates suppressed costing. Changing the mocked saved milk rate from RM7.00/L to RM14.00/L changed per-serving cost RM1.40 to RM2.80, batch cost RM2.80 to RM5.60 and margin 81.33% to 62.67% for two servings at RM7.50 each. This verifies subsequent Menu reads; the fixture supplies the changed rate without a live write. Physical acceptance remains pending. Test and documentation rollback: %TEMP%/VELORA-Linked-Menu-Cost.
+
+
+## Menu Details and preparation quantity
+
+Menu Details presentation and quantity handoff are locally qualified with eight distinct offline cases across the targeted runs. Verified the linked-rate fixture, 1?20 controls, quantity reaching review, insufficient stock, English phone and Malay tablet layouts, and existing Owner/Staff and mutation lifecycle checks. At three servings the fixture shows RM22.50 revenue, RM4.20 ingredient cost, RM18.30 estimated profit and 81.33% margin. Source and APK hashes matched. Physical acceptance is pending. Complete Costing stays deferred because the existing secure ingredient editor is reached through Ingredient Details and there is no scoped Menu Details callback. Roll back four scoped source/test files and six docs from %TEMP%/VELORA-Menu-Details.
+
+
+## Final UI/UX checkpoint and costing guidance
+
+Final UI/UX checkpoint locally verified. Complete Costing shortcut, additional navigation and missing-ingredient selection are cancelled, superseding the previous deferral. Guidance remains informational. Two focused offline widget checks passed for English and Malay, incomplete display and complete-cost suppression. Scoped analysis, diff checks, protected source and all 28 APK hashes passed. Build 74 is on hold. Physical acceptance is pending. Rollback: %TEMP%/VELORA-Costing-Guidance.
+
+
+## Final Insights Sales presentation
+
+Locally verified the final Insights Sales single-card design in the isolated release source after the Complete Costing guidance checkpoint. Eight distinct focused offline cases passed across runs, including English Light phone and Malay Dark tablet, adaptive axis and exact negative/zero tooltips, missing values and retained Forecast and Business AI behavior. Scoped analysis, diff and protected hashes passed. Physical acceptance pending. Build 74 on hold. Sell Menu and Activity History are approved design directions pending separate implementation. Rollback: %TEMP%/VELORA-Sales-UI.
+
+
+## Sell Menu contract gate
+
+Sell Menu stopped at the mandatory contract gate. Replacing preparation would remove the existing advance-deduction workflow. Automatically deducting on sale could consume ingredients twice for already-prepared servings. Existing financial reversals have no stock-restoration contract. Preserve both current paths until scope approval. No implementation or tests were performed. Documentation rollback: %TEMP%/VELORA-Sell-Menu-Gate.
+
+
+## Dual Sell Menu financial snapshot gate
+
+Dual Sell Menu stopped before implementation at the financial snapshot boundary. Advance preparation and financial-only reversal decisions are resolved. Existing ledger and receipt validation cannot represent every qualified batch cost without a contract change or an approved rounding policy. Source inspection only; no new tests or deployment. All 28 retained APK hashes matched. Rollback: %TEMP%/VELORA-Dual-Sell-Menu-Gate.
+
+
+## Option B and financial visibility gate
+
+Option B approved, resolving the rounding gate. Source review identified a separate visibility blocker in functions/https/sales-http.mjs and functions/src/sales.js. Persisting Owner-derived cost in current event fields exposes that cost through shared history and summaries. No implementation or tests ran. Backup: %TEMP%/VELORA-OptionB-Financial-Visibility.
+
+
+## Dual Sell Menu and financial visibility
+
+Dual Sell Menu and financial access protection are locally qualified in the isolated release source. Eleven focused backend cases and eight Flutter cases passed. Verified ledger-only sale with insufficient stock, atomic sale and deduction, uncommitted failure, lost acknowledgement recovery, replay, financial-only reversal, protected Staff responses, quantity handoff and retained preparation. The Option B fixture produces 2 sen Menu Costing and 3 sen recorded cost for three servings. Scoped analysis, diff checks, protected source and 28 APK hashes matched. Physical and production acceptance remain pending. Rollback: %TEMP%/VELORA-Dual-Sell.
+
+
+## Activity integration contract gate
+
+Activity integration stopped before application changes at the chronological read and receipt projection boundary. No new tests ran. Retained Dual Sell Menu qualification and verified 28 APK hashes. Documentation backup: %TEMP%/VELORA-Activity-Contract-Gate.
+
+
+## Chronological sales activity read
+
+The backend activity read passed its focused mocked timestamp cursor and role-protection check. Existing monthly Insights and atomic sale checks also passed. Flutter merge, filtering, latest five, detail presentation and reversal relocation are pending. No index deployment or physical verification. Backup: %TEMP%/VELORA-Activity-Read.
+
+
+## Unified activity Flutter checkpoint
+
+Partial local qualification. The mocked Flutter repository test verified a tied sale cursor, retry, receipt deduplication and retained inventory ordering. Scoped Dart analysis passed. Flutter role/layout acceptance, Activity reversal access and historical equivalence remain pending. Scoped backup: %TEMP%/VELORA-Activity-Flutter.
+
+
+## Activity Details and reversal access
+
+Two scoped backend checks and three Flutter widget cases passed for activity role protection, Owner reversal with status confirmation, filters, English Light phone, Malay Dark tablet and existing dashboard entry. Integrated latest-five physical verification and equivalent historical coverage remain pending. Scoped backup: %TEMP%/VELORA-Activity-Final.
+
+
+## Global Teal theme checkpoint
+
+The approved files are `assets/images/brand/symbol-dark.png`, `assets/images/brand/symbol-light.png`, `assets/images/brand/wordmark-light.png`, `lib/core/theme/app_tokens.dart`, `lib/screens/auth/forgot_password_page.dart`, `lib/screens/auth/login_page.dart`, `lib/screens/auth/signup_page.dart`, `lib/widgets/auth/auth_layout.dart`, `lib/widgets/auth/brand_intro.dart`. Retained evidence records five colour-only Dart comparisons, three pixel checks, 35,682 recoloured pixels, 5,318 preserved Dark cream pixels, nine Dart files with clean analysis and no matching legacy brown codes. The reconciliation matched all nine original backups against the protected manifest and matched the three approved PNG outputs to retained files. All 28 APK hashes matched. This checkpoint is documentation-only. Visual acceptance is pending. Rollback uses %TEMP%/VELORA-Theme-20261231-041227, %TEMP%/VELORA-Branding-20261231-041348 and %TEMP%/VELORA-DarkBrand-20261231-041423.
+
+
+## Activity History qualification and Teal reconciliation
+
+Three focused Flutter widget cases passed for latest five, verified linked deduction suppression, View All, Owner invalidation and replacement with another workspace/account. Two local backend checks passed for chronological and monthly historical access, including financial-only reversal. Full replacement coverage remains unverified, so Insights compatibility stays. Scoped analysis and diff passed. All 1,963 manifest entries and 28 APKs reconciled. Branding evidence reused for six Dart files and three PNGs: 35,682 recoloured pixels, 5,318 preserved Dark cream pixels, clean nine-file analysis, no legacy Brown matches and unchanged Dark wordmark. Backup: %TEMP%/VELORA-Activity-Qualification.
+
+
+## Initial monthly read reuse
+
+The intercepted duplicate initial-month fixture reproduced two client requests before the change and one afterward. A subsequent normal read made a second request. Four focused Flutter checks passed including localized Forecast period flows and stale Owner response rejection. Scoped files: lib/services/business_insights_service.dart, lib/screens/dashboard/dashboard_page.dart, lib/screens/suggestions/business_insights_page.dart and test/ai_insights_scoped_test.dart. Backup: %TEMP%/VELORA-Read-Optimization. Protected hashes and 28 APKs matched. No production document reads were measured.
+
+
+## Build 74 availability and compatibility gate
+
+Five focused offline checks passed for the 35-menu initial load and Retry, initial monthly request sharing, English phone and Malay tablet Insights, and withholding incomplete data. Build 73 production cause remains unconfirmed. The Worker 94 executable matched SHA-256 DA9F004F206B11078C7B8A45BF9E87A92836C6997053B8E84898049E869B8E96. Build 74 Gradle was withheld at the required functionality gate. All 1,973 protected paths and 28 APKs matched. No production access. Documentation rollback: %TEMP%/VELORA-Build74.
+
+
+## Build 74 coordinated release checkpoint
+
+BLOCKED at the production quota gate. The retained 44,394-read monitoring sample covers the December 29 UTC window. Current Firestore headroom, active Worker allocation, rollback availability and remote index readiness remain unverified. The last verified Worker is 94 (5098b2ee-8d4f-42c2-ba56-7e171a2ee75c). Its retained executable SHA-256 is DA9F004F206B11078C7B8A45BF9E87A92836C6997053B8E84898049E869B8E96. Wrangler 4.171.0 prepared the candidate offline. Executable SHA-256 is 5B9AF037F31218B6301C86D445091475A1CA326E118A11AE7A8515894C8B490A and source map SHA-256 is B8B1B7E7591A5FC396C01C93326848AF991090FF3C3BE8088E554D9BB7EBC950. The 1,973 protected paths and 28 retained APK hashes matched before the documentation update. No production application requests, Firestore document operations, Groq calls, uploads, deployments, Gradle build, Git commit or push occurred. Scoped rollback copies and the candidate manifest are in %TEMP%/VELORA-Coordinated-74. Restore the six files from their corresponding workspace backup to undo this documentation checkpoint. There is no production change to roll back.
+
+
+## Build 74 rollout and APK checkpoint
+
+Supersedes the preceding quota blocker. Owner evidence for December 30–31 shows about 40,000/50,000 reads, 236/20,000 writes, no displayed delete count, eight listeners peak and two connections peak. Figures are approximate and may lag. Zero live application reads, test writes, deletes or Groq requests. One Activity index added and verified READY. Worker 95 version 3cfd1031-2689-497e-a398-e1b5eb856754 at 100%, deployment c828649d-e2e3-4616-84e8-39dfd1a80d7a. Remote executable SHA-256 5B9AF037F31218B6301C86D445091475A1CA326E118A11AE7A8515894C8B490A matched. Remote source map SHA-256 F746B184CB385624632461A9327108CEC5B29C40DD2BF688BC9F78C9658EC982 differs in serialization from the offline map; embedded source content and mappings match. Offline Gradle succeeded in 2m 50s and temporary version properties were restored byte-for-byte. APK SHA-256 618749E8479609A7D57C722461150326A75AE3A5E6A36845DB8D88C4932907A6, 79007225 bytes. APK v2, CRC, three ABIs and six DEX plugin registrations verified. Signer SHA-256 D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D. All 28 previous APK hashes matched. Five offline checks reused. Build 73 runtime cause remains unconfirmed. Evidence and continuation documentation backups are under %TEMP%/VELORA-Coordinated-74. If rollback is needed, restore Worker 94 (5098b2ee-8d4f-42c2-ba56-7e171a2ee75c) at 100% and verify allocation. Retain the Activity index. Use a compatible prior APK without clearing app data or forcing a downgrade.
+
+## Build 74 - Owner Acceptance and FULL LOCK
+
+Decision date: 2026-12-31.
+
+- STATUS: Build 74 is Owner-accepted and FULL LOCK.
+- LOCK: All approved UI/UX, functionality, security,
+  branding, localization and AI implementation.
+- KEEP: Groq, Smart Menu, Recipe Suggestions, Business AI,
+  Forecast, Smart Cache, validation, quota and recovery.
+- DEFER: Final AI Generation Refinement is removed from
+  the active roadmap by explicit Owner decision.
+- CANCEL: Unnecessary APK rebuilds, repeated development,
+  unrelated cleanup and redesign.
+- KEEP: Dataset Import remains cancelled.
+  Download Dataset remains active and locked.
+- KEEP: Android smartphone and tablet scope.
+  iOS remains cancelled.
+- KEEP: Worker 95 production baseline.
+- ADD: Accepted APK publication through GitHub Releases.
+- MERGE: Remaining Android release administration into
+  FYP handover.
+- KEEP: Web deployment is for UAT only, subject to
+  compatibility, security and Owner approval.
+  Production Web remains outside original FYP scope.
+- KEEP: Primary-only changes remain preserved separately.
+  They are not represented as accepted Build 74 source.
+- VERIFICATION: Owner acceptance is distinct from
+  automated tests and live production qualification.
+  Unverified requirements are not marked as passed.
+- RISKS: Previous Firestore availability problems were
+  suspected to involve quota; root cause was not confirmed.
+- SOURCE: The isolated release snapshot is selected for
+  publication. Complete independent source-to-APK
+  provenance has not been established.
+- GITHUB: Publication status must be verified separately.
+- ROLLBACK: Preserve original workspaces, scoped backups,
+  accepted APK and existing Worker rollback evidence.
+
+### Accepted Android artifact
+
+Package: com.example.velora
+Version: 1.0.0
+Version code: 74
+File: Velora 1.0 - Build 74.apk
+Bytes: 79007225
+SHA256:
+618749E8479609A7D57C722461150326A75AE3A5E6A36845DB8D88C4932907A6
+
+Existing Android evaluation signing is retained.
+This is not a claim of Play Store readiness.
+
+### Backend baseline
+
+Worker: 95
+Version ID: 3cfd1031-2689-497e-a398-e1b5eb856754
+
+### Active Master Plan
+
+1. Android development and Owner acceptance:
+   COMPLETED / FULL LOCK.
+2. AI development:
+   OWNER ACCEPTED / FULL LOCK.
+3. GitHub synchronization and accepted APK release:
+   CURRENT.
+4. Web App deployment for UAT:
+   PENDING compatibility and security qualification.
+5. FYP handover:
+   PENDING.
+
+This checkpoint supersedes conflicting historical plans.
+No new application development or production operation
+is authorized by this documentation update.

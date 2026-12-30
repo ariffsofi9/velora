@@ -175,6 +175,10 @@ class WorkspaceInventoryTransport
   final Future<void> Function(WorkspaceSession)? _recipePreflight;
   bool get supportsRecipeStockOut =>
       _enableIsolatedRecipeStockOut || _recipeQualification?.canDeduct == true;
+  bool get canPrepareAndSell =>
+      _recipeQualification == CookNowQualification.production &&
+      canAccessRecipeStockOut;
+
   bool get canAccessRecipeStockOut {
     final session = currentSession();
     return session != null &&

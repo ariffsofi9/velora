@@ -238,7 +238,9 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
 
     Map<String, Object>? cost;
     try {
-      cost = _purchaseCost.currentState?.draft();
+      cost = _purchaseCost.currentState?.draft(
+        initialStockQuantity: quantityController.text,
+      );
     } on FormatException {
       _showMessage(
         Localizations.localeOf(context).languageCode == 'ms'
@@ -572,14 +574,6 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
             ),
           ],
         ),
-        if (widget.workspaceSession?.isOwner == true &&
-            widget.workspaceSession?.isActive == true &&
-            widget.creator is HttpsWorkspaceInventory)
-          IngredientPurchaseCostFields(
-            key: _purchaseCost,
-            stockUnit: selectedUnit,
-            enabled: _editable,
-          ),
         InventoryFormSection(
           title: (Localizations.localeOf(context).languageCode == 'ms'
               ? 'Maklumat Stok'
@@ -606,6 +600,14 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
             if (recommendations != null)
               InventoryFormNote(
                 'Suggested units: ${[recommendations.unit, ...recommendations.alternatives].join(', ')}',
+              ),
+            if (widget.workspaceSession?.isOwner == true &&
+                widget.workspaceSession?.isActive == true &&
+                widget.creator is HttpsWorkspaceInventory)
+              IngredientPurchaseCostFields(
+                key: _purchaseCost,
+                stockUnit: selectedUnit,
+                enabled: _editable,
               ),
           ],
         ),

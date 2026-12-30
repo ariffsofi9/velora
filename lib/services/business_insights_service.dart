@@ -149,6 +149,7 @@ class BusinessInsightsTransport {
     '/sales/record',
     '/sales/correct',
     '/sales/status',
+    '/sales/activity',
     '/business-insights/read',
     '/workspace-menu/list',
     '/workspace-menu/get',
@@ -1099,7 +1100,39 @@ class BusinessInsightsService {
     return result;
   }
 
-  Future<BusinessJson> readMonth(String month) async {
+  final _initialMonthReads = <(String, int), Future<BusinessJson>>{};
+
+  Future<BusinessJson> readMonth(
+    String month, {
+    bool shareInitial = false,
+  }) async {
+    requireCurrent();
+    final revision = workspace.authorityRevision;
+    final key = (month, revision);
+    if (!shareInitial) {
+      // A refresh must not let a later initial consumer join an older read.
+      _initialMonthReads.remove(key);
+      return _readMonthWithRetry(month);
+    }
+    final pending = _initialMonthReads.putIfAbsent(
+      key,
+      () => _readMonthWithRetry(month),
+    );
+    try {
+      final result = await pending;
+      requireCurrent();
+      if (workspace.authorityRevision != revision) {
+        throw const BusinessInsightsFailure('stale-session');
+      }
+      return result;
+    } finally {
+      if (identical(_initialMonthReads[key], pending)) {
+        _initialMonthReads.remove(key);
+      }
+    }
+  }
+
+  Future<BusinessJson> _readMonthWithRetry(String month) async {
     requireCurrent();
     final revision = workspace.authorityRevision;
 
@@ -1217,8 +1250,9 @@ class BusinessInsightsService {
 BusinessJson validateBusinessSaleReceipt(
   Object? value,
   String operation,
-  BusinessJson original,
-) {
+  BusinessJson original, {
+  bool includeFinancials = true,
+}) {
   final event = businessObject(value);
 
   void invalid() {
@@ -1259,6 +1293,7 @@ BusinessJson validateBusinessSaleReceipt(
       price < 0 ||
       price > 100000000 ||
       !event.containsKey('unitCostSen') ||
+      (!includeFinancials && cost != null) ||
       (cost != null && (cost is! int || cost < 0 || cost > 100000000))) {
     throw const FormatException('Invalid receipt amounts.');
   }
@@ -1302,7 +1337,8 @@ BusinessJson validateBusinessSaleReceipt(
       'menuName',
       'quantity',
       'unitPriceSen',
-      'unitCostSen',
+      if (includeFinancials && original['registeredSale'] == null)
+        'unitCostSen',
       'businessDate',
     ]) {
       if (event[field] != original[field]) invalid();
@@ -1803,6 +1839,36 @@ class BusinessSalesCoordinator {
     return _dispatch('record', original);
   });
 
+  Future<BusinessJson> recordRegistered({
+    required BusinessJson menu,
+    required int quantity,
+    List<Map<String, Object>>? ingredients,
+  }) => _exclusive(() async {
+    service.requireCurrent();
+    if (menu['sellingPriceBasis'] != 'per_serving' ||
+        quantity < 1 ||
+        quantity > 20) {
+      throw const BusinessInsightsFailure('invalid-argument');
+    }
+    final original = buildBusinessSaleRequest(
+      workspace: service.workspace,
+      menuId: menu['menuId'] as String,
+      menuName: menu['menuName'] as String,
+      quantity: quantity,
+      unitPrice: businessMoneyLabel(
+        menu['sellingPriceSen'] as int,
+      ).substring(3),
+      businessDate: malaysiaBusinessDate(DateTime.now()),
+    );
+    return _dispatch('record', {
+      ...original,
+      'registeredSale': {
+        'version': menu['version'],
+        if (ingredients != null) 'ingredients': jsonEncode(ingredients),
+      },
+    });
+  });
+
   Future<BusinessJson> correct({
     required String originalEventId,
     required String reason,
@@ -1866,7 +1932,9 @@ class BusinessSalesCoordinator {
     }
   }
 
-  Future<BusinessJson?> recoverPending() => _exclusive(() async {
+  Future<BusinessJson?> recoverPending({
+    ({String menuId, int quantity, bool prepare})? registered,
+  }) => _exclusive(() async {
     service.requireCurrent();
 
     final revision = service.workspace.authorityRevision;
@@ -1879,6 +1947,16 @@ class BusinessSalesCoordinator {
     final operation = pending.envelope['operation'] as String;
     final original = businessObject(pending.envelope['original']);
 
+    if (registered != null) {
+      final mode = original['registeredSale'];
+      if (operation != 'record' ||
+          mode is! Map ||
+          original['menuId'] != registered.menuId ||
+          original['quantity'] != registered.quantity ||
+          mode.containsKey('ingredients') != registered.prepare) {
+        return null;
+      }
+    }
     final receipt = await _observe(operation, original, pending.hash, revision);
 
     if (receipt == null) {
@@ -1927,6 +2005,7 @@ class BusinessSalesCoordinator {
       status['result'],
       operation,
       original,
+      includeFinancials: service.workspace.isOwner,
     );
 
     if (receipt['replayed'] != true) {
@@ -2237,6 +2316,7 @@ class WorkspaceMenuCoordinator {
       _check(revision);
 
       final hash = await journal.claim(operation, request);
+      var dispatched = false;
 
       try {
         _check(revision);
@@ -2246,6 +2326,7 @@ class WorkspaceMenuCoordinator {
           '/workspace-menu/$operation',
           request,
           requireEpisode: () => _check(revision),
+          beforeDispatch: () => dispatched = true,
         );
 
         validateWorkspaceMenuReceipt(response, operation, request);
@@ -2255,6 +2336,14 @@ class WorkspaceMenuCoordinator {
         _check(revision);
         rethrow;
       } catch (_) {
+        if (creating && !dispatched) {
+          // No create request reached the transport. Release only this claim
+          // so the editor can retain the draft for an explicit retry.
+          _check(revision);
+          await journal.clearResolved(hash);
+          _check(revision);
+          rethrow;
+        }
         // A transport or acknowledgement failure is not proof
         // that the transaction failed. Observe only.
       }

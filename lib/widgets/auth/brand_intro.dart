@@ -5,26 +5,38 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_tokens.dart';
 
 class VeloraBrandSymbol extends StatelessWidget {
-  const VeloraBrandSymbol({super.key, required this.size});
+  const VeloraBrandSymbol({
+    super.key,
+    required this.size,
+    this.color,
+    this.useSplashPalette = false,
+  });
 
   final double size;
+  final Color? color;
+  final bool useSplashPalette;
 
   @override
   Widget build(BuildContext context) {
     final variant = Theme.of(context).brightness.name;
-    return Image.asset(
+    final image = Image.asset(
       'assets/images/brand/symbol-$variant.png',
       width: size,
       height: size,
+      color: useSplashPalette ? null : color,
+      colorBlendMode: BlendMode.srcIn,
       excludeFromSemantics: true,
     );
+
+    return image;
   }
 }
 
 class VeloraWordmark extends StatelessWidget {
-  const VeloraWordmark({super.key, required this.height});
+  const VeloraWordmark({super.key, required this.height, this.color});
 
   final double height;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +44,8 @@ class VeloraWordmark extends StatelessWidget {
     return Image.asset(
       'assets/images/brand/wordmark-$variant.png',
       height: height,
+      color: color,
+      colorBlendMode: BlendMode.srcIn,
       fit: BoxFit.contain,
       semanticLabel: 'VELORA',
     );

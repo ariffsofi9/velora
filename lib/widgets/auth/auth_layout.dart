@@ -8,7 +8,7 @@ import '../../core/theme/app_tokens.dart';
 // Presentation-only palette; never changes the stored workspace theme.
 final authLightTheme = AppTheme.light.copyWith(
   colorScheme: AppTheme.light.colorScheme.copyWith(
-    onSurfaceVariant: const Color(0xFF59483D),
+    onSurfaceVariant: const Color(0xFF666666),
   ),
   inputDecorationTheme: AppTheme.light.inputDecorationTheme.copyWith(
     filled: false,
@@ -20,9 +20,9 @@ final authLightTheme = AppTheme.light.copyWith(
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: Color(0xFF734627), width: 1.5),
+      borderSide: const BorderSide(color: Color(0xFF146B70), width: 1.5),
     ),
-    prefixIconColor: const Color(0xFF302018),
+    prefixIconColor: const Color(0xFF292929),
   ),
   filledButtonTheme: FilledButtonThemeData(
     style: FilledButton.styleFrom(

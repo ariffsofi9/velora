@@ -325,6 +325,7 @@ void main() {
               localizationsDelegates: GlobalMaterialLocalizations.delegates,
               home: WorkspaceRecipeDetails.menuPreparation(
                 registeredMenu: menu(null),
+                selectedPortions: 3,
                 inventory: inventory,
                 access: access,
                 isCurrent: () => true,
@@ -349,6 +350,13 @@ void main() {
             find.text(ms ? 'Sediakan Menu' : 'Prepare Menu'),
             findsOneWidget,
           );
+          expect(
+            find.byTooltip(ms ? 'Tambah hidangan' : 'Increase portions'),
+            findsNothing,
+          );
+          expect(find.text('3'), findsOneWidget);
+          expect(find.textContaining('300 g'), findsWidgets);
+          expect(inventory.value!['flour']!.quantity, 500);
           expect(tester.takeException(), isNull);
         },
       );

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppBrandColors {
-  static const cinnamon = Color(0xFF8B5E43);
+  static const cinnamon = Color(0xFF146B70);
   static const sand = Color(0xFFE8D9C9);
   static const cream = Color(0xFFFAF7F2);
 }

@@ -49,6 +49,18 @@ class DashboardContent extends StatelessWidget {
         : '$salutation, $displayName!';
   }
 
+  static RoundedRectangleBorder cardOutline(
+    ThemeData theme, {
+    double radius = AppRadius.card,
+  }) => RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(radius),
+    side: BorderSide(
+      color: theme.brightness == Brightness.light
+          ? const Color(0xFFAEB7B7)
+          : theme.colorScheme.outline,
+    ),
+  );
+
   Widget _summary(
     BuildContext context,
     String id,
@@ -61,35 +73,34 @@ class DashboardContent extends StatelessWidget {
     final colors = theme.colorScheme;
     const radius = BorderRadius.all(Radius.circular(AppRadius.card));
     return Material(
-      color: Colors.transparent,
-      borderRadius: radius,
+      color: colors.surface,
+      shape: cardOutline(theme),
       child: InkWell(
         onTap: onTap,
         borderRadius: radius,
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
+          padding: const EdgeInsets.all(AppSpacing.xs),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              Icon(
+                icon,
+                color: id == 'low-stock-count' && value != '0'
+                    ? (theme.brightness == Brightness.light
+                          ? AppColors.warning
+                          : AppDarkColors.warning)
+                    : colors.primary,
+                size: 15,
+              ),
+              Text(
+                value,
+                key: ValueKey(id),
+                style: theme.textTheme.titleMedium,
+              ),
               Text(
                 label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.xs,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Text(
-                    value,
-                    key: ValueKey(id),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Icon(icon, color: colors.primary, size: 15),
-                ],
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelSmall,
               ),
             ],
           ),
@@ -119,131 +130,89 @@ class DashboardContent extends StatelessWidget {
             AppSpacing.lg,
           ),
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          greeting(DateTime.now(), firstName, ms: ms),
-                          key: const ValueKey('dashboard-greeting'),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: colors.primary,
-                          ),
-                        ),
+            Text(
+              greeting(DateTime.now(), firstName, ms: ms),
+              key: const ValueKey('dashboard-greeting'),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Semantics(
+              header: true,
+              child: onWorkspaceTap == null
+                  ? Text(name, style: theme.textTheme.headlineSmall)
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: onWorkspaceTap,
+                        child: Text(name, style: theme.textTheme.headlineSmall),
                       ),
-                      if (onWorkspaceTap == null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.xs),
-                          child: Text(
-                            name,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 12,
-                            ),
-                          ),
-                        )
-                      else
-                        TextButton.icon(
-                          iconAlignment: IconAlignment.end,
-                          onPressed: onWorkspaceTap,
-                          icon: const Icon(Icons.expand_more, size: 16),
-                          style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                          label: Text(
-                            name,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                notificationBell,
-              ],
+                    ),
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: notificationBell,
             ),
             const SizedBox(height: AppSpacing.lg),
             Card(
               key: const ValueKey('dashboard-business-overview'),
               margin: EdgeInsets.zero,
-              color: theme.brightness == Brightness.light
-                  ? const Color(0xFFF6FAFA)
-                  : colors.surfaceContainer,
+              color: colors.surface,
               elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: colors.outlineVariant),
-              ),
+              shape: cardOutline(theme, radius: 12),
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    businessPerformance,
-                    const SizedBox(height: AppSpacing.sm),
-                    const Divider(height: 1),
-                    const SizedBox(height: AppSpacing.sm),
-                    IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(
-                            child: _summary(
-                              context,
-                              'total-count',
-                              ms ? 'Bahan' : 'Ingredients',
-                              '$totalItems',
-                              Icons.inventory_2_outlined,
-                              onInventoryTap,
-                            ),
-                          ),
-                          VerticalDivider(
-                            width: 1,
-                            color: colors.outlineVariant,
-                          ),
-                          Expanded(
-                            child: _summary(
-                              context,
-                              'active-menu-count',
-                              ms ? 'Menu aktif' : 'Active Menu',
-                              activeMenus,
-                              Icons.restaurant_menu,
-                              onMenuTap,
-                            ),
-                          ),
-                          VerticalDivider(
-                            width: 1,
-                            color: colors.outlineVariant,
-                          ),
-                          Expanded(
-                            child: _summary(
-                              context,
-                              'low-stock-count',
-                              ms ? 'Stok rendah' : 'Low Stock',
-                              '$lowStock',
-                              Icons.warning_amber_rounded,
-                              onLowStockTap,
-                            ),
-                          ),
-                        ],
-                      ),
+                child: businessPerformance,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _summary(
+                      context,
+                      'total-count',
+                      ms ? 'Bahan' : 'Ingredients',
+                      '$totalItems',
+                      Icons.inventory_2_outlined,
+                      onInventoryTap,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: _summary(
+                      context,
+                      'active-menu-count',
+                      ms ? 'Menu aktif' : 'Active Menu',
+                      activeMenus,
+                      Icons.restaurant_menu,
+                      onMenuTap,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: _summary(
+                      context,
+                      'low-stock-count',
+                      ms ? 'Stok rendah' : 'Low Stock',
+                      '$lowStock',
+                      Icons.warning_amber_rounded,
+                      onLowStockTap,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
             briefing,
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
             recommendations,
-            const SizedBox(height: AppSpacing.lg),
+            const SizedBox(height: AppSpacing.md),
             const Divider(height: 1),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
             recentActivity,
           ],
         ),

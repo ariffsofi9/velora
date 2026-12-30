@@ -1984,6 +1984,52 @@ function enableMonthlyFixture(f) {
   };
 }
 
+test('sales activity uses bounded timestamp and identity cursors with role protection', async () => {
+  const f = fixture({real: true, generation: 1});
+  const route = '/sales/activity';
+  const expected = [];
+  for (const [index, date] of ['2026-11-11', '2026-10-31'].entries()) {
+    const sale = await f.call('/sales/record', {...f.context, ...saleInput,
+      businessDate: date, idempotencyKey: 'activity-fixture-000' + index});
+    assert.equal(sale.status, 200);
+    expected.push(sale.body.eventId);
+  }
+  expected.sort().reverse();
+  f.fake.hooks.runQuery = ({body}) => {
+    const q = body.structuredQuery;
+    assert.deepEqual(q.orderBy.map(row => [row.field.fieldPath, row.direction]),
+      [['createdAt', 'DESCENDING'], ['__name__', 'DESCENDING']]);
+    assert.equal(q.limit, 2);
+    assert.equal(q.where.fieldFilter.op, 'IN');
+    const ids = q.startAt ? expected.slice(1) : expected;
+    if (q.startAt) {
+      assert.equal(q.startAt.before, false);
+      assert.match(q.startAt.values[0].timestampValue, /\.\d{9}Z$/);
+      assert.ok(q.startAt.values[1].referenceValue.endsWith('/' + expected[0]));
+    }
+    return f.fake.json(ids.map(id => {
+      const path = 'cafes/cafe/sales_events/' + id;
+      return {document: f.fake.doc(path, f.fake.snapshot()[path]), readTime: f.fake.instant};
+    }));
+  };
+  const first = await f.call(route, {...f.context, limit: 1}, {uid: 'staff'});
+  assert.equal(first.status, 200);
+  assert.equal(first.body.activities[0].eventId, expected[0]);
+  assert.equal(first.body.activities[0].unitCostSen, null);
+  assert.equal(first.body.activities[0].canReverse, undefined);
+  assert.equal(first.body.activities[0].grossProfitSen, null);
+  assert.equal(first.body.activities[0].revenueSen, 2265);
+  const next = await f.call(route, {...f.context, limit: 1, cursor: first.body.nextCursor});
+  assert.equal(next.status, 200);
+  assert.equal(next.body.activities[0].eventId, expected[1]);
+  assert.equal(next.body.activities[0].grossProfitSen, 1542);
+  assert.equal(next.body.activities[0].canReverse, true);
+  assert.equal(next.body.nextCursor, null);
+  assert.equal((await f.call(route, {...f.context, limit: 21})).status, 400);
+  assert.equal((await f.call(route, {...f.context, limit: 1, cursor: {}})).status, 400);
+  assert.equal((await f.call(route, {...f.context, limit: 1, expectedCafeId: 'other'})).status, 403);
+});
+
 test('canonical REAL Sales records with exact MYR, recovers a lost acknowledgment and reverses once', async () => {
   const f = fixture({real: true, generation: 1});
   enableMonthlyFixture(f);
@@ -1997,7 +2043,8 @@ test('canonical REAL Sales records with exact MYR, recovers a lost acknowledgmen
   const recovered = (await f.call('/sales/status', observe, {uid: 'staff'})).body;
   assert.equal(recovered.status, 'committed');
   assert.equal(recovered.result.revenueSen, 2265);
-  assert.equal(recovered.result.grossProfitSen, 1542);
+  assert.equal(recovered.result.grossProfitSen, null);
+  assert.equal(recovered.result.unitCostSen, null);
   assert.equal(recovered.result.photoId, 'nasi_lemak');
   assert.deepEqual((await f.call('/sales/record', original, {uid: 'staff'})).body, recovered.result);
   assert.equal((await f.call('/sales/record', {...original, quantity: 4}, {uid: 'staff'})).status, 409);
@@ -2013,6 +2060,12 @@ test('canonical REAL Sales records with exact MYR, recovers a lost acknowledgmen
   const read = await f.call(insightsPath, {...f.context, month: '2026-11'}, {uid: 'staff'});
   assert.equal(read.status, 200);
   assert.equal(read.body.salesHistory.length, 2);
+  assert.ok(read.body.salesHistory.every(row => row.unitCostSen === null && row.grossProfitSen === null));
+  assert.equal(Object.hasOwn(read.body.sales.totals, 'knownGrossProfitSen'), false);
+  assert.equal(Object.hasOwn(read.body.sales.totals, 'grossProfitSen'), false);
+  const owner = await f.call(insightsPath, {...f.context, month: '2026-11'});
+  assert.equal(owner.status, 200);
+  assert.equal(owner.body.salesHistory.find(row => row.type === 'sale').grossProfitSen, 1542);
   assert.equal(read.body.sales.totals.revenueSen, 0);
   assert.equal(read.body.sales.hasRecordedSales, false);
   assert.equal(read.body.inventory.coverage, 'query-complete');
@@ -3126,6 +3179,78 @@ test('REAL Workspace Menu recovers lost commits read-only and keeps historical p
   assert.equal(monthly.status, 200);
   assert.equal(monthly.body.salesHistory.length, 3);
   assert.equal(monthly.body.sales.totals.revenueSen, 2400);
+});
+
+test('dual registered sale commits stock and ledger atomically and protects Staff financials', async () => {
+  const f = fixture({real: true, recipeQualification: 'production'});
+  const menuPath = 'cafes/cafe/sales_events/menu_rice';
+  const stockPath = 'cafes/cafe/inventory/item';
+  const date = new Date('2029-01-01T00:00:00Z');
+  const stock = {...f.fake.snapshot()[stockPath], unit: 'pcs', quantity: 5};
+  f.fake.replace(menuPath, {
+    type: 'menu_identity', schemaVersion: 2, cafeId: 'cafe', menuId: 'rice',
+    menuName: 'Rice', menuState: 'active', version: 1, servingYield: 3,
+    sellingPriceSen: 500, sellingPriceBasis: 'per_serving',
+    createdAt: date, updatedAt: date, updatedBy: 'owner', createdBy: 'owner',
+    ingredientRequirements: [{itemId: 'item', quantity: '1', unit: 'pcs'}],
+  });
+  f.fake.replace('cafes/cafe/ingredient_cost_rates/item', {
+    schemaVersion: 1, cafeId: 'cafe', itemId: 'item',
+    rate: {amountSen: 1, quantity: '2', unit: 'pcs'},
+  });
+  const base = {...f.context, menuId: 'rice', menuName: 'Rice',
+    businessDate: '2026-11-11', quantity: 3, unitPriceSen: 500};
+  const prepared = {...base, idempotencyKey: 'sale-prepared-fixture', registeredSale: {version: 1}};
+  const integrated = {...base, idempotencyKey: 'sale-integrated-fixture', registeredSale: {
+    version: 1, ingredients: JSON.stringify([{itemId: 'item', expectedVersion: 1, quantity: 3, unit: 'pcs'}]),
+  }};
+  const sale = (body, uid = 'staff') => f.call('/sales/record', body, {uid});
+  f.fake.replace(stockPath, {...stock, quantity: 0});
+  assert.equal((await sale(prepared)).status, 200);
+  assert.equal(f.fake.snapshot()[stockPath].quantity, 0);
+  const before = f.fake.snapshot();
+  assert.notEqual((await sale(integrated)).status, 200);
+  assert.deepEqual(f.fake.snapshot(), before);
+  f.fake.replace(stockPath, stock);
+  assert.equal((await sale({...integrated, unitPriceSen: 501})).status, 409);
+  const beforeCommit = f.fake.snapshot();
+  f.fake.commitModes.push('lost');
+  assert.equal((await sale(integrated)).body.outcomeUnknown, true);
+  assert.deepEqual(f.fake.snapshot(), beforeCommit);
+  assert.equal((await f.call('/sales/status', {operation: 'record', original: integrated},
+    {uid: 'staff'})).body.status, 'unknown');
+  f.fake.commitModes.push('applied-lost');
+  const lost = await sale(integrated);
+  assert.equal(lost.status, 503);
+  assert.equal(lost.body.outcomeUnknown, true);
+  assert.equal(f.fake.snapshot()[stockPath].quantity, 2);
+  const receipt = await f.call('/sales/status', {operation: 'record', original: integrated}, {uid: 'staff'});
+  assert.equal(receipt.body.status, 'committed');
+  assert.equal(receipt.body.result.revenueSen, 1500);
+  assert.equal(receipt.body.result.unitCostSen, null);
+  assert.equal(receipt.body.result.grossProfitSen, null);
+  assert.equal((await sale(integrated)).body.replayed, true);
+  assert.equal(f.fake.snapshot()[stockPath].quantity, 2);
+  const stored = f.fake.snapshot()[`cafes/cafe/sales_events/${receipt.body.result.eventId}`];
+  assert.equal(stored.unitCostSen, 1);
+  assert.equal(stored.grossProfitSen, 1497);
+  const writes = commits(f).find(call => call.body.writes.some(write =>
+    write.update.name.endsWith('/' + receipt.body.result.eventId))).body.writes;
+  assert.ok(writes.some(write => write.update.name.endsWith('/inventory/item')));
+  assert.ok(writes.some(write => write.update.name.includes('/recipe_stock_receipts/')));
+  const reversed = await f.call('/sales/correct', {...f.context,
+    idempotencyKey: 'integrated-reversal-fixture', originalEventId: stored.eventId, reason: 'fixture'});
+  assert.equal(reversed.body.grossProfitSen, -1497);
+  enableMonthlyFixture(f);
+  const staffMonth = await f.call(insightsPath, {...f.context, month: '2026-11'}, {uid: 'staff'});
+  assert.equal(staffMonth.status, 200);
+  assert.ok(staffMonth.body.salesHistory.every(row => row.grossProfitSen === null && row.unitCostSen === null));
+  for (const rows of [staffMonth.body.sales.daily, staffMonth.body.sales.menus,
+    staffMonth.body.sales.bestSelling, staffMonth.body.sales.slowMoving]) {
+    assert.ok(rows.every(row => !Object.hasOwn(row, 'grossProfitSen') &&
+      !Object.hasOwn(row, 'knownGrossProfitSen') && !Object.hasOwn(row, 'unknownCostQuantity')));
+  }
+  assert.equal(f.fake.snapshot()[stockPath].quantity, 2);
 });
 
 test('registered menu Cook Now commits once and recovers after archive', async () => {

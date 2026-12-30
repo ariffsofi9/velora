@@ -1,3 +1,4 @@
+import 'package:velora/logic/inventory_quantity_codec.dart';
 import 'package:velora/services/secure_ai_service.dart';
 import 'package:velora/logic/dataset_workbook.dart';
 import 'package:velora/services/business_insights_service.dart' as menu_journal;
@@ -153,6 +154,21 @@ class _Source implements WorkspaceInventoryDataSource {
   }
 }
 
+class _PurchaseCostRepository extends WorkspaceInventoryRepository {
+  _PurchaseCostRepository({required super.session, required super.dataSource});
+
+  IngredientPurchaseCost? rate;
+  final costReads = <List<String>>[];
+
+  @override
+  Future<Map<String, IngredientPurchaseCost>> readPurchaseCosts(
+    Iterable<String> itemIds,
+  ) async {
+    costReads.add(itemIds.toList());
+    return {'item-a': ?rate};
+  }
+}
+
 WorkspaceInventoryRepository _repository(InventoryItem item) =>
     WorkspaceInventoryRepository(
       session: _session,
@@ -298,7 +314,7 @@ Future<void> _evidence(WidgetTester tester, String name) async {
 
 void main() {
   testWidgets(
-    'Menu pagination scrolls, retries, searches and isolates workspaces',
+    'Menu initial loading completes, retries, searches and isolates workspaces',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(393, 640);
@@ -354,10 +370,21 @@ void main() {
                   'sellingPriceSen': 500,
                   'servingYield': 1,
                   'version': 1,
-                  'categoryId': number <= 10 ? 'beverage' : 'food',
-                  'classificationId': number <= 10
-                      ? 'coffee_series'
-                      : 'pasta_noodles',
+                  'categoryId': number <= 10 || number >= 32
+                      ? 'beverage'
+                      : 'food',
+                  'classificationId': switch (number) {
+                    <= 10 => 'coffee_series',
+                    11 => 'breakfast',
+                    12 => 'sandwiches_burgers',
+                    30 => 'soups',
+                    31 => 'bakery_pastries',
+                    32 => 'tea_series',
+                    33 => 'matcha_series',
+                    34 => 'chocolate_series',
+                    35 => 'other_beverages',
+                    _ => 'pasta_noodles',
+                  },
                   'ingredientRequirements': [
                     {'itemId': 'milk', 'unit': 'g', 'quantity': '1'},
                   ],
@@ -373,7 +400,7 @@ void main() {
       });
       addTearDown(client.close);
 
-      Future<void> openCatalog(WorkspaceSession workspace) async {
+      Future<void> openCatalog(WorkspaceSession workspace, {bool settle = true}) async {
         final service = menu_business.BusinessInsightsService(
           workspace: workspace,
           currentWorkspace: () => workspace,
@@ -401,7 +428,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(Tab, 'Menu'));
-        await tester.pumpAndSettle();
+        await tester.pump();
+        if (settle) await tester.pumpAndSettle();
       }
 
       final grid = find.byKey(const ValueKey('workspace-menu-grid'));
@@ -413,37 +441,59 @@ void main() {
         await tester.pump();
       }
 
-      await openCatalog(first);
-      expect(requests, [0]);
-      expect(find.text('Cafe menu 1'), findsOneWidget);
-      expect(find.text('Load more'), findsNothing);
       final failingPage = Completer<bool>();
       holdNext = failingPage;
-      await approachEnd();
-      await approachEnd();
+      await openCatalog(first, settle: false);
       expect(requests, [0, 10]);
+      expect(find.text('10 menus'), findsNothing);
+      expect(find.text('Cafe menu 1'), findsNothing);
       failingPage.complete(false);
       await tester.pumpAndSettle();
       expect(find.text('Unable to load menus.'), findsOneWidget);
-      scroll().jumpTo(0);
-      await tester.pumpAndSettle();
-      expect(find.text('Cafe menu 1'), findsOneWidget);
+      expect(find.text('Cafe menu 1'), findsNothing);
+      expect(find.text('35 menus'), findsNothing);
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
-      expect(requests.take(3), [0, 10, 10]);
-      for (var page = 0; page < 4; page++) {
-        await approachEnd();
-        await tester.pumpAndSettle();
-      }
-      expect(requests, [0, 10, 10, 20, 30]);
+      expect(requests, [0, 10, 0, 10, 20, 30]);
       expect(find.text('35 menus'), findsOneWidget);
+      expect(find.text('Cafe menu 1'), findsOneWidget);
+      await approachEnd();
+      expect(requests, [0, 10, 0, 10, 20, 30]);
+      await tester.tap(find.widgetWithText(Tab, 'Ingredients'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Tab, 'Menu'));
+      await tester.pumpAndSettle();
+      expect(find.text('35 menus'), findsOneWidget);
+      expect(requests, [0, 10, 0, 10, 20, 30]);
+      for (final label in [
+        'Coffee',
+        'Tea & Matcha',
+        'Other Drinks',
+        'Meals',
+        'Soups',
+        'Bakery',
+      ]) {
+        expect(find.byKey(ValueKey(('menu-category', label))), findsOneWidget);
+      }
+      await tester.enterText(find.byType(TextField), 'Matcha Series');
+      await tester.pumpAndSettle();
+      expect(find.text('1 menu'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey(('menu-item', 'entry-33'))),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey(('menu-category', 'Other Drinks'))),
+      );
+      await tester.pumpAndSettle();
+
       expect(
         find.byKey(const ValueKey(('menu-item', 'entry-35'))),
         findsOneWidget,
       );
-      final food = find.byKey(
-        const ValueKey(('menu-category', 'Pasta & Noodles')),
-      );
+      final food = find.byKey(const ValueKey(('menu-category', 'Meals')));
       await tester.tap(food);
       await tester.pumpAndSettle();
       expect(find.text('Cafe menu 11'), findsOneWidget);
@@ -457,10 +507,12 @@ void main() {
         true,
       );
 
+      expect(requests, [0, 10, 0, 10, 20, 30]);
       await tester.pumpWidget(const SizedBox.shrink());
       requests.clear();
       await openCatalog(first);
-      expect(requests, [0]);
+      expect(requests, [0, 10, 20, 30]);
+      expect(find.text('35 menus'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Cafe menu 35');
       await tester.pumpAndSettle();
       expect(requests, [0, 10, 20, 30]);
@@ -471,10 +523,9 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       requests.clear();
-      await openCatalog(first);
       final stalePage = Completer<bool>();
       holdNext = stalePage;
-      await approachEnd();
+      await openCatalog(first, settle: false);
       expect(requests, [0, 10]);
       await openCatalog(second);
       stalePage.complete(true);
@@ -601,19 +652,339 @@ void main() {
         of: find.byKey(key),
         matching: find.byType(TextField),
       );
-      expect(key.currentState!.draft(), isNull);
+      expect(() => key.currentState!.draft(), throwsFormatException);
       await tester.enterText(fields.at(0), '0.00');
       expect(() => key.currentState!.draft(), throwsFormatException);
+      expect(key.currentState!.draft(initialStockQuantity: '0.5'), {
+        'amountSen': 0,
+        'quantity': '0.5',
+        'unit': 'L',
+      });
+      expect(fields, findsOneWidget);
+      await tester.tap(find.text('Purchased a different quantity?'));
+      await tester.pumpAndSettle();
       await tester.enterText(fields.at(1), '1');
-      expect(key.currentState!.draft(), {
+      expect(key.currentState!.draft(initialStockQuantity: '0.5'), {
         'amountSen': 0,
         'quantity': '1',
         'unit': 'L',
       });
+      await tester.tap(find.text('Use initial stock quantity'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Purchased a different quantity?'));
+      await tester.pumpAndSettle();
+      expect(key.currentState!.draft()!['quantity'], '1');
       await tester.enterText(fields.at(0), '-1');
       expect(() => key.currentState!.draft(), throwsFormatException);
     },
   );
+
+  testWidgets('Owner edit preserves purchase data independently of stock', (
+    tester,
+  ) async {
+    final key = GlobalKey<IngredientPurchaseCostFieldsState>();
+    final saved = IngredientPurchaseCost.parse({
+      'amountSen': 4000,
+      'quantity': '0.5',
+      'unit': 'kg',
+    });
+    Future<void> show(IngredientPurchaseCost? rate) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ms'),
+          supportedLocales: const [Locale('en'), Locale('ms')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: IngredientPurchaseCostFields(
+              key: key,
+              stockUnit: 'g',
+              enabled: true,
+              initial: Future.value(rate),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(saved);
+    expect(find.text('Masukkan jumlah kos pembelian.'), findsOneWidget);
+    expect(find.text('40.00'), findsOneWidget);
+    expect(find.text('0.5'), findsOneWidget);
+    expect(key.currentState!.draft(), isNull);
+    await tester.enterText(find.byType(TextField).first, '80.00');
+    expect(key.currentState!.draft(), {
+      'amountSen': 8000,
+      'quantity': '0.5',
+      'unit': 'kg',
+    });
+    await show(null);
+    expect(() => key.currentState!.draft(), throwsFormatException);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reopening linked Menu reads changed ingredient costs', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    final workspace = menu_home.e8Session();
+    addTearDown(workspace.dispose);
+    final item = _item();
+    final repository = _PurchaseCostRepository(
+      session: workspace,
+      dataSource: _Source([
+        WorkspaceInventoryDocument(
+          id: item.id,
+          data: {...item.toMap(), 'imageUrl': '', 'quantity': 1},
+        ),
+      ]),
+    );
+    Map<String, dynamic>? submittedSale;
+    final saleRoutes = <String>[];
+    final engine = journal.FakeTransactionalJournalEngine();
+    final cookFixture = transport.Fixture();
+    addTearDown(cookFixture.close);
+    const project = HttpsWorkspaceInventory.realProject;
+    cookFixture.current = transport.snapshot(workspace, project: project);
+    final cook = cookFixture.adapter(
+      endpoint: Uri.https(HttpsWorkspaceInventory.realHost),
+      project: project,
+      endpointProject: project,
+      guardedStore: journal.store(engine),
+      recipeQualification: CookNowQualification.production,
+      recipePreflight: (_) async {},
+    );
+    final client = menu_mock.MockClient((request) async {
+      if (request.url.path.startsWith('/sales/')) {
+        saleRoutes.add(request.url.path);
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        if (request.url.path == '/sales/record') {
+          submittedSale = body;
+          return http.Response(
+            '{"schemaVersion":1}',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        expect(body['original'], submittedSale);
+        final sale = submittedSale!;
+        return http.Response(
+          jsonEncode({
+            'schemaVersion': 1,
+            'status': 'committed',
+            'result': {
+              'schemaVersion': 1,
+              'type': 'sale',
+              'eventId': List.filled(64, 'a').join(),
+              'menuId': 'milk-menu',
+              'menuName': 'Milk Menu',
+              'quantity': sale['quantity'],
+              'savedRecipeId': null,
+              'photoId': null,
+              'unitPriceSen': 750,
+              'unitCostSen': null,
+              'revenueSen': (sale['quantity'] as int) * 750,
+              'grossProfitSen': null,
+              'businessDate': sale['businessDate'],
+              'originalEventId': null,
+              'replayed': true,
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }
+      expect(request.url.path, '/workspace-menu/list');
+      return http.Response(
+        jsonEncode({
+          'schemaVersion': 1,
+          'cafeId': workspace.cafeId,
+          'menus': [
+            {
+              'menuId': 'milk-menu',
+              'cafeId': workspace.cafeId,
+              'configuration': 'registered',
+              'state': 'active',
+              'menuName': 'Milk Menu',
+              'sellingPriceSen': 750,
+              'sellingPriceBasis': 'per_serving',
+              'servingYield': 2,
+              'version': 1,
+              'ingredientRequirements': [
+                {'itemId': item.id, 'unit': 'ml', 'quantity': '200'},
+              ],
+            },
+          ],
+          'nextCursor': null,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+    addTearDown(client.close);
+    final service = menu_business.BusinessInsightsService(
+      workspace: workspace,
+      currentWorkspace: () => workspace,
+      transport: menu_business.BusinessInsightsTransport(
+        client: client,
+        origin: Uri.https('fixture.invalid'),
+        freshToken: () async => 'synthetic-token',
+        requireCurrent: () {},
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: InventoryPage(
+            workspaceSession: workspace,
+            repository: repository,
+            menuService: service,
+            menuCookNow: cook,
+            menuSales: menu_business.BusinessSalesCoordinator(
+              service: service,
+              journal: menu_business.BusinessSalesJournal(
+                store: journal.store(engine),
+                projectId: 'fixture',
+                workspace: workspace,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Menu'));
+    await tester.pumpAndSettle();
+
+    Future<void> openMenu() async {
+      await tester.tap(find.text('Milk Menu'));
+      await tester.pumpAndSettle();
+    }
+
+    final guidance = find.text(
+      'Complete ingredient purchase information in Edit Item to view menu costing.',
+    );
+    await openMenu();
+    expect(guidance, findsOneWidget);
+    expect(find.text('Menu costing'), findsOneWidget);
+    expect(find.text('?'), findsNWidgets(3));
+    expect(find.text('View all ingredients'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    repository.rate = IngredientPurchaseCost.parse({
+      'amountSen': 700,
+      'quantity': '1',
+      'unit': 'L',
+    });
+    await openMenu();
+    expect(guidance, findsNothing);
+    expect(find.text('RM 2.80'), findsOneWidget);
+    expect(find.text('RM 12.20'), findsOneWidget);
+    expect(find.text('81.33%'), findsOneWidget);
+    expect(find.text('Required: 400 ml'), findsOneWidget);
+    expect(find.text('Estimated batch revenue: RM 15.00'), findsOneWidget);
+    final increase = find.byTooltip('Increase servings');
+    final decrease = find.byTooltip('Decrease servings');
+    await tester.tap(increase);
+    await tester.pumpAndSettle();
+    expect(find.text('Required: 600 ml'), findsOneWidget);
+    expect(find.text('Estimated batch revenue: RM 22.50'), findsOneWidget);
+    expect(find.text('RM 4.20'), findsOneWidget);
+    expect(find.text('RM 18.30'), findsOneWidget);
+    expect(find.text('81.33%'), findsOneWidget);
+    expect(repository.costReads, hasLength(2));
+    await tester.tap(decrease);
+    await tester.tap(decrease);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton && widget.tooltip == 'Decrease servings',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('Required: 200 ml'), findsOneWidget);
+    expect(find.text('Estimated batch revenue: RM 7.50'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    repository.rate = IngredientPurchaseCost.parse({
+      'amountSen': 1400,
+      'quantity': '1',
+      'unit': 'L',
+    });
+    await openMenu();
+    expect(find.text('RM 5.60'), findsOneWidget);
+    expect(find.text('RM 9.40'), findsOneWidget);
+    expect(find.text('62.67%'), findsOneWidget);
+    for (var count = 2; count <= 20; count++) {
+      await tester.tap(increase);
+      await tester.pump();
+    }
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton && widget.tooltip == 'Increase servings',
+            ),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('Check stock'), findsOneWidget);
+    expect(find.text('Required: 4 L'), findsOneWidget);
+    final sell = find.widgetWithText(FilledButton, 'Sell Menu');
+    await tester.tap(sell);
+    await tester.pumpAndSettle();
+    final confirm = find.widgetWithText(FilledButton, 'Confirm Sale');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(saleRoutes, isEmpty);
+    await tester.tap(find.text('Prepare & sell'));
+    await tester.pumpAndSettle();
+    expect(find.text('Check ingredient stock'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(saleRoutes, isEmpty);
+    expect(cookFixture.client.requests, isEmpty);
+    await tester.ensureVisible(find.text('Already prepared'));
+    await tester.tap(find.text('Already prepared'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(saleRoutes, ['/sales/record', '/sales/status']);
+    expect(submittedSale!['registeredSale'], {'version': 1});
+    expect(submittedSale!['quantity'], 20);
+    expect(find.textContaining('Sale Successful.'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.tap(find.widgetWithText(TextButton, 'Prepare Menu'));
+    await tester.pumpAndSettle();
+    final prepare = find.text('Prepare');
+    await tester.scrollUntilVisible(
+      prepare,
+      140,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(prepare);
+    await tester.pumpAndSettle();
+    await tester.tap(prepare);
+    await tester.pumpAndSettle();
+    expect(find.text('Prepare Menu'), findsOneWidget);
+    expect(find.text('20'), findsOneWidget);
+    expect(find.byTooltip('Increase portions'), findsNothing);
+    expect(find.textContaining('Required: 4 L'), findsWidgets);
+    expect(repository.costReads, List.generate(4, (_) => [item.id]));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Workspace Menu R4 Owner confirmed mutation lifecycle', (
     tester,
@@ -644,6 +1015,9 @@ void main() {
     String? pendingOperation;
 
     Object? transportError;
+    var failNextToken = false;
+    var rejectNextCreateForQuota = false;
+    final confirmCreate = Completer<void>();
 
     http.Response response(Map<String, dynamic> data) => http.Response(
       jsonEncode(data),
@@ -678,12 +1052,22 @@ void main() {
           expect(body['operation'], pendingOperation);
           expect(body['original'], original);
           expect(receipt, isNotNull);
+          if (pendingOperation == 'create') await confirmCreate.future;
 
           return response({
             'schemaVersion': 1,
             'status': 'committed',
             'result': {...receipt!, 'replayed': true},
           });
+        }
+
+        if (route == '/workspace-menu/create' && rejectNextCreateForQuota) {
+          rejectNextCreateForQuota = false;
+          return http.Response(
+            '{"error":"resource-exhausted"}',
+            429,
+            headers: {'content-type': 'application/json'},
+          );
         }
 
         final operation = route.split('/').last;
@@ -738,7 +1122,7 @@ void main() {
           expect(configuration['sellingPriceBasis'], 'per_serving');
 
           expect(configuration['ingredientRequirements'], [
-            {'itemId': 'item-a', 'unit': 'L', 'quantity': '0.125'},
+            {'itemId': 'item-a', 'unit': 'L', 'quantity': '1'},
           ]);
 
           records['menu-1'] = {
@@ -784,6 +1168,13 @@ void main() {
           'replayed': false,
         };
 
+        if (operation == 'create') {
+          return http.Response(
+            '{"error":"unavailable"}',
+            503,
+            headers: {'content-type': 'application/json'},
+          );
+        }
         return response(receipt!);
       } catch (error) {
         transportError = error;
@@ -797,7 +1188,15 @@ void main() {
       transport: menu_business.BusinessInsightsTransport(
         client: client,
         origin: Uri.https('fixture.invalid', ''),
-        freshToken: () async => 'synthetic-token',
+        freshToken: () async {
+          if (failNextToken) {
+            failNextToken = false;
+            throw http.ClientException(
+              'Simulated token refresh network failure',
+            );
+          }
+          return 'synthetic-token';
+        },
         requireCurrent: () {},
       ),
     );
@@ -882,7 +1281,7 @@ void main() {
 
       expect(
         routes.where((route) => route == '/workspace-menu/$operation'),
-        hasLength(1),
+        hasLength(operation == 'create' ? 2 : 1),
       );
 
       expect(
@@ -890,7 +1289,7 @@ void main() {
         hasLength(version),
       );
 
-      expect(engine.commits, version * 2);
+      expect(engine.commits, version * 2 + 4);
     }
 
     final malayDark = ValueNotifier(false);
@@ -995,11 +1394,8 @@ void main() {
 
       final incompleteButton = tester.widget<FilledButton>(incompleteSave);
 
-      if (incompleteButton.onPressed != null) {
-        await tester.tap(incompleteSave);
-        await tester.pump();
-      }
-
+      expect(incompleteButton.onPressed, isNull);
+      expect(find.text('Add at least one ingredient.'), findsOneWidget);
       expect(mutations, isEmpty);
       expect(find.text('Find Match'), findsOneWidget);
       expect(find.text('Recover Ingredients'), findsNothing);
@@ -1143,10 +1539,7 @@ void main() {
       final matchedToggle = find.byType(Checkbox).last;
       expect(tester.widget<Checkbox>(matchedToggle).value, isTrue);
       await tap(matchedToggle, 'Deselect the only matched ingredient');
-      await tap(
-        find.widgetWithText(FilledButton, 'Save Menu'),
-        'Reject empty ingredient selection',
-      );
+      expect(tester.widget<FilledButton>(blockedSave).onPressed, isNull);
       expect(find.text('Add at least one ingredient.'), findsOneWidget);
       expect(mutations, isEmpty);
       await tap(matchedToggle, 'Reselect matched ingredient');
@@ -1168,22 +1561,113 @@ void main() {
       await enter('Serving Yield (1-20)', '2');
       await tap(find.text('Add Ingredient'), 'Manual ingredient picker opened');
       await tap(find.text('Milk (L)'), 'Manual ingredient selected');
+      expect(
+        tester.getTopLeft(find.text('Add Ingredient')).dy,
+        lessThan(
+          tester.getTopLeft(find.widgetWithText(TextFormField, 'Quantity')).dy,
+        ),
+      );
       await enter('Quantity', '0.125');
       expect(aiTransport.names, ['Synthetic Soup', 'Synthetic Soup']);
 
       tester.testTextInput.hide();
       await tester.pump();
 
-      await tap(
-        find.widgetWithText(FilledButton, 'Save Menu'),
-        'Create submitted',
+      final save = find.widgetWithText(FilledButton, 'Save Menu');
+      final routesBeforeTokenFailure = routes.length;
+      failNextToken = true;
+      await tap(save, 'Save fails during token refresh before dispatch');
+      expect(save, findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      expect(value('Menu Name'), 'Synthetic Soup');
+      expect(value('Quantity'), '0.125');
+      expect(routes, hasLength(routesBeforeTokenFailure));
+      expect(mutations, isEmpty);
+      await tester.runAsync(() async {
+        expect(await menuJournal.pending(), isNull);
+      });
+
+      rejectNextCreateForQuota = true;
+      await tap(save, 'Definitive resource exhaustion preserves the draft');
+      expect(save, findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      expect(value('Menu Name'), 'Synthetic Soup');
+      expect(value('Quantity'), '0.125');
+      expect(mutations, isEmpty);
+      await tester.runAsync(() async {
+        expect(await menuJournal.pending(), isNull);
+      });
+
+      await enter('Quantity', '0');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      expect(
+        find.text('Enter a positive quantity valid for this unit.'),
+        findsOneWidget,
       );
+      expect(mutations, isEmpty);
+      await tap(
+        find.text('Find Match'),
+        'Match the final draft through Smart Menu',
+      );
+      await tap(
+        find.text('Replace Ingredients'),
+        'Accept the matched ingredient',
+      );
+      expect(aiTransport.names, [
+        'Synthetic Soup',
+        'Synthetic Soup',
+        'Synthetic Soup',
+      ]);
+      expect(value('Quantity'), '1');
+      expect(
+        tester
+            .widget<TextField>(
+              find.descendant(
+                of: find.widgetWithText(TextFormField, 'Quantity'),
+                matching: find.byType(TextField),
+              ),
+            )
+            .decoration
+            ?.suffixText,
+        'L',
+      );
+      expect(missingFlour, findsNothing);
+      expect(missingCream, findsNothing);
+      expect(mutations, isEmpty);
+
+      await tester.ensureVisible(save);
+      await tester.pump();
+      await tester.tap(save);
+      await tester.tap(save);
+      await advance('Repeated AI-assisted Save invokes only one create');
+      expect(mutations, ['create']);
+      expect(
+        routes.where((route) => route == '/workspace-menu/status'),
+        hasLength(1),
+      );
+      expect(find.text('Saving Menu...'), findsOneWidget);
+      expect(find.text('Menu saved.'), findsNothing);
+      confirmCreate.complete();
+      await advance('Confirmed AI-assisted create returns to Menu');
+      expect(find.text('Menu saved.'), findsOneWidget);
 
       await verifyCommitted('create', 1);
       expect(find.text('Synthetic Soup'), findsOneWidget);
 
       await tap(find.text('Synthetic Soup'), 'Created menu details');
       expect(find.byIcon(Icons.restaurant_menu_outlined), findsWidgets);
+      expect(find.text('Estimated batch revenue'), findsNothing);
+      final footer = find.byKey(const ValueKey('menu-details-footer'));
+      expect(
+        find.descendant(
+          of: footer,
+          matching: find.widgetWithText(FilledButton, 'Check Stock & Prepare'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Estimated batch revenue: RM 11.00'), findsOneWidget);
+      expect(find.text('Batch ingredient cost'), findsNothing);
+      expect(find.text('Est. batch gross profit'), findsNothing);
       await _evidence(tester, 'menu-details-cost-status');
 
       await tap(find.byTooltip('Manage Menu'), 'Owner menu opened');
@@ -1286,7 +1770,7 @@ void main() {
       expect(mutations, ['create', 'update', 'archive', 'restore']);
 
       expect(keys, hasLength(4));
-      expect(engine.commits, 8);
+      expect(engine.commits, 12);
 
       // Menu management must not mutate ingredient stock.
       expect(source.documents, hasLength(1));
@@ -1706,7 +2190,24 @@ void main() {
         expect(ingredients, findsOneWidget);
         expect(find.text('Fresh Milk'), findsOneWidget);
         expect(find.text('1 g'), findsOneWidget);
+        expect(
+          find.text(
+            tablet
+                ? 'Lengkapkan maklumat pembelian bahan dalam Edit Item untuk melihat kos menu.'
+                : 'Complete ingredient purchase information in Edit Item to view menu costing.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text(tablet ? 'Tersedia' : 'Available'), findsNWidgets(3));
+        final showAll = find.text(
+          tablet ? 'Lihat semua bahan' : 'View all ingredients',
+        );
+        await tester.ensureVisible(showAll);
+        await tester.tap(showAll);
+        await tester.pumpAndSettle();
         expect(find.text(tablet ? 'Tersedia' : 'Available'), findsNWidgets(10));
+        tester.state<ScrollableState>(detailScroll).position.jumpTo(0);
+        await tester.pumpAndSettle();
         expect(
           tester.widget<Text>(readiness).data,
           tablet ? 'Kelompok sedia' : 'Batch ready',
@@ -1717,7 +2218,7 @@ void main() {
                 find.descendant(of: details, matching: find.byType(ClipOval)),
               )
               .width,
-          136,
+          104,
         );
         expect(find.text('Iced Latte').hitTestable(), findsOneWidget);
         expect(
@@ -1730,7 +2231,12 @@ void main() {
         );
         expect(photoReads, 1);
         expect(sticky, findsNothing);
-        expect(find.text('RM 5.00'), findsOneWidget);
+        expect(
+          find.text(
+            'RM 5.00 / ${tablet ? 'Asas belum ditetapkan' : 'Unspecified basis'}',
+          ),
+          findsOneWidget,
+        );
         final footerPosition = tester.getRect(footer);
         final preparePosition = tester.getRect(prepare);
         final position = tester.state<ScrollableState>(detailScroll).position;
@@ -2031,8 +2537,8 @@ void main() {
 
           expect(
             tester.widget<FilledButton>(save).onPressed,
-            isNotNull,
-            reason: 'Ingredient stream must be ready',
+            title == 'Add Menu' ? isNull : isNotNull,
+            reason: 'An empty Add Menu draft is invalid',
           );
 
           expect(source.subscriptions, greaterThan(0));

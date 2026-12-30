@@ -1,5 +1,7 @@
 import '../../widgets/auth/auth_layout.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/app_tokens.dart';
+import 'package:flutter/services.dart';
 import 'dart:async';
 
 import '../../services/auth_service.dart';
@@ -91,27 +93,32 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_pilot?.policy.isValid == false) {
-      return Theme(data: authLightTheme, child: const PilotAccessBlockedPage());
-    }
-    return Theme(
-      data: AppTheme.dark,
-      child: BrandIntro(
-        maxWidth: 360,
-        child: _SplashBrand(
-          retry: _restoreFailed ? _restoreSession : null,
-          onIntroFinished: () {
-            if (!mounted || _introFinished) return;
-            _introFinished = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted) _openRestoredRoute();
-            });
-          },
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Theme(
+    data: authLightTheme,
+    child: Builder(builder: _buildSplash),
+  );
+
+  Widget _buildSplash(BuildContext context) => _pilot?.policy.isValid == false
+      ? const PilotAccessBlockedPage()
+      : AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: Theme(
+            data: AppTheme.dark,
+            child: BrandIntro(
+              maxWidth: 360,
+              child: _SplashBrand(
+                retry: _restoreFailed ? _restoreSession : null,
+                onIntroFinished: () {
+                  if (!mounted || _introFinished) return;
+                  _introFinished = true;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _openRestoredRoute();
+                  });
+                },
+              ),
+            ),
+          ),
+        );
 }
 
 class _SplashBrand extends StatelessWidget {
@@ -146,7 +153,7 @@ class _SplashBrand extends StatelessWidget {
               ),
             );
           },
-          child: const VeloraBrandSymbol(size: 112),
+          child: const VeloraBrandSymbol(size: 112, useSplashPalette: true),
         ),
         const SizedBox(height: 12),
         TweenAnimationBuilder<double>(
@@ -158,13 +165,52 @@ class _SplashBrand extends StatelessWidget {
             final reveal = Curves.easeOutCubic.transform(
               ((value - 0.35) / (8 / 9 - 0.35)).clamp(0.0, 1.0).toDouble(),
             );
-            return Transform.translate(
-              offset: Offset(0, 8 * (1 - reveal)),
-              child: Opacity(opacity: reveal, child: child),
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Transform.translate(
+                  offset: Offset(0, 8 * (1 - reveal)),
+                  child: Opacity(opacity: reveal, child: child),
+                ),
+                if (retry == null) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  ExcludeSemantics(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var index = 0; index < 3; index++) ...[
+                          if (index > 0) const SizedBox(width: AppSpacing.sm),
+                          Opacity(
+                            opacity:
+                                0.4 +
+                                0.4 *
+                                    Curves.easeOut.transform(
+                                      ((value - 0.2 * index) / 0.6)
+                                          .clamp(0.0, 1.0)
+                                          .toDouble(),
+                                    ),
+                            child: SizedBox.square(
+                              dimension: 6,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurface,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             );
           },
           onEnd: onIntroFinished,
-          child: const VeloraWordmark(height: 30),
+          child: const VeloraWordmark(height: 30, color: AppDarkColors.text),
         ),
         if (retry != null) ...[
           const SizedBox(height: 24),

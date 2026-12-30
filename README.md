@@ -401,3 +401,369 @@ The local Business AI and Phase 4A checkpoint remains verified. The sync review 
 ### Consolidated source checkpoint
 
 This source snapshot combines the retained Build 55 Menu classification, Build 56 Dataset Import retirement and test fixture, accepted Business Insights and observed-operating-day Forecast, verified Business AI dependencies and quality refinement, and locally verified Phase 4A presentation and splash. Canonical online startup and recovery use the qualified pre-lease source. Worker 94 and Build 60 remain the successful live baseline. Live quality, cache reuse, Owner physical acceptance of Phase 4A and final release remain pending.
+
+### Build 61 release preparation
+
+Build 61 and its matching Worker package are pending preparation from the verified Phase 4A source baseline. Build 60 and Worker 94 remain the live references. See Project Status for the source and release verification gates.
+
+### Matching Worker verification and Build 61 blocker
+
+The matching REAL Worker package is ready offline. Build 61 remains blocked because AAPT rejects the splash drawable color literal. The build produced no APK. Build 60 remains the retained Android artifact.
+
+### Corrected Android splash and verified Build 61
+
+Android 1.0.0 Build 61 is the signed offline candidate. The corrected splash passed native linking. APK SHA-256 `629193084008C62C4E944B1F32E82E0565A439F1E4070DA908E7ED41014D68F7`. The prior matching Worker bundle remains valid. Physical acceptance and final release are pending.
+
+### Build 61 startup diagnosis hold
+
+Build 61 remains the verified signed APK, with a reported blank startup and physical acceptance on hold. Build 62 has not been built. See Project Status for the exact diagnostic gate.
+
+### Build 61 runtime diagnosis interrupted
+
+Build 61 startup acceptance remains blocked. The test device disconnected before the installed version could be verified or the startup trace captured. Build 62 remains unbuilt.
+
+### Build 62 visual lock and restoration hold
+
+Build 62 is on hold under the dark teal splash visual lock. The earlier isolated light-splash candidate was withheld. Build 61 and the accepted earlier APKs remain preserved. See Project Status for the exact startup evidence gap.
+
+### Build 62 dark teal diagnostic candidate
+
+Build 62 reconstructs the dark teal Splash Screen while retaining startup and routing behavior. The signed offline APK SHA-256 is `B4CF12F48BC72769927167DE0CDAFC0E03CB41DB0AC9F0C82CBD904676EAE1E8`. Device validation of startup and appearance remains pending.
+
+### Build 63 native launch isolation
+
+Build 63 is the signed offline native launch isolation candidate. It uses the retained Build 60 Android launch resources and unchanged Build 62 Flutter splash. APK SHA-256 `397DEAD543C31F804C9B59241FE0CBDC8C38364FC80156D3E5011028CCDA6AA0`. Owner physical startup verification is pending.
+
+### Build 63 failure and Build 60 recovery gate
+
+Startup recovery is the current priority. Owner testing found Build 60 usable and Builds 61?63 blank. Native launch isolation and Flutter splash reconstruction did not resolve the issue. Build 64 was held while the Build 60 source provenance and remaining dependency boundary are reconciled.
+
+### Build 60 source provenance recovery
+
+Build 60 is the Owner-confirmed working APK. The later isolated Builds 61?63 omit the generated Android plugin registrant class present in Build 60. Startup recovery now has a concrete packaging dependency to qualify. The next build requires approval and physical verification.
+
+### Build 64 startup qualification candidate
+
+Build 64 restores Flutter's standard generated Android plugin registration. The release verifies the generated Java in native compilation and its registrant class in the APK. APK SHA-256 `5B5443F8681614BBD6D16BF3C50EBD812435C5588CF1B9BAC8E9CA13DE821FEF`. Owner physical startup verification remains pending. Prepare isolated Android releases using Flutter offline locked dependency resolution before Gradle and check the packaged registrant before export.
+
+The current plan is Startup Recovery ? Final UI/UX Refinement ? Simplified Profit Costing ? Final Business AI Acceptance ? UAT ? Final Release.
+
+### Phase 4C Dashboard design checkpoint
+
+Phase 4C implements the final Dashboard layout locally. The compact branded header retains notifications and Account access. Business Overview compares available periods, and inventory, Tomorrow's Demand and activity use flat sections. Build 64 remains the Owner-accepted startup baseline. The revised Dashboard has not been packaged or physically accepted.
+
+
+### Phase 4C.2 Menu categories and combined Build 65
+
+The combined Phase 4C checkpoint includes the Dashboard design refinement and shorter English/Malay Menu category headings, with additional categories preserved. Build 65 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 65.apk. Package com.example.velora, version 1.0.0, build 65, non-debuggable. APK SHA-256 81439CB1532E5A5350BA443C5D0D3F399F6877C8A858B6BFC0DEFBBAEDCB7440. The v2 signature and Build 64 signer continuity were verified (signer SHA-256 D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D). The generated Android plugin registrant, registerWith and all six native registrations were verified in DEX. Owner physical acceptance is pending.
+
+
+### Phase 4C.3 Insights and Build 66
+
+Insights presents the financial overview, weekly Sales chart for the chosen month, consolidated Menu Performance, flatter Sales History and Forecast rows, and numbered Business AI actions. Dashboard and Insights use approximated whole-serving display without changing forecast calculations. Build 66 was locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 66.apk. Package com.example.velora, version 1.0.0, build 66, non-debuggable release. APK SHA-256 DF0A2BA93F5D4DA1F0C7F4DB099B0A6BC6E53F0DA97B8D9F2D6625DE61BA60F9. Verified the v2 signature, continuity with Build 64 (signer D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D), ZIP CRC, Java compiler output and all six native plugin registrations in the packaged registrant. Builds 57 through 65 matched their retained hashes. Owner physical acceptance is pending.
+
+### Add Menu Save and Build 66 reconciliation
+
+Build 66 is locally qualified, signed and exported. Owner physical acceptance is pending. Build 66 SHA-256 is DF0A2BA93F5D4DA1F0C7F4DB099B0A6BC6E53F0DA97B8D9F2D6625DE61BA60F9. The reported Save Menu failure is the current functional priority. An offline widget fixture confirmed that a token refresh failure before request dispatch left the create journal claimed. The coordinator then attempted receipt observation for a request that had never been sent and the editor treated the draft as unresolved. The actual Build 66 incident remains unverified. The Menu Details ZUS-inspired refinement and main-ingredient hero simplification are deferred. Firestore usage remains constrained based on the latest retained Owner report of approximately 49,000 of 50,000 daily reads. No fresh usage measurement was made. Live AI recommendation quality and cache reuse remain pending.
+
+### Build 67 Save Menu release checkpoint
+
+Build 67 is locally qualified, signed and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 67.apk. Package com.example.velora, version 1.0.0, build 67, non-debuggable release. SHA-256 3868C701554768C977D4AEED6DE69251E7FD075C586A918479EEEC3F833FDA59. Owner physical acceptance is pending. Build 67 includes the Save Menu repair for a confirmed pre-dispatch failure. The AI-assisted Save Menu fixture verified a matched ingredient, one create, receipt-confirmed success and unchanged stock.
+
+### Flutter Splash branding colour correction
+
+The local Flutter Splash colour correction uses the existing dark-theme teal logo tint and text-coloured wordmark. Build 67 remains the signed, exported candidate and predates this colour correction. Android physical acceptance is pending.
+
+### 2026-12-30 - Splash dual-tone correction
+
+Splash branding uses the original symbol with a scoped teal-and-cream colour transformation. Existing assets and global theme are retained.
+
+
+### Build 69A Dashboard and Insights
+
+Build 69A locally qualifies Dashboard and Insights presentation. Dashboard and Insights share the Monthly Sales weekly bar renderer. Business AI displays one outlined report using the existing validated response. No intermediate APK was built.
+
+
+### Build 69B Menu Details and Add Menu
+
+Build 69B locally qualifies compact Menu Details and Add Menu updates. Menu Details previews three ingredients with full-list access. Add Menu explains blocked saves and uses the existing receipt-confirmed create flow. No intermediate APK was built.
+
+
+### Build 69C and consolidated Android candidate
+
+Build 69 is locally qualified, signed and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 69.apk. Package com.example.velora, version 1.0.0, build 69, non-debuggable. SHA-256 4D5EE2471D16E522A28087706F31EA3A37A7B49999D616B3CBADAD79BDEE0928, 78396685 bytes. Owner physical acceptance is pending. Build 69 combines Dashboard and Insights, Menu Details and Add Menu, and the approved teal Invite Staff action. Current ingredient prices are not applied to historical sales.
+
+
+### Build 70A Dashboard refinement
+
+Build 70A locally qualifies the compact Dashboard Business Overview, soft outlined inventory cards and four equally sized recommendation cards. The signed Build 69 APK is retained and Android physical acceptance remains pending.
+
+### Consolidated Build 70
+
+Build 70 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 70.apk. Package com.example.velora, version 1.0.0, build 70, non-debuggable. SHA-256 8280D4998D74760A3620B641D5413985DBEC852960DC62F456CCC2E75C56EFA5, 78396685 bytes. Owner smartphone and tablet acceptance is pending. Insights aligns financial presentation with Dashboard. Menu Details keeps its circular hero, adds the flat Menu Overview, retains available costing through expansion and preserves its existing preparation review.
+
+
+### Build 70 Dashboard physical feedback refinement
+
+The local Dashboard feedback refinement keeps four equal cards with shorter localized recommendation copy. Build 70 remains the existing signed APK and predates this refinement.
+
+
+### Build 71 Dashboard sizing and Android candidate
+
+Build 71 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 71.apk. Package com.example.velora, version 1.0.0, build 71, non-debuggable. SHA-256 412D63FF300B1D485039F008D5FEBB5DC37FF4F588C46B713E19064FEF9B9D13, 78396685 bytes. Owner physical acceptance is pending. Build 71 includes the qualified compact Dashboard feedback refinement. The app-font fixtures measured 117 dp on the English phone and 95 dp on the Malay tablet at 1.2x text scale.
+
+### Build 71 Owner physical UI/UX acceptance
+
+The Owner confirmed 9/9 submitted physical UI/UX checks for Build 71, including smartphone and tablet responsiveness. Accepted APK: C:/Users/23000/Downloads/Velora 1.0 - Build 71.apk. SHA-256: 412D63FF300B1D485039F008D5FEBB5DC37FF4F588C46B713E19064FEF9B9D13.
+
+### Forecast final refinement
+
+Forecast now offers Tomorrow and Weekly demand in one compact period card, with matching menu rows and expandable history. Build 71 predates this local change. Monthly Forecast is deferred.
+
+
+### Build 72 Forecast and Dashboard outlines
+
+Build 72 is locally qualified and exported to C:\Users\23000/Downloads/Velora 1.0 - Build 72.apk. Package com.example.velora, version 1.0.0, build 72, non-debuggable. SHA-256 F9513748476BF2BF76B2EB9CD15EC5E82FF16A6F99811897F43453EB1707712E, 78462221 bytes. Owner physical acceptance is pending. Includes the qualified Tomorrow and Weekly Forecast presentation and a balanced Dashboard card outline. Monthly Forecast is CANCELLED by Owner decision, superseding the prior deferral. Tomorrow and Weekly Forecast remain active. Monthly Sales remains active.
+
+
+## Post-Build 72 Forecast presentation
+
+The locally qualified Forecast presentation shows a compact Tomorrow or Weekly demand overview and up to five menus per page. Open a menu for forecast context and preparation guidance. Weekly shows seven dated estimates. Expand Forecast Performance for MAE and RMSE. Monthly Forecast remains cancelled and Monthly Sales remains active. The changes are pending physical acceptance and packaging.
+
+
+## Business AI point formatting
+
+Business AI advice is presented as compact bullet points, with numbered Suggested Actions in English and Malay. Earlier advice remains readable in the same report.
+
+### Business AI flat layout R2 - 20261230-204725-527
+
+- STATUS: Locally qualified; physical acceptance pending.
+- MODIFY: Flat Business AI report, centered Total Sales,
+  balanced 1dp dividers and aligned supporting sales data.
+- REMOVE: Outer report card and redundant internal padding.
+- REPLACE: Combined supporting sales text with separate
+  menu-name and quantity widgets preserving existing values.
+- TEST: Updated the existing presentation assertion to
+  verify separate values, row alignment and flat report.
+- PREVIOUS R1: 81 tests passed; one obsolete combined-text
+  expectation failed. Source and documentation rolled back.
+- R2 VERIFICATION: Scoped analysis and focused V47 Business
+  AI widget qualification passed. Protected hashes matched.
+- KEEP: Qualified bullet and number renderer, cached data,
+  Forecast, backend, Groq prompt, security and all unrelated
+  functionality.
+- ADD / CANCEL / MERGE: No additional feature changes.
+- SOURCE: lib\screens\suggestions\business_insights_page.dart
+- TEST FILE: test\ai_insights_scoped_test.dart
+- PRODUCTION: No production requests or Firestore operations.
+- APK / GITHUB: Unchanged.
+- RISKS: Physical layout and live AI output acceptance pending.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-BusinessAI-Flat-R2-20261230-204725-527
+
+### Build 73 - Consolidated offline APK - 20261230-205544-306
+
+- STATUS: Locally packaged and verified; physical acceptance pending.
+- MODIFY: Temporary Android build version only; restored after build.
+- ADD: Build 73 APK in Downloads.
+- KEEP: All qualified application source, backend, tests, assets,
+  existing APKs, security and architecture.
+- REMOVE / CANCEL / REPLACE / MERGE: None.
+- INCLUDED: Build 72 Dashboard baseline, qualified Forecast compact
+  refinement, Business AI point formatting and flat report R2.
+- VERIFICATION: Existing qualified test evidence reused. No repeated
+  regression suite. APK package, version, signature, archive and
+  three compiled Flutter architectures verified.
+- APK: C:\Users\23000\Downloads\Velora 1.0 - Build 73.apk
+- PACKAGE: com.example.velora
+- VERSION: 1.0.0
+- VERSION CODE: 73
+- SHA256: 1CAAF1C3BB8A2718C1B3A925C77B381E546B8899C862D9AC0C473BF4B83D5ABB
+- SIZE: 72367373 bytes
+- SIGNER: D34D110BA42EB61D5A3643A9E8A9AC49E148E0074AB13268401564498ABB403D
+- SIGNING: Existing evaluation signer, not final production signing.
+- FIREBASE / BACKEND: No production operations or deployment.
+- GROQ: Locally qualified prompt remains pending Worker deployment
+  and live output qualification.
+- CHROME: Temporary preview deferred; network isolation not verified.
+- GITHUB: No commit or push; source reconciliation remains pending.
+- RISKS: Physical phone/tablet acceptance and live AI qualification
+  remain pending. Final release not approved.
+- ROLLBACK: C:\Users\23000\AppData\Local\Temp\VELORA-Build73-20261230-205544-306
+
+
+## Post-Build 73 Menu initial loading
+
+Inventory Menu loads the complete registered collection before showing its count. Scroll, category navigation and search reuse the loaded collection. A failed load offers Retry.
+
+
+## Add Item and Edit Item purchase-cost gate
+
+The proposed Add Item and Edit Item purchase-cost simplification is pending. Existing purchase-cost entry is Owner-only and Staff stock workflows continue under current authorization.
+
+
+## Owner-only ingredient purchase information
+
+Owners enter total purchase price when adding ingredients. Initial stock quantity and unit are used by default, with a separate purchase quantity option. Edit Item keeps the saved purchase data separate from read-only stock. Staff continue existing ingredient creation and metadata editing.
+
+
+## Linked Menu costing verification
+
+When an Owner reopens a linked Menu, the existing costing view reads the current purchase rates again. Missing purchase rates leave costing unavailable.
+
+
+## Menu Details and preparation quantity
+
+Registered Menu Details centers the menu photo and selling price, shows up to three ingredients initially, and provides serving controls beside estimated revenue. Owner costing displays estimates for the selected quantity and marks missing values with a dash.
+
+
+## Final UI/UX checkpoint and costing guidance
+
+When ingredient costing is incomplete, Owner Menu Details directs the user to Edit Item. The costing shortcut is cancelled. Existing Ingredient Details, Edit Item and automatic costing remain available. Build 74 is on hold pending separate approval. Physical acceptance remains pending.
+
+
+## Final Insights Sales presentation
+
+Insights Sales groups Financial Overview and Monthly Sales inside one outlined card. It shows centered financial metrics and full RM chart ticks. Menu Performance stays flat with Best-selling and Slow-moving views. Existing sales actions remain available. Sell Menu and Activity History are pending separate implementation. Build 74 is on hold.
+
+
+## Sell Menu contract gate
+
+Sell Menu is pending an Owner workflow decision. Existing preparation, Record Sale, Sales History and Reverse Sale remain available. Activity History integration is pending.
+
+
+## Dual Sell Menu financial snapshot gate
+
+The approved Sell Menu design retains Prepare Menu. Already prepared would record sales only, based on the user declaration. Prepare & sell would deduct ingredients and record the sale atomically. Implementation is pending a compatible financial snapshot decision. No prepared-stock tracking is planned.
+
+
+## Option B and financial visibility gate
+
+The approved dual Sell Menu design retains standalone preparation and financial-only reversal. Option B preserves rounded per-serving ledger arithmetic. Implementation awaits a financial visibility decision. Existing workflows remain available.
+
+
+## Dual Sell Menu and financial visibility
+
+Registered menus with per-serving pricing support Sell Menu and standalone Prepare Menu. Choose Already prepared to record a sale without a further stock deduction, or Prepare & sell to deduct ingredients atomically. Staff keep authorized sales and stock information while costs and profit remain Owner-only.
+
+
+## Activity integration contract gate
+
+Recent Activity and Activity History integration is pending. Existing inventory activity, Insights Sales History, Record Sale and Reverse Sale remain available.
+
+
+## Chronological sales activity read
+
+Activity integration is in progress. A bounded sales activity read is implemented locally. Existing inventory activity and Insights sales actions remain available.
+
+
+## Unified activity Flutter checkpoint
+
+Activity combines chronological sales and inventory for supported workspaces. Recent Activity requests five entries. Insights remains the compatibility path for monthly Sales History and reversal.
+
+
+## Activity Details and reversal access
+
+Unified Activity opens recorded sale and inventory details in a bottom sheet. Eligible Owners can reverse sales there. Insights retains historical sales access and recovery. No stock is restored by sales reversal.
+
+
+## Global Teal theme checkpoint
+
+Light branding uses #146B70 and #88D1D1. Dark branding keeps #E8D9C9 cream with #88D1D1 teal and the existing #FAF7F2 wordmark. Source-level checks are retained. Visual acceptance is pending.
+
+
+## Activity History qualification and Teal reconciliation
+
+Recent Activity shows up to five logical records and preserves View All. Insights retains monthly Sales History, Reverse Sale and Record Sale for historical coverage and recovery. The Global Teal checkpoint remains source-qualified and visual acceptance is pending.
+
+
+## Initial monthly read reuse
+
+Dashboard and Insights can reuse an in-flight initial month request. The app still fetches fresh results for refresh, reporting period changes and successful mutations.
+
+
+## Build 74 availability and compatibility gate
+
+Build 74 local diagnostics passed for mocked Menu and Insights. Build 73 production unavailability remains unconfirmed. Build 74 was withheld because the retained Worker 94 executable lacks the latest chronological Activity and registered-sale contracts. Visual preview is cancelled.
+
+
+## Build 74 coordinated release checkpoint
+
+Build 74 remains blocked before Gradle. The matching Worker was prepared offline. The five retained Menu and Insights checks are local evidence. Build 73 production Menu and Insights unavailability remains undiagnosed. Build 74 physical acceptance is pending.
+
+
+## Build 74 rollout and APK checkpoint
+
+Build 74 is signed and exported at C:\Users\23000/Downloads/Velora 1.0 - Build 74.apk. Package com.example.velora, version 1.0.0, code 74. SHA-256 618749E8479609A7D57C722461150326A75AE3A5E6A36845DB8D88C4932907A6. Worker 95 is deployed and the Activity index is ready. Owner physical acceptance and live feature acceptance remain pending.
+
+## Build 74 - Owner Acceptance and FULL LOCK
+
+Decision date: 2026-12-31.
+
+- STATUS: Build 74 is Owner-accepted and FULL LOCK.
+- LOCK: All approved UI/UX, functionality, security,
+  branding, localization and AI implementation.
+- KEEP: Groq, Smart Menu, Recipe Suggestions, Business AI,
+  Forecast, Smart Cache, validation, quota and recovery.
+- DEFER: Final AI Generation Refinement is removed from
+  the active roadmap by explicit Owner decision.
+- CANCEL: Unnecessary APK rebuilds, repeated development,
+  unrelated cleanup and redesign.
+- KEEP: Dataset Import remains cancelled.
+  Download Dataset remains active and locked.
+- KEEP: Android smartphone and tablet scope.
+  iOS remains cancelled.
+- KEEP: Worker 95 production baseline.
+- ADD: Accepted APK publication through GitHub Releases.
+- MERGE: Remaining Android release administration into
+  FYP handover.
+- KEEP: Web deployment is for UAT only, subject to
+  compatibility, security and Owner approval.
+  Production Web remains outside original FYP scope.
+- KEEP: Primary-only changes remain preserved separately.
+  They are not represented as accepted Build 74 source.
+- VERIFICATION: Owner acceptance is distinct from
+  automated tests and live production qualification.
+  Unverified requirements are not marked as passed.
+- RISKS: Previous Firestore availability problems were
+  suspected to involve quota; root cause was not confirmed.
+- SOURCE: The isolated release snapshot is selected for
+  publication. Complete independent source-to-APK
+  provenance has not been established.
+- GITHUB: Publication status must be verified separately.
+- ROLLBACK: Preserve original workspaces, scoped backups,
+  accepted APK and existing Worker rollback evidence.
+
+### Accepted Android artifact
+
+Package: com.example.velora
+Version: 1.0.0
+Version code: 74
+File: Velora 1.0 - Build 74.apk
+Bytes: 79007225
+SHA256:
+618749E8479609A7D57C722461150326A75AE3A5E6A36845DB8D88C4932907A6
+
+Existing Android evaluation signing is retained.
+This is not a claim of Play Store readiness.
+
+### Backend baseline
+
+Worker: 95
+Version ID: 3cfd1031-2689-497e-a398-e1b5eb856754
+
+### Active Master Plan
+
+1. Android development and Owner acceptance:
+   COMPLETED / FULL LOCK.
+2. AI development:
+   OWNER ACCEPTED / FULL LOCK.
+3. GitHub synchronization and accepted APK release:
+   CURRENT.
+4. Web App deployment for UAT:
+   PENDING compatibility and security qualification.
+5. FYP handover:
+   PENDING.
+
+This checkpoint supersedes conflicting historical plans.
+No new application development or production operation
+is authorized by this documentation update.

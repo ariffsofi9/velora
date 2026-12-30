@@ -788,7 +788,7 @@ class _InviteButton extends StatelessWidget {
         visualDensity: VisualDensity.standard,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         textStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-        backgroundColor: AppBrandColors.cinnamon,
+        backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),

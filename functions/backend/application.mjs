@@ -127,7 +127,7 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
     };
     // Preserve the trusted verifier binding for the token-based Saved Recipes domain.
     Object.assign(capture, {projectId});
-    const readOnly = path === '/ai/quota' || path === insightsRoute || path === '/sales/status' ||
+    const readOnly = path === '/ai/quota' || path === insightsRoute || path === '/sales/status' || path === '/sales/activity' ||
       menuReadRoutes.includes(path);
     const runTransaction = readOnly ? store.runReadOnlyTransaction : store.runTransaction;
     const scopedStore = Object.freeze({...store, runTransaction: async (callback, readTime = null) => {
@@ -158,7 +158,8 @@ export function createApplication({projectId, publicOrigin, allowedOrigins, enab
               ? createAiHttp({...common, ...aiOptions, getAccount, verifyIdentity: capture, store: scopedStore})
               : enabledSalesRoutes.includes(path) || path === insightsRoute
                 ? createSalesHttp({...common, realWorker, verifyIdentity: capture, store: scopedStore,
-                  timestamp: store.timestamp, now})
+                  timestamp: store.timestamp, now,
+                  enableIntegratedSale: recipeQualification === 'production'})
                 : createInvitationHttp({...common, ...rejoin, verifyIdentity: capture, store: scopedStore,
                 now: () => new Date(now()), emailDispatch, approvedLanding: emailLanding});
     // No universal membership gate: onboarding/redemption retain their actual

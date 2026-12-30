@@ -55,6 +55,7 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceInventoryLifecycleManager? lifecycleManager;
   final BusinessInsightsService? menuService;
   final WorkspaceMenuCoordinator? menuCoordinator;
+  final BusinessSalesCoordinator? menuSales;
   final WorkspaceInventoryTransport? menuCookNow;
   final SecureAiService? menuAi;
   final Listenable? menuCreated;
@@ -76,6 +77,7 @@ class InventoryPage extends StatefulWidget {
     this.lifecycleManager,
     this.menuService,
     this.menuCoordinator,
+    this.menuSales,
     this.menuCookNow,
     this.menuAi,
     this.menuCreated,
@@ -902,6 +904,9 @@ class _InventoryPageState extends State<InventoryPage> {
                         : _goToAddItem,
                     menuCreated: widget.menuCreated,
                     cookNow: widget.menuCookNow,
+                    sales: identical(widget.menuSales?.service, service)
+                        ? widget.menuSales
+                        : null,
                     coordinator:
                         identical(widget.menuCoordinator?.service, service)
                         ? widget.menuCoordinator
@@ -1306,6 +1311,7 @@ class _WorkspaceMenuContent extends StatefulWidget {
   final BusinessInsightsService service;
   final VoidCallback refreshInventory;
   final WorkspaceMenuCoordinator? coordinator;
+  final BusinessSalesCoordinator? sales;
   final WorkspaceInventoryTransport? cookNow;
   final bool reserveBottomInset;
   final TabController controller;
@@ -1328,6 +1334,7 @@ class _WorkspaceMenuContent extends StatefulWidget {
     super.key,
     required this.service,
     this.coordinator,
+    this.sales,
     this.cookNow,
     required this.reserveBottomInset,
     required this.controller,
@@ -1349,7 +1356,6 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   final List<BusinessJson> _menus = [];
   final _confirmedMenus = ValueNotifier<List<BusinessJson>>(const []);
   final _search = TextEditingController();
-  BusinessJson? _cursor;
   ValueNotifier<Map<String, InventoryItem>?>? _detailsStock;
   bool _datasetOpening = false;
   bool _menuOptionsOpening = false;
@@ -1434,12 +1440,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       return;
     }
     _started = true;
-    unawaited(_load(reset: true));
+    unawaited(_load());
   }
 
   void _menuCreated() {
     if (_started && !_inactive) {
-      unawaited(_load(reset: true, supersede: true));
+      unawaited(_load(supersede: true));
     }
   }
 
@@ -1461,7 +1467,6 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       _inactive = false;
       _menus.clear();
       _search.clear();
-      _cursor = null;
       _loading = false;
       _loaded = false;
       _failed = true;
@@ -1469,13 +1474,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     _confirmedMenus.value = const [];
   }
 
-  void _loadNext() {
-    if (widget.controller.index == 1 && _cursor != null && !_busy && !_failed) {
-      unawaited(_load());
-    }
-  }
-
-  Future<void> _load({bool reset = false, bool supersede = false}) async {
+  Future<void> _load({bool supersede = false}) async {
     if ((_loading && !supersede) ||
         !widget.service.workspace.isActive ||
         (_inactive && !_owner)) {
@@ -1490,38 +1489,38 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       _loading = true;
       _failed = false;
 
-      if (reset) {
-        _menus.clear();
-        _cursor = null;
-        _loaded = false;
-      }
+      _menus.clear();
+      _loaded = false;
     });
 
     try {
-      final result = await widget.service.readWorkspaceMenus(
-        cursor: reset ? null : _cursor,
-        inactive: inactive,
-      );
+      final menus = <BusinessJson>[];
+      final ids = <Object?>{};
+      BusinessJson? cursor;
+      do {
+        final result = await widget.service.readWorkspaceMenus(
+          cursor: cursor,
+          inactive: inactive,
+        );
 
-      if (!_current(revision) || request != _request || inactive != _inactive) {
-        return;
-      }
-
-      final rows = (result['menus'] as List).map(businessObject).toList();
-
-      final ids = _menus.map((m) => m['menuId']).toSet();
-
-      for (final row in rows) {
-        if (!ids.add(row['menuId'])) {
-          throw StateError('Duplicate menu.');
+        if (!_current(revision) || request != _request || inactive != _inactive) {
+          return;
         }
-      }
 
-      setState(() {
-        _menus.addAll(rows);
-        _cursor = result['nextCursor'] == null
+        for (final raw in result['menus'] as List) {
+          final row = businessObject(raw);
+          if (!ids.add(row['menuId'])) {
+            throw StateError('Duplicate menu.');
+          }
+          menus.add(row);
+        }
+        cursor = result['nextCursor'] == null
             ? null
             : businessObject(result['nextCursor']);
+      } while (cursor != null);
+
+      setState(() {
+        _menus.addAll(menus);
         _loading = false;
         _loaded = true;
       });
@@ -1552,7 +1551,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
 
     setState(() => _inactive = inactive);
-    await _load(reset: true);
+    await _load();
   }
 
   Future<bool> _menuRecoveryVisible() async {
@@ -1597,7 +1596,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         _notice('No pending Menu operation.', 'Tiada operasi Menu tertunda.');
       } else {
         _notice('Menu operation confirmed.', 'Operasi Menu disahkan.');
-        await _load(reset: true);
+        await _load();
       }
     } catch (_) {
       if (_current(revision)) {
@@ -1665,7 +1664,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
       _notice('Menu saved.', 'Menu disimpan.');
       photoChanged = false;
-      await _load(reset: true, supersede: true);
+      await _load(supersede: true);
     } catch (_) {
       if (_current(revision)) {
         _notice(
@@ -1675,7 +1674,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       }
     } finally {
       if (photoChanged && _current(revision)) {
-        await _load(reset: true, supersede: true);
+        await _load(supersede: true);
       }
       if (mounted) setState(() => _busy = false);
     }
@@ -1734,7 +1733,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       if (!_current(revision)) return;
 
       _notice('Menu updated.', 'Menu dikemas kini.');
-      await _load(reset: true);
+      await _load();
     } catch (_) {
       if (_current(revision)) {
         _notice(
@@ -1747,7 +1746,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
-  Future<void> _openPreparation(BusinessJson menu) async {
+  Future<void> _openPreparation(BusinessJson menu, int portions) async {
     if (_busy || _loading || menu['state'] != 'active') {
       return;
     }
@@ -1825,6 +1824,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
       final preparation = WorkspaceRecipeDetails.menuPreparation(
         registeredMenu: menu,
+        selectedPortions: portions,
         inventory: inventory,
         access: access,
         isCurrent: current,
@@ -1894,26 +1894,29 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   List<_MenuIngredientView> _menuIngredients(
     BusinessJson menu,
     Map<String, InventoryItem>? stock,
+    int portions,
   ) {
-    final servings = menu['servingYield'] as int;
     final now = DateTime.now();
     return [
       for (final raw in menu['ingredientRequirements'] as List)
         () {
           final row = businessObject(raw);
           var status = RecipeAvailability.unsupported;
+          String? requiredQuantity;
           try {
             final ingredient = SavedRecipeContent.menuPreparation(
               menu['menuName'] as String,
               [raw],
             ).ingredients.single;
-            status = checkRecipeStock(
+            final checked = checkRecipeStock(
               ingredient,
               stock,
               now,
-              portions: servings,
+              portions: portions,
               allowUnitNormalization: true,
-            ).status;
+            );
+            status = checked.status;
+            requiredQuantity = checked.required;
           } on FormatException {
             // Incomplete data stays visible as an unsupported requirement.
           }
@@ -1921,9 +1924,314 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             stock?[row['itemId']],
             '${row['quantity']} ${row['unit']}',
             status,
+            requiredQuantity,
           );
         }(),
     ];
+  }
+
+  Future<void> _reviewSale(
+    BusinessJson menu,
+    int portions,
+    ValueNotifier<Map<String, InventoryItem>?> stock,
+    bool Function() current,
+    Future<Map<String, IngredientPurchaseCost>>? costs,
+  ) async {
+    final sales = widget.sales;
+    if (sales == null ||
+        !current() ||
+        menu['sellingPriceBasis'] != 'per_serving') {
+      return;
+    }
+    final workspace = sales.service.workspace;
+    final recipe = SavedRecipeContent.menuPreparation(
+      menu['menuName'] as String,
+      menu['ingredientRequirements'] as List,
+    );
+    bool? prepare;
+    var busy = false;
+    var uncertain = false;
+    String? error;
+    final result = await showModalBottomSheet<(BusinessJson, bool)>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      isDismissible: false,
+      enableDrag: false,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, update) => ListenableBuilder(
+          listenable: Listenable.merge([workspace, stock, _confirmedMenus]),
+          builder: (context, _) {
+            final allowed = current() && identical(widget.sales, sales);
+            final rows = allowed
+                ? _menuIngredients(menu, stock.value, portions)
+                : const <_MenuIngredientView>[];
+            final canPrepare = widget.cookNow?.canPrepareAndSell == true;
+            final plan = allowed && prepare == true && !uncertain
+                ? recipeStockOutPlan(
+                    recipe,
+                    stock.value,
+                    DateTime.now(),
+                    portions,
+                  )
+                : null;
+
+            Future<void> confirm() async {
+              final selected = prepare;
+              if (!allowed ||
+                  !current() ||
+                  busy ||
+                  selected == null ||
+                  (selected && !uncertain && (!canPrepare || plan == null))) {
+                return;
+              }
+              update(() {
+                busy = true;
+                error = null;
+              });
+              try {
+                final receipt = uncertain
+                    ? await sales.recoverPending(
+                        registered: (
+                          menuId: menu['menuId'] as String,
+                          quantity: portions,
+                          prepare: selected,
+                        ),
+                      )
+                    : await sales.recordRegistered(
+                        menu: menu,
+                        quantity: portions,
+                        ingredients: selected ? plan!.ingredients : null,
+                      );
+                if (!sheet.mounted) return;
+                if (receipt != null && current()) {
+                  Navigator.pop(sheet, (receipt, selected));
+                  return;
+                }
+                update(() {
+                  busy = false;
+                  uncertain = true;
+                  error = _text(
+                    'Sale is unconfirmed.',
+                    'Jualan belum disahkan.',
+                  );
+                });
+              } on BusinessInsightsFailure catch (failure) {
+                if (!sheet.mounted) return;
+                update(() {
+                  busy = false;
+                  uncertain = uncertain || failure.outcomeUnknown;
+                  error = uncertain
+                      ? _text(
+                          'Sale is unconfirmed. Check its original receipt.',
+                          'Jualan belum disahkan. Semak resit asal.',
+                        )
+                      : _text(
+                          'Unable to record the sale. Check stock and try again.',
+                          'Jualan tidak dapat direkodkan. Semak stok dan cuba lagi.',
+                        );
+                });
+              } catch (_) {
+                if (!sheet.mounted) return;
+                update(() {
+                  busy = false;
+                  uncertain = true;
+                  error = _text(
+                    'Sale is unconfirmed. Check its original receipt.',
+                    'Jualan belum disahkan. Semak resit asal.',
+                  );
+                });
+              }
+            }
+
+            return PopScope(
+              canPop: !busy,
+              child: SafeArea(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _text('Sell Menu', 'Jual Menu'),
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          if (!busy)
+                            CloseButton(onPressed: () => Navigator.pop(sheet)),
+                        ],
+                      ),
+                      if (allowed) ...[
+                        Center(
+                          child: _WorkspaceMenuPhoto(
+                            service: sales.service,
+                            menuId: menu['menuId'] as String,
+                            photoVersion: menu['hasCustomPhoto'] == true
+                                ? menu['photoVersion'] as int
+                                : null,
+                            size: 64,
+                            circular: true,
+                          ),
+                        ),
+                        Text(menu['menuName'] as String),
+                        Text(
+                          _text(
+                            '$portions servings ? ${businessMoneyLabel(menu['sellingPriceSen'] as int)} per serving',
+                            '$portions hidangan ? ${businessMoneyLabel(menu['sellingPriceSen'] as int)} setiap hidangan',
+                          ),
+                        ),
+                        Text(
+                          _text(
+                            'Total sales: ${businessMoneyLabel((menu['sellingPriceSen'] as int) * portions)}',
+                            'Jumlah jualan: ${businessMoneyLabel((menu['sellingPriceSen'] as int) * portions)}',
+                          ),
+                        ),
+                        RadioGroup<bool>(
+                          groupValue: prepare,
+                          onChanged: (value) {
+                            if (!busy && !uncertain) {
+                              update(() => prepare = value);
+                            }
+                          },
+                          child: Column(
+                            children: [
+                              RadioListTile<bool>(
+                                value: false,
+                                enabled: !busy && !uncertain,
+                                dense: true,
+                                title: Text(
+                                  _text('Already prepared', 'Sudah disediakan'),
+                                ),
+                                subtitle: Text(
+                                  _text(
+                                    'Record sales only.',
+                                    'Rekod jualan sahaja.',
+                                  ),
+                                ),
+                              ),
+                              RadioListTile<bool>(
+                                value: true,
+                                enabled: canPrepare && !busy && !uncertain,
+                                dense: true,
+                                title: Text(
+                                  _text('Prepare & sell', 'Sedia & jual'),
+                                ),
+                                subtitle: Text(
+                                  _text(
+                                    'Record sales and deduct ingredients.',
+                                    'Rekod jualan dan tolak stok bahan.',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (prepare == false)
+                          Text(
+                            _text(
+                              'No additional ingredients will be deducted.',
+                              'Tiada potongan stok bahan tambahan.',
+                            ),
+                          ),
+                        if (prepare == true) ...[
+                          Text(
+                            plan != null
+                                ? _text('Stock ready', 'Stok sedia')
+                                : _text(
+                                    'Check ingredient stock',
+                                    'Semak stok bahan',
+                                  ),
+                          ),
+                          for (final row in rows)
+                            Text(
+                              '${row.item?.name ?? _text('Unavailable ingredient', 'Bahan tidak tersedia')}: ${row.requiredQuantity ?? row.quantity}',
+                            ),
+                        ],
+                        if (prepare == true &&
+                            workspace.isOwner &&
+                            costs != null)
+                          FutureBuilder<Map<String, IngredientPurchaseCost>>(
+                            future: costs,
+                            builder: (context, snapshot) {
+                              final estimate = estimateMenuIngredientCost(
+                                requirements: recipe.ingredients.map(
+                                  (row) => (
+                                    itemId: row.itemId,
+                                    quantity: row.quantity.toString(),
+                                    unit: row.unit,
+                                    stockUnit: stock.value?[row.itemId]?.unit,
+                                  ),
+                                ),
+                                rates: snapshot.data ?? const {},
+                                yield: portions,
+                              );
+                              final cost = estimate == null
+                                  ? null
+                                  : estimate.perServingSen * portions;
+                              final profit = cost == null
+                                  ? null
+                                  : (menu['sellingPriceSen'] as int) *
+                                            portions -
+                                        cost;
+                              final costText = cost == null
+                                  ? '?'
+                                  : businessMoneyLabel(cost);
+                              final profitText = profit == null
+                                  ? '?'
+                                  : businessMoneyLabel(profit);
+                              return Text(
+                                _text(
+                                  'Estimated sale cost: $costText ? Estimated gross profit: $profitText',
+                                  'Anggaran kos jualan: $costText ? Anggaran untung kasar: $profitText',
+                                ),
+                              );
+                            },
+                          ),
+                        if (error != null) Text(error!),
+                        FilledButton(
+                          onPressed:
+                              !busy &&
+                                  prepare != null &&
+                                  (uncertain ||
+                                      prepare == false ||
+                                      (canPrepare && plan != null))
+                              ? confirm
+                              : null,
+                          child: Text(
+                            uncertain
+                                ? _text(
+                                    'Check sale receipt',
+                                    'Semak resit jualan',
+                                  )
+                                : _text('Confirm Sale', 'Sahkan Jualan'),
+                          ),
+                        ),
+                      ] else
+                        Text(
+                          _text('Menu unavailable.', 'Menu tidak tersedia.'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    if (!current() || result == null) return;
+    final (receipt, prepared) = result;
+    final name = receipt['menuName'];
+    final quantity = receipt['quantity'];
+    final amount = businessMoneyLabel(receipt['revenueSen'] as int);
+    _notice(
+      'Sale Successful. $name ? $quantity ? $amount. ${prepared ? 'Sale recorded and inventory updated.' : 'Sale recorded successfully.'}',
+      'Jualan Berjaya. $name ? $quantity ? $amount. ${prepared ? 'Jualan direkodkan dan stok dikemas kini.' : 'Jualan berjaya direkodkan.'}',
+    );
   }
 
   Future<void> _showDetails(BusinessJson menu) async {
@@ -1947,7 +2255,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         _current(revision) &&
         identical(widget.service.workspace, workspace) &&
         _containsConfirmedMenu(menu);
-    final route = MaterialPageRoute<String>(
+    final route = MaterialPageRoute<(String, int)>(
       builder: (context) => ListenableBuilder(
         listenable: Listenable.merge([workspace, stock, _confirmedMenus]),
         builder: (context, _) {
@@ -1956,18 +2264,27 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
             menu: current ? menu : null,
             service: widget.service,
             catalog: catalog,
-            ingredients: current
-                ? _menuIngredients(menu, stock.value)
+            ingredients: (portions) => current
+                ? _menuIngredients(menu, stock.value, portions)
                 : const [],
             hasStock: current && stock.value != null,
             owner: current && _owner,
             costs: costs,
+            sell:
+                current &&
+                    widget.sales != null &&
+                    menu['state'] == 'active' &&
+                    menu['sellingPriceBasis'] == 'per_serving'
+                ? (portions) =>
+                      _reviewSale(menu, portions, stock, isCurrent, costs)
+                : null,
             manage: current && _manage,
           );
         },
       ),
     );
-    final action = await Navigator.of(context).push(route);
+    final selection = await Navigator.of(context).push(route);
+    final action = selection?.$1;
     _detailsStock = null;
     // The route remains subscribed to the snapshot during its exit transition.
     unawaited(route.completed.then((_) => stock.dispose()));
@@ -1977,7 +2294,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     if (action == 'prepare') {
       for (final row in _menus) {
         if (row['menuId'] == menu['menuId']) {
-          await _openPreparation(row);
+          await _openPreparation(row, selection!.$2);
           break;
         }
       }
@@ -2107,7 +2424,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
-  (int, String) _groupFor(BusinessJson menu) {
+  (int, String) _storedGroupFor(BusinessJson menu) {
     final id = menu['classificationId'];
     final label = workspaceMenuClassifications[id];
     if (label != null) {
@@ -2119,9 +2436,28 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     return switch (menu['categoryId']) {
       'beverage' => (18, 'Beverage'),
       'food' => (19, 'Food'),
-      _ => (20, 'Unclassified'),
+      final String custom when custom.trim().isNotEmpty => (20, custom),
+      _ => (21, 'Unclassified'),
     };
   }
+
+  (int, String) _groupFor(BusinessJson menu) =>
+      switch (menu['classificationId']) {
+        'coffee_series' => (0, _text('Coffee', 'Kopi')),
+        'tea_series' ||
+        'matcha_series' => (1, _text('Tea & Matcha', 'Teh & Matcha')),
+        'chocolate_series' ||
+        'other_beverages' => (3, _text('Other Drinks', 'Minuman Lain')),
+        'breakfast' ||
+        'sandwiches_burgers' ||
+        'pasta_noodles' => (5, _text('Meals', 'Hidangan')),
+        'bakery_pastries' => (13, _text('Bakery', 'Bakeri')),
+        final String custom
+            when !workspaceMenuClassifications.containsKey(custom) &&
+                custom.trim().isNotEmpty =>
+          (20, custom),
+        _ => _storedGroupFor(menu),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -2139,6 +2475,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       final name = (menu['menuName'] as String).toLowerCase();
       if (!name.contains(query) &&
           !group.$2.toLowerCase().contains(query) &&
+          !_storedGroupFor(menu).$2.toLowerCase().contains(query) &&
           !categories.any((value) => value.toLowerCase().contains(query))) {
         continue;
       }
@@ -2296,7 +2633,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                         ),
                       ),
                       TextButton(
-                        onPressed: _busy ? null : () => _load(reset: !_loaded),
+                        onPressed: _busy ? null : () => _load(),
                         child: Text(_text('Retry', 'Cuba lagi')),
                       ),
                     ],
@@ -2312,17 +2649,13 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                   stock: widget.stock,
                   inactive: _inactive,
                   query: _search.text.trim().toLowerCase(),
-                  hasMore: _cursor != null,
                   unavailable: _failed,
                   loading: _loading || !_loaded,
                   bottomInset: widget.reserveBottomInset ? 104 : AppSpacing.lg,
                   open: _busy || _loading ? null : _showDetails,
                   refresh: () async {
-                    if (!_busy) await _load(reset: true);
+                    if (!_busy) await _load();
                   },
-                  loadMore: _cursor == null || _busy || _loading || _failed
-                      ? null
-                      : _loadNext,
                 ),
               ),
             ],
@@ -2347,12 +2680,11 @@ class _WorkspaceMenuCatalog extends StatefulWidget {
   final BusinessInsightsService service;
   final Map<(int, String), List<BusinessJson>> grouped;
   final Map<String, InventoryItem>? stock;
-  final bool inactive, hasMore, unavailable, loading;
+  final bool inactive, unavailable, loading;
   final double bottomInset;
   final String query;
   final ValueChanged<BusinessJson>? open;
   final Future<void> Function() refresh;
-  final VoidCallback? loadMore;
 
   const _WorkspaceMenuCatalog({
     super.key,
@@ -2360,14 +2692,12 @@ class _WorkspaceMenuCatalog extends StatefulWidget {
     required this.grouped,
     required this.stock,
     required this.inactive,
-    required this.hasMore,
     required this.unavailable,
     required this.loading,
     required this.bottomInset,
     required this.query,
     required this.open,
     required this.refresh,
-    required this.loadMore,
   });
 
   @override
@@ -2386,8 +2716,6 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
   double _railExtent = 64;
   double _unfilteredOffset = 0;
   double _catalogScrollExtent = 0;
-  double _contentExtent = 0;
-  bool _paginationScheduled = false;
 
   @override
   void initState() {
@@ -2432,29 +2760,7 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
     });
   }
 
-  void _onScroll() {
-    _syncCategory();
-    _schedulePagination();
-  }
-
-  void _schedulePagination() {
-    if (_paginationScheduled || widget.loadMore == null) return;
-    _paginationScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _paginationScheduled = false;
-      if (!mounted || !_scroll.hasClients) return;
-      final position = _scroll.position;
-      // Search filters the pages locally, so scan the remaining cursor chain
-      // while a query is active. For browsing, ignore decorative end padding.
-      if (widget.query.isNotEmpty ||
-          (position.hasContentDimensions &&
-              _contentExtent - position.pixels - position.viewportDimension <=
-                  240)) {
-        widget.loadMore?.call();
-      }
-    });
-    WidgetsBinding.instance.ensureVisualUpdate();
-  }
+  void _onScroll() => _syncCategory();
 
   @override
   void dispose() {
@@ -2743,11 +3049,9 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
           widget.bottomInset,
           bounds.maxHeight - (offset - lastStart),
         );
-        _contentExtent = offset;
         if (groups.isEmpty &&
             !widget.loading &&
-            !widget.unavailable &&
-            !widget.hasMore) {
+            !widget.unavailable) {
           rows.add((
             112 * scale,
             Center(
@@ -2776,7 +3080,6 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) _syncCategory();
         });
-        _schedulePagination();
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2835,9 +3138,12 @@ class _WorkspaceMenuCatalogState extends State<_WorkspaceMenuCatalog>
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(
-                                    group.$1 == 1
-                                        ? inventoryCategoryIcon(group.$2)
-                                        : Icons.restaurant_menu,
+                                    switch (group.$1) {
+                                      0 || 1 => Icons.local_cafe_outlined,
+                                      3 => Icons.local_drink_outlined,
+                                      13 => Icons.bakery_dining_outlined,
+                                      _ => Icons.restaurant_menu,
+                                    },
                                     size: 20,
                                     color: group == (selected ?? groups.first)
                                         ? colors.primary
@@ -2905,15 +3211,17 @@ class _WorkspaceMenuDetails extends StatefulWidget {
     required this.owner,
     required this.manage,
     required this.costs,
+    required this.sell,
   });
 
   final BusinessInsightsService service;
   final BusinessJson? menu;
   final Future<InventoryCatalog> catalog;
-  final List<_MenuIngredientView> ingredients;
+  final List<_MenuIngredientView> Function(int) ingredients;
   final bool hasStock;
   final bool owner;
   final bool manage;
+  final ValueChanged<int>? sell;
   final Future<Map<String, IngredientPurchaseCost>>? costs;
 
   @override
@@ -2924,6 +3232,8 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
   final _viewportKey = GlobalKey();
   final _titleKey = GlobalKey();
   bool _showStickyTitle = false;
+  bool _showAllIngredients = false;
+  late int _portions = widget.menu!['servingYield'] as int;
 
   String _text(String en, String ms) =>
       Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
@@ -2976,7 +3286,7 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
     final name = menu?['menuName'] as String?;
     final active = menu?['state'] == 'active';
 
-    void select(String action) => Navigator.pop(context, action);
+    void select(String action) => Navigator.pop(context, (action, _portions));
 
     return Scaffold(
       key: const ValueKey('workspace-menu-details'),
@@ -3083,80 +3393,113 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
 
   Widget _footer(BusinessJson menu, VoidCallback? prepare) {
     final theme = Theme.of(context);
-    final price = Text(
-      businessMoneyLabel(menu['sellingPriceSen'] as int),
-      style: theme.textTheme.titleMedium,
-    );
-
+    if (prepare == null) return const SizedBox.shrink();
+    final revenue = menu['sellingPriceBasis'] == 'per_serving'
+        ? (menu['sellingPriceSen'] as int) * _portions
+        : null;
     return Material(
       key: const ValueKey('menu-details-footer'),
       color: theme.colorScheme.surface,
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Divider(height: 1),
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 600),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.lg,
-                    vertical: AppSpacing.sm,
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, bounds) {
-                      if (prepare == null) {
-                        return Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: price,
-                        );
-                      }
-                      final button = FilledButton(
-                        onPressed: prepare,
-                        child: Text(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: theme.colorScheme.outlineVariant),
+            ),
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
                           _text(
-                            'Check Stock & Prepare',
-                            'Semak Stok & Sediakan',
+                            'Estimated batch revenue: ${revenue == null ? '?' : businessMoneyLabel(revenue)}',
+                            'Anggaran hasil kelompok: ${revenue == null ? '?' : businessMoneyLabel(revenue)}',
                           ),
-                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall,
                         ),
-                      );
-                      final textScale =
-                          MediaQuery.textScalerOf(context).scale(14) / 14;
-                      if (bounds.maxWidth < 280 * textScale) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            price,
-                            const SizedBox(height: AppSpacing.xs),
-                            button,
+                            IconButton(
+                              tooltip: _text(
+                                'Decrease servings',
+                                'Kurangkan hidangan',
+                              ),
+                              onPressed: _portions > 1
+                                  ? () => setState(() => _portions--)
+                                  : null,
+                              icon: const Icon(Icons.remove),
+                            ),
+                            Flexible(child: Text(_servingsLabel(_portions))),
+                            IconButton(
+                              tooltip: _text(
+                                'Increase servings',
+                                'Tambah hidangan',
+                              ),
+                              onPressed: _portions < 20
+                                  ? () => setState(() => _portions++)
+                                  : null,
+                              icon: const Icon(Icons.add),
+                            ),
                           ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: price),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(flex: 2, child: button),
-                        ],
-                      );
-                    },
-                  ),
+                        ),
+                      ],
+                    ),
+                    FilledButton(
+                      onPressed: widget.sell == null
+                          ? prepare
+                          : () => widget.sell!(_portions),
+                      child: Text(
+                        widget.sell == null
+                            ? _text(
+                                'Check Stock & Prepare',
+                                'Semak Stok & Sediakan',
+                              )
+                            : _text('Sell Menu', 'Jual Menu'),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    if (widget.sell != null)
+                      TextButton(
+                        onPressed: prepare,
+                        child: Text(_text('Prepare Menu', 'Sediakan Menu')),
+                      ),
+                  ],
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
+  String _servingsLabel(int count) =>
+      '$count ${_text(count == 1 ? 'serving' : 'servings', 'hidangan')}';
+
   Widget _content(BusinessJson menu, String name, bool active) {
     final text = Theme.of(context).textTheme;
     final servings = menu['servingYield'] as int;
-    final ready = widget.ingredients.every(
+    final ingredients = widget.ingredients(_portions);
+    final priceBasis = menu['sellingPriceBasis'] == 'per_serving'
+        ? _text('Per serving', 'Setiap hidangan')
+        : _text('Unspecified basis', 'Asas belum ditetapkan');
+    final ready = ingredients.every(
       (ingredient) => ingredient.status == RecipeAvailability.available,
     );
     final readiness = !active
@@ -3166,8 +3509,6 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
         : ready
         ? _text('Batch ready', 'Kelompok sedia')
         : _text('Check stock', 'Semak stok');
-    final unavailable = _text('Unavailable', 'Tidak tersedia');
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -3179,7 +3520,7 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
               photoVersion: menu['hasCustomPhoto'] == true
                   ? menu['photoVersion'] as int
                   : null,
-              size: 136,
+              size: 104,
               circular: true,
             ),
           ),
@@ -3191,12 +3532,44 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
           textAlign: TextAlign.center,
           style: text.titleLarge,
         ),
-        const SizedBox(height: AppSpacing.lg),
-        const Divider(height: 1),
-        const SizedBox(height: AppSpacing.md),
+        if (workspaceMenuClassifications[menu['classificationId']] ??
+                (switch (menu['categoryId']) {
+                  'food' => _text('Food', 'Makanan'),
+                  'beverage' => _text('Beverage', 'Minuman'),
+                  _ => null,
+                })
+            case final category?)
+          Text(category, textAlign: TextAlign.center, style: text.bodySmall),
         Text(
-          _text('Ingredients per serving', 'Bahan setiap hidangan'),
+          '${businessMoneyLabel(menu['sellingPriceSen'] as int)} / $priceBasis',
+          textAlign: TextAlign.center,
           style: text.titleMedium,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        const Divider(height: 1, thickness: 1),
+        const SizedBox(height: AppSpacing.sm),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _text('Ingredients per serving', 'Bahan setiap hidangan'),
+                style: text.titleMedium,
+              ),
+            ),
+            if (ingredients.length > 3)
+              Flexible(
+                child: TextButton(
+                  onPressed: () => setState(
+                    () => _showAllIngredients = !_showAllIngredients,
+                  ),
+                  child: Text(
+                    _showAllIngredients
+                        ? _text('Show fewer', 'Tunjukkan kurang')
+                        : _text('View all ingredients', 'Lihat semua bahan'),
+                  ),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
         LayoutBuilder(
@@ -3211,9 +3584,10 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
             return Wrap(
               key: const ValueKey('menu-details-ingredients'),
               spacing: gap,
-              runSpacing: AppSpacing.md,
+              runSpacing: AppSpacing.sm,
               children: [
-                for (final row in widget.ingredients)
+                for (final row
+                    in _showAllIngredients ? ingredients : ingredients.take(3))
                   SizedBox(
                     width: width.floorToDouble(),
                     child: _MenuIngredientTile(
@@ -3226,43 +3600,39 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
           },
         ),
         const SizedBox(height: AppSpacing.md),
-        const Divider(height: 1),
+        const Divider(height: 1, thickness: 1),
         const SizedBox(height: AppSpacing.sm),
+        Text(_text('Menu Overview', 'Ringkasan Menu'), style: text.titleMedium),
         _line(
           _text('Serving yield', 'Hasil hidangan'),
-          '$servings ${_text(servings == 1 ? 'serving' : 'servings', 'hidangan')}',
+          _servingsLabel(servings),
+        ),
+        _line(
+          _text('Selected preparation', 'Penyediaan dipilih'),
+          _servingsLabel(_portions),
         ),
         _line(
           _text('Batch readiness', 'Kesediaan kelompok'),
           readiness,
           key: const ValueKey('menu-details-readiness'),
         ),
-        _line(
-          _text('Selling price basis', 'Asas harga jualan'),
-          menu['sellingPriceBasis'] == 'per_serving'
-              ? _text('Per serving', 'Setiap hidangan')
-              : _text('Unspecified', 'Belum ditetapkan'),
-        ),
-        if (widget.owner) ...[
-          const SizedBox(height: AppSpacing.sm),
-          const Divider(height: 1),
-          const SizedBox(height: AppSpacing.md),
-          Text(_text('Menu costing', 'Kos Menu'), style: text.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          _costEstimates(menu, servings, unavailable),
-        ],
+        if (widget.owner) _costEstimates(menu, _portions, ingredients),
       ],
     );
   }
 
-  Widget _costEstimates(BusinessJson menu, int servings, String unavailable) {
+  Widget _costEstimates(
+    BusinessJson menu,
+    int servings,
+    List<_MenuIngredientView> ingredients,
+  ) {
     return FutureBuilder<Map<String, IngredientPurchaseCost>>(
       future: widget.costs,
       builder: (context, snapshot) {
         final rates = snapshot.data ?? const {};
         final requirements = menu['ingredientRequirements'] as List;
         final units = {
-          for (final ingredient in widget.ingredients)
+          for (final ingredient in ingredients)
             if (ingredient.item case final item?) item.id: item.unit,
         };
         final cost = estimateMenuIngredientCost(
@@ -3283,49 +3653,43 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
             ? menu['sellingPriceSen'] as int
             : null;
         final revenue = price == null ? null : price * servings;
-        final profit = price == null || cost == null
-            ? null
-            : price - cost.perServingSen;
-        final batchProfit = revenue == null || cost == null
+        final profit = revenue == null || cost == null
             ? null
             : revenue - cost.batchSen;
-        final margin = price == null || price == 0 || profit == null
+        final margin = revenue == null || profit == null
             ? null
-            : menuGrossMarginLabel(profit, price);
-        String money(int? value) =>
-            value == null ? unavailable : businessMoneyLabel(value);
+            : menuGrossMarginLabel(profit, revenue);
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _line(
-              _text('Ingredient cost per serving', 'Kos bahan setiap hidangan'),
-              money(cost?.perServingSen),
+            const Divider(height: 16, thickness: 1),
+            Text(
+              _text('Menu costing', 'Kos Menu'),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            _line(
-              _text('Batch ingredient cost', 'Kos bahan kelompok'),
-              money(cost?.batchSen),
-            ),
-            _line(
-              _text('Estimated batch revenue', 'Anggaran hasil kelompok'),
-              money(revenue),
-            ),
-            _line(
+            Text(
               _text(
-                'Est. gross profit per serving',
-                'Anggaran untung kasar setiap hidangan',
+                'For ${_servingsLabel(servings)}',
+                'Untuk ${_servingsLabel(servings)}',
               ),
-              money(profit),
             ),
             _line(
-              _text(
-                'Est. batch gross profit',
-                'Anggaran untung kasar kelompok',
-              ),
-              money(batchProfit),
+              _text('Ingredient Cost', 'Kos Bahan'),
+              cost == null ? '?' : businessMoneyLabel(cost.batchSen),
             ),
             _line(
-              _text('Profit margin', 'Margin untung'),
-              margin ?? unavailable,
+              _text('Estimated Profit', 'Anggaran Untung'),
+              profit == null ? '?' : businessMoneyLabel(profit),
             ),
+            _line(_text('Estimated Margin', 'Anggaran Margin'), margin ?? '?'),
+            if (cost == null &&
+                snapshot.connectionState != ConnectionState.waiting)
+              Text(
+                _text(
+                  'Complete ingredient purchase information in Edit Item to view menu costing.',
+                  'Lengkapkan maklumat pembelian bahan dalam Edit Item untuk melihat kos menu.',
+                ),
+              ),
           ],
         );
       },
@@ -3338,7 +3702,14 @@ class _MenuIngredientView {
   final String quantity;
   final RecipeAvailability status;
 
-  const _MenuIngredientView(this.item, this.quantity, this.status);
+  final String? requiredQuantity;
+
+  const _MenuIngredientView(
+    this.item,
+    this.quantity,
+    this.status,
+    this.requiredQuantity,
+  );
 }
 
 class _MenuIngredientTile extends StatelessWidget {
@@ -3366,14 +3737,20 @@ class _MenuIngredientTile extends StatelessWidget {
     final name =
         item?.name ?? ms('Unavailable ingredient', 'Bahan tidak tersedia');
     return Semantics(
-      label: '$name, ${view.quantity}, $label',
+      label: [
+        name,
+        view.quantity,
+        if (view.requiredQuantity case final requiredQuantity?)
+          ms('Required: $requiredQuantity', 'Perlu: $requiredQuantity'),
+        label,
+      ].join(', '),
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            width: 66,
-            height: 66,
+            width: 42,
+            height: 42,
             child: FutureBuilder<InventoryCatalog>(
               future: catalog,
               builder: (context, snapshot) {
@@ -3388,7 +3765,7 @@ class _MenuIngredientTile extends StatelessWidget {
                   fit: BoxFit.contain,
                   fallback: Icon(
                     inventoryCategoryIcon(item?.category ?? ''),
-                    size: 26,
+                    size: 19,
                     color: colors.onSurfaceVariant,
                   ),
                 );
@@ -3406,6 +3783,12 @@ class _MenuIngredientTile extends StatelessWidget {
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
+          if (view.requiredQuantity case final requiredQuantity?)
+            Text(
+              ms('Required: $requiredQuantity', 'Perlu: $requiredQuantity'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall,
+            ),
           Text(
             label,
             textAlign: TextAlign.center,
@@ -3815,7 +4198,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
               service: service,
               menuId: menuId,
               photoVersion: _hasPhoto ? _photoVersion : null,
-              size: 72,
+              size: widget.menu == null ? 48 : 72,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
@@ -4077,6 +4460,80 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     };
   }
 
+  String? _priceError(String? value) {
+    try {
+      businessMoneySen(value ?? '');
+      return null;
+    } on FormatException {
+      return _text(
+        'Enter a price with up to two decimal places.',
+        'Masukkan harga hingga dua tempat perpuluhan.',
+      );
+    }
+  }
+
+  String? _yieldError(String? value) {
+    final yield = int.tryParse(value?.trim() ?? '');
+    return yield != null && yield >= 1 && yield <= 20
+        ? null
+        : _text('Enter 1 to 20 servings.', 'Masukkan 1 hingga 20 hidangan.');
+  }
+
+  String? _saveDisabledReason(bool ready, Map<String, InventoryItem> stock) {
+    if (_saving) return _text('Saving Menu...', 'Menyimpan Menu...');
+    if (_photoBusy) {
+      return _text(
+        'Photo operation in progress.',
+        'Operasi gambar sedang berjalan.',
+      );
+    }
+    if (_matchBusy) return _text('Finding ingredients...', 'Mencari bahan...');
+    if (!ready) {
+      return _text(
+        'Ingredient inventory must be available to save.',
+        'Inventori bahan mesti tersedia untuk menyimpan.',
+      );
+    }
+    if (_unresolved(stock)) {
+      return _text(
+        'Resolve or exclude missing ingredients before saving.',
+        'Padankan atau kecualikan bahan yang tiada sebelum menyimpan.',
+      );
+    }
+    if (widget.menu != null) return null;
+    if (_required(_name.text) != null) {
+      return _text('Enter a menu name.', 'Masukkan nama menu.');
+    }
+    final fieldError = _priceError(_price.text) ?? _yieldError(_yield.text);
+    if (fieldError != null) return fieldError;
+    final selected = _quantities.entries.where(
+      (row) => !_excludedIds.contains(row.key),
+    );
+    if (selected.isEmpty) {
+      return _text(
+        'Add at least one ingredient.',
+        'Tambah sekurang-kurangnya satu bahan.',
+      );
+    }
+    for (final row in selected) {
+      final item = stock[row.key];
+      final unit = _units[row.key]!;
+      if (item == null || !_compatibleUnits(item.unit, unit)) {
+        return _text(
+          'Replace any unavailable ingredient before saving.',
+          'Gantikan bahan yang tidak tersedia sebelum menyimpan.',
+        );
+      }
+      if (!_validQuantity(row.value.text.trim(), unit)) {
+        return _text(
+          'Enter a positive quantity valid for this unit.',
+          'Masukkan kuantiti positif yang sah untuk unit ini.',
+        );
+      }
+    }
+    return null;
+  }
+
   Future<void> _save(Map<String, InventoryItem> stock) async {
     if (_saving ||
         _photoBusy ||
@@ -4184,6 +4641,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
 
             final ready = snapshot.hasData && !snapshot.hasError;
             _currentStock = ready ? stock : const {};
+            final saveDisabledReason = _saveDisabledReason(ready, stock);
             final editor = Center(
               heightFactor: 1,
               child: ConstrainedBox(
@@ -4211,7 +4669,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         ),
                         const SizedBox(height: AppSpacing.lg),
                         _photoSection(),
-                        const SizedBox(height: AppSpacing.lg),
+                        const SizedBox(height: AppSpacing.sm),
                         TextFormField(
                           controller: _name,
                           maxLength: 120,
@@ -4266,17 +4724,8 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         const SizedBox(height: AppSpacing.md),
                         TextFormField(
                           controller: _price,
-                          validator: (value) {
-                            try {
-                              businessMoneySen(value ?? '');
-                              return null;
-                            } on FormatException {
-                              return _text(
-                                'Enter a price with up to two decimal places.',
-                                'Masukkan harga hingga dua tempat perpuluhan.',
-                              );
-                            }
-                          },
+                          validator: _priceError,
+                          onChanged: (_) => setState(() {}),
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
@@ -4311,15 +4760,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         TextFormField(
                           controller: _yield,
                           onChanged: (_) => setState(() {}),
-                          validator: (value) {
-                            final yield = int.tryParse(value?.trim() ?? '');
-                            return yield != null && yield >= 1 && yield <= 20
-                                ? null
-                                : _text(
-                                    'Enter 1 to 20 servings.',
-                                    'Masukkan 1 hingga 20 hidangan.',
-                                  );
-                          },
+                          validator: _yieldError,
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
                             labelText: _text(
@@ -4329,12 +4770,60 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                           ),
                         ),
                         const SizedBox(height: AppSpacing.lg),
-                        Text(
-                          _text(
-                            'Ingredients per serving',
-                            'Bahan setiap hidangan',
-                          ),
-                          style: theme.textTheme.titleMedium,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _text(
+                                  'Ingredients per serving',
+                                  'Bahan setiap hidangan',
+                                ),
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                            if (ready && _quantities.length < 10) ...[
+                              const SizedBox(width: AppSpacing.sm),
+                              Flexible(
+                                child: DropdownButtonFormField<String>(
+                                  key: ValueKey(_quantities.length),
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    labelText: _text(
+                                      'Add Ingredient',
+                                      'Tambah Bahan',
+                                    ),
+                                  ),
+                                  items: [
+                                    for (final item in stock.values)
+                                      if (!_quantities.containsKey(item.id))
+                                        DropdownMenuItem(
+                                          value: item.id,
+                                          child: Text(
+                                            '${item.name} (${item.unit})',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                  ],
+                                  onChanged: (id) {
+                                    if (id == null ||
+                                        !widget.isCurrent() ||
+                                        _quantities.containsKey(id) ||
+                                        _quantities.length >= 10) {
+                                      return;
+                                    }
+
+                                    final item = stock[id];
+                                    if (item == null) return;
+
+                                    setState(() {
+                                      _quantities[id] = TextEditingController();
+                                      _units[id] = item.unit;
+                                    });
+                                  },
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         if (!ready)
@@ -4501,10 +4990,11 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                   enabled: !_excludedIds.contains(entry.key),
                                   onChanged: (_) => setState(() {}),
                                   validator: (value) =>
-                                      _validQuantity(
-                                        value?.trim() ?? '',
-                                        _units[entry.key]!,
-                                      )
+                                      _excludedIds.contains(entry.key) ||
+                                          _validQuantity(
+                                            value?.trim() ?? '',
+                                            _units[entry.key]!,
+                                          )
                                       ? null
                                       : _text(
                                           'Enter a positive quantity valid for this unit.',
@@ -4527,44 +5017,6 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                               ],
                             ),
                           ),
-                        if (ready && _quantities.length < 10)
-                          DropdownButtonFormField<String>(
-                            key: ValueKey(_quantities.length),
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: _text(
-                                'Add Ingredient',
-                                'Tambah Bahan',
-                              ),
-                            ),
-                            items: [
-                              for (final item in stock.values)
-                                if (!_quantities.containsKey(item.id))
-                                  DropdownMenuItem(
-                                    value: item.id,
-                                    child: Text(
-                                      '${item.name} (${item.unit})',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                            ],
-                            onChanged: (id) {
-                              if (id == null ||
-                                  !widget.isCurrent() ||
-                                  _quantities.containsKey(id) ||
-                                  _quantities.length >= 10) {
-                                return;
-                              }
-
-                              final item = stock[id];
-                              if (item == null) return;
-
-                              setState(() {
-                                _quantities[id] = TextEditingController();
-                                _units[id] = item.unit;
-                              });
-                            },
-                          ),
                         const SizedBox(height: AppSpacing.md),
                         const _MenuCostAvailability(),
                         if (_error != null) ...[
@@ -4580,12 +5032,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
-                            onPressed:
-                                ready &&
-                                    !_saving &&
-                                    !_photoBusy &&
-                                    !_matchBusy &&
-                                    !_unresolved(stock)
+                            onPressed: saveDisabledReason == null
                                 ? () => _save(stock)
                                 : null,
                             child: Text(
@@ -4595,6 +5042,11 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                             ),
                           ),
                         ),
+                        if (saveDisabledReason != null && !_saving)
+                          Text(
+                            saveDisabledReason,
+                            style: theme.textTheme.bodySmall,
+                          ),
                         if (_saving) const LinearProgressIndicator(),
                       ],
                     ),

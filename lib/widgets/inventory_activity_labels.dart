@@ -12,6 +12,8 @@ class InventoryActivityLabels {
     WorkspaceActivity activity, {
     required String createdLabel,
   }) => switch (activity.type) {
+    WorkspaceActivityType.sale => _isMalay(context) ? 'Jualan' : 'Sale',
+    WorkspaceActivityType.saleReversal => _isMalay(context) ? 'Jualan Dibalikkan' : 'Sale Reversed',
     WorkspaceActivityType.inventoryCreated => createdLabel,
     WorkspaceActivityType.inventoryUpdated => 'Item Updated',
     WorkspaceActivityType.inventoryUpdateNoop => 'Update Checked',
@@ -25,6 +27,8 @@ class InventoryActivityLabels {
     WorkspaceActivity activity, {
     required IconData restoredIcon,
   }) => switch (activity.type) {
+    WorkspaceActivityType.sale => Icons.point_of_sale,
+    WorkspaceActivityType.saleReversal => Icons.undo,
     WorkspaceActivityType.inventoryCreated => Icons.add,
     WorkspaceActivityType.inventoryUpdated => Icons.edit_outlined,
     WorkspaceActivityType.inventoryUpdateNoop => Icons.check_circle_outline,

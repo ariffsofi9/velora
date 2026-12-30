@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -94,7 +95,184 @@ final _normalPolicy = AndroidPilotPolicy.parse(
 );
 
 void main() {
+  test(
+    'concurrent initial monthly reads use one intercepted request',
+    () async {
+      final workspace = WorkspaceSession.fromVerified(
+        const CafeWorkspace(
+          cafeId: 'fixture',
+          uid: 'owner',
+          ownerUid: 'owner',
+          role: CafeRole.owner,
+        ),
+      );
+      addTearDown(workspace.dispose);
+      final gate = Completer<void>();
+      var requests = 0;
+      final client = MockClient((request) async {
+        expect(request.url.path, '/business-insights/read');
+        requests++;
+        await gate.future;
+        return http.Response(
+          jsonEncode({
+            'schemaVersion': 1,
+            'cafeId': 'fixture',
+            'month': '2026-12',
+            'coverage': {
+              'salesComplete': false,
+              'movementsComplete': true,
+              'receiptsComplete': true,
+              'unmatchedRecipeMovements': 0,
+            },
+            'inventory': {'items': []},
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      addTearDown(client.close);
+      final service = forecast02b.BusinessInsightsService(
+        workspace: workspace,
+        currentWorkspace: () => workspace,
+        transport: forecast02b.BusinessInsightsTransport(
+          origin: Uri.https('fixture.invalid'),
+          freshToken: () async => 'fixture',
+          client: client,
+          requireCurrent: () {},
+        ),
+      );
+      final first = service.readMonth('2026-12', shareInitial: true);
+      final second = service.readMonth('2026-12', shareInitial: true);
+      gate.complete();
+      await Future.wait([first, second]);
+      expect(requests, 1);
+      await service.readMonth('2026-12');
+      expect(requests, 2);
+    },
+  );
+
+  testWidgets('Monthly Sales shows exact large and negative bar values', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 350,
+              child: BusinessRevenueChart(
+                weekly: true,
+                framed: false,
+                salesAxis: true,
+                ms: false,
+                rows: weeklySalesRows(DateTime(2026, 3), [
+                  {'date': '2026-03-01', 'revenueSen': 5500025},
+                  {'date': '2026-03-02', 'revenueSen': 0},
+                  {'date': '2026-03-31', 'revenueSen': -150},
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('RM0'), findsOneWidget);
+    expect(find.text('RM60,000'), findsOneWidget);
+    expect(find.text('-RM20,000'), findsOneWidget);
+    final chart = find.byKey(const ValueKey('revenue-chart'));
+    final tooltip = find.byKey(const ValueKey('selected-revenue'));
+    final rect = tester.getRect(chart);
+    Offset bar(int i) =>
+        Offset(rect.left + rect.width * (i + .5) / 6, rect.center.dy);
+    await tester.tapAt(bar(0));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(tooltip).data,
+      contains(forecast02b.businessMoneyLabel(5500025)),
+    );
+    expect(tester.getRect(tooltip).left, greaterThanOrEqualTo(rect.left));
+    expect(tester.getRect(tooltip).right, lessThanOrEqualTo(rect.right));
+    await tester.tapAt(bar(2));
+    await tester.pump();
+    expect(tooltip, findsNothing);
+    await tester.tapAt(bar(1));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(tooltip).data,
+      contains(forecast02b.businessMoneyLabel(0)),
+    );
+    await tester.longPressAt(bar(5));
+    await tester.pump();
+    expect(
+      tester.widget<Text>(tooltip).data,
+      contains(forecast02b.businessMoneyLabel(-150)),
+    );
+  });
+
+  testWidgets('Monthly Sales uses full currency labels on a zero-based axis', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            child: BusinessRevenueChart(
+              ms: false,
+              weekly: true,
+              framed: false,
+              salesAxis: true,
+              rows: const [
+                {'date': '2026-12-01', 'revenueSen': 150000},
+                {'date': '2026-12-08', 'revenueSen': 50000},
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final ticks = ['RM1,500', 'RM1,000', 'RM500', 'RM0'];
+    for (var i = 1; i < ticks.length; i++) {
+      final above = tester.getRect(find.text(ticks[i - 1]));
+      final below = tester.getRect(find.text(ticks[i]));
+      expect(above.bottom, lessThan(below.top));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Phase 4C.3 weekly sales clip six weeks and preserve gaps and zero', () {
+    final weeks = weeklySalesRows(DateTime(2026, 3), [
+      {'date': '2026-02-28', 'revenueSen': 9000},
+      {'date': '2026-03-01', 'revenueSen': 15},
+      {'date': '2026-03-02', 'revenueSen': 0},
+      {'date': '2026-03-15', 'revenueSen': 4000000},
+      {'date': '2026-03-16', 'revenueSen': 100, 'status': 'unobserved'},
+      {'date': '2026-03-31', 'revenueSen': -5},
+      {'date': '2026-04-01', 'revenueSen': 1200},
+    ]);
+    expect(weeks.map((week) => week['revenueSen']), [
+      15,
+      0,
+      4000000,
+      null,
+      null,
+      -5,
+    ]);
+    expect(weeks.first['date'], '2026-03-01 – 2026-03-01');
+    expect(weeks.last['date'], '2026-03-30 – 2026-03-31');
+    expect(
+      weeks
+          .map((week) => week['revenueSen'])
+          .whereType<int>()
+          .reduce((a, b) => a + b),
+      4000010,
+    );
+  });
+
   for (final (tablet, scenario, title) in [
+    (true, 'staffSales', 'Staff Sales hides protected metrics'),
+    (false, 'weekly', 'Forecast periods on English phone'),
+    (true, 'weekly', 'Forecast periods on Malay tablet'),
     (false, 'normal', 'manual advice and receipt recovery on English phone'),
     (true, 'normal', 'manual advice and receipt recovery on Malay tablet'),
     (
@@ -117,6 +295,20 @@ void main() {
     (false, 'insufficient', 'shows insufficient evidence without generating'),
   ]) {
     testWidgets('V47 $title', (tester) async {
+      var forecastReads = 0;
+      if (scenario == 'weekly') {
+        await tester.runAsync(() async {
+          final loader = FontLoader('Plus Jakarta Sans');
+          for (final weight in ['Regular', 'Medium', 'SemiBold']) {
+            loader.addFont(
+              rootBundle.load(
+                'assets/fonts/plus_jakarta_sans/PlusJakartaSans-$weight.ttf',
+              ),
+            );
+          }
+          await loader.load();
+        });
+      }
       final longSituation = tablet
           ? List.filled(
               4,
@@ -145,11 +337,11 @@ void main() {
           : const Size(393, 852);
       addTearDown(tester.view.reset);
       final workspace = WorkspaceSession.fromVerified(
-        const CafeWorkspace(
+        CafeWorkspace(
           cafeId: 'fixture-cafe',
-          uid: 'owner',
+          uid: scenario == 'staffSales' ? 'staff' : 'owner',
           ownerUid: 'owner',
-          role: CafeRole.owner,
+          role: scenario == 'staffSales' ? CafeRole.staff : CafeRole.owner,
         ),
       );
       var active = workspace;
@@ -247,7 +439,9 @@ void main() {
                           'situation': scenario == 'normal'
                               ? longSituation
                               : 'Stew has recorded demand.',
-                          'outlook': 'Maintain a flexible menu.',
+                          'outlook': tablet
+                              ? '• Semak stok. • Pantau jualan.'
+                              : '• Review stock. • Track sales.',
                           'strategy': 'Feature stew when stock permits.',
                           'actions': [
                             scenario == 'normal'
@@ -277,6 +471,18 @@ void main() {
             } else {
               expect(request.url.path, '/business-insights/read');
               await load.future;
+              forecastReads++;
+              final readMonth = data['month'] as String;
+              final today = DateTime.parse(
+                forecast02b.malaysiaBusinessDate(DateTime.now()),
+              );
+              final dates = [
+                for (var i = 1; i <= 25; i++)
+                  today
+                      .subtract(Duration(days: i))
+                      .toIso8601String()
+                      .substring(0, 10),
+              ].where((date) => date.startsWith(readMonth)).toList();
               response.addAll({
                 'coverage': {
                   'salesComplete': scenario != 'incomplete',
@@ -286,12 +492,62 @@ void main() {
                 },
                 if (scenario != 'incomplete')
                   'sales': {
-                    'totals': {},
-                    'daily': [],
-                    'bestSelling': [],
+                    'totals': scenario == 'weekly'
+                        ? {
+                            'revenueSen': dates.length * 1500,
+                            'quantity': dates.length * 8,
+                          }
+                        : {'revenueSen': 0, 'quantity': 0},
+                    'daily': [
+                      if (scenario == 'weekly')
+                        for (final date in dates)
+                          {
+                            'date': date,
+                            'revenueSen': 1500,
+                            'status': 'recorded',
+                          },
+                    ],
+                    'bestSelling': [
+                      if (scenario == 'weekly')
+                        {'menuName': 'Ranking leader', 'quantity': 8, 'revenueSen': 1500},
+                    ],
+                    'menus': [
+                      if (scenario == 'weekly') ...[
+                        {'menuName': 'Ranking leader', 'quantity': 8, 'revenueSen': 1500},
+                        {'menuName': 'Ranking tail', 'quantity': 2, 'revenueSen': 300},
+                      ],
+                    ],
                     'slowMoving': [],
                   },
-                if (scenario != 'incomplete') 'salesHistory': [],
+                if (scenario != 'incomplete')
+                  'salesHistory': [
+                    if (scenario == 'weekly')
+                      for (final date in dates)
+                        {
+                          'eventId': date.replaceAll('-', '').padLeft(64, '0'),
+                          'menuId': 'menu-1',
+                          'menuName': 'Fixture stew',
+                          'type': 'sale',
+                          'businessDate': date,
+                          'quantity': 8,
+                          'revenueSen': 1500,
+                        },
+                    if (scenario == 'weekly' && tablet)
+                      for (final date in dates)
+                        for (var i = 1; i <= 6; i++)
+                          {
+                            'eventId': '${date.replaceAll('-', '')}$i'.padLeft(
+                              64,
+                              '0',
+                            ),
+                            'menuId': 'extra-$i',
+                            'menuName': 'Extra $i',
+                            'type': 'sale',
+                            'businessDate': date,
+                            'quantity': (i + 1) ~/ 2,
+                            'revenueSen': 100,
+                          },
+                  ],
                 'inventory': {'items': []},
               });
             }
@@ -362,7 +618,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
       expect(find.text(tablet ? 'Analisis' : 'Insights'), findsOneWidget);
-      expect(find.byType(ChoiceChip), findsNWidgets(3));
+      expect(
+        find.widgetWithText(
+          ChoiceChip,
+          tablet ? 'AI Perniagaan' : 'Business AI',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Generate Recipes'), findsNothing);
       if (scenario == 'incomplete') {
         expect(
@@ -380,9 +642,242 @@ void main() {
         return;
       }
       expect(
-        find.text(tablet ? 'Ringkasan bulanan' : 'Monthly overview'),
+        find.text(tablet ? 'Ringkasan kewangan' : 'Financial overview'),
         findsOneWidget,
       );
+      if (scenario == 'staffSales') {
+        expect(find.text('Jumlah jualan'), findsOneWidget);
+        expect(find.text('Kuantiti dijual'), findsOneWidget);
+        expect(find.text('Kos'), findsNothing);
+        expect(find.text('Untung kasar'), findsNothing);
+        expect(find.text('Rekod jualan'), findsOneWidget);
+        expect(calls, isEmpty);
+        return;
+      }
+      if (scenario == 'normal') {
+        expect(find.text('RM 0.00'), findsOneWidget);
+        expect(find.text('-'), findsNWidgets(2));
+      }
+      if (scenario == 'weekly') {
+        final overview = find.byKey(const ValueKey('sales-financial-overview'));
+        expect(overview, findsOneWidget);
+        final card = tester.widget<Card>(overview);
+        final border = card.shape! as RoundedRectangleBorder;
+        expect(border.side.width, 1);
+        expect(
+          border.side.color,
+          tablet ? AppTheme.dark.colorScheme.outline : const Color(0xFFAEB7B7),
+        );
+        expect(
+          find.descendant(of: overview, matching: find.byType(Card)),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: overview,
+            matching: find.text(tablet ? 'Jualan bulanan' : 'Monthly Sales'),
+          ),
+          findsOneWidget,
+        );
+        final total = find.text(tablet ? 'Jumlah jualan' : 'Total sales');
+        expect(
+          tester.getCenter(total).dx,
+          closeTo(tester.getCenter(overview).dx, 1),
+        );
+        final metrics = [
+          tablet ? 'Kos' : 'Cost',
+          tablet ? 'Untung kasar' : 'Gross profit',
+          tablet ? 'Kuantiti dijual' : 'Quantity sold',
+        ];
+        final columns = [
+          for (final metric in metrics)
+            tester
+                .getSize(
+                  find
+                      .ancestor(
+                        of: find.text(metric),
+                        matching: find.byType(Column),
+                      )
+                      .first,
+                )
+                .width,
+        ];
+        expect(
+          columns.every((width) => (width - columns.first).abs() < 1),
+          isTrue,
+        );
+        expect(
+          find.text(tablet ? 'Rekod jualan' : 'Record sale'),
+          findsOneWidget,
+        );
+        expect(find.text('Ranking leader'), findsOneWidget);
+        final businessDate = DateTime.parse(
+          forecast02b.malaysiaBusinessDate(DateTime.now()),
+        );
+        if (businessDate.day > 2) {
+          String day(int offset) => businessDate
+              .subtract(Duration(days: offset))
+              .toIso8601String()
+              .substring(0, 10);
+          expect(
+            find.text('${day(2)} ${tablet ? 'hingga' : 'to'} ${day(1)}'),
+            findsOneWidget,
+          );
+          expect(find.byIcon(Icons.trending_flat), findsOneWidget);
+        }
+        final slow = find.text(tablet ? 'Kurang laris' : 'Slow-moving');
+        await tester.ensureVisible(slow);
+        await tester.tap(slow);
+        await tester.pumpAndSettle();
+        expect(find.text('Ranking leader'), findsNothing);
+        expect(find.text('Ranking tail'), findsOneWidget);
+        final history = find.text(tablet ? 'Sejarah jualan' : 'Sales history');
+        if (history.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(history, 120);
+        }
+        expect(history, findsOneWidget);
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+        await tester.pumpAndSettle();
+        final chart = find.byKey(const ValueKey('revenue-chart'));
+        if (chart.evaluate().isNotEmpty) {
+          await tester.ensureVisible(chart);
+          await tester.tapAt(tester.getTopLeft(chart) + const Offset(5, 15));
+        }
+        await tester.tap(
+          find.byTooltip(tablet ? 'Bulan sebelumnya' : 'Previous month'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.widgetWithText(ChoiceChip, tablet ? 'Ramalan' : 'Forecast'),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('forecast-serving-estimate')),
+          findsNothing,
+        );
+        await tester.tap(
+          find.byTooltip(tablet ? 'Bulan seterusnya' : 'Next month'),
+        );
+        await tester.pumpAndSettle();
+
+        final quantity = find.byKey(
+          const ValueKey('forecast-serving-estimate'),
+        );
+        final range = find.byKey(const ValueKey('forecast-period'));
+        final date = DateTime.parse(
+          forecast02b.malaysiaBusinessDate(DateTime.now()),
+        );
+        final tomorrow = DateTime(date.year, date.month, date.day + 1);
+        final nextWeekEnd = DateTime(date.year, date.month, date.day + 7);
+        final dates = MaterialLocalizations.of(tester.element(range));
+        expect(tester.widget<Text>(range).data, dates.formatFullDate(tomorrow));
+        expect(tester.widget<Text>(quantity).data, '≈ 8');
+        expect(
+          find.text(
+            tablet
+                ? 'Anggaran permintaan: 8 hidangan'
+                : 'Estimated demand: 8 servings',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(ChoiceChip, tablet ? 'Bulanan' : 'Monthly'),
+          findsNothing,
+        );
+        await tester.tap(
+          find.widgetWithText(ChoiceChip, tablet ? 'Mingguan' : 'Weekly'),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Text>(range).data,
+          '${dates.formatCompactDate(tomorrow)} – ${dates.formatCompactDate(nextWeekEnd)}',
+        );
+        expect(tester.widget<Text>(quantity).data, '≈ 56');
+        expect(
+          find.text(
+            tablet
+                ? 'Anggaran permintaan: 56 hidangan'
+                : 'Estimated demand: 56 servings',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(
+            tablet ? 'hari operasi diperhatikan' : 'observed operating days',
+          ),
+          tablet ? findsNWidgets(5) : findsOneWidget,
+        );
+        final about = find.byTooltip(
+          tablet ? 'Tentang ramalan ini' : 'About this forecast',
+        );
+        await tester.ensureVisible(about);
+        await tester.tap(about);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(
+            tablet ? 'mengecualikan hari lengkap' : 'excludes completed days',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(dates.closeButtonLabel).last);
+        await tester.pumpAndSettle();
+        final readsAfterMonth = forecastReads;
+        final tile = find.widgetWithText(ListTile, 'Fixture stew');
+        await tester.ensureVisible(tile);
+        await tester.tap(tile);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            tablet ? 'Kuantiti harian direkodkan' : 'Recorded daily quantities',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('MAPE'), findsNothing);
+        final performance = find.text(
+          tablet ? 'Prestasi Ramalan' : 'Forecast Performance',
+        );
+        await tester.scrollUntilVisible(performance, 100);
+        await tester.pumpAndSettle();
+        await tester.tap(performance.hitTestable());
+        await tester.pumpAndSettle();
+        expect(find.text('MAE'), findsOneWidget);
+        expect(find.text('RMSE'), findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNWidgets(7));
+        if (tablet) {
+          final another = find.widgetWithText(ListTile, 'Extra 5');
+          await tester.ensureVisible(another);
+          await tester.pumpAndSettle();
+          await tester.tap(another.hitTestable());
+          await tester.pumpAndSettle();
+          expect(find.text('Prestasi Ramalan'), findsOneWidget);
+          final next = find.byTooltip('Halaman ramalan seterusnya');
+          await tester.ensureVisible(next);
+          await tester.pumpAndSettle();
+          await tester.tap(next.hitTestable());
+          await tester.pumpAndSettle();
+          expect(find.textContaining('6–7 daripada 7'), findsOneWidget);
+          expect(find.widgetWithText(ListTile, 'Extra 1'), findsOneWidget);
+          expect(find.widgetWithText(ListTile, 'Extra 2'), findsOneWidget);
+          expect(find.text('Prestasi Ramalan'), findsNothing);
+          final sort = find.byTooltip('Isih ramalan');
+          await tester.ensureVisible(sort);
+          await tester.pumpAndSettle();
+          await tester.tap(sort.hitTestable());
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Permintaan terendah').last);
+          await tester.pumpAndSettle();
+          expect(find.textContaining('1–5 daripada 7'), findsOneWidget);
+          final first = find.widgetWithText(ListTile, 'Extra 1');
+          final second = find.widgetWithText(ListTile, 'Extra 2');
+          expect(
+            tester.getTopLeft(first).dy,
+            lessThan(tester.getTopLeft(second).dy),
+          );
+        }
+        expect(forecastReads, readsAfterMonth);
+        expect(tester.takeException(), isNull);
+        return;
+      }
       await tester.tap(
         find.widgetWithText(ChoiceChip, tablet ? 'Ramalan' : 'Forecast'),
       );
@@ -552,14 +1047,52 @@ void main() {
         find.text(tablet ? 'Tinjauan Bulan Hadapan' : 'Next Month Outlook'),
         findsOneWidget,
       );
+      expect(
+        find.text(tablet ? 'Semak stok.' : 'Review stock.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(tablet ? 'Pantau jualan.' : 'Track sales.'),
+        findsOneWidget,
+      );
+      expect(find.text('1.'), findsOneWidget);
+      expect(find.text('2.'), findsOneWidget);
       expect(longSituation.length, greaterThan(220));
       expect(longAction.length, greaterThan(160));
       expect(find.text(longSituation), findsOneWidget);
       final actionText = find.textContaining(longAction);
       expect(actionText, findsOneWidget);
       expect(find.text(longAction), findsOneWidget);
+      final report = find.byKey(const ValueKey('business-ai-unified-report'));
+      expect(report, findsOneWidget);
+      expect(tester.widget(report), isA<Column>());
+
       if (!tablet) {
-        expect(find.text('Fixture stew · 10 units sold'), findsOneWidget);
+        final menuName = find.descendant(
+          of: report,
+          matching: find.text('Fixture stew'),
+        );
+        final quantity = find.descendant(
+          of: report,
+          matching: find.text('10 units sold'),
+        );
+
+        expect(menuName, findsOneWidget);
+        expect(quantity, findsOneWidget);
+
+        await tester.ensureVisible(menuName);
+        await tester.pumpAndSettle();
+
+        expect(
+          tester.getTopLeft(menuName).dx,
+          lessThan(tester.getTopLeft(quantity).dx),
+        );
+        expect(
+          tester.getTopLeft(menuName).dy,
+          closeTo(tester.getTopLeft(quantity).dy, 1),
+        );
+        expect(tester.widget<Text>(quantity).textAlign, TextAlign.end);
+        expect(find.text('Fixture stew: 10 units sold'), findsNothing);
         expect(find.text('Fixture stew ? 10 units sold'), findsNothing);
       }
       await tester.ensureVisible(actionText);
@@ -1488,6 +2021,19 @@ void _registerForecast02BTests() {
     },
   );
 
+  test('MAPE unavailable when a validation actual is zero', () {
+    final result = run(
+      [
+        ...series((_) => 4, end: 20),
+        {...sale(21, 2, id: 901), 'menuId': 'another-menu'},
+      ],
+      operatingDays: true,
+    ).singleWhere((forecast) => forecast.menuId == 'menu-latte');
+    expect(result.historical[date(21)], 0);
+    expect(result.mape, isNull);
+    expect(result.mae, greaterThan(0));
+  });
+
   group('V45 month boundary', () {
     final instant = DateTime.utc(2027, 1, 1, 16);
     final current = <String, Object?>{
@@ -1509,6 +2055,20 @@ void _registerForecast02BTests() {
         end: 31,
       ).where((event) => event['businessDate'] != '2026-12-23').toList(),
     };
+
+    test('December reporting produces January targets at year end', () {
+      final forecast = forecast02b
+          .businessDemandForecasts(
+            {...prior, 'salesHistory': series((_) => 10, start: 16, end: 30)},
+            now: DateTime.utc(2026, 12, 31, 4),
+            useObservedOperatingDays: true,
+          )
+          .single;
+      expect(forecast.daily.keys.first, '2027-01-01');
+      expect(forecast.daily.keys.last, '2027-01-07');
+      expect(forecast.daily, hasLength(7));
+      expect(forecast.total, 70);
+    });
 
     test(
       'joins December and January without filling a missing day or using today',
@@ -1722,6 +2282,7 @@ void _registerForecast02BTests() {
       expect(result.rmse, greaterThan(0));
       expect(result.mape, isNotNull);
       expect(result.mape!, greaterThan(0));
+      expect(result.mape, closeTo(result.mae / 20 * 100, 0.000001));
     });
   });
 }

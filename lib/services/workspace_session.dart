@@ -88,10 +88,21 @@ class WorkspaceSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  final _invalidated = ValueNotifier<bool>(false);
+  ValueListenable<bool> get invalidated => _invalidated;
+
+  @override
+  void dispose() {
+    _invalidated.dispose();
+    super.dispose();
+  }
+
   void invalidate() {
+    if (!_active) return;
     _active = false;
     _readCache.clear();
     lastDataSync = null;
+    _invalidated.value = true;
   }
 
   void requireActive() {

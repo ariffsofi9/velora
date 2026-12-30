@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -140,6 +141,17 @@ void main() {
     testWidgets(
       'V46-R1 evidence and stock-backed promotion on ${tablet ? 'Malay tablet' : 'English phone'}',
       (tester) async {
+        await tester.runAsync(() async {
+          final loader = FontLoader('Plus Jakarta Sans');
+          for (final weight in ['Regular', 'Medium', 'SemiBold']) {
+            loader.addFont(
+              rootBundle.load(
+                'assets/fonts/plus_jakarta_sans/PlusJakartaSans-$weight.ttf',
+              ),
+            );
+          }
+          await loader.load();
+        });
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = tablet
             ? const Size(1024, 900)
@@ -289,8 +301,22 @@ void main() {
                       if (complete) ...{
                         'salesHistory': history,
                         'sales': {
-                          'totals': {'quantity': 0, 'revenueSen': 0},
-                          'daily': [],
+                          'totals': {
+                            'quantity': withSales ? 7 : 0,
+                            'revenueSen': withSales ? 700000 : 0,
+                          },
+                          'daily': [
+                            if (withSales &&
+                                body['month'] ==
+                                    today.toIso8601String().substring(0, 7))
+                              {
+                                'date': today.toIso8601String().substring(
+                                  0,
+                                  10,
+                                ),
+                                'revenueSen': 700000,
+                              },
+                          ],
                           'slowMoving': [],
                           'bestSelling': [
                             if (withSales) ...[
@@ -340,21 +366,124 @@ void main() {
         }
 
         await mount(withSales: false);
+        final overview = find.byKey(
+          const ValueKey('dashboard-business-overview'),
+        );
+        expect(
+          find.descendant(of: overview, matching: find.text('-')),
+          findsWidgets,
+        );
+        expect(
+          find.descendant(of: overview, matching: find.byType(Card)),
+          findsNothing,
+        );
+        final recommendations = find.descendant(
+          of: find.byKey(const ValueKey('dashboard-recommendations')),
+          matching: find.byType(Card),
+        );
+        await tester.scrollUntilVisible(recommendations.first, 100);
+        expect(recommendations, findsNWidgets(4));
+        final firstSize = tester.getSize(recommendations.first);
+        final outline = tablet
+            ? AppTheme.dark.colorScheme.outline
+            : const Color(0xFFAEB7B7);
+        void checkOutline(ShapeBorder? shape) {
+          final side = (shape! as RoundedRectangleBorder).side;
+          expect(side.width, 1);
+          expect(side.color, outline);
+        }
+
+        checkOutline(tester.widget<Card>(overview).shape);
+        for (final card in tester.widgetList<Card>(recommendations)) {
+          checkOutline(card.shape);
+        }
+        for (final key in [
+          'total-count',
+          'active-menu-count',
+          'low-stock-count',
+        ]) {
+          final material = tester
+              .widgetList<Material>(
+                find.ancestor(
+                  of: find.byKey(ValueKey(key)),
+                  matching: find.byType(Material),
+                ),
+              )
+              .firstWhere(
+                (material) => material.shape is RoundedRectangleBorder,
+              );
+          checkOutline(material.shape);
+        }
+
+        debugPrint(
+          "Recommendation geometry tablet=$tablet height=${firstSize.height} gap=${tester.getTopLeft(find.byKey(const ValueKey('dashboard-recommendations'))).dy - tester.getBottomLeft(find.widgetWithText(TextButton, tablet ? 'Lihat ramalan' : 'View Forecast')).dy}",
+        );
+        expect(firstSize.height, lessThanOrEqualTo(tablet ? 117 : 145));
+        final heading = find.text(
+          tablet ? 'Cadangan untuk anda' : 'Recommended for You',
+        );
+        final forecast = find.widgetWithText(
+          TextButton,
+          tablet ? 'Lihat ramalan' : 'View Forecast',
+        );
+        expect(
+          tester.getTopLeft(heading).dy - tester.getBottomLeft(forecast).dy,
+          closeTo(12, 0.1),
+        );
+        for (var i = 1; i < 4; i++) {
+          expect(tester.getSize(recommendations.at(i)), firstSize);
+        }
         await visible(
           tablet
-              ? 'Stok mencukupi untuk kelompok ini. Ramalan layak tidak tersedia.'
-              : 'Stock covers the batch. Qualified forecast unavailable.',
+              ? 'Kelompok sedia. Ramalan tiada.'
+              : 'Batch ready. Forecast unavailable.',
         );
         await visible(
           tablet
-              ? 'Tiada menu sedia kelompok dengan bukti jualan.'
-              : 'No sales-backed, batch-ready menu.',
+              ? 'Tiada menu sedia dengan bukti jualan.'
+              : 'No sales-backed, ready menu.',
         );
         await visible(
           tablet ? 'Peringatan ambang stok.' : 'Stock threshold reminder.',
         );
 
         await mount(withSales: true);
+        final overviewTitle = find.text(
+          tablet ? 'Ringkasan Perniagaan' : 'Business Overview',
+        );
+        expect(tester.widget<Text>(overviewTitle).maxLines, 1);
+        expect(tester.widget<AppBar>(find.byType(AppBar)).toolbarHeight, 48);
+        expect(
+          find.byKey(const ValueKey('dashboard-sales-chart')),
+          findsOneWidget,
+        );
+        expect(find.text(businessMoneyLabel(700000)), findsOneWidget);
+        expect(find.byKey(const ValueKey('revenue-chart')), findsOneWidget);
+        final sharedChart = tester.widget<BusinessRevenueChart>(
+          find.byKey(const ValueKey('dashboard-sales-chart')),
+        );
+        expect(sharedChart.framed, isFalse);
+        final chartHitArea = find.byKey(const ValueKey('revenue-chart'));
+        await tester.ensureVisible(chartHitArea);
+        await tester.pumpAndSettle();
+        final chartBounds = tester.getRect(chartHitArea);
+        final recorded = sharedChart.rows.indexWhere(
+          (row) => row['revenueSen'] == 700000,
+        );
+        expect(recorded, greaterThanOrEqualTo(0));
+        await tester.tapAt(
+          Offset(
+            chartBounds.left +
+                chartBounds.width * (recorded + .5) / sharedChart.rows.length,
+            chartBounds.center.dy,
+          ),
+        );
+        await tester.pump();
+        final tooltip = tester.widget<Text>(
+          find.byKey(const ValueKey('selected-revenue')),
+        );
+        expect(tooltip.data, contains(businessMoneyLabel(700000)));
+
         await visible(
           tablet
               ? '5 hidangan jualan bersih'
@@ -383,17 +512,21 @@ void main() {
           );
 
           await mount(withSales: true, forecastCase: 'missing');
-          await visible('Stock threshold reminder. Missing ingredient link.');
+          await visible('Stock threshold reminder.');
 
           await mount(withSales: true, forecastCase: 'unusable');
-          await visible(
-            'Stock threshold reminder. Forecast or usable stock unavailable.',
-          );
+          await visible('Stock threshold reminder.');
 
           await mount(withSales: true, forecastCase: 'archived');
-          await visible('Prepare 20 servings for $target. Forecast: 30.0.');
+          await visible('Prepare 20 servings tomorrow.');
           expect(find.text('Ready Menu'), findsWidgets);
-          expect(find.text('Archived Menu'), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byKey(const ValueKey('dashboard-recommendations')),
+              matching: find.text('Archived Menu'),
+            ),
+            findsNothing,
+          );
         }
 
         await mount(withSales: false, complete: false);

@@ -9,7 +9,8 @@ const {
   assertMutationEpisode,
 } = require('./mutation-episode.js');
 
-const {recipeRequirementBase, sameRecipeStockUnit} = require('./inventory-stock.js');
+const {recipeRequirementBase, sameRecipeStockUnit, normalizePurchaseCost,
+  recipeStockOut, InventoryStockError} = require('./inventory-stock.js');
 const {recipeDocument} = require('./saved-recipe-model.js');
 
 class SalesError extends Error {
@@ -97,6 +98,7 @@ function validateRecord(data, now = Date.now()) {
     'unitPriceSen',
     'unitCostSen',
     'businessDate',
+    'registeredSale',
   ]);
 
   if (Object.keys(payload).some(key => !allowed.has(key))) {
@@ -124,6 +126,14 @@ function validateRecord(data, now = Date.now()) {
       ? null
       : integer(payload.unitCostSen, 0, 100000000, 'unit cost');
 
+  const mode = payload.registeredSale;
+  if (Object.hasOwn(payload, 'registeredSale') &&
+      (!record(mode) || Object.keys(mode).some(key => !['version', 'ingredients'].includes(key)) ||
+        !Number.isSafeInteger(mode.version) || mode.version < 1 || quantity > 20 ||
+        !payload.menuId || unitCostSen !== null ||
+        (Object.hasOwn(mode, 'ingredients') && typeof mode.ingredients !== 'string'))) {
+    fail('Invalid registered sale.');
+  }
   const revenueSen = quantity * unitPriceSen;
   const grossProfitSen = unitCostSen === null
     ? null
@@ -145,6 +155,7 @@ function validateRecord(data, now = Date.now()) {
       businessDate: businessDate(payload.businessDate, now),
       revenueSen,
       grossProfitSen,
+      ...(mode ? {registeredSale: mode} : {}),
     },
   };
 }
@@ -626,12 +637,37 @@ function publicMenu(menu, cafeId, menuId) {
 }
 
 // Sales and menu operations share the ledger and never mutate inventory.
+// Match Menu Costing's exact rational sum before the Option B per-serving
+// rounding. The ledger then multiplies the whole-sen rate by sale quantity.
+async function registeredUnitCost(tx, cafeId, menu) {
+  const rows = menu.ingredientRequirements;
+  const costs = await tx.getMany(rows.map(row =>
+    `cafes/${cafeId}/ingredient_cost_rates/${row.itemId}`));
+  let numerator = 0n;
+  let denominator = 1n;
+  for (const [index, row] of rows.entries()) {
+    const cost = costs[index];
+    if (cost?.schemaVersion !== 1 || cost.cafeId !== cafeId || cost.itemId !== row.itemId) return null;
+    let rate;
+    try { rate = normalizePurchaseCost(cost.rate, row.unit, fail); }
+    catch (error) { if (error instanceof SalesError) return null; throw error; }
+    const purchase = BigInt(recipeRequirementBase(rate));
+    const required = BigInt(recipeRequirementBase(row));
+    numerator = numerator * purchase + BigInt(rate.amountSen) * required * denominator;
+    denominator *= purchase;
+  }
+  const rounded = (2n * numerator + denominator) / (2n * denominator);
+  if (rounded > 100000000n) fail('Registered ingredient cost exceeds sale limits.');
+  return Number(rounded);
+}
+
 function createSalesService({
   store,
   timestamp,
   now = Date.now,
   menuIdFactory = newMenuId,
   validatePhoto,
+  enableIntegratedSale = false,
 }) {
   if (typeof store?.runTransaction !== 'function' ||
       typeof timestamp !== 'function' ||
@@ -878,7 +914,7 @@ function createSalesService({
     });
   }
 
-  async function recordSale(uid, data) {
+  async function recordSale(uid, data, auth) {
     const validated = validateRecord(data, now());
     const p = validated.payload;
 
@@ -898,7 +934,7 @@ function createSalesService({
 
       if (existing != null) {
         return publicEvent(
-          assertReplay(existing, identity), true
+          assertReplay(existing, identity), true, actor.role === 'owner'
         );
       }
 
@@ -932,6 +968,34 @@ function createSalesService({
       // Registered metadata comes from the menu. The submitted unit price is
       // the actual transaction price and stays in the original replay hash.
       const snapshot = registered ?? p;
+      const mode = p.registeredSale;
+      if (mode && (!registered || registered.configuration !== 'registered' ||
+          registered.version !== mode.version || registered.menuName !== p.menuName ||
+          registered.sellingPriceBasis !== 'per_serving' || registered.sellingPriceSen !== p.unitPriceSen)) {
+        conflict('Registered menu or price changed.');
+      }
+      // Previously prepared servings may have used different purchase rates.
+      let unitCostSen = p.unitCostSen;
+      if (mode?.ingredients !== undefined) {
+        if (!enableIntegratedSale) {
+          throw new SalesError('failed-precondition', 'Integrated preparation is unavailable.');
+        }
+        unitCostSen = await registeredUnitCost(tx, actor.cafeId, registered);
+        try {
+          const deduction = await recipeStockOut({
+            auth, transaction: tx, timestamp, now,
+            data: {...validated.episode,
+              idempotencyKey: identity.eventId, menuId: p.menuId,
+              expectedMenuVersion: mode.version, portions: p.quantity, ingredients: mode.ingredients,
+            },
+          });
+          if (!deduction.adjusted) conflict('Stock receipt already exists without the sale.');
+        } catch (error) {
+          if (error instanceof InventoryStockError) throw new SalesError(error.code, error.message);
+          throw error;
+        }
+      }
+
 
       if (!registered && p.savedRecipeId !== null) {
         const recipe = await tx.get(
@@ -975,9 +1039,9 @@ function createSalesService({
         photoId: snapshot.photoId,
         quantity: p.quantity,
         unitPriceSen: p.unitPriceSen,
-        unitCostSen: p.unitCostSen,
+        unitCostSen,
         revenueSen: p.revenueSen,
-        grossProfitSen: p.grossProfitSen,
+        grossProfitSen: unitCostSen === null ? null : p.revenueSen - p.quantity * unitCostSen,
         businessDate: p.businessDate,
         createdAt: timestamp(),
       };
@@ -998,7 +1062,7 @@ function createSalesService({
       writeHistoricalGuard(tx, guard, actor.cafeId, guard.periods, timestamp);
       tx.create(path, event);
 
-      return publicEvent(event);
+      return publicEvent(event, false, actor.role === 'owner');
     });
   }
 
@@ -1060,7 +1124,7 @@ function createSalesService({
 
       if (existing != null) {
         return publicEvent(
-          assertReplay(existing, identity), true
+          assertReplay(existing, identity), true, actor.role === 'owner'
         );
       }
 
@@ -1150,7 +1214,7 @@ function createSalesService({
         schemaVersion: 1,
         status: 'committed',
         result: publicEvent(
-          assertReplay(existing, identity), true
+          assertReplay(existing, identity), true, actor.role === 'owner'
         ),
       };
     });
@@ -1204,7 +1268,7 @@ async function authorizeSalesTransaction(tx, uid, episode, ownerOnly = false) {
   });
 }
 
-function publicEvent(event, replayed = false) {
+function publicEvent(event, replayed = false, includeFinancials = true) {
   return {
     schemaVersion: 1,
     eventId: event.eventId,
@@ -1214,9 +1278,9 @@ function publicEvent(event, replayed = false) {
     photoId: event.photoId,
     quantity: event.quantity,
     unitPriceSen: event.unitPriceSen,
-    unitCostSen: event.unitCostSen,
+    unitCostSen: includeFinancials ? event.unitCostSen : null,
     revenueSen: event.revenueSen,
-    grossProfitSen: event.grossProfitSen,
+    grossProfitSen: includeFinancials ? event.grossProfitSen : null,
     businessDate: event.businessDate,
     type: event.type,
     originalEventId: event.originalEventId ?? null,
