@@ -1,7 +1,11 @@
 /// Presentation-only quantity formatting.
 /// Never use for storage, validation or mutation payloads.
-String inventoryQuantityDisplay(Object? quantity, Object? unit) {
-  final fallback = '$quantity $unit';
+String inventoryQuantityDisplay(
+  Object? quantity,
+  Object? unit, {
+  bool compact = false,
+}) {
+  final fallback = "$quantity ${compact && unit == 'ml' ? 'mL' : unit}";
 
   if (quantity is! int ||
       quantity < 0 ||
@@ -12,6 +16,17 @@ String inventoryQuantityDisplay(Object? quantity, Object? unit) {
 
   if ((unit != 'g' && unit != 'ml') || quantity < 1000) {
     return fallback;
+  }
+
+  if (compact) {
+    final hundredths = (quantity + 5) ~/ 10;
+    final fraction = (hundredths % 100)
+        .toString()
+        .padLeft(2, '0')
+        .replaceFirst(RegExp(r'0+$'), '');
+    final whole = hundredths ~/ 100;
+    final value = fraction.isEmpty ? '$whole' : '$whole.$fraction';
+    return "${quantity % 10 == 0 ? '' : '≈ '}$value ${unit == 'g' ? 'kg' : 'L'}";
   }
 
   final whole = quantity ~/ 1000;

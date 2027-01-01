@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import '../../core/theme/app_tokens.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -45,8 +46,8 @@ class _RecipeDetailPageState extends _RecipeDetailDialogs {
         ),
       ),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+        child: AdaptivePageWidth(
+          portraitMaxWidth: 720,
           child: SizedBox(
             height: double.infinity,
             child: ListView(

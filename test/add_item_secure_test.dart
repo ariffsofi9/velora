@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:velora/core/theme/app_theme.dart';
+import 'package:velora/logic/item_history_merge.dart';
 import 'package:velora/models/cafe_workspace.dart';
 import 'package:velora/models/inventory_item.dart';
 import 'package:velora/models/inventory_movement.dart';
@@ -18,6 +19,7 @@ import 'package:velora/screens/inventory/add_item/widgets_add/add_item_dropdown.
 import 'package:velora/screens/inventory/add_item/widgets_add/add_item_text_field.dart';
 import 'package:velora/screens/inventory/inventory_page.dart';
 import 'package:velora/screens/inventory/edit_item_page.dart';
+import 'package:velora/screens/inventory/stock/stock_history_page.dart';
 import 'package:velora/screens/inventory/widgets_inventory/inventory_card.dart';
 import 'package:velora/services/workspace_inventory_create_service.dart';
 import 'package:velora/services/workspace_inventory_https_transport.dart';
@@ -749,6 +751,9 @@ void main() {
       const project = HttpsWorkspaceInventory.realProject;
       final result = transport.acknowledgement('create');
       Map<String, dynamic>? original;
+      var receiptChecks = 0;
+      final delayedReceipt =
+          lost && const bool.fromEnvironment('VELORA_TEST_DELAYED_RECEIPT');
       void publishItem() {
         source.item = InventoryItem(
           id: result['itemId'] as String,
@@ -766,7 +771,13 @@ void main() {
         final body =
             jsonDecode((sent as http.Request).body) as Map<String, dynamic>;
         if (sent.url.path == '/inventory/reconcile') {
-          expect(body, {'operation': 'create', 'request': original});
+          expectSync(body, {'operation': 'create', 'request': original});
+          receiptChecks++;
+
+          if (delayedReceipt && receiptChecks == 1) {
+            return transport.response({'state': 'unknown'});
+          }
+
           publishItem();
           return transport.response({'state': 'committed', 'result': result});
         }
@@ -828,56 +839,73 @@ void main() {
       await openInventory(1);
       final before = source.subscriptions;
       await addItem();
-      if (lost) {
-        expect(find.textContaining('Confirmation pending'), findsOneWidget);
-        expect(
-          tester
-              .widget<AddItemSaveButton>(find.byType(AddItemSaveButton))
-              .enabled,
-          isFalse,
+
+      if (delayedReceipt) {
+        final pendingNote = find.textContaining('Confirmation pending');
+
+        expect(pendingNote, findsOneWidget);
+        expect(receiptChecks, 1);
+        if (const bool.fromEnvironment('VELORA_TEST_RECONNECT_RECEIPT')) {
+          final workspace = fixture.current!.workspace;
+          workspace.suspendAuthority();
+          await tester.pump(const Duration(seconds: 3));
+          expect(receiptChecks, 1);
+          expect(pendingNote, findsOneWidget);
+          workspace.resumeAuthority();
+          await tester.pump();
+        }
+
+        // Advance the fake clock in small increments.
+        // Flush asynchronous cancellation between increments.
+        for (var tick = 0; tick < 240; tick++) {
+          await tester.pump(const Duration(milliseconds: 10));
+
+          for (var turn = 0; turn < 3; turn++) {
+            await tester.pump();
+            await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          }
+
+          if (pendingNote.evaluate().isEmpty) break;
+        }
+
+        final journalKey = jsonEncode([
+          project,
+          'staff',
+          'create',
+          original!['idempotencyKey'],
+        ]);
+
+        final record = await tester.runAsync(
+          () => store.mutations.read(journalKey),
         );
-        expect(find.textContaining('added successfully'), findsNothing);
-        fixture.current!.workspace.invalidate();
-        await tester.pumpWidget(const SizedBox.shrink());
-        await openInventory(2);
-        await addItem();
-        expect(find.textContaining('Confirmation pending'), findsNothing);
-        expect(
-          tester
-              .widget<AddItemSaveButton>(find.byType(AddItemSaveButton))
-              .enabled,
-          isTrue,
-        );
-        expect(fixture.client.requests, hasLength(1));
-        final backButton = find.byTooltip('Back');
-        expect(backButton, findsOneWidget);
-        await tester.ensureVisible(backButton);
+
+        final state = record is Map ? record['state'] : null;
+
+        final hasResult = record is Map && record['result'] != null;
+
+        debugPrint('B78: receipt checks=$receiptChecks');
+        debugPrint('B78: journal state=$state');
+        debugPrint('B78: journal has result=$hasResult');
+
+        expect(receiptChecks, 2);
+        expect(record, isA<Map>());
+        expect(state, 'acknowledged');
+        expect(hasResult, true);
         await tester.pumpAndSettle();
-        expect(backButton.hitTestable(), findsOneWidget);
-        await tester.pageBack();
+        expect(pendingNote, findsNothing);
+        debugPrint('B78_R7A_ADD_DELAYED_QUALIFIED');
+
         await tester.pumpAndSettle();
-        expect(find.byTooltip('Inventory recovery'), findsNothing);
-
-        final verifier = fixture.realAdapter(journal.store(engine));
-        await tester.runAsync(() async {
-          await verifier.recoverPending();
-        });
-
-        // Model a fresh verified Inventory session after reconnect.
-        fixture.current!.workspace.invalidate();
-        await tester.pumpWidget(const SizedBox.shrink());
-        final beforeRecovery = source.subscriptions;
-        await openInventory(3);
-
-        expect(source.subscriptions, beforeRecovery + 1);
-        expect(find.text('Fresh Milk'), findsOneWidget);
-      } else {
-        expect(source.subscriptions, before + 1);
       }
+
+      expect(find.textContaining('Confirmation pending'), findsNothing);
+      expect(source.subscriptions, before + 1);
+      expect(find.text('Fresh Milk'), findsOneWidget);
       expect(find.byType(AddItemPage), findsNothing);
       expect(fixture.client.requests.map((request) => request.url.path), [
         '/inventory/create',
         if (lost) '/inventory/reconcile',
+        if (delayedReceipt) '/inventory/reconcile',
       ]);
       await tester.tap(find.text('Fresh Milk'));
       await tester.pumpAndSettle();
@@ -920,12 +948,13 @@ void main() {
       }
 
       expect(initialMovement, findsOneWidget);
+      expect(
+        tester.widget<UnifiedItemHistoryRow>(initialMovement).record.kind,
+        ItemHistoryKind.initialStock,
+      );
 
       expect(
-        find.descendant(
-          of: initialMovement,
-          matching: find.text('Initial Stock'),
-        ),
+        find.descendant(of: initialMovement, matching: find.text('Stock In')),
         findsOneWidget,
       );
     });

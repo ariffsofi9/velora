@@ -553,10 +553,14 @@ void main() {
       ]);
       expect(user.refreshes, [false, false, false, false]);
       final remove = find.byWidgetPredicate(
-        (widget) => widget is IconButton && widget.tooltip == 'Remove',
+        (widget) => widget is PopupMenuButton<bool> &&
+            widget.tooltip == 'Member actions',
       );
+      expect(remove, findsOneWidget);
       await tester.ensureVisible(remove);
       await tester.tap(remove);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove Staff'));
       await tester.pumpAndSettle();
       expect(find.text('Remove Staff access?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -566,10 +570,12 @@ void main() {
       expect(removalRequests, 0);
       await tester.tap(remove);
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Remove Staff'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
       await settleRoster(tester);
       expect(removalRequests, 1);
-      expect(tester.widget<IconButton>(remove).onPressed, isNull);
+      expect(tester.widget<PopupMenuButton<bool>>(remove).enabled, isFalse);
       removalReply.complete(
         http.Response(
           '{"error":"resource-exhausted"}',
@@ -1068,7 +1074,7 @@ void main() {
             );
             if (role == CafeRole.staff) {
               expect(
-                find.byTooltip(ms ? 'Alih keluar' : 'Remove'),
+                find.byTooltip(ms ? 'Tindakan ahli' : 'Member actions'),
                 findsNothing,
               );
             }
@@ -1104,7 +1110,7 @@ void main() {
     expect(find.text('staff@example.test'), findsOneWidget);
     expect(find.text('sarah@example.test'), findsOneWidget);
     expect(find.text('Invite Staff'), findsNothing);
-    expect(find.byTooltip('Remove'), findsNothing);
+    expect(find.byTooltip('Member actions'), findsNothing);
     expect(find.byIcon(Icons.more_vert_rounded), findsNothing);
   });
 

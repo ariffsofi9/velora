@@ -94,10 +94,13 @@ class WorkspaceSessionMonitor {
     }
   }
 
-  void suspendAuthority({AuthoritySuspensionOrigin? origin}) {
+  void suspendAuthority({
+    AuthoritySuspensionOrigin? origin,
+    bool verifying = false,
+  }) {
     if (_closed) return;
     _revision++;
-    session.suspendAuthority(origin: origin);
+    session.suspendAuthority(origin: origin, verifying: verifying);
   }
 
   void invalidate() {

@@ -34,6 +34,9 @@ abstract final class AppResponsive {
     return usableWidth.clamp(0.0, maxWidth).toDouble();
   }
 
+  static bool isLandscape(BuildContext context) =>
+      MediaQuery.maybeOrientationOf(context) == Orientation.landscape;
+
   static bool compactHeight(double availableHeight) {
     return availableHeight < 850;
   }
@@ -47,5 +50,32 @@ abstract final class AppResponsive {
 
   static bool keyboardVisible(BuildContext context) {
     return MediaQuery.viewInsetsOf(context).bottom > 0;
+  }
+}
+
+/// Keeps the original portrait width and follows bounded landscape parents.
+class AdaptivePageWidth extends StatelessWidget {
+  const AdaptivePageWidth({
+    super.key,
+    required this.portraitMaxWidth,
+    required this.child,
+  });
+
+  final double portraitMaxWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final landscape = AppResponsive.isLandscape(context);
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: landscape && constraints.hasBoundedWidth
+              ? constraints.maxWidth
+              : portraitMaxWidth,
+        ),
+        child: child,
+      ),
+    );
   }
 }

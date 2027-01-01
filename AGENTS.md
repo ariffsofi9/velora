@@ -1320,3 +1320,9 @@ B78-R20 reduced only the vertical sizing of Dashboard Business Overview. At 1.2x
 Build 79 preserves approved application behavior, AI functionality,
 Business AI presentation, security and existing production services.
 Physical acceptance remains required before final release.
+
+## Build 79 source publication
+
+The Build 79 publication preserves the qualified Android source
+snapshot. All AI behavior and unrelated functionality remain locked.
+Publication does not authorize Worker or Firebase deployment.

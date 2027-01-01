@@ -103,7 +103,7 @@ export async function readPromotionMonth(store, auth, expected, requestedMonth) 
 // All workspace reads share the existing authorization
 // transaction. No client-supplied stock or sales metrics.
 export async function readBusinessMonth(
-  store, auth, expected, requestedMonth, now = Date.now, scoped
+  store, auth, expected, requestedMonth, now = Date.now, scoped, historical = false
 ) {
   const {episode, payload} = episodes.mutationEpisode(
     {...expected, month: requestedMonth}, sales.SalesError);
@@ -116,7 +116,7 @@ export async function readBusinessMonth(
 
   if (typeof now !== 'function') invalid();
 
-  const read = async (tx, cafeId) => {
+  const read = async (tx, cafeId, businessType) => {
 
     const time = now();
 
@@ -138,9 +138,12 @@ export async function readBusinessMonth(
         'invalid-argument', 'Invalid business month.');
     }
 
+    const evidence = historical ? insights.monthRange(new Date(Date.UTC(
+      Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 2, 1
+    )).toISOString().slice(0, 7)) : {month, start, end};
     const rows = await monthlyPages(
       (limit, cursor) => tx.salesEvents(cafeId, {
-        start, end, limit,
+        start: evidence.start, end: evidence.end, limit,
         afterDate: cursor?.data.businessDate ?? null,
         afterId: cursor?.id ?? null,
       }),
@@ -151,6 +154,8 @@ export async function readBusinessMonth(
       cafeId,
       month,
       businessDay,
+      businessType,
+      ...(historical ? {evidenceMonth: evidence.month, evidenceThrough: evidence.end} : {}),
     };
 
     const incomplete = (salesComplete, menusComplete) => ({
@@ -274,7 +279,7 @@ export async function readBusinessMonth(
       },
       sales: insights.monthlySales({
         cafeId,
-        month,
+        month: evidence.month,
         events: rows.rows.map(row => row.data),
         complete: true,
       }),
@@ -282,7 +287,7 @@ export async function readBusinessMonth(
       inventory,
     };
   };
-  if (scoped) return read(scoped.tx, scoped.cafeId);
+  if (scoped) return read(scoped.tx, scoped.cafeId, scoped.businessType);
   return store.runTransaction(async tx => {
     const {cafeId} = await sales.authorizeSalesTransaction(tx, auth.uid, episode);
     return read(tx, cafeId);

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import '../../services/android_pilot_policy.dart';
 import '../auth/workspace_gate.dart';
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -40,7 +41,8 @@ class EditItemPage extends StatefulWidget {
   State<EditItemPage> createState() => _EditItemPageState();
 }
 
-class _EditItemPageState extends State<EditItemPage> {
+class _EditItemPageState extends State<EditItemPage>
+    with WidgetsBindingObserver {
   late final _buildPolicy = AndroidPilotPolicy.fromBuildConfiguration(
     isWeb: kIsWeb,
     platform: defaultTargetPlatform,
@@ -72,6 +74,8 @@ class _EditItemPageState extends State<EditItemPage> {
         !identical(oldWidget.repository, widget.repository) ||
         !identical(oldWidget.item, widget.item)) {
       _policyBlocked = true;
+      _confirmationTimer?.cancel();
+      oldWidget.workspaceSession?.removeListener(_onAvailability);
     }
   }
 
@@ -89,6 +93,12 @@ class _EditItemPageState extends State<EditItemPage> {
   bool _isRefreshing = false;
   bool _hasConflict = false;
   bool _confirmationPending = false;
+  bool _ownConfirmationPending = false;
+  Timer? _confirmationTimer;
+  int _confirmationAttempts = 0;
+  bool _checkingConfirmation = false;
+  bool _foreground = true;
+  bool _wasActive = false;
   bool get _editable =>
       widget.workspaceSession?.isActive != false &&
       !_isSaving &&
@@ -108,6 +118,11 @@ class _EditItemPageState extends State<EditItemPage> {
   @override
   void initState() {
     super.initState();
+    _wasActive = widget.workspaceSession?.isActive == true;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addObserver(this);
+    widget.workspaceSession?.addListener(_onAvailability);
     final repository = widget.repository;
     final workspace = widget.workspaceSession;
     if (_requiresPurchaseCost &&
@@ -128,8 +143,142 @@ class _EditItemPageState extends State<EditItemPage> {
 
   @override
   void dispose() {
+    _confirmationTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    widget.workspaceSession?.removeListener(_onAvailability);
     _nameController.dispose();
     super.dispose();
+  }
+
+  void _onAvailability() {
+    if (!_current) return;
+
+    final active = widget.workspaceSession?.isActive == true;
+    final becameActive = active && !_wasActive;
+    _wasActive = active;
+
+    setState(() {});
+
+    if (!active) {
+      _confirmationTimer?.cancel();
+      _confirmationTimer = null;
+      return;
+    }
+
+    if (becameActive) {
+      _confirmationAttempts = 0;
+    }
+
+    _scheduleConfirmation();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasForeground = _foreground;
+    _foreground = state == AppLifecycleState.resumed;
+
+    if (!_foreground) {
+      _confirmationTimer?.cancel();
+      _confirmationTimer = null;
+      return;
+    }
+
+    if (!_current) return;
+
+    if (!wasForeground) {
+      _confirmationAttempts = 0;
+    }
+
+    _onAvailability();
+  }
+
+  void _scheduleConfirmation() {
+    final updater = widget.updater;
+    final workspace = widget.workspaceSession;
+    final key = _idempotencyKey;
+
+    if (!_current ||
+        !_foreground ||
+        !_confirmationPending ||
+        !_ownConfirmationPending ||
+        _checkingConfirmation ||
+        _confirmationTimer?.isActive == true ||
+        _confirmationAttempts >= 2 ||
+        workspace?.isActive != true ||
+        key == null ||
+        updater is! HttpsWorkspaceInventory ||
+        !updater.isGuarded) {
+      return;
+    }
+
+    final delay = Duration(seconds: 2 << _confirmationAttempts++);
+
+    _confirmationTimer = Timer(delay, () async {
+      _confirmationTimer = null;
+
+      if (!_current ||
+          !_foreground ||
+          !_confirmationPending ||
+          !_ownConfirmationPending ||
+          workspace?.isActive != true ||
+          !identical(widget.workspaceSession, workspace) ||
+          !identical(widget.updater, updater) ||
+          _idempotencyKey != key) {
+        return;
+      }
+
+      final authorityRevision = workspace!.authorityRevision;
+
+      _checkingConfirmation = true;
+
+      try {
+        final result = await updater.confirmOperation(
+          'update',
+          key,
+          allowGuardedObservation: true,
+        );
+
+        if (!mounted) return;
+
+        if (!_current ||
+            !_foreground ||
+            !_confirmationPending ||
+            !_ownConfirmationPending ||
+            !workspace.isActive ||
+            workspace.authorityRevision != authorityRevision ||
+            !identical(widget.workspaceSession, workspace) ||
+            !identical(widget.updater, updater) ||
+            _idempotencyKey != key) {
+          return;
+        }
+
+        final updated = result?['updated'];
+        final itemId = result?['itemId'];
+
+        if (updated is bool &&
+            itemId == _item.id &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          setState(() {
+            _confirmationPending = false;
+            _ownConfirmationPending = false;
+          });
+
+          _showMessage(
+            updated ? 'Item updated successfully' : 'No changes were needed.',
+          );
+
+          Navigator.pop(context, true);
+          return;
+        }
+      } catch (_) {
+        // Preserve the durable hold if observation is unavailable.
+      } finally {
+        _checkingConfirmation = false;
+        if (mounted) {
+          _scheduleConfirmation();
+        }
+      }
+    });
   }
 
   void _loadForm(InventoryItem item) {
@@ -264,6 +413,38 @@ class _EditItemPageState extends State<EditItemPage> {
       if (!mounted || !_current) return;
       final outcomeUnknown =
           error is InventoryHttpsUpdateException && error.outcomeUnknown;
+
+      if (error is InventoryHttpsUpdateException &&
+          error.transport.code == 'inventory-operation-pending' &&
+          updater is HttpsWorkspaceInventory &&
+          updater.isGuarded) {
+        final workspace = widget.workspaceSession;
+        final authorityRevision = workspace?.authorityRevision;
+
+        try {
+          await updater.recoverPending(skipRecipeStockOut: true);
+        } catch (_) {
+          // Preserve the existing journal and its overlap protection.
+        }
+
+        if (!mounted ||
+            !_current ||
+            !identical(widget.workspaceSession, workspace) ||
+            workspace?.authorityRevision != authorityRevision) {
+          return;
+        }
+
+        setState(() {
+          _isSaving = false;
+          _confirmationPending = false;
+          _ownConfirmationPending = false;
+        });
+
+        _showMessage(
+          'An earlier change was checked. Review Inventory before saving again.',
+        );
+        return;
+      }
       setState(() {
         _isSaving = false;
         _confirmationPending =
@@ -276,7 +457,14 @@ class _EditItemPageState extends State<EditItemPage> {
             !outcomeUnknown &&
             error.failure == WorkspaceInventoryUpdateFailure.stale;
       });
-      if (_confirmationPending) return;
+      if (_confirmationPending) {
+        _ownConfirmationPending =
+            outcomeUnknown &&
+            error.transport.code != 'inventory-operation-pending';
+        _confirmationAttempts = 0;
+        _scheduleConfirmation();
+        return;
+      }
       _showMessage(
         outcomeUnknown
             ? 'The item update could not be confirmed. Check inventory before another submission.'
@@ -506,7 +694,11 @@ class _EditItemPageState extends State<EditItemPage> {
                     children: [
                       Expanded(
                         child: Text(
-                          inventoryQuantityDisplay(_item.quantity, _item.unit),
+                          inventoryQuantityDisplay(
+                            _item.quantity,
+                            _item.unit,
+                            compact: true,
+                          ),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),

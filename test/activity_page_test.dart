@@ -414,7 +414,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const ValueKey('activity-empty')), findsNothing);
-        await tester.tap(find.byKey(const ValueKey('activity-load-more')));
+        await tester.drag(find.byType(Scrollable), const Offset(0, -1600));
         await tester.pumpAndSettle();
       }
       expect(source.positions, [null, 19, 39]);
@@ -628,7 +628,7 @@ void main() {
       find.text('No matching activity in the pages loaded so far.'),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('activity-load-more')));
+    await tester.drag(find.byType(Scrollable), const Offset(0, -1600));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('activity-older')), findsOneWidget);
     expect(find.byKey(const ValueKey('activity-end')), findsOneWidget);
@@ -688,7 +688,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(ChoiceChip, 'Other'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('activity-load-more')));
+      await tester.drag(find.byType(Scrollable), const Offset(0, -1600));
       await tester.pumpAndSettle();
       expect(find.text('Activity unavailable'), findsOneWidget);
       expect(find.byKey(const ValueKey('activity-cached')), findsNothing);
@@ -884,12 +884,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('activity-page-0')), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('activity-load-more')),
-        500,
-        scrollable: find.byType(Scrollable),
-      );
-      await tester.tap(find.byKey(const ValueKey('activity-load-more')));
+      expect(find.text('Load More'), findsNothing);
+      await tester.drag(find.byType(Scrollable), const Offset(0, -1600));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('activity-page-0')),
@@ -933,7 +929,64 @@ void main() {
     },
   );
 
-  testWidgets('Dashboard shows five latest logical activities with View all', (tester) async {
+  for (final (role, status, code, attempts) in [
+    (CafeRole.owner, 503, 'unavailable', 2),
+    (CafeRole.staff, 503, 'unavailable', 2),
+    (CafeRole.staff, 429, 'resource-exhausted', 1),
+    (CafeRole.staff, 403, 'permission-denied', 1),
+  ]) {
+    testWidgets('Recent Activity retries only its failed sales read for ${role.name} $status',
+        (tester) async {
+      final workspace = WorkspaceSession.fromVerified(CafeWorkspace(
+        cafeId: 'cafe-a', uid: role == CafeRole.owner ? 'owner-a' : 'staff-a',
+        ownerUid: 'owner-a', role: role,
+      ));
+      final source = _CursorSource();
+      var calls = 0;
+      final client = MockClient((request) async {
+        calls++;
+        expect(request.url.path, '/sales/activity');
+        expect((jsonDecode(request.body) as Map)['expectedCafeId'], 'cafe-a');
+        final body = calls == 1 ? {'error': code} : {
+          'schemaVersion': 1, 'cafeId': 'cafe-a', 'nextCursor': null,
+          'activities': [{
+            'eventId': List.filled(64, 'a').join(), 'type': 'sale',
+            'menuId': 'rice', 'menuName': 'Verified sale', 'quantity': 1,
+            'unitCostSen': role == CafeRole.owner ? 125 : null,
+            'revenueSen': 500, 'createdAt': '2030-01-01T00:00:00.000000000Z',
+          }],
+        };
+        return http.Response(jsonEncode(body), calls == 1 ? status : 200,
+          headers: {'content-type': 'application/json'});
+      });
+      addTearDown(client.close);
+      addTearDown(workspace.dispose);
+      final service = BusinessInsightsService(
+        workspace: workspace, currentWorkspace: () => workspace,
+        transport: BusinessInsightsTransport(
+          origin: Uri.https('fixture.invalid'), client: client,
+          freshToken: () async => 'synthetic', requireCurrent: () {},
+        ),
+      );
+      await tester.pumpWidget(_app(Scaffold(body: RecentActivityCard(
+        workspaceSession: workspace,
+        activityRepository: UnifiedWorkspaceActivityReader(
+          WorkspaceActivityRepository(session: workspace, dataSource: source),
+          service, limit: 5,
+        ),
+      ))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(calls, attempts);
+      expect(source.positions, [null]);
+      expect(find.text('Verified sale'), attempts == 2 ? findsOneWidget : findsNothing);
+      expect(find.text('Retry'), attempts == 2 ? findsNothing : findsOneWidget);
+      expect(find.text('RM 1.25'), findsNothing);
+    });
+  }
+
+  testWidgets('Dashboard shows three latest logical activities with View all', (tester) async {
     final session = _session('cafe-a');
     addTearDown(session.dispose);
     final client = MockClient((request) async {
@@ -960,11 +1013,11 @@ void main() {
       workspaceSession: session,
       activityRepository: UnifiedWorkspaceActivityReader(
         WorkspaceActivityRepository(session: session, dataSource: source), sales, limit: 5),
-      previewLimit: 5,
+      previewLimit: 3,
       onViewAll: () => opened = true,
     ))));
     await tester.pumpAndSettle();
-    final names = ['Latest sale', 'Item 1', 'Item 2', 'Item 3', 'Item 4'];
+    final names = ['Latest sale', 'Item 1', 'Item 2'];
     for (var i = 0; i < names.length; i++) {
       expect(find.text(names[i]), findsOneWidget);
       if (i > 0) {
@@ -973,7 +1026,7 @@ void main() {
       }
     }
     expect(find.text('Item 0'), findsNothing);
-    expect(find.text('Item 5'), findsNothing);
+    expect(find.text('Item 3'), findsNothing);
     expect(source.positions, [null]);
     await tester.tap(find.text('View all'));
     expect(opened, isTrue);

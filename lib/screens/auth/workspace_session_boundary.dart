@@ -116,8 +116,13 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
         debugPrint('{"stage":"workspace-authority","failure":"$category"}');
         if (error is WorkspaceResolutionException) {
           _failure = error.failure;
-        } else if (error is WorkspaceNetworkUnavailable ||
-            error is TimeoutException) {
+        } else if (error is FirebaseException &&
+            error.code == 'resource-exhausted') {
+          _failure = WorkspaceFailure.quotaUnavailable;
+        } else if (error is FirebaseException &&
+            error.code == 'permission-denied') {
+          _failure = WorkspaceFailure.inconsistentMembership;
+        } else if (error is TimeoutException) {
           _failure = WorkspaceFailure.unavailable;
         }
         final networkFailure =
@@ -137,7 +142,11 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
           );
         }
         if (!_boundSession.limitedOffline) return false;
-        _scheduleOfflineVerification();
+        if (_boundSession.isVerifyingAuthority) {
+          _boundSession.markAuthorityUnavailable();
+        } else {
+          _scheduleOfflineVerification();
+        }
         return true;
       },
       onState: (ready) {
@@ -232,13 +241,16 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
     );
   }
 
-  void _awaitServerAuthority(AuthoritySuspensionOrigin origin) {
+  void _awaitServerAuthority(
+    AuthoritySuspensionOrigin origin, {
+    bool verifying = false,
+  }) {
     debugPrint('{"stage":"workspace-authority","state":"awaiting-server"}');
-    _monitor.suspendAuthority(origin: origin);
+    _monitor.suspendAuthority(origin: origin, verifying: verifying);
   }
 
   void _onAvailability() {
-    if (_boundSession.limitedOffline) {
+    if (_boundSession.limitedOffline && !_boundSession.isVerifyingAuthority) {
       _offlineRetries = 0;
       _scheduleOfflineVerification();
     }
@@ -271,7 +283,11 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
   }
 
   void _scheduleOfflineVerification() {
-    if (!_ready || _offlineRetries >= 3) return;
+    if (!_ready ||
+        _offlineRetries >= 3 ||
+        _verificationTimeout?.isActive == true) {
+      return;
+    }
     _verificationTimeout?.cancel();
     final delay = Duration(seconds: 5 << _offlineRetries++);
     _verificationTimeout = Timer(delay, () {
@@ -344,7 +360,9 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                           rechecking = true;
                           _awaitServerAuthority(
                             AuthoritySuspensionOrigin.cachedAuthoritySnapshot,
+                            verifying: true,
                           );
+                          unawaited(_monitor.verify());
                         }
                       } else {
                         controller.add(false);
@@ -408,6 +426,13 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
                       // server snapshot on this subscription.
                       _failure = WorkspaceFailure.unavailable;
                     }
+                    if (error is FirebaseException) {
+                      if (error.code == 'resource-exhausted') {
+                        _failure = WorkspaceFailure.quotaUnavailable;
+                      } else if (error.code == 'permission-denied') {
+                        _failure = WorkspaceFailure.inconsistentMembership;
+                      }
+                    }
                     controller.add(false);
                   },
                 ),
@@ -467,7 +492,8 @@ class _BoundaryState extends State<WorkspaceSessionBoundary>
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    final offline = _boundSession.limitedOffline;
+    final offline = _boundSession.limitedOffline &&
+        !_boundSession.isVerifyingAuthority;
 
     return SafeArea(
       top: offline,

@@ -33,15 +33,27 @@ class RecentActivityCard extends StatefulWidget {
 
 class _RecentActivityCardState extends State<RecentActivityCard> {
   Future<WorkspaceActivityPage>? _page;
+  Future<WorkspaceActivityPage>? _pending;
+  late Object _episode;
+  bool _refreshPending = false;
 
   bool get _valid =>
       widget.workspaceSession != null &&
       widget.workspaceSession!.canReadCached &&
       identical(widget.activityRepository?.session, widget.workspaceSession);
 
+  Object get _currentEpisode {
+    final session = widget.workspaceSession;
+    return (
+      session, widget.activityRepository, session?.authorityRevision,
+      session?.isActive, session?.isVerifyingAuthority, session?.canReadCached,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _episode = _currentEpisode;
     _load();
   }
 
@@ -49,15 +61,45 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
   void didUpdateWidget(covariant RecentActivityCard oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
-        !identical(oldWidget.activityRepository, widget.activityRepository) ||
-        oldWidget.refreshRevision != widget.refreshRevision) {
+    final episode = _currentEpisode;
+    final changed = episode != _episode;
+    if (changed) {
+      _episode = episode;
+      _page = null;
+      _refreshPending = false;
+      if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
+          !identical(oldWidget.activityRepository, widget.activityRepository)) {
+        _pending = null;
+      }
+    }
+    if (changed || oldWidget.refreshRevision != widget.refreshRevision) {
       _load();
     }
   }
 
   void _load() {
-    _page = _valid ? widget.activityRepository!.getActivities() : null;
+    if (!_valid || widget.workspaceSession!.isVerifyingAuthority) return;
+    if (_pending != null) {
+      _refreshPending = true;
+      return;
+    }
+
+    final episode = _episode;
+    final request = widget.activityRepository!.getRecentActivities(
+      canRetry: () => mounted && _currentEpisode == episode &&
+          widget.workspaceSession?.isActive == true,
+    );
+    _page = _pending = request;
+    void complete() {
+      if (!mounted || !identical(_pending, request)) return;
+      _pending = null;
+      if (_refreshPending) {
+        _refreshPending = false;
+        setState(_load);
+      }
+    }
+    request.then<void>((_) => complete(),
+        onError: (Object _, StackTrace _) => complete());
   }
 
   Color _color(BuildContext context, WorkspaceActivity activity) {
@@ -346,10 +388,12 @@ class _RecentActivityCardState extends State<RecentActivityCard> {
             )
           else
             FutureBuilder<WorkspaceActivityPage>(
-              key: ObjectKey(_page),
+              key: ValueKey(_episode),
               future: _page,
               builder: (context, snapshot) {
-                if (!_valid || snapshot.hasError) {
+                final failure = snapshot.connectionState == ConnectionState.done &&
+                    snapshot.hasError;
+                if (!_valid || failure) {
                   return Column(
                     children: [
                       Text(

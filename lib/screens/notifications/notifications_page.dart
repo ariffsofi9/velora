@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -210,8 +211,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
       body: SafeArea(
         top: false,
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
+          child: AdaptivePageWidth(
+            portraitMaxWidth: 680,
             child: ListenableBuilder(
               listenable: Listenable.merge([widget.notifications]),
               builder: (context, _) => _buildContent(),

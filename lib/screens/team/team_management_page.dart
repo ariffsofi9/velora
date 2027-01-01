@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show appFlavor;
 import '../../widgets/loading_skeleton.dart';
@@ -488,8 +489,8 @@ class _TeamManagementPageState extends State<TeamManagementPage> {
       body: SafeArea(
         top: false,
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
+          child: AdaptivePageWidth(
+            portraitMaxWidth: 680,
             child: FutureBuilder<TeamRoster>(
               key: ObjectKey(request),
               future: request,
@@ -648,12 +649,20 @@ class _VerifiedTeamView extends StatelessWidget {
                   role == CafeRole.owner &&
                       member.role == CafeRole.staff &&
                       member.membershipGeneration != null
-                  ? IconButton(
-                      tooltip: ms ? 'Alih keluar' : 'Remove',
-                      onPressed: onRemove == null
-                          ? null
-                          : () => onRemove!(member),
-                      icon: const Icon(Icons.person_remove_outlined, size: 20),
+                  ? PopupMenuButton<bool>(
+                      tooltip: ms ? 'Tindakan ahli' : 'Member actions',
+                      enabled: onRemove != null,
+                      icon: const Icon(Icons.more_vert, size: 20),
+                      constraints: const BoxConstraints(minWidth: 144),
+                      onSelected: (_) => onRemove?.call(member),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: true,
+                          child: Text(
+                            ms ? 'Alih keluar kakitangan' : 'Remove Staff',
+                          ),
+                        ),
+                      ],
                     )
                   : null,
             ),
@@ -824,11 +833,11 @@ class _MemberRow extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
             CircleAvatar(
-              radius: 16,
+              radius: 20,
               backgroundColor: colors.primaryContainer,
               foregroundColor: colors.onPrimaryContainer,
               child: ExcludeSemantics(
@@ -842,7 +851,6 @@ class _MemberRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Expanded(
-              flex: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -867,7 +875,8 @@ class _MemberRow extends StatelessWidget {
                         ),
                     ],
                   ),
-                  if (member.email.isNotEmpty)
+                  if (member.email.isNotEmpty) ...[
+                    const SizedBox(height: 4),
                     Text(
                       member.email,
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -875,12 +884,27 @@ class _MemberRow extends StatelessWidget {
                         color: colors.onSurfaceVariant,
                       ),
                     ),
+                  ],
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(child: TeamRoleBadge(role: member.role)),
-            action ?? const SizedBox(width: AppSpacing.minTouchTarget),
+            SizedBox(
+              width: ms ? 72 : 56,
+              child: Align(
+                alignment: Alignment.center,
+                child: DefaultTextStyle.merge(
+                  textAlign: TextAlign.center,
+                  child: TeamRoleBadge(role: member.role),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            SizedBox(
+              width: AppSpacing.minTouchTarget,
+              height: AppSpacing.minTouchTarget,
+              child: action,
+            ),
           ],
         ),
       ),

@@ -76,7 +76,13 @@ class _Scope {
   bool busy = false, uncertain = false;
   final recoveryClock = Stopwatch();
   String? uncertainTicket;
-  ({String id, String name, SecureAiHttpsSession session, bool statusOnly})?
+  ({
+    String id,
+    String name,
+    String? locale,
+    SecureAiHttpsSession session,
+    bool statusOnly,
+  })?
   pendingMenu;
 }
 
@@ -205,13 +211,13 @@ class SecureAiHttpsTransport
   @override
   Future<SmartMenuSuggestion> matchMenu(
     WorkspaceSession workspace,
-    String name,
-  ) async {
+    String name, {
+    String? locale,
+  }) async {
     if (!supportsSmartMenu) throw _error('unavailable');
     final session = _capture();
     final revision = workspace.authorityRevision;
     if (!identical(session.workspace, workspace)) throw _error('aborted');
-    if (!workspace.isOwner) throw _error('permission-denied');
     if (name.isEmpty || name != name.trim() || name.length > 120) {
       throw _error('invalid-argument');
     }
@@ -220,6 +226,7 @@ class SecureAiHttpsTransport
       throw _error('resource-exhausted', reason: 'workspace-busy');
     }
     final pending = state.pendingMenu;
+    final ticketLocale = pending == null ? locale : pending.locale;
     if (pending != null && !pending.session.matches(session)) {
       throw _error('aborted');
     }
@@ -240,6 +247,7 @@ class SecureAiHttpsTransport
           ...workspace.mutationData,
           'action': action,
           'menuName': name,
+          'locale': ?ticketLocale,
           'ticketId': ?id,
           if (action == 'status' && allowIssued) 'resumeIssued': true,
         },
@@ -281,6 +289,7 @@ class SecureAiHttpsTransport
           state.pendingMenu = (
             id: id,
             name: name,
+            locale: ticketLocale,
             session: session,
             statusOnly: true,
           );
@@ -316,6 +325,7 @@ class SecureAiHttpsTransport
         state.pendingMenu = (
           id: id as String,
           name: name,
+          locale: ticketLocale,
           session: session,
           statusOnly: false,
         );

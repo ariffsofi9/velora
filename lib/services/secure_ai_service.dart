@@ -67,8 +67,9 @@ abstract interface class SmartMenuTransport {
   String? pendingMenuName(WorkspaceSession workspace);
   Future<SmartMenuSuggestion> matchMenu(
     WorkspaceSession workspace,
-    String name,
-  );
+    String name, {
+    String? locale,
+  });
 }
 
 abstract interface class SecureAiResultRecovery {
@@ -447,7 +448,6 @@ class SecureAiService {
     final adapter = transport;
     return available &&
         workspace.isActive &&
-        workspace.isOwner &&
         identical(currentSession(), workspace) &&
         adapter is SmartMenuTransport &&
         (adapter as SmartMenuTransport).supportsSmartMenu;
@@ -460,8 +460,9 @@ class SecureAiService {
 
   Future<SmartMenuSuggestion> matchMenu(
     WorkspaceSession workspace,
-    String name,
-  ) async {
+    String name, {
+    String? locale,
+  }) async {
     if (!canMatchMenu(workspace)) {
       throw const SecureAiException(SecureAiFailure.denied);
     }
@@ -472,6 +473,7 @@ class SecureAiService {
       final result = await (transport as SmartMenuTransport).matchMenu(
         workspace,
         name,
+        locale: locale,
       );
       _check(workspace, revision);
       return result;

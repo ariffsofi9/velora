@@ -1470,6 +1470,7 @@ class BusinessSalesCoordinator {
     required bool recover,
     bool entryOnly = false,
     String? locale,
+    String? period,
     required void Function() requirePage,
   }) => _exclusive(() async {
     final workspace = service.workspace;
@@ -1477,7 +1478,7 @@ class BusinessSalesCoordinator {
     void check() {
       requirePage();
       service.requireCurrent();
-      if (!workspace.isOwner || workspace.authorityRevision != revision) {
+      if (!workspace.isActive || workspace.authorityRevision != revision) {
         throw const BusinessInsightsFailure('session');
       }
     }
@@ -1490,14 +1491,23 @@ class BusinessSalesCoordinator {
     final currentMonth = month;
     String? ticket;
     String? ticketLocale = locale;
+    String? ticketPeriod = period;
+    if (period != null &&
+        (locale == null || !['weekly', 'monthly'].contains(period))) {
+      throw const BusinessInsightsFailure('invalid-response');
+    }
+    String cacheKey(String? language, String? horizon) => horizon == null
+        ? '$_promotionSlot/cache/$language'
+        : '$_promotionSlot/cache/$language/$horizon';
     var continuation = locale != null;
     String getRecord() => jsonEncode({
       'month': month,
       'ticketId': ticket,
       'locale': ?ticketLocale,
+      'period': ?ticketPeriod,
       if (continuation) 'continuation': true,
     });
-    final cacheSlot = '$_promotionSlot/cache/$locale';
+    final cacheSlot = cacheKey(locale, period);
     BusinessJson? cached;
 
     Future<BusinessJson> request(String action) async {
@@ -1508,6 +1518,7 @@ class BusinessSalesCoordinator {
         'month': month,
         'resultVersion': 2,
         'adviceLocale': ?ticketLocale,
+        'period': ?ticketPeriod,
         if (continuation) 'continuation': true,
         if (action == 'issue' && cached != null)
           'cachedContext': cached['contextDigest'],
@@ -1540,6 +1551,14 @@ class BusinessSalesCoordinator {
         throw const BusinessInsightsFailure('pending-operation');
       }
       ticketLocale = storedLocale as String?;
+      final storedPeriod = record['period'];
+      if (storedPeriod != null &&
+          (ticketLocale == null ||
+              record['continuation'] != true ||
+              !['weekly', 'monthly'].contains(storedPeriod))) {
+        throw const BusinessInsightsFailure('pending-operation');
+      }
+      ticketPeriod = storedPeriod as String?;
       continuation = record['continuation'] == true && ticketLocale != null;
       // Resume from the original ticket without requesting provider dispatch.
       recover = true;
@@ -1557,6 +1576,7 @@ class BusinessSalesCoordinator {
               jsonDecode(value),
               month,
               locale,
+              period,
             );
           } on FormatException {
             cached = null;
@@ -1616,6 +1636,7 @@ class BusinessSalesCoordinator {
           response['result'],
           month,
           ticketLocale,
+          ticketPeriod,
         );
       } else if (state != 'pending' &&
           !(state == 'unavailable' && (recover || continuation) ||
@@ -1636,7 +1657,7 @@ class BusinessSalesCoordinator {
         if (current == getRecord()) {
           if (result != null && ticketLocale != null) {
             await tx.put(
-              '$_promotionSlot/cache/$ticketLocale',
+              cacheKey(ticketLocale, ticketPeriod),
               jsonEncode(result),
             );
           }
@@ -1647,7 +1668,8 @@ class BusinessSalesCoordinator {
     }
     if (result != null &&
         (month != currentMonth ||
-            (ticketLocale != null && ticketLocale != locale))) {
+            (ticketLocale != null && ticketLocale != locale) ||
+            (ticketPeriod != null && ticketPeriod != period))) {
       return const {'status': 'unavailable'};
     }
     return {
@@ -1661,6 +1683,7 @@ class BusinessSalesCoordinator {
     Object? raw,
     String month,
     String? locale,
+    String? period,
   ) {
     final result = businessObject(raw);
     final days = result['recordedDays'];
@@ -1682,6 +1705,39 @@ class BusinessSalesCoordinator {
       final digest = result['contextDigest'];
       final day = result['businessDay'];
       final parsedDay = day is String ? DateTime.tryParse(day) : null;
+      final evidenceMonth = result['evidenceMonth'];
+      final validPeriod = period == null
+          ? result['period'] == null &&
+                result['targetStart'] == null &&
+                result['targetEnd'] == null
+          : parsedDay != null &&
+                result['period'] == period &&
+                result['targetStart'] ==
+                    DateTime.utc(
+                      parsedDay.year,
+                      parsedDay.month,
+                      parsedDay.day + 1,
+                    ).toIso8601String().substring(0, 10) &&
+                result['targetEnd'] ==
+                    DateTime.utc(
+                      parsedDay.year,
+                      parsedDay.month,
+                      parsedDay.day + (period == 'weekly' ? 7 : 30),
+                    ).toIso8601String().substring(0, 10);
+      final evidenceThrough = result['evidenceThrough'];
+      final monthStart = DateTime.tryParse('$month-01');
+      final previousEnd = monthStart == null
+          ? null
+          : DateTime.utc(
+              monthStart.year,
+              monthStart.month,
+              0,
+            ).toIso8601String().substring(0, 10);
+      final validEvidence =
+          evidenceMonth == null && evidenceThrough == null ||
+          previousEnd != null &&
+              evidenceMonth == previousEnd.substring(0, 7) &&
+              evidenceThrough == previousEnd;
       bool text(Object? value, [int? max]) =>
           value is String &&
           value.trim().isNotEmpty &&
@@ -1700,6 +1756,8 @@ class BusinessSalesCoordinator {
           day is! String ||
           day.length != 10 ||
           !day.startsWith('$month-') ||
+          !validEvidence ||
+          !validPeriod ||
           parsedDay == null ||
           parsedDay.toIso8601String().substring(0, 10) != day ||
           days == 0 ||

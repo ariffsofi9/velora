@@ -151,6 +151,10 @@ service cloud.firestore {
     match /cafes/{cafeId} {
       allow get: if isMember(cafeId);
       allow list, write: if false;
+      match /sync/revisions {
+        allow get: if isMember(cafeId);
+        allow list, write: if false;
+      }
       match /members/{uid} {
         allow get: if isMember(cafeId) && (request.auth.uid == uid ||
           isOwner(cafeId) ||

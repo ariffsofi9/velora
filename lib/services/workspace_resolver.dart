@@ -351,5 +351,5 @@ class WorkspaceNetworkUnavailable extends WorkspaceResolutionException {
 /// Do not inherit WorkspaceNetworkUnavailable: the startup gate must
 /// not amplify exhausted quota through its network retry loop.
 class WorkspaceQuotaUnavailable extends WorkspaceResolutionException {
-  const WorkspaceQuotaUnavailable() : super(WorkspaceFailure.unavailable);
+  const WorkspaceQuotaUnavailable() : super(WorkspaceFailure.quotaUnavailable);
 }

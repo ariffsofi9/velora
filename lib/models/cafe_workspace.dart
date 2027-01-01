@@ -52,6 +52,7 @@ enum WorkspaceFailure {
   inconsistentMembership,
   accessRemoved,
   unavailable,
+  quotaUnavailable,
   sessionChanged,
 }
 

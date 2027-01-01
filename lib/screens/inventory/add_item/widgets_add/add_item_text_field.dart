@@ -435,7 +435,9 @@ class _InventoryFormPhotoState extends State<InventoryFormPhoto> {
                 TextButton(
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    alignment: Alignment.centerLeft,
+                    alignment: hasPhoto
+                        ? Alignment.centerLeft
+                        : Alignment.center,
                   ),
                   onPressed: widget.enabled ? change : null,
                   child: Text(action),
@@ -699,11 +701,13 @@ class IngredientPurchaseCostFields extends StatefulWidget {
     required this.stockUnit,
     required this.enabled,
     this.initial,
+    this.initialStockQuantity,
   });
 
   final String stockUnit;
   final bool enabled;
   final Future<IngredientPurchaseCost?>? initial;
+  final String? initialStockQuantity;
 
   @override
   State<IngredientPurchaseCostFields> createState() =>
@@ -714,12 +718,13 @@ class IngredientPurchaseCostFieldsState
     extends State<IngredientPurchaseCostFields> {
   final _amount = TextEditingController();
   final _quantity = TextEditingController();
-  late String _unit;
+  String? _unit;
   bool _dirty = false;
   bool _ready = false;
   bool _failed = false;
   bool _customQuantity = false;
-  bool _customInitialized = false;
+  String? _priceError;
+  String? _basisError;
 
   String _text(String en, String ms) =>
       Localizations.localeOf(context).languageCode == 'ms' ? ms : en;
@@ -733,7 +738,7 @@ class IngredientPurchaseCostFieldsState
   @override
   void initState() {
     super.initState();
-    _unit = widget.stockUnit;
+    _unit = widget.initial == null ? widget.stockUnit : null;
     final initial = widget.initial;
     _ready = initial == null;
     initial?.then(
@@ -741,6 +746,7 @@ class IngredientPurchaseCostFieldsState
         if (!mounted) return;
         setState(() {
           _ready = true;
+          _customQuantity = rate == null || !_units.contains(rate.unit);
           if (rate != null) {
             _amount.text = businessMoneyLabel(rate.amountSen).substring(3);
             _quantity.text = rate.quantity;
@@ -765,15 +771,40 @@ class IngredientPurchaseCostFieldsState
     if (!_ready || _failed) {
       throw const FormatException('Purchase information unavailable.');
     }
-    final useStock = widget.initial == null && !_customQuantity;
-    final unit = useStock ? widget.stockUnit : _unit;
-    if (!_units.contains(unit)) {
-      throw const FormatException('Incompatible purchase unit.');
+    final useStock = widget.initial == null;
+    final unit = useStock ? widget.stockUnit : (_unit ?? '');
+    final quantity = (useStock ? initialStockQuantity ?? '' : _quantity.text)
+        .trim();
+    int? price;
+    try {
+      price = businessMoneySen(_amount.text);
+    } on FormatException {
+      setState(
+        () => _priceError = _text(
+          'Enter a valid purchase price in RM.',
+          'Masukkan harga belian yang sah dalam RM.',
+        ),
+      );
     }
+    try {
+      if (!_units.contains(unit)) {
+        throw const FormatException('Incompatible purchase unit.');
+      }
+      InventoryQuantityCodec.recipeRequirementBase(quantity, unit, 1);
+    } on FormatException {
+      setState(() {
+        _customQuantity = !useStock;
+        _basisError = _text(
+          'Enter a positive purchase quantity and a compatible unit.',
+          'Masukkan kuantiti belian positif dan unit yang serasi.',
+        );
+      });
+      throw const FormatException('Invalid purchase basis.');
+    }
+    if (price == null) throw const FormatException('Invalid purchase price.');
     final rate = IngredientPurchaseCost.parse({
-      'amountSen': businessMoneySen(_amount.text),
-      'quantity': (useStock ? initialStockQuantity ?? '' : _quantity.text)
-          .trim(),
+      'amountSen': price,
+      'quantity': quantity,
       'unit': unit,
     });
     return widget.initial != null && !_dirty ? null : rate.toJson();
@@ -783,7 +814,11 @@ class IngredientPurchaseCostFieldsState
   Widget build(BuildContext context) {
     final enabled = widget.enabled && _ready && !_failed;
     final editing = widget.initial != null;
-    final units = {..._units, _unit};
+    final units = {..._units, ?_unit};
+    final quantity =
+        (editing ? _quantity.text : widget.initialStockQuantity ?? '').trim();
+    final basisUnit = editing ? _unit : widget.stockUnit;
+    final hasBasis = quantity.isNotEmpty && _units.contains(basisUnit);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -807,37 +842,37 @@ class IngredientPurchaseCostFieldsState
             controller: _amount,
             hint: '0.00',
             helperText: _text(
-              'Enter the total purchase cost.',
-              'Masukkan jumlah kos pembelian.',
+              hasBasis
+                  ? editing
+                        ? 'Total purchase price for $quantity $basisUnit.'
+                        : 'Total cost for $quantity $basisUnit.'
+                  : 'Enter the total purchase cost.',
+              hasBasis
+                  ? editing
+                        ? 'Jumlah harga belian untuk $quantity $basisUnit.'
+                        : 'Jumlah kos untuk $quantity $basisUnit.'
+                  : 'Masukkan jumlah kos pembelian.',
             ),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             enabled: enabled,
-            onChanged: (_) => _dirty = true,
+            error: _priceError,
+            onChanged: (_) => setState(() {
+              _dirty = true;
+              _priceError = null;
+            }),
           ),
-          if (!editing)
+          if (editing)
             TextButton(
               onPressed: enabled
-                  ? () => setState(() {
-                      if (!_customInitialized) {
-                        _unit = widget.stockUnit;
-                        _customInitialized = true;
-                      }
-                      _customQuantity = !_customQuantity;
-                    })
+                  ? () => setState(() => _customQuantity = !_customQuantity)
                   : null,
               child: Text(
                 _customQuantity
-                    ? _text(
-                        'Use initial stock quantity',
-                        'Guna kuantiti stok awal',
-                      )
-                    : _text(
-                        'Purchased a different quantity?',
-                        'Beli kuantiti berbeza?',
-                      ),
+                    ? _text('Hide purchase basis', 'Sembunyikan asas belian')
+                    : _text('Edit purchase basis', 'Sunting asas belian'),
               ),
             ),
-          if (editing || _customQuantity) ...[
+          if (_customQuantity) ...[
             const SizedBox(height: 8),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -846,12 +881,16 @@ class IngredientPurchaseCostFieldsState
                   child: AddItemTextField(
                     label: _text('Purchase quantity', 'Kuantiti belian'),
                     controller: _quantity,
-                    hint: '1',
+                    hint: _text('Enter quantity', 'Masukkan kuantiti'),
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
                     enabled: enabled,
-                    onChanged: (_) => _dirty = true,
+                    error: _basisError,
+                    onChanged: (_) => setState(() {
+                      _dirty = true;
+                      _basisError = null;
+                    }),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -859,10 +898,12 @@ class IngredientPurchaseCostFieldsState
                   child: AddItemDropdown(
                     label: _text('Purchase unit', 'Unit belian'),
                     value: _unit,
+                    hint: _text('Select unit', 'Pilih unit'),
                     items: units.toList(),
                     onChanged: enabled
                         ? (value) => setState(() {
                             _unit = value;
+                            _basisError = null;
                             _dirty = true;
                           })
                         : null,

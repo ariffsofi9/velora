@@ -25,12 +25,16 @@ function der(tag, ...values) {
 const algorithm = der(0x30, der(6, Buffer.from('2a864886f70d01010b', 'hex')), der(5, []));
 const name = der(0x30, der(0x31, der(0x30, der(6, [0x55, 4, 3]), der(0x0c, Buffer.from('SYNTHETIC S534')))));
 const utc = time => der(0x17, Buffer.from(new Date(time).toISOString().replace(/[-:T]/g, '').slice(2, 14) + 'Z'));
-const tbs = der(0x30, der(0xa0, der(2, [2])), der(2, [1]), algorithm, name,
-  der(0x30, utc(initial - 86400000), utc(initial + 172800000)), name,
-  pair.publicKey.export({format: 'der', type: 'spki'}));
-const certificate = der(0x30, tbs, algorithm, der(3, [0], sign('sha256', tbs, pair.privateKey)));
-const pem = `-----BEGIN CERTIFICATE-----\n${certificate.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
-assert.equal(new X509Certificate(pem).verify(pair.publicKey), true);
+function syntheticCertificate(clock) {
+  const tbs = der(0x30, der(0xa0, der(2, [2])), der(2, [1]), algorithm, name,
+    der(0x30, utc(clock - 86400000), utc(clock + 172800000)), name,
+    pair.publicKey.export({format: 'der', type: 'spki'}));
+  const certificate = der(0x30, tbs, algorithm, der(3, [0], sign('sha256', tbs, pair.privateKey)));
+  const pem = `-----BEGIN CERTIFICATE-----\n${certificate.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
+  assert.equal(new X509Certificate(pem).verify(pair.publicKey), true);
+  return pem;
+}
+const pem = syntheticCertificate(initial);
 
 function records(generation, inventoryQuantity = 5) {
   const seed = {'cafes/cafe': {ownerUid: 'owner', status: 'active', schemaVersion: 1,
@@ -49,18 +53,19 @@ function records(generation, inventoryQuantity = 5) {
   };
   return seed;
 }
-function fixture({generation = 0, real = false, operation, ...overrides} = {}) {
+function fixture({generation = 0, real = false, operation, clockStart = initial, ...overrides} = {}) {
   const projectId = real ? REAL_PROJECT_ID : 'velora-spark-test';
-  let time = initial;
+  let time = clockStart;
+  const fixturePem = clockStart === initial ? pem : syntheticCertificate(clockStart);
   const seed = records(generation, operation === 'lifecycle' ? 0 : 5);
   const fake = createRestFake(seed, projectId), wireCalls = [], accounts = Object.fromEntries(
     ['owner', 'staff', 'joiner', 'outsider'].map(uid => [uid, {localId: uid, email: `${uid}@example.test`,
-      emailVerified: true, disabled: false, validSince: String(initial / 1000 - 1)}]));
+      emailVerified: true, disabled: false, validSince: String(clockStart / 1000 - 1)}]));
   const hooks = {};
   const transport = async (url, options) => {
     wireCalls.push({url, body: options.body});
     if (hooks.transport) { const result = await hooks.transport(url, options); if (result !== undefined) return result; }
-    if (url === CERTIFICATE_URL) return Response.json({synthetic: pem}, {headers: {'cache-control': 'max-age=3600'}});
+    if (url === CERTIFICATE_URL) return Response.json({synthetic: fixturePem}, {headers: {'cache-control': 'max-age=3600'}});
     if (url === OAUTH_URL) {
       const assertion = new URLSearchParams(options.body).get('assertion');
       assert.equal(JSON.parse(Buffer.from(assertion.split('.')[1], 'base64url')).iss, `synthetic@${projectId}.iam.gserviceaccount.com`);
@@ -94,7 +99,7 @@ function fixture({generation = 0, real = false, operation, ...overrides} = {}) {
   const token = (uid = 'owner', changes = {}) => {
     const head = Buffer.from(JSON.stringify({alg: 'RS256', kid: 'synthetic', typ: 'JWT'})).toString('base64url');
     const body = Buffer.from(JSON.stringify({sub: uid, aud: projectId, iss: `https://securetoken.google.com/${projectId}`,
-      iat: initial / 1000, auth_time: initial / 1000, exp: initial / 1000 + 3600,
+      iat: clockStart / 1000, auth_time: clockStart / 1000, exp: clockStart / 1000 + 3600,
       email: `${uid}@example.test`, email_verified: true, ...changes})).toString('base64url');
     return `${head}.${body}.${sign('RSA-SHA256', Buffer.from(`${head}.${body}`), pair.privateKey).toString('base64url')}`;
   };
@@ -3111,12 +3116,21 @@ test('REAL Workspace Menu detailed classification preserves legacy updates and r
   assert.equal((await create({categoryId: 'food', classificationId: 'coffee_series'})).status, 400);
   assert.equal((await create({categoryId: 'food', classificationId: 'unknown'})).status, 400);
   assert.equal((await create({})).status, 200);
+  const revisionPath = 'cafes/cafe/sync/revisions';
+  const beforeEdit = f.fake.snapshot()[revisionPath];
+  assert.deepEqual(Object.keys(beforeEdit).sort(), ['menu', 'sales']);
+  assert.match(beforeEdit.menu, /^[0-9a-f-]{36}$/);
+  assert.equal(beforeEdit.sales, '');
   const menuId = ids[0];
   const legacy = workspaceMenuRequest(f, {menuId, expectedVersion: 1,
     categoryId: 'beverage', idempotencyKey: 'classified-legacy-edit'});
   assert.equal((await f.call('/workspace-menu/update', legacy)).status, 200);
   assert.equal((await get(menuId)).classificationId, 'coffee_series');
+  const afterEdit = f.fake.snapshot()[revisionPath];
+  assert.notEqual(afterEdit.menu, beforeEdit.menu);
+  assert.equal(afterEdit.sales, beforeEdit.sales);
   const status = await f.call('/workspace-menu/status', {operation: 'update', original: legacy});
+  assert.deepEqual(f.fake.snapshot()[revisionPath], afterEdit);
   assert.equal(status.body.status, 'committed');
   for (const [index, action] of ['archive', 'restore'].entries()) {
     const result = await f.call('/workspace-menu/' + action, {...f.context, menuId,
@@ -3185,6 +3199,7 @@ test('dual registered sale commits stock and ledger atomically and protects Staf
   const f = fixture({real: true, recipeQualification: 'production'});
   const menuPath = 'cafes/cafe/sales_events/menu_rice';
   const stockPath = 'cafes/cafe/inventory/item';
+  const revisionPath = 'cafes/cafe/sync/revisions';
   const date = new Date('2029-01-01T00:00:00Z');
   const stock = {...f.fake.snapshot()[stockPath], unit: 'pcs', quantity: 5};
   f.fake.replace(menuPath, {
@@ -3209,6 +3224,9 @@ test('dual registered sale commits stock and ledger atomically and protects Staf
   assert.equal((await sale(prepared)).status, 200);
   assert.equal(f.fake.snapshot()[stockPath].quantity, 0);
   const before = f.fake.snapshot();
+  assert.deepEqual(Object.keys(before[revisionPath]).sort(), ['menu', 'sales']);
+  assert.match(before[revisionPath].sales, /^[0-9a-f-]{36}$/);
+  assert.equal(before[revisionPath].menu, '');
   assert.notEqual((await sale(integrated)).status, 200);
   assert.deepEqual(f.fake.snapshot(), before);
   f.fake.replace(stockPath, stock);
@@ -3229,7 +3247,11 @@ test('dual registered sale commits stock and ledger atomically and protects Staf
   assert.equal(receipt.body.result.revenueSen, 1500);
   assert.equal(receipt.body.result.unitCostSen, null);
   assert.equal(receipt.body.result.grossProfitSen, null);
+  const integratedRevision = f.fake.snapshot()[revisionPath];
+  assert.notEqual(integratedRevision.sales, before[revisionPath].sales);
+  assert.equal(integratedRevision.menu, before[revisionPath].menu);
   assert.equal((await sale(integrated)).body.replayed, true);
+  assert.deepEqual(f.fake.snapshot()[revisionPath], integratedRevision);
   assert.equal(f.fake.snapshot()[stockPath].quantity, 2);
   const stored = f.fake.snapshot()[`cafes/cafe/sales_events/${receipt.body.result.eventId}`];
   assert.equal(stored.unitCostSen, 1);
@@ -3241,6 +3263,18 @@ test('dual registered sale commits stock and ledger atomically and protects Staf
   const reversed = await f.call('/sales/correct', {...f.context,
     idempotencyKey: 'integrated-reversal-fixture', originalEventId: stored.eventId, reason: 'fixture'});
   assert.equal(reversed.body.grossProfitSen, -1497);
+  const reversedRevision = f.fake.snapshot()[revisionPath];
+  assert.notEqual(reversedRevision.sales, integratedRevision.sales);
+  assert.equal(reversedRevision.menu, integratedRevision.menu);
+  const revisionWrites = commits(f).filter(call =>
+    call.body.writes.some(write => write.update?.name.endsWith('/sync/revisions')));
+  assert.equal(revisionWrites.length, 4); // Three committed and one lost before commit.
+  assert.ok(revisionWrites.every(call =>
+    call.body.writes.filter(write => write.update?.name.endsWith('/sync/revisions')).length === 1));
+  const revisionReads = f.wireCalls.filter(call =>
+    call.url.endsWith(':batchGet') && JSON.parse(call.body).documents.some(
+      name => name.endsWith('/sync/revisions')));
+  assert.equal(revisionReads.length, 5); // Includes rejected integrated sale with insufficient stock.
   enableMonthlyFixture(f);
   const staffMonth = await f.call(insightsPath, {...f.context, month: '2026-11'}, {uid: 'staff'});
   assert.equal(staffMonth.status, 200);
@@ -3398,11 +3432,12 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
     new Date(initial + 28800000 - index * 86400000)
       .toISOString().slice(0, 10));
 
-  function nativeFixture() {
+  function nativeFixture(rollover = false, period = 'weekly') {
+    const clockStart = rollover ? Date.UTC(2026, 11, 31, 15, 59) : initial;
     const providerCalls = [];
 
     const f = fixture({
-      real: true,
+      real: true, clockStart,
       ai: {
         getSecret: () => 'synthetic-native-business-ai-secret',
         transport: async (url, options) => {
@@ -3410,27 +3445,52 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
           assert.equal(options.method, 'POST');
           const {messages, ...parameters} = JSON.parse(options.body);
           assert.deepEqual(parameters, {
-            model: 'openai/gpt-oss-20b', temperature: 0.2, reasoning_effort: 'low',
+            model: 'openai/gpt-oss-120b', temperature: 0.2, reasoning_effort: 'low',
             include_reasoning: false, max_completion_tokens: 2048,
-            response_format: {type: 'json_object'},
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'business_advice',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: Object.fromEntries(
+                    ['situation', 'outlook', 'strategy', 'reason', 'actions', 'references']
+                      .map(field => [field, {type: 'array', items: {type: 'string'}}]),
+                  ),
+                  required: ['situation', 'outlook', 'strategy', 'reason', 'actions', 'references'],
+                  additionalProperties: false,
+                },
+              },
+            },
           });
           assert.deepEqual(messages.map(message => message.role), ['system', 'user']);
           const prompt = messages[0].content;
-          assert.match(prompt, /selected locale \(en or ms\)/);
+          assert.match(prompt, /natural English/);
           assert.match(prompt, /recorded sales, registered menus and usable stock/);
-          assert.match(prompt, /currentBusinessDate as today.*planningMonth for Next Month Outlook/);
+          assert.match(prompt, period === null
+            ? /Use planningMonth for Next Month Outlook/
+            : /Use targetStart and targetEnd as the inclusive outlook dates/);
           assert.match(prompt, /cumulative sales.*recipe batch yield.*usable stock/);
           assert.match(prompt, /Ground observations in recorded facts and label proposals and possibilities/);
           assert.match(prompt, /Resolve recorded shortages before selling unready menus and never suggest expired stock/);
-          assert.match(prompt, /Return a JSON object using relevant fields: situation, outlook, strategy, reason/);
+          assert.match(prompt, /Return one JSON object with all six keys: situation, outlook, strategy, reason, actions, references/);
           assert.match(prompt, /VELORA supplies canonical menu facts/);
 
           const context = JSON.parse(messages[1].content);
-          assert.equal(context.month, month);
-          assert.equal(context.through, previousDays[0]);
-          assert.equal(context.currentBusinessDate, previousDays[0]);
-          assert.match(context.planningMonth, /^\d{4}-(0[1-9]|1[0-2])$/);
-          assert.notEqual(context.planningMonth, month);
+          assert.equal(context.month, rollover ? '2026-12' : month);
+          assert.equal(context.through, rollover ? '2026-12-31' : previousDays[0]);
+          assert.equal(context.currentBusinessDate, rollover ? '2027-01-01' : previousDays[0]);
+          if (period === null) {
+            assert.equal(context.period, undefined);
+            assert.match(context.planningMonth, /^\d{4}-(0[1-9]|1[0-2])$/);
+          } else {
+            assert.equal(context.planningMonth, undefined);
+            assert.equal(Date.parse(context.targetStart) - Date.parse(context.currentBusinessDate), 86400000);
+            assert.equal(context.period, period);
+            assert.equal(Date.parse(context.targetEnd) - Date.parse(context.targetStart),
+              (period === 'weekly' ? 6 : 29) * 86400000);
+          }
 
           assert.ok(context.menus.length > 0);
           providerCalls.push(context);
@@ -3440,11 +3500,11 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
               finish_reason: 'stop',
               message: {
                 content: JSON.stringify({
-                  situation: 'Recorded sales support planning.',
-                  outlook: 'Review stock before next month.',
-                  strategy: 'Plan preparation around recorded demand.',
+                  situation: ['Recorded sales support planning.'],
+                  outlook: ['Review stock before next month.'],
+                  strategy: ['Plan preparation around recorded demand.'],
                   actions: ['Check stock before promoting registered menus.'],
-                  reason: 'Readiness affects what can be served.',
+                  reason: ['Readiness affects what can be served.'],
                   references: context.menus.map(menu => menu.reference).slice(0, 3),
                 }),
               },
@@ -3463,6 +3523,7 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
         resultVersion: 2,
         adviceLocale: 'en',
         continuation: true,
+        ...(period === null ? {} : {period}),
       },
     };
   }
@@ -3492,7 +3553,7 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
     return result.body.menuId;
   }
 
-  async function seedBusiness(f) {
+  async function seedBusiness(f, dates = previousDays) {
     assert.ok(
       previousDays.every(date => date.startsWith(month)),
       'Synthetic clock must provide three dates in the same month.'
@@ -3519,7 +3580,7 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
       '6.001'
     );
 
-    for (const [index, businessDate] of previousDays.entries()) {
+    for (const [index, businessDate] of dates.entries()) {
       for (const [menuId, menuName, quantity, label] of [
         [prepare, 'Rice Plate', 8, 'prepare'],
         [promote, 'Rice Bowl', 3, 'promote'],
@@ -3568,6 +3629,104 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
     );
   }
 
+  test('Owner and Staff recover their own legacy Smart Menu results', async () => {
+    const providerCalls = [];
+    const f = fixture({real: true, ai: {
+      getSecret: () => 'synthetic-smart-menu-secret',
+      transport: async (url, options) => {
+        assert.equal(url, 'https://api.groq.com/openai/v1/chat/completions');
+        const request = JSON.parse(options.body);
+        assert.equal(request.model, 'openai/gpt-oss-20b');
+        providerCalls.push(request);
+        return Response.json({choices: [{finish_reason: 'stop', message: {
+          content: JSON.stringify({ingredients: [{name: 'Rice', quantity: 100, unit: 'g'}]}),
+        }}]});
+      },
+    }});
+    const route = '/ai/smart-menu';
+    const payload = {...f.context, menuName: 'Rice'};
+    const before = protectedBusinessRecords(f);
+    for (const uid of ['owner', 'staff']) {
+      const actor = {uid};
+      const issued = await f.call(route, {...payload, action: 'issue'}, actor);
+      assert.equal(issued.body.status, 'issued', JSON.stringify(issued.body));
+      const request = {...payload, ticketId: issued.body.ticketId};
+      const denied = await f.call(route, {...request, action: 'status'},
+        {uid: uid === 'owner' ? 'staff' : 'owner'});
+      assert.equal(denied.status, 403);
+      const result = await f.call(route, {...request, action: 'generate'}, actor);
+      assert.equal(result.body.status, 'completed', JSON.stringify(result.body));
+      assert.deepEqual(result.body.result.ingredients, [
+        {itemId: 'item', quantity: 0.1, unit: 'kg'},
+      ]);
+      const recovered = await f.call(route, {...request, action: 'status'}, actor);
+      assert.deepEqual(recovered.body.result, result.body.result);
+      const replay = await f.call(route, {...request, action: 'generate'}, actor);
+      assert.deepEqual(replay.body.result, result.body.result);
+    }
+    assert.equal(providerCalls.length, 2);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].successWindowCount, 2);
+    assert.deepEqual(protectedBusinessRecords(f), before);
+  });
+
+  test('Owner and Staff receive actor-bound legacy Monthly advice', async () => {
+    const f = nativeFixture(true, null);
+    await seedBusiness(f, ['2026-12-31', '2026-12-30', '2026-12-29']);
+    f.advance(120000);
+    const payload = {...f.payload, month: '2027-01'};
+    const before = protectedBusinessRecords(f);
+    for (const uid of ['owner', 'staff']) {
+      const actor = {uid};
+      const issued = await f.call(route, {...payload, action: 'issue'}, actor);
+      assert.equal(issued.body.status, 'issued', JSON.stringify(issued.body));
+      const request = {...payload, ticketId: issued.body.ticketId};
+      const denied = await f.call(route, {...request, action: 'status'},
+        {uid: uid === 'owner' ? 'staff' : 'owner'});
+      assert.equal(denied.status, 403);
+      const generated = await f.call(route, {...request, action: 'generate'}, actor);
+      assert.equal(generated.body.status, 'pending', JSON.stringify(generated.body));
+      const settled = await f.call(route, {...request, action: 'settle'}, actor);
+      assert.equal(settled.body.status, 'completed', JSON.stringify(settled.body));
+      assert.equal(settled.body.result.period, undefined);
+      assert.equal(settled.body.result.evidenceMonth, '2026-12');
+      assert.ok(settled.body.result.advice.actions.length);
+      const recovered = await f.call(route, {...request, action: 'status'}, actor);
+      assert.deepEqual(recovered.body.result, settled.body.result);
+      const replay = await f.call(route, {...request, action: 'settle'}, actor);
+      assert.deepEqual(replay.body.result, settled.body.result);
+      if (uid === 'staff') {
+        assert.doesNotMatch(JSON.stringify(settled.body.result),
+          /"(?:revenueSen|grossProfitSen|sellingPriceSen|unitCostSen)"/);
+      }
+    }
+    assert.equal(f.providerCalls.length, 2);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].successWindowCount, 2);
+    assert.deepEqual(protectedBusinessRecords(f), before);
+  });
+
+  test('Native Business AI V2: January historical fallback settles and recovers once', async () => {
+    const f = nativeFixture(true, 'monthly');
+    const ids = await seedBusiness(f, ['2026-12-31', '2026-12-30', '2026-12-29']);
+    f.advance(120000);
+    const payload = {...f.payload, month: '2027-01'};
+    const issued = await f.call(route, {...payload, action: 'issue'});
+    assert.equal(issued.body.status, 'issued', JSON.stringify(issued.body));
+    const request = {...payload, ticketId: issued.body.ticketId};
+    const generated = await f.call(route, {...request, action: 'generate'});
+    assert.equal(generated.body.status, 'pending', JSON.stringify(generated.body));
+    const settled = await f.call(route, {...request, action: 'settle'});
+    assert.equal(settled.body.status, 'completed', JSON.stringify(settled.body));
+    assert.equal(settled.body.result.month, '2027-01');
+    assert.equal(settled.body.result.evidenceMonth, '2026-12');
+    assert.equal(settled.body.result.evidenceThrough, '2026-12-31');
+    assert.equal(settled.body.result.businessDay, '2027-01-01');
+    assert.equal(settled.body.result.recommendations.find(row => row.menuId === ids.prepare).recordedQuantity, 24);
+    const recovered = await f.call(route, {...request, action: 'status'});
+    assert.deepEqual(recovered.body.result, settled.body.result);
+    assert.equal(f.providerCalls.length, 1);
+    assert.equal(f.fake.snapshot()['ai_usage_workspaces/cafe'].successWindowCount, 1);
+  });
+
   test('Native Business AI V2: empty context is read-only', async () => {
     const f = nativeFixture();
     const before = f.fake.snapshot();
@@ -3612,8 +3771,10 @@ test('Owner full-batch menu deduction preserves exact ordered units and rolls ba
 
     const beforeStaffRequests = f.fake.snapshot();
     for (const action of ['issue', 'generate', 'status']) {
+      const staffPayload = {...f.payload};
+      if (action === 'issue') delete staffPayload.adviceLocale;
       const denied = await f.call(route, {
-        ...f.payload, action,
+        ...staffPayload, action,
         ...(action === 'issue' ? {} : {ticketId: issued.body.ticketId}),
       }, {uid: 'staff'});
       assert.equal(denied.status, 403, `Staff ${action}: ${JSON.stringify(denied.body)}`);

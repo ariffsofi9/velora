@@ -1303,3 +1303,11 @@ Remaining:
 - Source and documentation reconciliation with GitHub main.
 - Production synchronization activation only after separate approval.
 - Final FYP release and handover.
+
+## Build 79 source publication
+
+Current checkpoint: Build 79 source publication.
+Next: physical Android acceptance.
+Production synchronization activation requires separate
+approval and preservation of active production AI.
+Final release and handover remain pending.

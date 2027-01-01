@@ -1364,3 +1364,15 @@ Preferences supports existing application preferences.
 The prepared workspace revision synchronization contract is locally
 qualified but production activation remains on hold. Existing production
 AI and backend configuration remain unchanged.
+
+## Build 79 source publication
+
+The repository retains the prepared workspace revision
+synchronization implementation. Its production activation
+remains on hold.
+
+The active production Worker 95 uses openai/gpt-oss-20b
+with JSON Object Mode for Business AI. The prepared backend
+candidate differs, using openai/gpt-oss-120b with strict
+JSON Schema. Publishing this candidate does not activate it.
+Production AI remains unchanged.

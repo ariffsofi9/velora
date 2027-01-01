@@ -123,7 +123,11 @@ class InventoryCard extends StatelessWidget {
       ],
     );
 
-    final quantityLabel = inventoryQuantityDisplay(item.quantity, item.unit);
+    final quantityLabel = inventoryQuantityDisplay(
+      item.quantity,
+      item.unit,
+      compact: true,
+    );
     final quantityStyle = style(12, colors.onSurface);
     final quantity = Text(
       quantityLabel,

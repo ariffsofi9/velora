@@ -48,6 +48,8 @@ class WorkspaceSession extends ChangeNotifier {
   final String? businessAddress;
   bool _active = true;
   bool _awaitingAuthority = false;
+  bool _verifyingAuthority = false;
+  bool get isVerifyingAuthority => limitedOffline && _verifyingAuthority;
   bool get isActive => _active && !_awaitingAuthority;
   bool get canReadCached => _active;
   bool get limitedOffline => _active && _awaitingAuthority;
@@ -74,25 +76,39 @@ class WorkspaceSession extends ChangeNotifier {
     return value;
   }
 
-  void suspendAuthority({AuthoritySuspensionOrigin? origin}) {
+  void suspendAuthority({
+    AuthoritySuspensionOrigin? origin,
+    bool verifying = false,
+  }) {
     if (!_active || _awaitingAuthority) return;
     _awaitingAuthority = true;
+    _verifyingAuthority = verifying;
     _lastAuthoritySuspensionOrigin = origin;
     _authorityRevision++;
+    reportingMonth.value = null;
+    notifyListeners();
+  }
+
+  void markAuthorityUnavailable() {
+    if (!isVerifyingAuthority) return;
+    _verifyingAuthority = false;
     notifyListeners();
   }
 
   void resumeAuthority() {
     if (!_active || !_awaitingAuthority) return;
     _awaitingAuthority = false;
+    _verifyingAuthority = false;
     notifyListeners();
   }
 
+  final reportingMonth = ValueNotifier<DateTime?>(null);
   final _invalidated = ValueNotifier<bool>(false);
   ValueListenable<bool> get invalidated => _invalidated;
 
   @override
   void dispose() {
+    reportingMonth.dispose();
     _invalidated.dispose();
     super.dispose();
   }
@@ -101,6 +117,7 @@ class WorkspaceSession extends ChangeNotifier {
     if (!_active) return;
     _active = false;
     _readCache.clear();
+    reportingMonth.value = null;
     lastDataSync = null;
     _invalidated.value = true;
   }

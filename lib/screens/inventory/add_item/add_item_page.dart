@@ -164,7 +164,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
         widget.workspaceSession?.isActive != true ||
         key == null ||
         creator is! HttpsWorkspaceInventory ||
-        !creator.automaticallyConfirms) {
+        (!creator.automaticallyConfirms && !creator.isGuarded)) {
       return;
     }
     _confirmationTimer = Timer(
@@ -172,7 +172,11 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       () async {
         if (!_current || widget.workspaceSession?.isActive != true) return;
         _checkingConfirmation = true;
-        final result = await creator.confirmOperation('create', key);
+        final result = await creator.confirmOperation(
+          'create',
+          key,
+          allowGuardedObservation: creator.isGuarded,
+        );
         _checkingConfirmation = false;
         if (!mounted) return;
         if (!_current || _idempotencyKey != key || !_confirmationPending) {
@@ -288,6 +292,33 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       if (!mounted || !_current) return;
       final unknown =
           error is InventoryHttpsCreateException && error.outcomeUnknown;
+
+      if (error is InventoryHttpsCreateException &&
+          error.transport.code == 'inventory-operation-pending' &&
+          creator is HttpsWorkspaceInventory &&
+          creator.isGuarded) {
+        final workspace = widget.workspaceSession;
+        final authorityRevision = workspace?.authorityRevision;
+
+        try {
+          await creator.recoverPending(skipRecipeStockOut: true);
+        } catch (_) {
+          // Preserve the existing journal and its overlap protection.
+        }
+
+        if (!mounted ||
+            !_current ||
+            !identical(widget.workspaceSession, workspace) ||
+            workspace?.authorityRevision != authorityRevision) {
+          return;
+        }
+
+        setState(() => isSaving = false);
+        _showMessage(
+          'An earlier change was checked. Review Inventory before saving again.',
+        );
+        return;
+      }
       setState(() {
         isSaving = false;
         _confirmationPending =
@@ -500,7 +531,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
       enabled: _editable,
       error: _validateFields ? _quantityError : null,
       onChanged: (_) {
-        if (_validateFields) setState(() {});
+        setState(() {});
       },
     );
     final unit = AddItemDropdown(
@@ -607,6 +638,7 @@ class _AddItemPageState extends State<AddItemPage> with WidgetsBindingObserver {
               IngredientPurchaseCostFields(
                 key: _purchaseCost,
                 stockUnit: selectedUnit,
+                initialStockQuantity: quantityController.text,
                 enabled: _editable,
               ),
           ],

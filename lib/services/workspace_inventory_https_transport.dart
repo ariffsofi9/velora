@@ -851,16 +851,21 @@ class WorkspaceInventoryTransport
         }
       }
       final captured = session;
+      final guardedSaveConfirmation =
+          isGuarded &&
+          journal != null &&
+          (path == '/inventory/create' || path == '/inventory/update');
       if (!observation &&
           permit != null &&
           failure.outcomeUnknown &&
           cleaned &&
-          automaticallyConfirms &&
+          (automaticallyConfirms || guardedSaveConfirmation) &&
           captured != null &&
           captured.matches(currentSession())) {
         final recovered = await confirmOperation(
           path.substring('/inventory/'.length),
           data['idempotencyKey'] as String,
+          allowGuardedObservation: guardedSaveConfirmation,
         );
         if (recovered != null &&
             captured.matches(currentSession()) &&

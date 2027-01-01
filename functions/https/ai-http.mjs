@@ -62,10 +62,9 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
   const smartMenu = realWorker ? groq.createSmartMenuLifecycle({
     quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount, observeProvider,
     readTrustedInventory: ({auth, expected}) => quota.inspectWorkspace({auth, expected,
-      read: async (tx, current) => {
-        if (current.uid !== current.ownerUid) throw new groq.SecureGroqError('permission-denied');
+      read: async (tx, current, cafe) => {
         const docs = await tx.inventory(current.cafeId, 101);
-        return groq.smartMenuInventory(docs, current.cafeId);
+        return {items: groq.smartMenuInventory(docs, current.cafeId), businessType: cafe?.businessType};
       },
     }),
   }) : undefined;
@@ -74,11 +73,11 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
     now,
     quota, transport, getSecret, isProviderLimited, timeoutMs, requireAccount, observeProvider,
     readTrustedMonth: async ({
-      auth, expected, month, resultVersion = 1, scoped
+      auth, expected, month, resultVersion = 1, scoped, historical = false
     }) => {
       try {
         return resultVersion === 2
-          ? await readBusinessMonth(store, auth, expected, month, now, scoped)
+          ? await readBusinessMonth(store, auth, expected, month, now, scoped, historical)
           : await readPromotionMonth(store, auth, expected, month);
       } catch (error) {
         if (['invalid-argument', 'unauthenticated',
@@ -109,7 +108,12 @@ export function createAiHttp({projectId, storeProjectId, realWorker, verifyIdent
           throw new groq.SecureGroqError('invalid-argument');
         }
         try {
-          if (operation === 'promotion' && !(payload.continuation === true && ['issue', 'generate', 'settle'].includes(action))) {
+          if (operation === 'promotion' &&
+              !(payload.resultVersion === 2 &&
+                payload.continuation === true &&
+                ['en', 'ms'].includes(payload.adviceLocale) &&
+                (!Object.hasOwn(payload, 'period') ||
+                  ['weekly', 'monthly'].includes(payload.period)))) {
             await quota.inspectWorkspace({
               auth,
               expected: {

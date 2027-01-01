@@ -30,7 +30,7 @@ class _InsightsQuota extends Fake implements SecureAiService {
   int remaining = 17;
   @override
   Future<SecureAiDailyQuota?> readDailyQuota(WorkspaceSession session) async {
-    expect(session.isOwner, isTrue);
+    expect(session.isActive, isTrue);
     reads++;
     return (dailyLimit: 20, remaining: remaining, resetAt: null);
   }
@@ -273,8 +273,9 @@ void main() {
     (true, 'staffSales', 'Staff Sales hides protected metrics'),
     (false, 'weekly', 'Forecast periods on English phone'),
     (true, 'weekly', 'Forecast periods on Malay tablet'),
-    (false, 'normal', 'manual advice and receipt recovery on English phone'),
-    (true, 'normal', 'manual advice and receipt recovery on Malay tablet'),
+    (false, 'normal', 'manual advice and receipt recovery on English phone (legacy Monthly)'),
+    (false, 'staffAi', 'Staff advice excludes protected financial total'),
+    (true, 'normal', 'manual advice and receipt recovery on Malay tablet (legacy Monthly)'),
     (
       false,
       'malformed',
@@ -296,6 +297,9 @@ void main() {
   ]) {
     testWidgets('V47 $title', (tester) async {
       var forecastReads = 0;
+      final analyticsRevision = ValueNotifier(0);
+      addTearDown(analyticsRevision.dispose);
+      Completer<void>? refreshGate;
       if (scenario == 'weekly') {
         await tester.runAsync(() async {
           final loader = FontLoader('Plus Jakarta Sans');
@@ -339,9 +343,9 @@ void main() {
       final workspace = WorkspaceSession.fromVerified(
         CafeWorkspace(
           cafeId: 'fixture-cafe',
-          uid: scenario == 'staffSales' ? 'staff' : 'owner',
+          uid: (scenario == 'staffSales' || scenario == 'staffAi') ? 'staff' : 'owner',
           ownerUid: 'owner',
-          role: scenario == 'staffSales' ? CafeRole.staff : CafeRole.owner,
+          role: (scenario == 'staffSales' || scenario == 'staffAi') ? CafeRole.staff : CafeRole.owner,
         ),
       );
       var active = workspace;
@@ -377,6 +381,7 @@ void main() {
             };
             if (request.url.path == '/ai/promotion') {
               final action = data['action'] as String;
+              expect(data.containsKey('period'), isFalse);
               calls.add(action);
               expect(data['resultVersion'], 2);
               expect(data['adviceLocale'], tablet ? 'ms' : 'en');
@@ -436,7 +441,7 @@ void main() {
                         'locale': tablet ? 'ms' : 'en',
                         'contextDigest': ticket,
                         'advice': {
-                          'situation': scenario == 'normal'
+                          'situation': (scenario == 'normal' || scenario == 'staffAi')
                               ? longSituation
                               : 'Stew has recorded demand.',
                           'outlook': tablet
@@ -444,10 +449,10 @@ void main() {
                               : '• Review stock. • Track sales.',
                           'strategy': 'Feature stew when stock permits.',
                           'actions': [
-                            scenario == 'normal'
+                            (scenario == 'normal' || scenario == 'staffAi')
                                 ? longAction
                                 : 'Check linked ingredients before opening.',
-                            if (scenario == 'normal')
+                            if ((scenario == 'normal' || scenario == 'staffAi'))
                               tablet
                                   ? 'Semak stok dahulu.'
                                   : 'Check stock first.',
@@ -469,9 +474,10 @@ void main() {
                 }
               }
             } else {
-              expect(request.url.path, '/business-insights/read');
+              expectSync(request.url.path, '/business-insights/read');
               await load.future;
               forecastReads++;
+              if (refreshGate case final gate?) await gate.future;
               final readMonth = data['month'] as String;
               final today = DateTime.parse(
                 forecast02b.malaysiaBusinessDate(DateTime.now()),
@@ -592,10 +598,11 @@ void main() {
               coordinator: replacement ?? coordinator,
               mainDestination: true,
               quotaService: quota,
+              analyticsRevision: analyticsRevision,
             ),
           );
       await tester.pumpWidget(page());
-      if (scenario == 'normal') {
+      if ((scenario == 'normal' || scenario == 'staffAi')) {
         await tester.tap(
           find.widgetWithText(
             ChoiceChip,
@@ -654,9 +661,9 @@ void main() {
         expect(calls, isEmpty);
         return;
       }
-      if (scenario == 'normal') {
+      if ((scenario == 'normal' || scenario == 'staffAi')) {
         expect(find.text('RM 0.00'), findsOneWidget);
-        expect(find.text('-'), findsNWidgets(2));
+        expect(find.text('-'), scenario == 'staffAi' ? findsNothing : findsNWidgets(2));
       }
       if (scenario == 'weekly') {
         final overview = find.byKey(const ValueKey('sales-financial-overview'));
@@ -753,12 +760,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('forecast-serving-estimate')),
-          findsNothing,
+          findsOneWidget,
+          reason: 'Historical Sales selection must not hide the current forecast',
         );
-        await tester.tap(
-          find.byTooltip(tablet ? 'Bulan seterusnya' : 'Next month'),
-        );
-        await tester.pumpAndSettle();
 
         final quantity = find.byKey(
           const ValueKey('forecast-serving-estimate'),
@@ -805,7 +809,7 @@ void main() {
           find.textContaining(
             tablet ? 'hari operasi diperhatikan' : 'observed operating days',
           ),
-          tablet ? findsNWidgets(5) : findsOneWidget,
+          findsOneWidget,
         );
         final about = find.byTooltip(
           tablet ? 'Tentang ramalan ini' : 'About this forecast',
@@ -826,30 +830,31 @@ void main() {
         await tester.ensureVisible(tile);
         await tester.tap(tile);
         await tester.pumpAndSettle();
+        final sheet = find.byType(BottomSheet);
+        expect(sheet, findsOneWidget);
+        expect(find.byType(LinearProgressIndicator), findsNWidgets(7));
+        await tester.tap(find.widgetWithText(ChoiceChip, tablet ? 'Data Jualan' : 'Sales Data'));
+        await tester.pumpAndSettle();
         expect(
-          find.text(
-            tablet ? 'Kuantiti harian direkodkan' : 'Recorded daily quantities',
-          ),
+          find.text(tablet ? 'Kuantiti harian direkodkan' : 'Recorded daily quantities'),
           findsOneWidget,
         );
-        expect(find.text('MAPE'), findsNothing);
-        final performance = find.text(
-          tablet ? 'Prestasi Ramalan' : 'Forecast Performance',
-        );
-        await tester.scrollUntilVisible(performance, 100);
+        final nextObservation = find.widgetWithText(TextButton, tablet ? 'Seterusnya' : 'Next');
+        await tester.ensureVisible(nextObservation);
+        await tester.tap(nextObservation);
         await tester.pumpAndSettle();
-        await tester.tap(performance.hitTestable());
+        expect(find.widgetWithText(ChoiceChip, '2'), findsOneWidget);
+        final perfTab = find.widgetWithText(ChoiceChip, tablet ? 'Prestasi' : 'Performance');
+        await tester.ensureVisible(perfTab);
+        await tester.tap(perfTab);
         await tester.pumpAndSettle();
         expect(find.text('MAE'), findsOneWidget);
         expect(find.text('RMSE'), findsOneWidget);
-        expect(find.byType(LinearProgressIndicator), findsNWidgets(7));
+        expect(find.text('MAPE'), findsNothing);
+        await tester.tap(find.descendant(of: sheet, matching: find.byType(CloseButton)));
+        await tester.pumpAndSettle();
+        expect(forecastReads, readsAfterMonth);
         if (tablet) {
-          final another = find.widgetWithText(ListTile, 'Extra 5');
-          await tester.ensureVisible(another);
-          await tester.pumpAndSettle();
-          await tester.tap(another.hitTestable());
-          await tester.pumpAndSettle();
-          expect(find.text('Prestasi Ramalan'), findsOneWidget);
           final next = find.byTooltip('Halaman ramalan seterusnya');
           await tester.ensureVisible(next);
           await tester.pumpAndSettle();
@@ -875,6 +880,32 @@ void main() {
           );
         }
         expect(forecastReads, readsAfterMonth);
+        final selectedMonth = workspace.reportingMonth.value;
+        final beforeRevision = forecastReads;
+        final visibleList = find.byType(ListView).last;
+        final oldPosition = tester.state<ScrollableState>(
+          find.descendant(of: visibleList, matching: find.byType(Scrollable)).first,
+        ).position;
+        final oldOffset = oldPosition.pixels;
+        refreshGate = Completer<void>();
+        analyticsRevision.value++;
+        await tester.pump();
+        final readsInFlight = forecastReads;
+        expect(readsInFlight, beforeRevision + 1);
+        analyticsRevision.value++;
+        analyticsRevision.value++;
+        await tester.pump();
+        expect(forecastReads, readsInFlight);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(workspace.reportingMonth.value, selectedMonth);
+        expect(oldPosition.pixels, oldOffset);
+        refreshGate.complete();
+        await tester.pumpAndSettle();
+        final readsPerRefresh = forecast02b.businessForecastPriorMonth(DateTime.now()) == null ? 1 : 2;
+        expect(forecastReads - beforeRevision, 2 * readsPerRefresh);
+        expect(workspace.reportingMonth.value, selectedMonth);
+        expect(calls, isEmpty);
+
         expect(tester.takeException(), isNull);
         return;
       }
@@ -909,6 +940,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, isEmpty);
       expect(button, findsOneWidget);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      final paintedButton = find.descendant(
+        of: button,
+        matching: find.byType(Material),
+      );
+      expect(tester.getSize(paintedButton).height, 38);
+      expect(tester.takeException(), isNull);
       if (scenario == 'exhausted') {
         expect(tester.widget<FilledButton>(button).onPressed, isNull);
         expect(calls, isEmpty);
@@ -966,7 +1004,7 @@ void main() {
         await tester.pump();
         expect(staleResponseCancelled.isCompleted, isTrue);
         expect(find.text('Fixture stew'), findsNothing);
-        expect(button, findsNothing);
+        expect(button, findsOneWidget);
         expect(calls, ['issue', 'generate', 'settle']);
         final ownerReplacement = WorkspaceSession.fromVerified(
           const CafeWorkspace(
@@ -1066,6 +1104,9 @@ void main() {
       final report = find.byKey(const ValueKey('business-ai-unified-report'));
       expect(report, findsOneWidget);
       expect(tester.widget(report), isA<Column>());
+      if (scenario == 'staffAi') {
+        expect(find.descendant(of: report, matching: find.text('Total sales')), findsNothing);
+      }
 
       if (!tablet) {
         final menuName = find.descendant(
@@ -1121,7 +1162,7 @@ void main() {
       expect(find.text(longSituation), findsOneWidget);
       final again = find.widgetWithText(
         FilledButton,
-        tablet ? 'Jana semula' : 'Generate again',
+        tablet ? 'Jana cadangan' : 'Generate recommendation',
       );
       if (again.hitTestable().evaluate().isEmpty) {
         await tester.drag(find.byType(ListView), const Offset(0, -650));
@@ -2070,6 +2111,18 @@ void _registerForecast02BTests() {
       expect(forecast.total, 70);
     });
 
+    test('empty January retains eligible December forecast evidence', () {
+      final forecast = forecast02b.businessDemandForecasts(
+        {...current, 'salesHistory': <Object>[]},
+        now: instant,
+        previousMonth: prior,
+        useObservedOperatingDays: true,
+      ).single;
+      expect(forecast.daily.keys.first, '2027-01-03');
+      expect(forecast.historical, isNotEmpty);
+      expect(forecast.historical.keys, everyElement(startsWith('2026-12-')));
+      expect(forecast.observations, forecast.historical.length);
+    });
     test(
       'joins December and January without filling a missing day or using today',
       () {

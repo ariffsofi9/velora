@@ -1344,3 +1344,11 @@ Recent Activity retries a confirmed temporary failure once.
 Business Overview uses compact vertical sizing while retaining its
 existing calculations, labels and interactions.
 All approved AI behavior and access controls remain locked.
+
+## Build 79 source publication
+
+The qualified Android snapshot preserves existing AI behavior,
+Save recovery, menu editing, costing, Recent Activity recovery
+and compact Business Overview presentation.
+Prepared cross-device revision synchronization is locally
+qualified but not production-activated.

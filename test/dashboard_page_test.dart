@@ -370,8 +370,12 @@ void main() {
           const ValueKey('dashboard-business-overview'),
         );
         expect(
+          find.descendant(of: overview, matching: find.text(businessMoneyLabel(0))),
+          findsOneWidget,
+        );
+        expect(
           find.descendant(of: overview, matching: find.text('-')),
-          findsWidgets,
+          tablet ? findsNothing : findsOneWidget,
         );
         expect(
           find.descendant(of: overview, matching: find.byType(Card)),
@@ -467,6 +471,33 @@ void main() {
         await tester.ensureVisible(chartHitArea);
         await tester.pumpAndSettle();
         final chartBounds = tester.getRect(chartHitArea);
+        final overviewSize = tester.getSize(overview);
+        debugPrint(
+          'R20 ${tablet ? 'tablet' : 'phone'} '
+          'card=${overviewSize.width}x${overviewSize.height} plot=${chartBounds.height}',
+        );
+        final baselineHeight = tablet ? 408.0 : 430.0;
+        expect(overviewSize.width, tablet ? 992.0 : 361.0);
+        expect(1 - overviewSize.height / baselineHeight, inInclusiveRange(.19, .25));
+        expect(chartBounds.height, lessThan(128));
+        for (final button in tester.widgetList<TextButton>(
+          find.descendant(of: overview, matching: find.byType(TextButton)),
+        )) {
+          expect(tester.getSize(find.byWidget(button)).height, greaterThanOrEqualTo(48));
+        }
+        final axisLabels = find.descendant(
+          of: overview,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Text && RegExp(r'^RM[0-9,]+$').hasMatch(widget.data ?? ''),
+          ),
+        );
+        final axisRects = axisLabels.evaluate().map((element) {
+          return tester.getRect(find.byElementPredicate((candidate) => identical(candidate, element)));
+        }).toList()..sort((a, b) => a.top.compareTo(b.top));
+        expect(axisRects.length, greaterThan(1));
+        for (var i = 1; i < axisRects.length; i++) {
+          expect(axisRects[i].top, greaterThanOrEqualTo(axisRects[i - 1].bottom - 0.01));
+        }
         final recorded = sharedChart.rows.indexWhere(
           (row) => row['revenueSen'] == 700000,
         );
@@ -483,6 +514,15 @@ void main() {
           find.byKey(const ValueKey('selected-revenue')),
         );
         expect(tooltip.data, contains(businessMoneyLabel(700000)));
+
+        final portrait = tester.view.physicalSize;
+        tester.view.physicalSize = Size(portrait.height, portrait.width);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('selected-revenue')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        tester.view.physicalSize = portrait;
+        await tester.pumpAndSettle();
+
 
         await visible(
           tablet
@@ -1431,6 +1471,98 @@ void main() {
       expect(source.paths.length, 2);
     },
   );
+
+  testWidgets('Recent Activity recovers once from a temporary server failure', (tester) async {
+    final source = _ActivitySource();
+    final session = _activitySession();
+    final repository = WorkspaceActivityRepository(session: session, dataSource: source);
+    await tester.pumpWidget(app(Scaffold(body: RecentActivityCard(
+      workspaceSession: session, activityRepository: repository,
+    ))));
+    expect(source.paths, hasLength(1));
+    source.pending.removeAt(0).completeError(
+      FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(source.paths, hasLength(2));
+    source.pending.removeAt(0).complete([_activityDocument('recovered', 1)]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('recent-recovered')), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    expect(source.paths, hasLength(2));
+  });
+
+  testWidgets('Recent Activity waits for verification and uses no reads while offline',
+      (tester) async {
+    final source = _ActivitySource();
+    final session = _activitySession()..suspendAuthority(verifying: true);
+    final repository = WorkspaceActivityRepository(session: session, dataSource: source);
+    Widget card() => app(Scaffold(body: RecentActivityCard(
+      workspaceSession: session, activityRepository: repository,
+    )));
+    await tester.pumpWidget(card());
+    expect(source.paths, isEmpty);
+    expect(find.text('Recent activity cannot load right now.'), findsNothing);
+    session.markAuthorityUnavailable();
+    await tester.pumpWidget(card());
+    await tester.pumpAndSettle();
+    expect(source.paths, isEmpty);
+    session.resumeAuthority();
+    await tester.pumpWidget(card());
+    expect(source.paths, hasLength(1));
+    source.pending.removeAt(0).complete([_activityDocument('verified', 1)]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('recent-verified')), findsOneWidget);
+  });
+
+  testWidgets('Recent Activity coalesces overlapping silent refreshes', (tester) async {
+    final source = _ActivitySource();
+    final session = _activitySession();
+    final repository = WorkspaceActivityRepository(session: session, dataSource: source);
+    Widget card(int revision) => app(Scaffold(body: RecentActivityCard(
+      workspaceSession: session, activityRepository: repository,
+      refreshRevision: revision,
+    )));
+    await tester.pumpWidget(card(0));
+    source.pending.removeAt(0).complete([_activityDocument('retained', 1)]);
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(card(1));
+    await tester.pumpWidget(card(2));
+    await tester.pumpWidget(card(3));
+    expect(source.paths, hasLength(2));
+    expect(find.byKey(const ValueKey('recent-retained')), findsOneWidget);
+    source.pending.removeAt(0).complete([_activityDocument('interim', 2)]);
+    await tester.pumpAndSettle();
+    expect(source.paths, hasLength(3));
+    source.pending.removeAt(0).complete([_activityDocument('latest', 3)]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('recent-latest')), findsOneWidget);
+    expect(source.paths, hasLength(3));
+  });
+
+  testWidgets('Recent Activity leaves manual Retry after one failed recovery', (tester) async {
+    final source = _ActivitySource();
+    final session = _activitySession();
+    await tester.pumpWidget(app(Scaffold(body: RecentActivityCard(
+      workspaceSession: session,
+      activityRepository: WorkspaceActivityRepository(session: session, dataSource: source),
+    ))));
+    for (var attempt = 0; attempt < 2; attempt++) {
+      source.pending.removeAt(0).completeError(
+        FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(source.paths, hasLength(2));
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    source.pending.removeAt(0).complete([]);
+    await tester.pumpAndSettle();
+    expect(find.text('No activity yet'), findsOneWidget);
+    expect(source.paths, hasLength(3));
+  });
 
   testWidgets('Dashboard injects canonical activity without global reads', (
     tester,

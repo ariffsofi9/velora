@@ -1711,15 +1711,12 @@ R20 Business Overview: 2/2 focused offline layout checks passed.
 Physical smartphone and tablet acceptance remains pending.
 Production revision synchronization remains on hold.
 
-## GitHub progress checkpoint
+## Build 79 source publication
 
-The Build 79 Android APK is locally verified and exported.
-This documentation checkpoint records the latest development
-progress. The GitHub application source remains at its previous
-published baseline pending complete source reconciliation.
-
-Build 79 source is retained in the isolated Android release
-workspace. This commit is not a Build 79 source release.
-
-Physical acceptance and production synchronization activation
-remain pending. Production AI and backend services are unchanged.
+Build 79 source publication checkpoint.
+APK version: 1.0.0+79
+APK SHA-256: BB10AF0D7B0A465ED4A44BC86F11B371B6BC26189BAD37903D0724208336F81C
+Protected source manifest: 988 verified files.
+Physical smartphone and tablet acceptance remains pending.
+Prepared backend and Rules deployment remain on hold.
+Production AI configuration remains unchanged.

@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import 'package:velora/logic/inventory_quantity_display.dart';
 import 'widgets_inventory/item_detail_hero.dart';
 import '../../core/theme/app_tokens.dart';
@@ -269,8 +270,8 @@ class ItemDetailsPage extends StatelessWidget {
         ),
       ),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+        child: AdaptivePageWidth(
+          portraitMaxWidth: 720,
           child: ListView(
             padding: EdgeInsets.fromLTRB(
               isSmall ? 16 : 22,
@@ -317,7 +318,11 @@ class ItemDetailsPage extends StatelessWidget {
                   children: [
                     infoRow(
                       ms ? 'Stok semasa' : 'Current Stock',
-                      inventoryQuantityDisplay(item.quantity, item.unit),
+                      inventoryQuantityDisplay(
+                        item.quantity,
+                        item.unit,
+                        compact: true,
+                      ),
                     ),
                     infoRow(
                       ms ? 'Status stok' : 'Stock status',
@@ -554,7 +559,7 @@ class _ItemHistoryPreviewState extends State<_ItemHistoryPreview> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, _) {
-        final records = _controller.preview;
+        final records = _controller.records.take(3).toList(growable: false);
         final message = !_controller.allowed
             ? (ms ? 'Sejarah tidak tersedia.' : 'History unavailable.')
             : _controller.loading
@@ -565,7 +570,7 @@ class _ItemHistoryPreviewState extends State<_ItemHistoryPreview> {
                   : 'Some history could not be loaded.')
             : _controller.complete && records.isEmpty
             ? (ms ? 'Tiada sejarah item lagi.' : 'No item history yet.')
-            : !_controller.complete && records.length < 2
+            : !_controller.complete && records.length < 3
             ? (ms
                   ? 'Sejarah lanjut mungkin tersedia.'
                   : 'More history may be available.')

@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:async';
 import 'dart:math';
@@ -1195,8 +1196,8 @@ class _StaffInvitationPageState extends State<StaffInvitationPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Join a business')),
       body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
+        child: AdaptivePageWidth(
+          portraitMaxWidth: 680,
           child: ListView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             padding: const EdgeInsets.all(20),

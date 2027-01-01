@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import 'package:velora/logic/inventory_quantity_display.dart';
 import '../widgets_inventory/catalog_ingredient_text.dart';
 import '../../../repositories/workspace_activity_repository.dart';
@@ -48,7 +49,7 @@ class UnifiedItemHistoryContent extends StatefulWidget {
       _UnifiedItemHistoryContentState();
 }
 
-enum _HistoryFilter { all, stockIn, stockOut, other }
+enum _HistoryFilter { all, stockIn, stockOut }
 
 class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
   _HistoryFilter _filter = _HistoryFilter.all;
@@ -56,11 +57,10 @@ class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
   bool _matches(ItemHistoryRecord<Object> record) {
     return switch (_filter) {
       _HistoryFilter.all => true,
-      _HistoryFilter.stockIn => record.kind == ItemHistoryKind.stockIn,
-      _HistoryFilter.stockOut => record.kind == ItemHistoryKind.stockOut,
-      _HistoryFilter.other =>
-        record.kind == ItemHistoryKind.other ||
+      _HistoryFilter.stockIn =>
+        record.kind == ItemHistoryKind.stockIn ||
             record.kind == ItemHistoryKind.initialStock,
+      _HistoryFilter.stockOut => record.kind == ItemHistoryKind.stockOut,
     };
   }
 
@@ -104,149 +104,178 @@ class _UnifiedItemHistoryContentState extends State<UnifiedItemHistoryContent> {
         }
 
         final records = controller.records.where(_matches).toList();
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.sm,
-            AppSpacing.lg,
-            AppSpacing.xl,
-          ),
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      InventoryDetailThumbnail(
-                        item: widget.item,
-                        dimension: 48,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            CatalogIngredientText(
-                              widget.item,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              widget.item.category,
-                              style: TextStyle(
-                                color: colors.onSurfaceVariant,
-                                fontSize: 13,
-                              ),
-                            ),
-                            Text(
-                              '${ms ? 'Stok semasa' : 'Current stock'}: ${inventoryQuantityDisplay(widget.item.quantity, widget.item.unit)}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      _chip(_HistoryFilter.all, ms ? 'Semua' : 'All'),
-                      _chip(
-                        _HistoryFilter.stockIn,
-                        ms ? 'Stok Masuk' : 'Stock In',
-                      ),
-                      _chip(
-                        _HistoryFilter.stockOut,
-                        ms ? 'Stok Keluar' : 'Stock Out',
-                      ),
-                      _chip(_HistoryFilter.other, ms ? 'Lain-lain' : 'Other'),
-                    ],
-                  ),
-                ],
-              ),
+        return NotificationListener<ScrollNotification>(
+          onNotification: (notification) {
+            if (notification.depth != 0 ||
+                !controller.hasMore ||
+                controller.loading ||
+                controller.error != null) { return false; }
+            final forward = switch (notification) {
+              ScrollUpdateNotification(
+                :final dragDetails,
+                :final scrollDelta,
+              ) =>
+                dragDetails != null && (scrollDelta ?? 0) > 0,
+              OverscrollNotification(:final dragDetails, :final overscroll) =>
+                dragDetails != null && overscroll > 0,
+              _ => false,
+            };
+            if (forward && notification.metrics.extentAfter < 180) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted &&
+                    identical(widget.controller, controller) &&
+                    controller.hasMore &&
+                    !controller.loading &&
+                    controller.error == null) { controller.loadMore(); }
+              });
+            }
+            return false;
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.sm,
+              AppSpacing.lg,
+              AppSpacing.xl,
             ),
-            if (controller.loading && records.isEmpty)
-              const Center(child: CircularProgressIndicator())
-            else ...[
-              if (controller.error != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    ms
-                        ? 'Sejarah tidak dapat dimuatkan sepenuhnya. Cuba lagi.'
-                        : controller.error!,
-                    style: TextStyle(color: colors.error),
-                  ),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        InventoryDetailThumbnail(
+                          item: widget.item,
+                          dimension: 48,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              CatalogIngredientText(
+                                widget.item,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              Text(
+                                widget.item.category,
+                                style: TextStyle(
+                                  color: colors.onSurfaceVariant,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              Text(
+                                '${ms ? 'Stok semasa' : 'Current stock'}: ${inventoryQuantityDisplay(widget.item.quantity, widget.item.unit)}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        _chip(_HistoryFilter.all, ms ? 'Semua' : 'All'),
+                        _chip(
+                          _HistoryFilter.stockIn,
+                          ms ? 'Stok Masuk' : 'Stock In',
+                        ),
+                        _chip(
+                          _HistoryFilter.stockOut,
+                          ms ? 'Stok Keluar' : 'Stock Out',
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              if (records.isEmpty)
-                Padding(
-                  key: controller.complete && controller.records.isEmpty
-                      ? const ValueKey('stock-history-empty')
-                      : null,
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Text(
-                    controller.complete
-                        ? (ms
-                              ? 'Tiada sejarah yang sepadan'
-                              : 'No matching history')
-                        : (ms
-                              ? 'Tiada rekod sepadan dimuatkan lagi.'
-                              : 'No matching records loaded yet.'),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              for (var i = 0; i < records.length; i++) ...[
-                if (i == 0 ||
-                    !DateUtils.isSameDay(
-                      records[i].createdAt.toLocal(),
-                      records[i - 1].createdAt.toLocal(),
-                    ))
+              ),
+              if (controller.loading && records.isEmpty)
+                const Center(child: CircularProgressIndicator())
+              else ...[
+                if (controller.error != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 16, bottom: 6),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
-                      _date(records[i].createdAt),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colors.onSurfaceVariant,
-                      ),
+                      ms
+                          ? 'Sejarah tidak dapat dimuatkan sepenuhnya. Cuba lagi.'
+                          : controller.error!,
+                      style: TextStyle(color: colors.error),
                     ),
                   ),
-                UnifiedItemHistoryRow(
-                  key: ValueKey(
-                    records[i].movement != null
-                        ? 'movement-${records[i].movement!.id}'
-                        : 'activity-${records[i].activity!.id}',
+                if (records.isEmpty)
+                  Padding(
+                    key: controller.complete && controller.records.isEmpty
+                        ? const ValueKey('stock-history-empty')
+                        : null,
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Text(
+                      controller.complete
+                          ? (ms
+                                ? 'Tiada sejarah yang sepadan'
+                                : 'No matching history')
+                          : (ms
+                                ? 'Tiada rekod sepadan dimuatkan lagi.'
+                                : 'No matching records loaded yet.'),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                  record: records[i],
-                  currentUid: controller.session.uid,
-                ),
+                for (var i = 0; i < records.length; i++) ...[
+                  if (i == 0 ||
+                      !DateUtils.isSameDay(
+                        records[i].createdAt.toLocal(),
+                        records[i - 1].createdAt.toLocal(),
+                      ))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16, bottom: 6),
+                      child: Text(
+                        _date(records[i].createdAt),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  UnifiedItemHistoryRow(
+                    key: ValueKey(
+                      records[i].movement != null
+                          ? 'movement-${records[i].movement!.id}'
+                          : 'activity-${records[i].activity!.id}',
+                    ),
+                    record: records[i],
+                    currentUid: controller.session.uid,
+                  ),
+                ],
+                if (!controller.complete)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      ms
+                          ? 'Sejarah lanjut mungkin tersedia.'
+                          : 'More history may be available.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                if (controller.loading && records.isNotEmpty)
+                  const Center(
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                if (controller.hasMore && controller.error != null)
+                  OutlinedButton(
+                    onPressed: controller.loading ? null : controller.loadMore,
+                    child: Text(ms ? 'Cuba lagi' : 'Retry'),
+                  ),
               ],
-              if (!controller.complete)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    ms
-                        ? 'Sejarah lanjut mungkin tersedia.'
-                        : 'More history may be available.',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              if (controller.hasMore)
-                OutlinedButton(
-                  onPressed: controller.loading ? null : controller.loadMore,
-                  child: Text(
-                    controller.loading
-                        ? (ms ? 'Memuatkan…' : 'Loading...')
-                        : controller.error != null
-                        ? (ms ? 'Cuba lagi' : 'Retry')
-                        : (ms ? 'Muat lagi' : 'Load More'),
-                  ),
-                ),
             ],
-          ],
+          ),
         );
       },
     );
@@ -274,10 +303,7 @@ class UnifiedItemHistoryRow extends StatelessWidget {
     final ms = Localizations.localeOf(context).languageCode == 'ms';
 
     final title = switch (record.kind) {
-      ItemHistoryKind.initialStock =>
-        movement == null
-            ? (ms ? 'Item Dicipta' : 'Item Created')
-            : (ms ? 'Stok Awal' : 'Initial Stock'),
+      ItemHistoryKind.initialStock => ms ? 'Stok Masuk' : 'Stock In',
       ItemHistoryKind.stockIn => ms ? 'Stok Masuk' : 'Stock In',
       ItemHistoryKind.stockOut => ms ? 'Stok Keluar' : 'Stock Out',
       ItemHistoryKind.other => switch (activity?.type) {
@@ -304,7 +330,7 @@ class UnifiedItemHistoryRow extends StatelessWidget {
         movement?.resultingQuantity ?? activity?.resultingQuantity;
 
     final sign = switch (record.kind) {
-      ItemHistoryKind.stockIn => '+',
+      ItemHistoryKind.initialStock || ItemHistoryKind.stockIn => '+',
       ItemHistoryKind.stockOut => '\u2212',
       _ => '',
     };
@@ -320,7 +346,9 @@ class UnifiedItemHistoryRow extends StatelessWidget {
       TimeOfDay.fromDateTime(date),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
     );
-    final fullTime = '${localizations.formatFullDate(date)}, $time';
+    final fullTime = record.kind == ItemHistoryKind.initialStock
+        ? '${ms ? 'Pendaftaran item' : 'Item registration'} · ${localizations.formatFullDate(date)}, $time'
+        : '${localizations.formatFullDate(date)}, $time';
     final reason = movement?.reason ?? activity?.reason;
     final semanticColor = switch (record.kind) {
       ItemHistoryKind.stockIn =>
@@ -352,7 +380,7 @@ class UnifiedItemHistoryRow extends StatelessWidget {
         if (showQuantity)
           Flexible(
             child: Text(
-              '$sign${inventoryQuantityDisplay(quantity, unit)}',
+              '$sign${inventoryQuantityDisplay(quantity, unit, compact: true)}',
               textAlign: TextAlign.end,
               style: TextStyle(color: semanticColor, fontSize: 13),
             ),
@@ -396,7 +424,7 @@ class UnifiedItemHistoryRow extends StatelessWidget {
                             child: Align(
                               alignment: Alignment.centerRight,
                               child: Text(
-                                '$sign${inventoryQuantityDisplay(quantity, unit)}',
+                                '$sign${inventoryQuantityDisplay(quantity, unit, compact: true)}',
                                 textAlign: TextAlign.end,
                                 style: TextStyle(
                                   color: semanticColor,
@@ -409,6 +437,10 @@ class UnifiedItemHistoryRow extends StatelessWidget {
                         ],
                       ],
                     ),
+                    if (record.kind == ItemHistoryKind.initialStock || (reason?.trim().isNotEmpty ?? false))
+                      Text(record.kind == ItemHistoryKind.initialStock
+                          ? (ms ? 'Pendaftaran item' : 'Item registration')
+                          : reason!, style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 4),
                     Text(
                       compactDate,
@@ -433,7 +465,7 @@ class UnifiedItemHistoryRow extends StatelessWidget {
       childrenPadding: const EdgeInsets.only(bottom: 8),
       leading: leading,
       title: titleRow,
-      subtitle: Text(time, style: const TextStyle(fontSize: 12)),
+      subtitle: Text(fullTime, style: const TextStyle(fontSize: 12)),
       children: [
         Container(
           width: double.infinity,
@@ -534,8 +566,8 @@ class _UnifiedStockHistoryState extends State<StockHistoryPage> {
     body: SafeArea(
       top: false,
       child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
+        child: AdaptivePageWidth(
+          portraitMaxWidth: 720,
           child: UnifiedItemHistoryContent(
             key: ObjectKey(_controller),
             controller: _controller,

@@ -32,7 +32,23 @@ enum WorkspaceActivityFailure { permissionDenied, unavailable, invalidData }
 
 class WorkspaceActivityException implements Exception {
   final WorkspaceActivityFailure failure;
-  const WorkspaceActivityException(this.failure);
+  final bool temporary;
+  const WorkspaceActivityException(this.failure, {this.temporary = false});
+}
+
+Future<T> _recoverActivityRead<T>(
+  Future<T> Function() read,
+  bool Function() takeRetry,
+  bool Function() canRetry,
+) async {
+  try {
+    return await read();
+  } on WorkspaceActivityException catch (error) {
+    if (!error.temporary || !canRetry() || !takeRetry()) rethrow;
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (!canRetry()) rethrow;
+    return read();
+  }
 }
 
 abstract interface class WorkspaceActivityDataSource {
@@ -124,6 +140,11 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
 
   String get collectionPath => 'cafes/${session.cafeId}/activities';
 
+  Future<WorkspaceActivityPage> getRecentActivities({
+    required bool Function() canRetry,
+  }) => _recoverActivityRead(() => getActivities(), () => true, canRetry);
+
+
   @override
   Future<WorkspaceActivityPage> getActivities({
     WorkspaceActivityCursor? cursor,
@@ -184,6 +205,9 @@ class WorkspaceActivityRepository implements WorkspaceActivityReader {
         _permissionDenied(error)
             ? WorkspaceActivityFailure.permissionDenied
             : WorkspaceActivityFailure.unavailable,
+        temporary: const {
+          'unavailable', 'deadline-exceeded', 'network-request-failed',
+        }.contains(error.code),
       );
     } on WorkspaceActivityException {
       rethrow;
@@ -257,7 +281,28 @@ class UnifiedWorkspaceActivityReader extends WorkspaceActivityRepository {
   final int limit;
 
   @override
-  Future<WorkspaceActivityPage> getActivities({WorkspaceActivityCursor? cursor}) async {
+  Future<WorkspaceActivityPage> getActivities({WorkspaceActivityCursor? cursor}) =>
+      _getActivities(cursor: cursor);
+
+  @override
+  Future<WorkspaceActivityPage> getRecentActivities({
+    required bool Function() canRetry,
+  }) => _getActivities(canRetry: canRetry);
+
+  Future<WorkspaceActivityPage> _getActivities({
+    WorkspaceActivityCursor? cursor,
+    bool Function()? canRetry,
+  }) async {
+    var retryUsed = false;
+    Future<T> readPage<T>(Future<T> Function() read) {
+      if (canRetry == null) return read();
+      return _recoverActivityRead(read, () {
+        if (retryUsed) return false;
+        retryUsed = true;
+        return true;
+      }, canRetry);
+    }
+
     final session = sales.workspace;
     final revision = session.authorityRevision;
     if (cursor != null && (!identical(cursor._session, session) ||
@@ -280,19 +325,34 @@ class UnifiedWorkspaceActivityReader extends WorkspaceActivityRepository {
       }
     }
     Future<void> loadStock() async {
-      final page = await inventory.getActivities(cursor: nextStock);
+      final page = await readPage(() => inventory.getActivities(cursor: nextStock));
       check();
       stock.addAll(page.activities);
       nextStock = page.nextCursor;
       stockDone = nextStock == null;
     }
     Future<void> loadSales() async {
-      final page = await sales.transport.post('/sales/activity', {
-        'expectedCafeId': session.cafeId,
-        'expectedMembershipGeneration': session.membershipGeneration,
-        'limit': limit,
-        'cursor': ?nextSale,
-      }, requireEpisode: check);
+      final page = await readPage(() async {
+        try {
+          return await sales.transport.post('/sales/activity', {
+            'expectedCafeId': session.cafeId,
+            'expectedMembershipGeneration': session.membershipGeneration,
+            'limit': limit,
+            'cursor': ?nextSale,
+          }, requireEpisode: check);
+        } on BusinessInsightsFailure catch (error) {
+          if (canRetry == null) rethrow;
+          throw WorkspaceActivityException(
+            const {'permission-denied', 'unauthenticated', 'stale-session'}
+                    .contains(error.code)
+                ? WorkspaceActivityFailure.permissionDenied
+                : WorkspaceActivityFailure.unavailable,
+            temporary: const {
+              'temporary-read-failure', 'request-timeout', 'network-failure',
+            }.contains(error.code),
+          );
+        }
+      });
       check();
       if (page['cafeId'] != session.cafeId || page['schemaVersion'] != 1 ||
           page['activities'] is! List || (page['activities'] as List).length > limit) {

@@ -148,6 +148,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   final _menuCreated = ValueNotifier(0);
   final _menuJump = ValueNotifier(0);
   final _dashboardRefresh = ValueNotifier(0);
+  final _analyticsRevision = ValueNotifier(0);
+  final _activityRevision = ValueNotifier(0);
+  Route<void>? _activityRoute;
+  bool _activityDirty = false;
+  final _menuRevision = ValueNotifier(0);
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _revisionWatch;
+  Future<void> _revisionStopped = Future.value();
+  VoidCallback? _restartRevisionWatch;
+  Timer? _revisionFlush;
+  int _revisionEpoch = 0;
+  (String, String) _lastRevision = ('', '');
+  bool _analyticsDirty = false;
+  bool _dashboardDirty = false;
+  bool _dashboardMenuDirty = false;
+  final _dashboardMenuRefresh = ValueNotifier(0);
+  final _dashboardSalesRefresh = ValueNotifier(0);
+  bool _menuDirty = false;
   int _realInventoryRevision = 0;
   AndroidPilotPolicy? _policy;
   WorkspaceSession? _recoverySession;
@@ -359,6 +376,58 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
 
       _businessInsightsService = businessService;
+      _restartRevisionWatch = () {
+        if (currentBusinessWorkspace() == null) {
+          _stopRevisionWatch();
+          if (workspace.limitedOffline) {
+            // Dashboard clears its authorized data on authority suspension.
+            // Reload on reattach even if the server revisions are unchanged.
+            _dashboardDirty = true;
+            _dashboardMenuDirty = true;
+          }
+          return;
+        }
+        if (_revisionWatch != null) return;
+        final epoch = _revisionEpoch;
+        unawaited(_revisionStopped.then((_) {
+          if (!mounted || epoch != _revisionEpoch || _revisionWatch != null ||
+              currentBusinessWorkspace() == null) {
+            return;
+          }
+          _revisionWatch = FirebaseFirestore.instanceFor(app: auth.app)
+              .doc('cafes/${workspace.cafeId}/sync/revisions')
+              .snapshots(includeMetadataChanges: true)
+              .listen((snapshot) {
+            if (!mounted || epoch != _revisionEpoch ||
+                currentBusinessWorkspace() == null ||
+                snapshot.metadata.isFromCache || snapshot.metadata.hasPendingWrites) {
+              return;
+            }
+            final data = snapshot.data();
+            final sales = data?['sales'];
+            final menu = data?['menu'];
+            if (data != null && (sales is! String || menu is! String)) return;
+            final next = (sales as String? ?? '', menu as String? ?? '');
+            final menuChanged = next.$2 != _lastRevision.$2;
+            final salesChanged = next.$1 != _lastRevision.$1;
+            _menuDirty |= menuChanged;
+            _dashboardMenuDirty |= menuChanged;
+            _dashboardDirty |= salesChanged;
+            _activityDirty |= salesChanged;
+            _analyticsDirty |= salesChanged || menuChanged;
+            _lastRevision = next;
+            if (_dashboardDirty || _dashboardMenuDirty || _menuDirty ||
+                _analyticsDirty || _activityDirty) {
+              _revisionFlush ??= Timer(Duration.zero, _flushRevision);
+            }
+          }, onError: (Object _) {
+            if (epoch == _revisionEpoch) _stopRevisionWatch();
+            // Keep the existing authorized on-demand refresh path.
+          });
+        }));
+      };
+      workspace.addListener(_revisionAuthorityChanged);
+      _revisionAuthorityChanged();
 
       if (store != null) {
         _workspaceMenuCoordinator = WorkspaceMenuCoordinator(
@@ -517,7 +586,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  void _revisionAuthorityChanged() => _restartRevisionWatch?.call();
+
+  void _stopRevisionWatch() {
+    _revisionEpoch++;
+    _revisionFlush?.cancel();
+    _revisionFlush = null;
+    final subscription = _revisionWatch;
+    _revisionWatch = null;
+    if (subscription != null) {
+      _revisionStopped = subscription.cancel().then<void>((_) {},
+        onError: (Object _) {});
+    }
+  }
+
+  void _flushRevision() {
+    _revisionFlush = null;
+    if (!mounted || !widget.workspaceSession.isActive) return;
+    if (_activityRoute?.isActive == true) {
+      if (_activityDirty) {
+        _activityDirty = false;
+        _activityRevision.value++;
+      }
+      return;
+    }
+    if (_featureRoute?.isActive == true) return;
+    if (_selectedIndex == 0) {
+      if (_dashboardDirty) {
+        _dashboardDirty = false;
+        _dashboardSalesRefresh.value++;
+      }
+      if (_dashboardMenuDirty) {
+        _dashboardMenuDirty = false;
+        _dashboardMenuRefresh.value++;
+      }
+    } else if (_selectedIndex == 1 && _menuDirty) {
+      _menuDirty = false;
+      _menuRevision.value++;
+    } else if (_selectedIndex == 2 && _analyticsDirty) {
+      _analyticsDirty = false;
+      _analyticsRevision.value++;
+    }
+  }
+
   void _invalidateInventoryMutations() {
+    _businessInsightsService?.workspace.removeListener(_revisionAuthorityChanged);
+    _restartRevisionWatch = null;
+    _stopRevisionWatch();
+    _lastRevision = ('', '');
+    _analyticsDirty = _dashboardDirty = _dashboardMenuDirty = _menuDirty = _activityDirty = false;
     _recoverySession?.removeListener(_recoverInventory);
     _recoverySession = null;
     if (_inventoryMutations == null &&
@@ -551,6 +668,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _menuCreated.dispose();
     _menuJump.dispose();
     _dashboardRefresh.dispose();
+    _dashboardMenuRefresh.dispose();
+    _dashboardSalesRefresh.dispose();
+    _analyticsRevision.dispose();
+    _activityRevision.dispose();
+    _menuRevision.dispose();
     unawaited(_inventorySessionChanges.close());
     super.dispose();
   }
@@ -569,6 +691,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _notificationsForeground = state == AppLifecycleState.resumed;
 
     if (_notificationsForeground) {
+      if (_revisionWatch == null) _revisionAuthorityChanged();
       _recoverInventory();
       _watchNotifications();
     } else {
@@ -694,6 +817,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _changePage(1);
         },
         menuChanges: _dashboardRefresh,
+        menuRevision: _dashboardMenuRefresh,
+        salesRevision: _dashboardSalesRefresh,
         onAlertTap: _openNotifications,
         onStockAlertTap: (attention) =>
             _openNotifications(stockAttention: attention),
@@ -706,6 +831,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         menuCookNow: _cookNow,
         menuAi: _recipeService,
         menuCreated: _menuCreated,
+        menuRevision: _menuRevision,
         menuJump: _menuJump,
         showStandaloneAdd: true,
         reserveBottomNavigationInset: true,
@@ -724,6 +850,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           savedRecipes: widget.savedRecipesRepository ?? _realSavedRecipes,
           inventoryItems: _inventoryRepository.watchItems(),
           quotaService: _recipeService,
+          analyticsRevision: _analyticsRevision,
           mainDestination: true,
         )
       else
@@ -751,7 +878,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _selectedIndex = index;
       _visitedTabs.add(index);
     });
-    if (index == 0) _dashboardRefresh.value++;
+    if (index == 0 && !_dashboardDirty) _dashboardRefresh.value++;
+    _revisionFlush?.cancel();
+    _flushRevision();
   }
 
   Route<void>? _featureRoute;
@@ -763,7 +892,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     final route = MaterialPageRoute<bool>(builder: builder);
     _featureRoute = route;
-    unawaited(Navigator.of(context).push<bool>(route));
+    unawaited(Navigator.of(context).push<bool>(route).then((_) {
+      if (identical(_activityRoute, route)) _activityRoute = null;
+      if (mounted) _flushRevision();
+    }));
   }
 
   void _openNotifications({StockAttention? stockAttention}) {
@@ -791,11 +923,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _openActivity() {
+    if (_featureRoute?.isActive == true || !widget.workspaceSession.canReadCached) return;
     final session = widget.workspaceSession;
     final reader = _activityFeed(20);
     _openFeature((_) => ActivityPage(workspaceSession: session, activityReader: reader,
       salesCoordinator: _businessSalesCoordinator,
+      revision: _activityRevision,
     ));
+    _activityRoute = _featureRoute;
+    _activityDirty = false;
   }
 
   @override

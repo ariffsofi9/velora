@@ -10,10 +10,12 @@ class AddItemDropdown extends StatelessWidget {
     required this.value,
     required this.items,
     required this.onChanged,
+    this.hint,
   });
 
   final String label;
-  final String value;
+  final String? value;
+  final String? hint;
   final List<String> items;
   final ValueChanged<String>? onChanged;
 
@@ -30,6 +32,13 @@ class AddItemDropdown extends StatelessWidget {
         child: DropdownButtonHideUnderline(
           child: DropdownButton<String>(
             value: value,
+            hint: hint == null
+                ? null
+                : Text(
+                    hint!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
             items: [
               for (final item in items)
                 DropdownMenuItem(

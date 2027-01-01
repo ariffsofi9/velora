@@ -351,28 +351,31 @@ void main() {
       },
     );
 
-    test('applies a committed receipt on the same tap after HTTP 401', () async {
-      final f = _Fixture(real: true);
-      final actions = <String>[];
-      f.client.handle = (request) async {
-        final body = payload(request);
-        final action = body['action'] as String;
-        actions.add(action);
-        if (action == 'issue') return response(envelope('issued'));
-        expect(body['ticketId'], ticketId);
-        if (action == 'generate') {
-          return response({'error': 'unauthenticated'}, status: 401);
-        }
-        expect(action, 'status');
-        expect(body.containsKey('resumeIssued'), isFalse);
-        return response(envelope('completed', result: result()));
-      };
+    test(
+      'applies a committed receipt on the same tap after HTTP 401',
+      () async {
+        final f = _Fixture(real: true);
+        final actions = <String>[];
+        f.client.handle = (request) async {
+          final body = payload(request);
+          final action = body['action'] as String;
+          actions.add(action);
+          if (action == 'issue') return response(envelope('issued'));
+          expect(body['ticketId'], ticketId);
+          if (action == 'generate') {
+            return response({'error': 'unauthenticated'}, status: 401);
+          }
+          expect(action, 'status');
+          expect(body.containsKey('resumeIssued'), isFalse);
+          return response(envelope('completed', result: result()));
+        };
 
-      final matched = await f.transport.matchMenu(f.w, 'Omelette');
-      expect(matched.ingredients.single.itemId, 'milk');
-      expect(f.transport.pendingMenuName(f.w), isNull);
-      expect(actions, ['issue', 'generate', 'status']);
-    });
+        final matched = await f.transport.matchMenu(f.w, 'Omelette');
+        expect(matched.ingredients.single.itemId, 'milk');
+        expect(f.transport.pendingMenuName(f.w), isNull);
+        expect(actions, ['issue', 'generate', 'status']);
+      },
+    );
 
     test(
       'resumes only the same ticket after authenticated issued status',
@@ -583,20 +586,36 @@ void main() {
       );
     });
 
-    test('rejects Staff and a different workspace before HTTP', () async {
-      final staff = _Fixture(real: true, role: CafeRole.staff);
-      await expectLater(
-        staff.transport.matchMenu(staff.w, 'Omelette'),
-        throwsA(failure(code: 'permission-denied')),
-      );
-      final owner = _Fixture(real: true);
-      await expectLater(
-        owner.transport.matchMenu(workspace(cafe: 'other'), 'Omelette'),
-        throwsA(failure(code: 'aborted')),
-      );
-      expect(staff.client.calls, isEmpty);
-      expect(owner.client.calls, isEmpty);
-    });
+    test(
+      'allows active Staff Smart Menu and rejects a different workspace before HTTP',
+      () async {
+        final staff = _Fixture(real: true, role: CafeRole.staff);
+        final actions = <String>[];
+
+        staff.client.handle = (request) async {
+          final action = payload(request)['action'] as String;
+          actions.add(action);
+          return response(
+            action == 'issue'
+                ? envelope('issued')
+                : envelope('completed', result: result()),
+          );
+        };
+
+        await staff.transport.matchMenu(staff.w, 'Omelette');
+        expect(actions, ['issue', 'generate']);
+        expect(staff.transport.pendingMenuName(staff.w), isNull);
+
+        final owner = _Fixture(real: true);
+
+        await expectLater(
+          owner.transport.matchMenu(workspace(cafe: 'other'), 'Omelette'),
+          throwsA(failure(code: 'aborted')),
+        );
+
+        expect(owner.client.calls, isEmpty);
+      },
+    );
 
     for (final invalid in [result(quantity: 0.0001), result(cafe: 'other')]) {
       test('rejects invalid Smart Menu result $invalid', () async {

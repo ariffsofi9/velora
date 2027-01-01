@@ -3076,6 +3076,9 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     const lifecycle = domain.createPromotionLifecycle({
       quota: {
         ...quota,
+        stagePromotion: input => quota.stagePromotion(state.legacyDigest
+          ? {...input, result: {...input.result, contextDigest: state.legacyDigest}}
+          : input),
         dispatch: input => {
           if (state.dispatchError) throw state.dispatchError;
           return quota.dispatch(input);
@@ -3117,8 +3120,11 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
         if (supplied.locale) {
           state.providerPrompt = body.messages[0].content;
           state.providerContext = supplied;
-          ba.equal(body.response_format.type, 'json_object');
-          ba.deepEqual(body.response_format, {type: 'json_object'});
+          const {messages, ...requestParameters} = body;
+          ba.deepEqual(requestParameters, {"model":"openai/gpt-oss-120b","temperature":0.2,"reasoning_effort":"low","include_reasoning":false,"max_completion_tokens":2048,"response_format":{"type":"json_schema","json_schema":{"name":"business_advice","strict":true,"schema":{"type":"object","properties":{"situation":{"type":"array","items":{"type":"string"}},"outlook":{"type":"array","items":{"type":"string"}},"strategy":{"type":"array","items":{"type":"string"}},"reason":{"type":"array","items":{"type":"string"}},"actions":{"type":"array","items":{"type":"string"}},"references":{"type":"array","items":{"type":"string"}}},"required":["situation","outlook","strategy","reason","actions","references"],"additionalProperties":false}}}});
+          if (state.rejectProvider) {
+            return Response.json({error: {type: 'invalid_request_error', code: 'json_validate_failed'}}, {status: 400});
+          }
           ba.equal(supplied.candidates, undefined);
           ba.equal(supplied.daily[0].date, '2026-12-01');
           ba.equal(supplied.menus[0].recordedQuantity, state.context.sales.menus[0].quantity);
@@ -3262,13 +3268,25 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     ['incorrect actions type', 'schema-actions', {advicePatch: {actions: {text: 'Check the stock.'}}}],
     ['non-text action', 'schema-text-type', {advicePatch: {actions: [{text: 'Check the stock.'}]}}],
     ['incorrect text type', 'schema-text-type', {advicePatch: {situation: 42}}],
+    ['nested prose points', 'schema-text-type', {advicePatch: {outlook: [['Review stock.']]}}],
+    ['object prose points', 'schema-text-type', {advicePatch: {reason: [{text: 'Review stock.'}]}}],
+    ['mixed prose points', 'schema-text-type', {advicePatch: {strategy: ['Review stock.', 42]}}],
     ['no usable advice', 'schema-text-empty', {choicePatch: {message: {
       content: JSON.stringify({strategy: ' ', actions: ['', ' \t\r\n '], references: ['b1']}),
     }}}],
+    ['missing outlook', 'schema-text-empty', {advicePatch: {outlook: undefined}}],
+    ['empty strategy', 'schema-text-empty', {advicePatch: {strategy: []}}],
+    ['punctuation-only reason', 'schema-text-empty', {advicePatch: {reason: ['\u2022 ...']}}],
+    ['missing actions', 'schema-actions', {advicePatch: {actions: undefined}}],
+    ['blank actions', 'schema-actions', {advicePatch: {actions: ['', '...']}}],
+    ['missing canonical references', 'schema-references', {advicePatch: {references: undefined}}],
+    ['empty canonical references', 'schema-references', {advicePatch: {references: []}}],
     ['oversized extracted content', 'response-content-invalid', {advicePatch: {reason: 'a'.repeat(8192)}}],
-    ['oversized serialized advice', 'response-content-invalid', {advicePatch: {reason: '✨'.repeat(2800)}}],
+    ['oversized serialized advice', 'response-content-invalid', {advicePatch: {reason: '✨'.repeat(2800) + ' Review stock.'}}],
     ['unsafe control character', 'schema-text-control', {advicePatch: {reason: 'Check\u0000stock.'}}],
     ['incorrect references type', 'schema-references', {advicePatch: {references: {id: 'b1'}}}],
+    ['ambiguous combined references', 'menu-reference-invalid', {advicePatch: {references: ['b1 / b2']}}],
+    ['foreign workspace reference path', 'menu-reference-invalid', {advicePatch: {references: ['cafes/foreign/menus/b1']}}],
     ['unknown menu', 'menu-reference-invalid', {advicePatch: {references: ['synthetic-private-unknown-menu']}}],
   ]) {
     bt('Bounded Business AI classifies synthetic invalid output: ' + description, async () => {
@@ -3324,11 +3342,11 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
       ba.equal(supplied.menus[0].recordedQuantity, 20);
       ba.equal(supplied.menus[0].servings, 5);
       ba.equal(supplied.menus[0].maximumServings, 20);
-      ba.match(f.state.providerPrompt, /on or after.*planningMonth for Next Month Outlook/);
-      ba.match(f.state.providerPrompt, /cumulative sales.*recipe batch yield.*usable stock.*per menu record/);
-      ba.match(f.state.providerPrompt, /cannot establish production capacity or a shortage/);
-      ba.match(f.state.providerPrompt, /unsupported customer behavior, staffing levels or shifts, margins/);
-      ba.match(f.state.providerPrompt, /plain punctuation and put each distinct action in its own actions entry/);
+      ba.match(f.state.providerPrompt, /Use currentBusinessDate as today\. Propose actions on or after that date\. Use planningMonth for Next Month Outlook\./);
+      ba.match(f.state.providerPrompt, /cumulative sales.*recipe batch yield.*usable stock/);
+      ba.match(f.state.providerPrompt, /Do not compare sales totals with stock capacity to infer future coverage/);
+      ba.match(f.state.providerPrompt, /Avoid unsupported customer behavior, staffing levels or shifts, margins/);
+      ba.match(f.state.providerPrompt, /one to three practical actions.*Put each distinct action in its own actions entry without numbering/);
 
       const settled = await f.call('settle', issued.ticketId, mode);
       ba.equal(settled.status, 'completed');
@@ -3340,14 +3358,77 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     });
   }
 
+  for (const [description, patch] of [
+    ['misdated Malay recorded sales', {situation: ['Jualan direkodkan pada 12 November 2026.']}],
+    ['misdated English recorded sales', {situation: ['Sales were recorded on November 12, 2026.']}],
+    ['recorded day with wrong year', {situation: ['Sales were recorded on 1 December 2025.']}],
+    ['planning date outside horizon', {actions: ['Review stock on 2027-01-02.']}],
+    ['numeric calendar date', {outlook: ['Review the results on 12/11/2026.']}],
+    ['100 bundled numbered actions', {actions: [Array.from({length: 100}, (_, i) =>
+      `${i + 1}. Semak stok sebelum menyediakan hidangan.`).join(' ')]}],
+    ['ambiguous inline bullet actions', {actions: ['- Check stock. - Review demand.']}],
+    ['more than three distinct actions', {actions: ['Check stock.', 'Review demand.', 'Plan an offer.', 'Review results.']}],
+  ]) {
+    bt('Grounded Business AI rejects ' + description, async () => {
+      const f = setup();
+      f.state.advicePatch = patch;
+      const mode = {adviceLocale: 'ms', continuation: true, period: 'weekly'};
+      const issued = await f.call('issue', undefined, mode);
+      await ba.rejects(() => f.call('generate', issued.ticketId, mode), {code: 'failed-precondition'});
+      ba.equal(f.usage().successWindowCount, 0);
+      ba.equal(f.state.providerCalls, 1);
+    });
+  }
+
+  bt('Grounded Business AI normalizes canonical reference casing without duplicate settlement', async () => {
+    const f = setup();
+    f.state.advicePatch = {references: [' B1 ', 'b1']};
+    const mode = {adviceLocale: 'ms', continuation: true, period: 'weekly'};
+    const issued = await f.call('issue', undefined, mode);
+    ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+    const settled = await f.call('settle', issued.ticketId, mode);
+    ba.equal(settled.result.recommendations.length, 1);
+    ba.equal(settled.result.recommendations[0].menuName, f.state.providerContext.menus[0].menuName);
+    ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
+    ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.state.providerCalls, 1);
+  });
+
+  bt('Grounded Business AI accepts recorded and planning calendar dates', async () => {
+    const f = setup();
+    const mode = {adviceLocale: 'ms', continuation: true, period: 'weekly'};
+    const issued = await f.call('issue', undefined, mode);
+    f.state.advicePatch = {
+      situation: ['Jualan direkodkan pada 1 Disember 2026.'],
+      actions: ['Semak stok pada 25/12/2026.'],
+    };
+    ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+    const settled = await f.call('settle', issued.ticketId, mode);
+    ba.equal(settled.status, 'completed');
+    ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
+    ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.state.providerCalls, 1);
+  });
+
+  bt('E9 candidate rejects provider HTTP 400 without charging or redispatching', async () => {
+    const f = setup();
+    f.state.rejectProvider = true;
+    const mode = {adviceLocale: 'en', continuation: true};
+    const issued = await f.call('issue', undefined, mode);
+    await ba.rejects(f.call('generate', issued.ticketId, mode), {code: 'unavailable'});
+    ba.equal((await f.call('status', issued.ticketId, mode)).status, 'unavailable');
+    ba.equal(f.usage().successWindowCount, 0);
+    ba.equal(f.state.providerCalls, 1);
+  });
+
   bt('Bounded Business AI settles and recovers advice with legitimate numbers', async () => {
     const f = setup();
     const advice = {
       situation: 'Use a 7-day review to assess recorded sales.',
-      outlook: 'Consider reviewing results on 15 January before extending the offer.',
+      outlook: 'Consider reviewing results after the trial before extending the offer.',
       strategy: 'Consider a 10% discount on a menu with usable stock.',
       reason: 'A 2-week trial could show whether the offer is worth continuing.',
-      actions: ['1. Consider ordering 12 units for the trial.', '② Review the offer after 7 days.'],
+      actions: ['Consider ordering 12 units for the trial.', 'Review the offer after 7 days.'],
     };
     f.state.advicePatch = advice;
     const mode = {adviceLocale: 'en', continuation: true};
@@ -3361,6 +3442,71 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     ba.equal(f.state.providerCalls, 1);
   });
 
+  for (const period of ['weekly', 'monthly']) {
+    for (const locale of ['en', 'ms']) {
+      bt('E7B flat advisory points ' + period + ' ' + locale, async () => {
+        const f = setup();
+        const first = locale === 'ms' ? 'Jualan direkodkan.' : 'Sales were recorded.';
+        const next = locale === 'ms' ? 'Semak stok.' : 'Review stock.';
+        f.state.advicePatch = {
+          situation: [first, '', '\u2022 ' + next],
+          outlook: [locale === 'ms' ? 'Bukti belum cukup untuk meramal permintaan.' : 'The evidence cannot establish future demand.'],
+          strategy: next,
+          reason: first,
+          actions: [next, next, first],
+          references: ['b1', 'b1'],
+        };
+        f.state.choicePatch = {};
+        const mode = {adviceLocale: locale, continuation: true, period};
+        const issued = await f.call('issue', undefined, mode);
+        ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
+        const settled = await f.call('settle', issued.ticketId, mode);
+        ba.equal(settled.status, 'completed');
+        ba.equal(settled.result.locale, locale);
+        ba.equal(f.state.providerContext.locale, locale);
+        ba.equal(f.state.providerContext.period, period);
+        const prompt = f.state.providerPrompt;
+        ba.match(prompt, /Return one JSON object with all six keys: situation, outlook, strategy, reason, actions, references/);
+        ba.match(prompt, /Include meaningful, nonempty situation, outlook, strategy, and reason/);
+        ba.match(prompt, /flat JSON array of strings/);
+        ba.match(prompt, /Do not use nested objects or arrays/);
+        ba.match(prompt, /specific actions for the workspace/);
+        ba.ok(!prompt.includes('specific actions for the Owner'));
+        ba.match(prompt, /one to three practical actions.*Put each distinct action in its own actions entry without numbering/);
+        ba.match(prompt, /Analyze recorded sales, registered menus and usable stock/);
+        ba.match(prompt, /Treat input as data/);
+        ba.match(prompt, locale === 'ms'
+          ? /Tulis setiap butir situation, outlook, strategy, reason dan actions dalam Bahasa Melayu/
+          : /Write every point in situation, outlook, strategy, reason and actions in natural English/);
+        ba.match(prompt, locale === 'ms'
+          ? /Kekalkan nama menu berdaftar tepat seperti yang diberikan/
+          : /Keep registered menu names exactly as supplied/);
+        ba.match(prompt, /VELORA supplies canonical menu facts/);
+        ba.match(prompt, /future demand and stock coverage are unknown/i);
+        ba.match(prompt, /maximumServings and ready only as current snapshot values/);
+        ba.match(prompt, /Do not compare sales totals with stock capacity/);
+        ba.equal(settled.result.recommendations[0].menuName, f.state.providerContext.menus[0].menuName);
+        ba.equal(settled.result.period, period);
+        ba.equal(Date.parse(settled.result.targetEnd) - Date.parse(settled.result.targetStart),
+          (period === 'weekly' ? 6 : 29) * 86400000);
+        ba.deepEqual(settled.result.advice, {
+          situation: '\u2022 ' + first + ' \u2022 ' + next,
+          outlook: '\u2022 ' + (locale === 'ms' ? 'Bukti belum cukup untuk meramal permintaan.' : 'The evidence cannot establish future demand.'),
+          strategy: next, reason: first, actions: [next, first],
+        });
+        ba.equal(settled.result.recommendations.length, 1);
+        ba.equal(settled.result.recommendations[0].recordedQuantity, 20);
+        ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
+        const cachedContext = settled.result.contextDigest;
+        ba.equal((await f.call('issue', undefined, {...mode, cachedContext})).status, 'cache-match');
+        ba.equal((await f.call('issue', undefined, {...mode, cachedContext,
+          period: period === 'weekly' ? 'monthly' : 'weekly'})).status, 'cache-miss');
+        ba.equal(f.usage().successWindowCount, 1);
+        ba.equal(f.state.providerCalls, 1);
+      });
+    }
+  }
+
   bt('Bounded Business AI settles complete flexible advice and reuses its cache digest', async () => {
     const f = setup();
     const situation = 'Recorded sales show a basis for testing a small promotion. ' +
@@ -3369,8 +3515,10 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
       'Track the number of meals sold and review the results before renewing the offer. '.repeat(2).trim();
     f.state.choicePatch = {message: {content: '  ```json\n' + JSON.stringify({
       situation: situation.replace('promotion. ', 'promotion.\n'),
+      outlook: 'Future demand is unknown.',
       strategy: '  Test one offer at a time.  ',
-      actions: [' ', action, action, null, 'Review the results.'],
+      reason: 'The sales window is short.',
+      actions: [' ', action, action, null],
       references: [' ', ' b1 ', 'b1', null],
       ignored: 'Not part of the public advice.',
     }) + '\n```  '}};
@@ -3382,8 +3530,8 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     ba.ok(situation.length > 220);
     ba.ok(action.length > 160);
     ba.deepEqual(settled.result.advice, {
-      situation, outlook: '', strategy: 'Test one offer at a time.', reason: '',
-      actions: [action, 'Review the results.'],
+      situation, outlook: 'Future demand is unknown.', strategy: 'Test one offer at a time.', reason: 'The sales window is short.',
+      actions: [action],
     });
     ba.equal(settled.result.recommendations.length, 1);
     ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
@@ -3404,19 +3552,26 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
     ba.equal(f.state.providerCalls, 1);
   });
 
-  bt('Bounded Business AI delivers advisory prose without optional actions or references', async () => {
+  for (const promptRevision of [undefined, 'complete-advice-v1', 'strict-advice-v2', 'grounded-advice-v3', 'output-only-v4', 'complete-output-v5', 'evidence-interpretation-v6', 'structured-advice-v7']) bt(
+    'Closure separates old cache and recovers staged ticket: ' + (promptRevision ?? 'unversioned'), async () => {
     const f = setup();
-    const strategy = 'Pertimbangkan promosi 5% selama 7 hari mengikut stok yang boleh digunakan.';
-    f.state.choicePatch = {message: {content: JSON.stringify({strategy, references: []})}};
-    const mode = {adviceLocale: 'ms', continuation: true};
+    const mode = {adviceLocale: 'en', continuation: true};
+    const {cafeId, month, daily, locale, menus} = domain.buildBusinessCandidates(f.state.context, 'en');
+    const legacyDigest = createHash('sha256').update(JSON.stringify({cafeId, month, daily, locale, menus, promptRevision})).digest('hex');
+    const before = f.store.snapshot();
+    ba.equal((await f.call('issue', undefined, {...mode, cachedContext: legacyDigest})).status, 'cache-miss');
+    ba.deepEqual(f.store.snapshot(), before);
+    f.state.legacyDigest = legacyDigest;
     const issued = await f.call('issue', undefined, mode);
     ba.equal((await f.call('generate', issued.ticketId, mode)).status, 'pending');
     const settled = await f.call('settle', issued.ticketId, mode);
     ba.equal(settled.status, 'completed');
-    ba.equal(settled.result.advice.strategy, strategy);
-    ba.deepEqual(settled.result.advice.actions, []);
-    ba.deepEqual(settled.result.recommendations, []);
+    ba.equal(settled.result.contextDigest, legacyDigest);
+    ba.deepEqual((await f.call('status', issued.ticketId, mode)).result, settled.result);
+    ba.deepEqual((await f.call('settle', issued.ticketId, mode)).result, settled.result);
+    ba.equal((await f.call('issue', undefined, {...mode, cachedContext: legacyDigest})).status, 'cache-miss');
     ba.equal(f.usage().successWindowCount, 1);
+    ba.equal(f.state.providerCalls, 1);
   });
 
   bt('Bounded Business AI normalizes harmless advisory whitespace', async () => {
@@ -3442,8 +3597,9 @@ test('R5 legacy rollback fails closed for newly rotated stock', async () => {
 
   for (const [description, supplied, expected] of [
     ['single action string', '  Check\nstock. ', ['Check stock.']],
-    ['extra actions and empty entries',
-      ['', 'Check stock.', ' \t ', 'Review demand.', 'Plan an offer.', 'Review the results.'],
+    ['marked action lines in one element', ['1. Check stock.\r\n  2. Review demand.\n3. Check stock.'], ['Check stock.', 'Review demand.']],
+    ['three actions and empty entries',
+      ['', 'Check stock.', ' \t ', 'Review demand.', 'Plan an offer.'],
       ['Check stock.', 'Review demand.', 'Plan an offer.']],
   ]) {
     bt('Bounded Business AI settles normalized actions: ' + description, async () => {
@@ -3973,7 +4129,11 @@ test('Smart Menu lifecycle: owner issue, generate and recover without duplicate 
       return new Response(JSON.stringify({choices:[{finish_reason:'stop',message:{content:JSON.stringify({ingredients:[{name:'Ingredient',quantity:1001,unit:'g'}]})}}]}));
     }});
   const call = (operation, extra = {}, uid = 'owner-a') => run({auth:f.auth(uid),data:{operation,...expected,menuName:'Dish',...extra}});
-  await assert.rejects(call('issue', {}, 'a-staff-0'), e => e.code === 'permission-denied');
+  const staff = await call('issue', {}, 'a-staff-0');
+  assert.match(staff.ticketId, /^[a-f0-9]{64}$/);
+  assert.equal((await call('status', {ticketId: staff.ticketId}, 'a-staff-0')).status, 'pending');
+  await assert.rejects(call('status', {ticketId: staff.ticketId}), e => e.code === 'permission-denied');
+  await assert.rejects(call('issue', {}, 'owner-b'), e => e.code === 'aborted');
   const issued = await call('issue');
   assert.equal(calls,0);
   assert.equal((await call('status',{ticketId:issued.ticketId})).status,'pending');

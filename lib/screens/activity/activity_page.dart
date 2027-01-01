@@ -1,5 +1,11 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
-import '../../services/business_insights_service.dart' show businessMoneyLabel, businessObject, BusinessSalesCoordinator, BusinessInsightsFailure;
+import '../../services/business_insights_service.dart'
+    show
+        businessMoneyLabel,
+        businessObject,
+        BusinessSalesCoordinator,
+        BusinessInsightsFailure;
 import '../../logic/inventory_quantity_codec.dart' show menuGrossMarginLabel;
 import '../suggestions/business_insights_page.dart' show BusinessReversalDialog;
 import 'package:velora/logic/inventory_quantity_display.dart';
@@ -18,6 +24,7 @@ class ActivityPage extends StatefulWidget {
   final WorkspaceSession workspaceSession;
   final WorkspaceActivityReader? activityReader;
   final BusinessSalesCoordinator? salesCoordinator;
+  final Listenable? revision;
   final ({String id, String name})? item;
 
   const ActivityPage({
@@ -25,6 +32,7 @@ class ActivityPage extends StatefulWidget {
     required this.workspaceSession,
     this.activityReader,
     this.salesCoordinator,
+    this.revision,
     this.item,
   });
 
@@ -49,6 +57,7 @@ class _ActivityPageState extends State<ActivityPage> {
     super.initState();
     widget.workspaceSession.addListener(_authorityChanged);
     widget.workspaceSession.invalidated.addListener(_authorityChanged);
+    widget.revision?.addListener(_revisionChanged);
     _configureReader();
     _loadFirstPage();
   }
@@ -56,6 +65,10 @@ class _ActivityPageState extends State<ActivityPage> {
   @override
   void didUpdateWidget(covariant ActivityPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision) {
+      oldWidget.revision?.removeListener(_revisionChanged);
+      widget.revision?.addListener(_revisionChanged);
+    }
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _detailWorkspace.value = widget.workspaceSession;
@@ -98,6 +111,7 @@ class _ActivityPageState extends State<ActivityPage> {
   void dispose() {
     widget.workspaceSession.removeListener(_authorityChanged);
     widget.workspaceSession.invalidated.removeListener(_authorityChanged);
+    widget.revision?.removeListener(_revisionChanged);
     _detailWorkspace.dispose();
     super.dispose();
   }
@@ -106,12 +120,17 @@ class _ActivityPageState extends State<ActivityPage> {
     final coordinator = widget.salesCoordinator;
     final session = widget.workspaceSession;
     final revision = session.authorityRevision;
-    bool current() => mounted && session.isActive && session.isOwner &&
+    bool current() =>
+        mounted &&
+        session.isActive &&
+        session.isOwner &&
         revision == session.authorityRevision &&
         identical(session, widget.workspaceSession) &&
         identical(coordinator, widget.salesCoordinator);
-    if (coordinator == null || !identical(coordinator.service.workspace, session) ||
-        !current() || activity.sale?['canReverse'] != true) {
+    if (coordinator == null ||
+        !identical(coordinator.service.workspace, session) ||
+        !current() ||
+        activity.sale?['canReverse'] != true) {
       return;
     }
     final reason = await showDialog<String>(
@@ -126,11 +145,19 @@ class _ActivityPageState extends State<ActivityPage> {
     } on BusinessInsightsFailure catch (error) {
       if (!mounted || !current()) return;
       final ms = Localizations.localeOf(context).languageCode == 'ms';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        error.outcomeUnknown
-          ? (ms ? 'Pembalikan belum disahkan. Semak pemulihan jualan di Analisis.' : 'Reversal unconfirmed. Check sales recovery in Insights.')
-          : (ms ? 'Pembalikan tidak dapat disahkan.' : 'Unable to confirm reversal.'),
-      )));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error.outcomeUnknown
+                ? (ms
+                      ? 'Pembalikan belum disahkan. Semak pemulihan jualan di Analisis.'
+                      : 'Reversal unconfirmed. Check sales recovery in Insights.')
+                : (ms
+                      ? 'Pembalikan tidak dapat disahkan.'
+                      : 'Unable to confirm reversal.'),
+          ),
+        ),
+      );
     }
   }
 
@@ -143,9 +170,31 @@ class _ActivityPageState extends State<ActivityPage> {
   Future<void> _loadFirstPage() => _loadPage();
   Future<void> _loadMore() => _loadPage(append: true);
 
-  Future<void> _loadPage({bool append = false}) async {
+  bool _revisionDirty = false;
+  bool _activityVisible = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _activityVisible = ModalRoute.isCurrentOf(context) ?? true;
+    if (_activityVisible && _revisionDirty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _revisionDirty) _revisionChanged();
+      });
+    }
+  }
+
+  void _revisionChanged() {
+    _revisionDirty = true;
+    if (_activityVisible && !_loading && !_loadingMore && widget.workspaceSession.isActive) {
+      _loadPage(silent: true);
+    }
+  }
+
+  Future<void> _loadPage({bool append = false, bool silent = false}) async {
     final cursor = append ? _cursor : null;
     if (_loading || _loadingMore || (append && cursor == null)) return;
+    if (silent) _revisionDirty = false;
     final generation = _generation;
     final session = widget.workspaceSession;
     final itemId = widget.item?.id;
@@ -185,16 +234,22 @@ class _ActivityPageState extends State<ActivityPage> {
         );
       }
       setState(() {
-        if (!append) _activities.clear();
+        if (!append && !silent) _activities.clear();
+        if (silent) {
+          final refreshedIds = page.activities.map((row) => row.id).toSet();
+          _activities.removeWhere((row) => refreshedIds.contains(row.id));
+        }
         final ids = _activities.map((activity) => activity.id).toSet();
-        _activities.addAll(
-          page.activities.where(
-            (activity) =>
-                (itemId == null || activity.itemId == itemId) &&
-                ids.add(activity.id),
-          ),
+        final accepted = page.activities.where(
+          (activity) => (itemId == null || activity.itemId == itemId) &&
+              ids.add(activity.id),
         );
-        _cursor = page.nextCursor;
+        if (silent) {
+          _activities.insertAll(0, accepted);
+        } else {
+          _activities.addAll(accepted);
+          _cursor = page.nextCursor;
+        }
         _loading = false;
         _loadingMore = false;
       });
@@ -214,10 +269,14 @@ class _ActivityPageState extends State<ActivityPage> {
           _failure = failure;
         } else if (append) {
           _loadMoreFailure = failure;
-        } else {
+        } else if (!silent || _activities.isEmpty) {
           _failure = failure;
         }
       });
+    } finally {
+      if (mounted && generation == _generation && _revisionDirty) {
+        _revisionChanged();
+      }
     }
   }
 
@@ -247,8 +306,8 @@ class _ActivityPageState extends State<ActivityPage> {
       body: SafeArea(
         top: false,
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+          child: AdaptivePageWidth(
+            portraitMaxWidth: 720,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -337,9 +396,14 @@ class _ActivityPageState extends State<ActivityPage> {
       _ActivityFilter.all => true,
       _ActivityFilter.sales => !activity.type.isInventory,
       _ActivityFilter.inventory => activity.type.isInventory,
-      _ActivityFilter.stockIn => activity.type == WorkspaceActivityType.inventoryStockAdjusted && activity.direction == 'in',
-      _ActivityFilter.stockOut => activity.type == WorkspaceActivityType.inventoryStockAdjusted && activity.direction == 'out',
-      _ActivityFilter.other => activity.type != WorkspaceActivityType.inventoryStockAdjusted,
+      _ActivityFilter.stockIn =>
+        activity.type == WorkspaceActivityType.inventoryStockAdjusted &&
+            activity.direction == 'in',
+      _ActivityFilter.stockOut =>
+        activity.type == WorkspaceActivityType.inventoryStockAdjusted &&
+            activity.direction == 'out',
+      _ActivityFilter.other =>
+        activity.type != WorkspaceActivityType.inventoryStockAdjusted,
     };
   }
 
@@ -460,101 +524,136 @@ class _ActivityPageState extends State<ActivityPage> {
           .add(activity);
     }
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      children: [
-        if (_failure != null) ...[
-          Row(
-            children: [
-              Icon(
-                Icons.info_outline,
-                size: 16,
-                color: colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _failure == WorkspaceActivityFailure.unavailable
-                      ? 'Showing last available activity'
-                      : _failureMessage(_failure!),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.depth != 0) return false;
+        final towardEnd = switch (notification) {
+          ScrollUpdateNotification(:final dragDetails, :final scrollDelta) =>
+            dragDetails != null && (scrollDelta ?? 0) > 0,
+          OverscrollNotification(:final dragDetails, :final overscroll) =>
+            dragDetails != null && overscroll > 0,
+          _ => false,
+        };
+        if (towardEnd &&
+            notification.metrics.extentAfter <= 200 &&
+            _cursor != null &&
+            _loadMoreFailure == null &&
+            !_loading &&
+            !_loadingMore) {
+          final cursor = _cursor;
+          final generation = _generation;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted &&
+                generation == _generation &&
+                identical(cursor, _cursor) &&
+                _loadMoreFailure == null) {
+              _loadMore();
+            }
+          });
+        }
+        return false;
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        children: [
+          if (_failure != null) ...[
+            Row(
+              children: [
+                Icon(
+                  Icons.info_outline,
+                  size: 16,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _failure == WorkspaceActivityFailure.unavailable
+                        ? 'Showing last available activity'
+                        : _failureMessage(_failure!),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
+                TextButton(
+                  onPressed: _loading ? null : _loadFirstPage,
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
+          ],
+          if (visible.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                'No matching activity in the pages loaded so far.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
-              TextButton(
-                onPressed: _loading ? null : _loadFirstPage,
+            ),
+          for (final group in groups.entries) ...[
+            _dateHeader(group.key),
+            for (final activity in group.value)
+              _ActivityCard(
+                key: ValueKey('activity-${activity.id}'),
+                activity: activity,
+                currentUid: widget.workspaceSession.uid,
+                workspace: widget.workspaceSession,
+                detailWorkspace: _detailWorkspace,
+                useSheet: _reader is UnifiedWorkspaceActivityReader,
+                onReverse:
+                    activity.sale?['canReverse'] == true &&
+                        widget.workspaceSession.isOwner &&
+                        widget.salesCoordinator != null
+                    ? () => _reverseSale(activity)
+                    : null,
+                verifiedItemName: widget.item?.id == activity.itemId
+                    ? widget.item?.name
+                    : null,
+              ),
+          ],
+          if (_loadMoreFailure != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _failureMessage(_loadMoreFailure!),
+              key: const ValueKey('activity-load-more-error'),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
+          ],
+          const SizedBox(height: 14),
+          if (_loadingMore)
+            const Center(
+              child: SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+            )
+          else if (_loadMoreFailure != null)
+            Center(
+              child: OutlinedButton(
+                key: const ValueKey('activity-load-more'),
+                onPressed: _loadingMore ? null : _loadMore,
                 child: const Text('Retry'),
               ),
-            ],
-          ),
-        ],
-        if (visible.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24),
-            child: Text(
-              'No matching activity in the pages loaded so far.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
+            )
+          else if (_cursor == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                "You're up to date",
+                key: const ValueKey('activity-end'),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
-        for (final group in groups.entries) ...[
-          _dateHeader(group.key),
-          for (final activity in group.value)
-            _ActivityCard(
-              key: ValueKey('activity-${activity.id}'),
-              activity: activity,
-              currentUid: widget.workspaceSession.uid,
-              workspace: widget.workspaceSession,
-              detailWorkspace: _detailWorkspace,
-              useSheet: _reader is UnifiedWorkspaceActivityReader,
-              onReverse: activity.sale?['canReverse'] == true &&
-                      widget.workspaceSession.isOwner && widget.salesCoordinator != null
-                  ? () => _reverseSale(activity)
-                  : null,
-              verifiedItemName: widget.item?.id == activity.itemId
-                  ? widget.item?.name
-                  : null,
-            ),
         ],
-        if (_loadMoreFailure != null) ...[
-          const SizedBox(height: 12),
-          Text(
-            _failureMessage(_loadMoreFailure!),
-            key: const ValueKey('activity-load-more-error'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
-          ),
-        ],
-        const SizedBox(height: 14),
-        if (_cursor != null)
-          Center(
-            child: OutlinedButton(
-              key: const ValueKey('activity-load-more'),
-              onPressed: _loadingMore ? null : _loadMore,
-              child: _loadingMore
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(_loadMoreFailure == null ? 'Load More' : 'Retry'),
-            ),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              "You're up to date",
-              key: const ValueKey('activity-end'),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-      ],
+      ),
     );
   }
 
@@ -608,11 +707,52 @@ class _ActivityCardState extends State<_ActivityCard> {
 
   bool get _stockIn => _stock && activity.direction == 'in';
 
+  String _displayQuantity(Object? quantity, Object? unit) =>
+      inventoryQuantityDisplay(quantity, unit, compact: widget.useSheet);
+
   String get _quantity {
-    if (activity.sale?['revenueSen'] case final int revenue) return businessMoneyLabel(revenue);
+    if (activity.sale?['revenueSen'] case final int revenue) {
+      return businessMoneyLabel(revenue);
+    }
     if (!_stock) return '';
     final sign = _stockIn ? '+' : '\u2212';
-    return '$sign${inventoryQuantityDisplay(activity.quantity, activity.unit)}';
+    return '$sign${_displayQuantity(activity.quantity, activity.unit)}';
+  }
+
+  Widget _stockChanges(BuildContext context, bool ms) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.outline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(ms ? 'Perubahan stok' : 'Stock Changes'),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  "${ms ? 'Sebelum' : 'Before'}\n${_displayQuantity(activity.previousQuantity, activity.unit)}",
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: Icon(Icons.arrow_forward),
+              ),
+              Expanded(
+                child: Text(
+                  "${ms ? 'Selepas' : 'After'}\n${_displayQuantity(activity.resultingQuantity, activity.unit)}",
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showDetails() async {
@@ -624,41 +764,110 @@ class _ActivityCardState extends State<_ActivityCard> {
       context: context,
       useSafeArea: true,
       isScrollControlled: true,
+      showDragHandle: true,
       builder: (sheet) => ListenableBuilder(
-        listenable: Listenable.merge([workspace, workspace.invalidated, detailWorkspace]),
+        listenable: Listenable.merge([
+          workspace,
+          workspace.invalidated,
+          detailWorkspace,
+        ]),
         builder: (context, _) {
-          if (!mounted || !identical(detailWorkspace.value, workspace) ||
+          if (!mounted ||
+              !identical(detailWorkspace.value, workspace) ||
               !workspace.canReadCached ||
               workspace.authorityRevision != revision) {
             return const SizedBox.shrink();
           }
           final ms = Localizations.localeOf(context).languageCode == 'ms';
-          return SafeArea(child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(children: [
-                  Expanded(child: Text(InventoryActivityLabels.itemName(
-                    context, activity.itemName ?? widget.verifiedItemName))),
-                  if (reverse != null && workspace.isOwner)
-                    PopupMenuButton<bool>(
-                      onSelected: (_) => Navigator.pop(sheet, true),
-                      itemBuilder: (_) => [
-                        PopupMenuItem(value: true, child: Text(ms ? 'Balikkan jualan' : 'Reverse Sale')),
-                      ],
-                    ),
-                  const CloseButton(),
-                ]),
-                _details(context),
-              ],
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          ms ? 'Butiran aktiviti' : 'Activity Details',
+                        ),
+                      ),
+                      if (reverse != null && workspace.isOwner)
+                        PopupMenuButton<bool>(
+                          onSelected: (_) => Navigator.pop(sheet, true),
+                          itemBuilder: (_) => [
+                            PopupMenuItem(
+                              value: true,
+                              child: Text(
+                                ms ? 'Balikkan jualan' : 'Reverse Sale',
+                              ),
+                            ),
+                          ],
+                        ),
+                      const CloseButton(),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(
+                          _stock ? Icons.swap_vert : Icons.receipt_long,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_quantity.isNotEmpty)
+                              Text(
+                                _quantity,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                            Text(
+                              InventoryActivityLabels.itemName(
+                                context,
+                                activity.itemName ?? widget.verifiedItemName,
+                              ),
+                            ),
+                            Text(
+                              InventoryActivityLabels.title(
+                                context,
+                                activity,
+                                createdLabel: 'Item Created',
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _details(context),
+                  if (_stock &&
+                      activity.previousQuantity != null &&
+                      activity.resultingQuantity != null &&
+                      activity.unit != null)
+                    _stockChanges(context, ms),
+                ],
+              ),
             ),
-          ));
+          );
         },
       ),
     );
-    if (shouldReverse == true && mounted && workspace.isActive && workspace.isOwner &&
+    if (shouldReverse == true &&
+        mounted &&
+        workspace.isActive &&
+        workspace.isOwner &&
         identical(detailWorkspace.value, workspace) &&
         workspace.authorityRevision == revision) {
       reverse?.call();
@@ -675,9 +884,14 @@ class _ActivityCardState extends State<_ActivityCard> {
     final sale = activity.sale;
     final deductions = sale?['linkedDeductions'] as List? ?? const [];
     final details = <String>[
-      if (widget.useSheet) '${MaterialLocalizations.of(context).formatFullDate(activity.createdAt.toLocal())} ? ' '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(activity.createdAt.toLocal()))}',
-      if (widget.useSheet && sale == null && activity.quantity != null && activity.unit != null)
-        inventoryQuantityDisplay(activity.quantity, activity.unit),
+      if (widget.useSheet)
+        '${MaterialLocalizations.of(context).formatFullDate(activity.createdAt.toLocal())} ? '
+            '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(activity.createdAt.toLocal()))}',
+      if (widget.useSheet &&
+          sale == null &&
+          activity.quantity != null &&
+          activity.unit != null)
+        _displayQuantity(activity.quantity, activity.unit),
       if (sale != null) ...[
         'Quantity: ${sale['quantity']}',
         'Selling price: ${businessMoneyLabel(sale['unitPriceSen'] as int)}',
@@ -685,11 +899,12 @@ class _ActivityCardState extends State<_ActivityCard> {
         'Business date: ${sale['businessDate']}',
         if (widget.workspace.isOwner && sale['unitCostSen'] is int)
           if (sale['unitCostSen'] case final int cost)
-          'Recorded cost: ${businessMoneyLabel(cost * (sale['quantity'] as int))}',
+            'Recorded cost: ${businessMoneyLabel(cost * (sale['quantity'] as int))}',
         if (widget.workspace.isOwner && sale['grossProfitSen'] is int)
           if (sale['grossProfitSen'] case final int profit) ...[
             'Gross profit: ${businessMoneyLabel(profit)}',
-            if (menuGrossMarginLabel(profit, sale['revenueSen'] as int) case final margin?)
+            if (menuGrossMarginLabel(profit, sale['revenueSen'] as int)
+                case final margin?)
               'Margin: $margin',
           ],
         if (activity.type == WorkspaceActivityType.saleReversal)
@@ -704,19 +919,24 @@ class _ActivityCardState extends State<_ActivityCard> {
       ],
       if (activity.reason case final reason?)
         if (!reason.startsWith('Recipe stock-out ')) 'Reason: $reason',
-      'By: ${activity.actorUid == widget.currentUid ? 'You' : 'Team member'}',
+      if (widget.useSheet)
+        Localizations.localeOf(context).languageCode == 'ms'
+            ? 'Dilakukan oleh: Ahli pasukan'
+            : 'Performed by: Team member'
+      else
+        'By: ${activity.actorUid == widget.currentUid ? 'You' : 'Team member'}',
       if (activity.type == WorkspaceActivityType.inventoryCreated)
-        'Initial quantity: ${inventoryQuantityDisplay(activity.quantity, activity.unit)}',
+        'Initial quantity: ${_displayQuantity(activity.quantity, activity.unit)}',
       if (activity.type == WorkspaceActivityType.inventoryUpdated)
         activity.changedFields.isEmpty
             ? 'Metadata updated'
             : 'Changed fields: ${activity.changedFields.join(', ')}',
       if (activity.type == WorkspaceActivityType.inventoryUpdateNoop)
         'Item was already current',
-      if (_stock && previous != null)
+      if (!widget.useSheet && _stock && previous != null)
         resulting != null && unit != null
-            ? 'Stock: ${inventoryQuantityDisplay(previous, unit)} \u2192 '
-                  '${inventoryQuantityDisplay(resulting, unit)}'
+            ? 'Stock: ${_displayQuantity(previous, unit)} \u2192 '
+                  '${_displayQuantity(resulting, unit)}'
             : 'Stock: $previous \u2192 $resulting $unit',
       if (activity.type == WorkspaceActivityType.inventoryArchived)
         InventoryActivityLabels.removalDetails(context),
@@ -729,8 +949,15 @@ class _ActivityCardState extends State<_ActivityCard> {
       margin: const EdgeInsets.only(left: 40, bottom: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
+        color: widget.useSheet ? colors.surface : colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(8),
+        border: widget.useSheet
+            ? Border.all(
+                color: theme.brightness == Brightness.light
+                    ? const Color(0xFFAEB7B7)
+                    : colors.outline,
+              )
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -803,7 +1030,9 @@ class _ActivityCardState extends State<_ActivityCard> {
           button: true,
           expanded: _expanded,
           child: InkWell(
-            onTap: widget.useSheet ? _showDetails : () => setState(() => _expanded = !_expanded),
+            onTap: widget.useSheet
+                ? _showDetails
+                : () => setState(() => _expanded = !_expanded),
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 56),
               child: Padding(

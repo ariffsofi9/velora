@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import '../../core/localization/app_language.dart';
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -585,8 +586,8 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 680),
+          child: AdaptivePageWidth(
+            portraitMaxWidth: 680,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [

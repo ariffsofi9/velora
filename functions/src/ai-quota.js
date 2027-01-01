@@ -172,9 +172,6 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
   const writeUsage = (tx, path, previous, next) => previous ? tx.update(path, next) : tx.create(path, next);
   const checkDigest = (ticket, digest, purpose) => {
     if (ticket.purpose !== purpose) fail('failed-precondition');
-    if (['smart-menu', 'promotion'].includes(purpose) && ticket.uid !== ticket.ownerUid) {
-      fail('permission-denied');
-    }
     if (requirePayloadDigest || Object.hasOwn(ticket, 'payloadDigest') || digest !== undefined) {
       if (!nonce(digest) || !nonce(ticket.payloadDigest) || digest !== ticket.payloadDigest) fail('failed-precondition');
     }
@@ -189,11 +186,8 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     // Generated once outside retryable callback; native create rejects collisions.
     const ticketId = fresh();
     const attempt = allowRecovery => transaction(async tx => {
-      const {current, records: [previousUser, previousWorkspace]} = await authority(tx, auth, expected,
+      const {current, cafe, records: [previousUser, previousWorkspace]} = await authority(tx, auth, expected,
         (uid, cafeId) => [userPath(uid), workspacePath(cafeId)]);
-      if (['smart-menu', 'promotion'].includes(purpose) && current.uid !== current.ownerUid) {
-        fail('permission-denied');
-      }
       const time = clock(); const day = Math.floor(time / DAY);
       const up = userPath(current.uid); const wp = workspacePath(current.cafeId);
       const user = usage(previousUser, day, current.uid);
@@ -201,13 +195,13 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       // Issuance budget is separate from admitted quota: 2x the daily allowance.
       if (workspace.lock) {
         if (checkCache) {
-          const decision = await read(tx, current);
+          const decision = await read(tx, current, cafe);
           return decision?.status ? decision : {status: 'cache-miss'};
         }
         if (allowRecovery && time >= workspace.lock.until) return {recover: workspace.lock};
         fail('resource-exhausted', 'workspace-busy');
       }
-      const prepared = read ? await read(tx, current) : null;
+      const prepared = read ? await read(tx, current, cafe) : null;
       if (prepared?.status) return prepared;
       const attempts = workspaceAttemptQuota ? workspaceAttempts(previousWorkspace, time) : null;
       if (attempts) assertWorkspaceCapacity(workspaceSuccessWindow(previousWorkspace, time, attempts), attempts);
@@ -273,7 +267,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       if (successfulQuota && !workspaceAttemptQuota && remaining <= 0) {
         fail('resource-exhausted', 'quota-exhausted');
       }
-      if (dispatchPromotion && (purpose !== 'promotion' || current.uid !== current.ownerUid || !read)) {
+      if (dispatchPromotion && (purpose !== 'promotion' || !read)) {
         fail('permission-denied');
       }
       const snapshot = read ? await read(tx, current, cafe, time) : undefined;
@@ -640,7 +634,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
     }
 
     return transaction(async tx => {
-      const {current, records: [ticket, receipt, old]} =
+      const {current, cafe, records: [ticket, receipt, old]} =
         await authority(tx, auth, expected, (uid, cafeId) => [
           ticketPath(ticketId),
           receiptPath(ticketId),
@@ -654,7 +648,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
       validReceipt(receipt, ticket, ticketId);
 
       if (validatePending) {
-        if (purpose !== 'promotion' || current.uid !== current.ownerUid) fail('permission-denied');
+        if (purpose !== 'promotion') fail('permission-denied');
         fence = receipt.fence;
         detached = receipt.pendingPromotionResult;
       } else if (detached.cafeId !== current.cafeId || receipt.fence !== fence) {
@@ -688,7 +682,7 @@ function createAiQuota({store, now = Date.now, random = () => randomBytes(32).to
 
       if (validatePending) {
         if (!detached) return null;
-        const valid = await validatePending(tx, current, detached);
+        const valid = await validatePending(tx, current, detached, cafe);
         if (clock() >= receipt.leaseUntil) fail('failed-precondition');
         if (!valid) {
           tx.update(ticketPath(ticketId), {state: 'completed'});

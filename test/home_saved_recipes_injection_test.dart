@@ -385,12 +385,16 @@ void main() {
       });
       const content = Text('Authority fixture');
       var networkFailure = false;
+      Completer<void>? verification;
+      var resolutions = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: WorkspaceSessionBoundary(
             session: workspace,
             identities: Stream.value(workspace.uid),
             resolve: () async {
+              resolutions++;
+              await verification?.future;
               if (networkFailure) throw const WorkspaceNetworkUnavailable();
               return CafeWorkspace(
                 cafeId: workspace.cafeId,
@@ -416,9 +420,24 @@ void main() {
         InternalSnapshotMetadata(hasPendingWrites: false, isFromCache: cached),
       );
       for (final entry in firestore.authority.entries) {
+        entry.value.add(snapshot(entry.key, cached: true));
+      }
+      await tester.pump();
+      expect(resolutions, 0);
+      expect(find.byWidget(content), findsNothing);
+      expect(find.textContaining('Offline | Cached view'), findsNothing);
+      verification = Completer<void>();
+      for (final entry in firestore.authority.entries) {
         entry.value.add(snapshot(entry.key));
       }
+      await tester.pump();
+      expect(resolutions, 1);
+      expect(find.byWidget(content), findsNothing);
+      expect(find.textContaining('Offline | Cached view'), findsNothing);
+      verification.complete();
+      verification = null;
       await tester.pumpAndSettle();
+      expect(resolutions, 1);
       expect(find.byWidget(content), findsOneWidget);
       expect(workspace.authorityRevision, 0);
       if (workspace.isOwner) {
@@ -432,22 +451,37 @@ void main() {
         firestore.authority[path]!.add(snapshot(path));
         await tester.pumpAndSettle();
         expect(workspace.authorityRevision, 0);
+        final priorResolutions = resolutions;
+        verification = Completer<void>();
         firestore.authority[path]!.add(
           snapshot(path, cached: true, status: 'inactive'),
         );
         await tester.pumpAndSettle();
         expect(workspace.limitedOffline, isTrue);
+        expect(find.textContaining('Offline | Cached view'), findsNothing);
+        expect(resolutions, priorResolutions + 1);
         firestore.authority[path]!.add(snapshot(path));
         await tester.pumpAndSettle();
+        expect(workspace.isActive, isFalse);
+        verification.complete();
+        verification = null;
+        await tester.pumpAndSettle();
         expect(workspace.isActive, isTrue);
+        expect(resolutions, priorResolutions + 1);
         networkFailure = true;
         firestore.authority[path]!.add(snapshot(path, cached: true));
         await tester.pumpAndSettle();
         expect(workspace.limitedOffline, isTrue);
+        expect(find.textContaining('Offline | Cached view'), findsOneWidget);
         networkFailure = false;
-        firestore.authority[path]!.add(snapshot(path));
+        final beforeResume = resolutions;
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
         await tester.pumpAndSettle();
         expect(workspace.isActive, isTrue);
+        expect(resolutions, beforeResume + 1);
+        expect(find.textContaining('Offline | Cached view'), findsNothing);
+        expect(firestore.authority, hasLength(3));
       }
       firestore.authority[path]!.addError(
         FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
@@ -1291,6 +1325,83 @@ void main() {
       expect(first.reconciles + next.reconciles, 0);
       await first.close();
       await next.close();
+    });
+  }
+
+  for (final role in [CafeRole.owner, CafeRole.staff]) {
+    testWidgets('R13D Home revision lifecycle for ${role.name}', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+      final workspace = e8Session(role: role);
+      final core = _Core('revision-${role.name}', 'velora-73222');
+      final previousCore = Firebase.delegatePackingProperty;
+      final previousAuth = FirebaseAuthPlatform.instance;
+      Firebase.delegatePackingProperty = core;
+      FirebaseAuthPlatform.instance = _NotificationAuth(workspace.uid, verified: true);
+      final firestore = FirebaseFirestorePlatform.instance as _Firestore;
+      final path = 'cafes/${workspace.cafeId}/sync/revisions';
+      var starts = 0;
+      var stops = 0;
+      final revisions = StreamController<DocumentSnapshotPlatform>.broadcast(
+        sync: true,
+        onListen: () => starts++,
+        onCancel: () => stops++,
+      );
+      firestore.authority[path] = revisions;
+      addTearDown(() async {
+        FirebaseAuthPlatform.instance = previousAuth;
+        Firebase.delegatePackingProperty = previousCore;
+        await revisions.close();
+        workspace.dispose();
+      });
+
+      void publish(String sales, String menu, {bool fromCache = false}) {
+        revisions.add(DocumentSnapshotPlatform(
+          firestore, path, {'sales': sales, 'menu': menu},
+          InternalSnapshotMetadata(
+            hasPendingWrites: false, isFromCache: fromCache,
+          ),
+        ));
+      }
+      try {
+        await tester.pumpWidget(MaterialApp(home: HomePage(workspaceSession: workspace)));
+        await tester.pumpAndSettle();
+        final page = tester.widget<DashboardPage>(find.byType(DashboardPage));
+        final sales = page.salesRevision! as ValueNotifier<int>;
+        final menu = page.menuRevision! as ValueNotifier<int>;
+        expect((starts, stops), (1, 0));
+        publish('s1', '', fromCache: true);
+        await tester.pumpAndSettle();
+        expect((sales.value, menu.value), (0, 0));
+        publish('s1', '');
+        publish('s2', '');
+        await tester.pumpAndSettle();
+        expect((sales.value, menu.value), (1, 0));
+        publish('s2', 'm1');
+        await tester.pumpAndSettle();
+        expect((sales.value, menu.value), (1, 1));
+        workspace.suspendAuthority();
+        await tester.pumpAndSettle();
+        expect((starts, stops), (1, 1));
+        publish('s3', 'm1');
+        await tester.runAsync(() async {
+          workspace.resumeAuthority();
+          await Future<void>.delayed(Duration.zero);
+        });
+        await tester.pumpAndSettle();
+        expect(workspace.isActive, isTrue);
+        expect(FirebaseAuth.instance.currentUser?.uid, workspace.uid);
+        expect(revisions.hasListener, isTrue);
+        expect((starts, stops), (2, 1));
+        publish('s3', 'm1');
+        await tester.pumpAndSettle();
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        expect((sales.value, menu.value), (2, 2));
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+        expect((starts, stops), (2, 2));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   }
 

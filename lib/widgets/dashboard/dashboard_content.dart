@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_tokens.dart';
@@ -119,8 +120,8 @@ class DashboardContent extends StatelessWidget {
         ? (ms ? 'Ruang kerja' : 'Workspace')
         : workspace;
     return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
+      child: AdaptivePageWidth(
+        portraitMaxWidth: 760,
         child: ListView(
           key: const ValueKey('dashboard-sections'),
           padding: const EdgeInsets.fromLTRB(
@@ -162,7 +163,10 @@ class DashboardContent extends StatelessWidget {
               elevation: 0,
               shape: cardOutline(theme, radius: 12),
               child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.md,
+                  vertical: 3,
+                ),
                 child: businessPerformance,
               ),
             ),

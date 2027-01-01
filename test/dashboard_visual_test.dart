@@ -192,12 +192,14 @@ void main() {
         final greeting = tester.widget<Text>(
           find.byKey(const ValueKey('dashboard-greeting')),
         );
-        expect(greeting.style?.fontSize, 16);
-        expect(greeting.style?.fontWeight, FontWeight.w600);
+        expect(greeting.style?.fontSize, 13);
+        expect(greeting.style?.fontWeight, FontWeight.w400);
         final overview = find.byKey(
           const ValueKey('dashboard-business-overview'),
         );
-        final briefing = find.byKey(const ValueKey('dashboard-ai-briefing'));
+        final briefing = find.text(
+          locale.languageCode == 'ms' ? 'Permintaan Esok' : "Tomorrow's Demand",
+        );
         expect(overview, findsOneWidget);
 
         final sections = find.byKey(const ValueKey('dashboard-sections'));
@@ -209,13 +211,15 @@ void main() {
 
         final overviewOffset = tester.getTopLeft(overview).dy + position.pixels;
 
-        expect(
-          find.descendant(
-            of: overview,
-            matching: find.byKey(const ValueKey('total-count')),
-          ),
-          findsOneWidget,
-        );
+        final total = find.byKey(const ValueKey('total-count'));
+        await tester.scrollUntilVisible(total, 100, scrollable: scrollable);
+        expect(total, findsOneWidget);
+        if (overview.evaluate().isNotEmpty) {
+          expect(tester.getTopLeft(total).dy + position.pixels, greaterThan(overviewOffset));
+        }
+        expect(find.descendant(of: overview, matching: total), findsNothing);
+        position.jumpTo(0);
+        await tester.pumpAndSettle();
 
         expect(
           find.descendant(of: overview, matching: find.byType(Card)),
@@ -223,7 +227,7 @@ void main() {
         );
 
         if (theme.brightness == Brightness.light) {
-          expect(tester.widget<Card>(overview).color, const Color(0xFFF6FAFA));
+          expect(tester.widget<Card>(overview).color, theme.colorScheme.surface);
         }
 
         await capture('dashboard-$label');
@@ -242,9 +246,7 @@ void main() {
 
         expect(briefingOffset, greaterThan(overviewOffset));
 
-        if (theme.brightness == Brightness.light) {
-          expect(tester.widget<Card>(briefing).color, const Color(0xFFEDF5F5));
-        }
+        expect(find.ancestor(of: briefing, matching: find.byType(Card)), findsNothing);
 
         await capture('dashboard-briefing-$label');
 
@@ -263,7 +265,7 @@ void main() {
         expect(recommendations, findsOneWidget);
         expect(
           find.descendant(of: recommendations, matching: find.byType(Card)),
-          findsNothing,
+          findsNWidgets(4),
         );
 
         await capture('dashboard-recommendations-$label');

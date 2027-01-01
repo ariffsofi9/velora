@@ -114,3 +114,10 @@ test('Rules leave dataset admission and row receipts behind the default client d
   assert.doesNotMatch(rules, /match\s+[^\n]*dataset_imports/);
   assert.match(rules, /match \/\{document=\*\*\} \{ allow read, write: if false; \}/);
 });
+
+test('workspace revision signal grants only canonical member document reads', () => {
+  assert.equal(compact(between('      match /sync/revisions {', '      match /members/{uid} {')),
+    'match /sync/revisions { allow get: if isMember(cafeId); allow list, write: if false; }');
+  assert.match(between('    function isMember(', '    function isOwner('),
+    /signedIn\(\) && member\(cafeId\) &&\s*request.auth.token.email_verified == true/);
+});

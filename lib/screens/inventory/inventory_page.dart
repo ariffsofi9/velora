@@ -1,3 +1,4 @@
+import 'package:velora/core/layout/app_responsive.dart';
 import '../../services/secure_ai_service.dart';
 import '../suggestions/workspace_recipe_details.dart';
 import 'dart:async';
@@ -29,6 +30,7 @@ import '../../services/workspace_inventory_stock_service.dart';
 import '../../services/workspace_inventory_lifecycle_service.dart';
 import '../../widgets/loading_skeleton.dart';
 import 'add_item/add_item_page.dart';
+import 'add_item/widgets_add/add_item_header.dart';
 import 'add_item/widgets_add/add_item_text_field.dart'
     show inventoryCategoryIcon, InventoryCatalog, InventoryItemPhoto;
 import 'item_details_page.dart';
@@ -59,6 +61,7 @@ class InventoryPage extends StatefulWidget {
   final WorkspaceInventoryTransport? menuCookNow;
   final SecureAiService? menuAi;
   final Listenable? menuCreated;
+  final Listenable? menuRevision;
   final ValueNotifier<int>? menuJump;
   final bool showStandaloneAdd;
   final bool reserveBottomNavigationInset;
@@ -81,6 +84,7 @@ class InventoryPage extends StatefulWidget {
     this.menuCookNow,
     this.menuAi,
     this.menuCreated,
+    this.menuRevision,
     this.menuJump,
     this.showStandaloneAdd = true,
     this.reserveBottomNavigationInset = false,
@@ -116,6 +120,7 @@ class InventoryPage extends StatefulWidget {
         authority: workspace,
         isCurrent: current,
         suggestion: recipe,
+        readPurchaseCosts: repository.readPurchaseCosts,
       );
       if (!current() || saved == null) return false;
       if (!saved) throw const BusinessInsightsFailure('receipt-unresolved');
@@ -722,10 +727,13 @@ class _InventoryPageState extends State<InventoryPage> {
         }
 
         final malay = Localizations.localeOf(context).languageCode == 'ms';
+        final catalogWidth = AppResponsive.isLandscape(context)
+            ? constraints.maxWidth
+            : AppLayout.inventoryMaxWidth;
         final titleSpacing =
             math.max(
               0.0,
-              (constraints.maxWidth - AppLayout.inventoryMaxWidth) / 2,
+              (constraints.maxWidth - catalogWidth) / 2,
             ) +
             AppLayout.pageMargin(constraints.maxWidth);
 
@@ -903,6 +911,7 @@ class _InventoryPageState extends State<InventoryPage> {
                         ? null
                         : _goToAddItem,
                     menuCreated: widget.menuCreated,
+                    menuRevision: widget.menuRevision,
                     cookNow: widget.menuCookNow,
                     sales: identical(widget.menuSales?.service, service)
                         ? widget.menuSales
@@ -929,8 +938,11 @@ class _InventoryPageState extends State<InventoryPage> {
     AsyncSnapshot<List<InventoryItem>>? sharedStock,
   }) {
     final horizontalPadding = AppLayout.pageMargin(width);
+    final catalogWidth = AppResponsive.isLandscape(context) && width.isFinite
+        ? width
+        : AppLayout.inventoryMaxWidth;
     final titleSpacing =
-        math.max(0.0, (width - AppLayout.inventoryMaxWidth) / 2) +
+        math.max(0.0, (width - catalogWidth) / 2) +
         horizontalPadding;
     final isStockSelection = widget.stockAction != null;
     final colors = Theme.of(context).colorScheme;
@@ -1047,7 +1059,7 @@ class _InventoryPageState extends State<InventoryPage> {
           LoadingRowsView(
             key: const ValueKey('inventory-loading'),
             label: 'Loading inventory',
-            maxWidth: AppLayout.inventoryMaxWidth,
+            maxWidth: catalogWidth,
             padding: EdgeInsets.symmetric(
               horizontal: horizontalPadding,
               vertical: AppSpacing.lg,
@@ -1074,9 +1086,7 @@ class _InventoryPageState extends State<InventoryPage> {
 
       final list = Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AppLayout.inventoryMaxWidth,
-          ),
+          constraints: BoxConstraints(maxWidth: catalogWidth),
           child: CustomScrollView(
             key: PageStorageKey((widget.workspaceSession, widget.stockAction)),
             slivers: [
@@ -1329,6 +1339,7 @@ class _WorkspaceMenuContent extends StatefulWidget {
   final SecureAiService? ai;
   final Future<void> Function()? registerIngredient;
   final Listenable? menuCreated;
+  final Listenable? menuRevision;
 
   const _WorkspaceMenuContent({
     super.key,
@@ -1346,6 +1357,7 @@ class _WorkspaceMenuContent extends StatefulWidget {
     this.ai,
     this.registerIngredient,
     this.menuCreated,
+    this.menuRevision,
   });
 
   @override
@@ -1396,6 +1408,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     _revision = widget.service.workspace.authorityRevision;
     widget.service.workspace.addListener(_authorityChanged);
     widget.menuCreated?.addListener(_menuCreated);
+    widget.menuRevision?.addListener(_menuRevisionChanged);
     widget.controller.addListener(_tabChanged);
     _tabChanged();
   }
@@ -1406,6 +1419,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     _search.dispose();
     widget.service.workspace.removeListener(_authorityChanged);
     widget.menuCreated?.removeListener(_menuCreated);
+    widget.menuRevision?.removeListener(_menuRevisionChanged);
     widget.controller.removeListener(_tabChanged);
     _confirmedMenus.dispose();
     super.dispose();
@@ -1422,6 +1436,10 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         }
       });
     }
+    if (oldWidget.menuRevision != widget.menuRevision) {
+      oldWidget.menuRevision?.removeListener(_menuRevisionChanged);
+      widget.menuRevision?.addListener(_menuRevisionChanged);
+    }
     if (oldWidget.menuCreated != widget.menuCreated) {
       oldWidget.menuCreated?.removeListener(_menuCreated);
       widget.menuCreated?.addListener(_menuCreated);
@@ -1433,7 +1451,25 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     }
   }
 
+  bool _menuRevisionDirty = false;
+  bool _refreshingMenuRevision = false;
+
+  void _menuRevisionChanged() {
+    _menuRevisionDirty = true;
+    _tabChanged();
+  }
+
   void _tabChanged() {
+    if (_started && _menuRevisionDirty && !_refreshingMenuRevision &&
+        !_loading && widget.controller.index == 1 &&
+        widget.service.workspace.isActive) {
+      _menuRevisionDirty = false;
+      _refreshingMenuRevision = true;
+      unawaited(_load(silent: _loaded).whenComplete(() {
+        _refreshingMenuRevision = false;
+        if (mounted && _menuRevisionDirty) _tabChanged();
+      }));
+    }
     if (_started ||
         widget.controller.index != 1 ||
         !widget.service.workspace.isActive) {
@@ -1452,8 +1488,12 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
   void _authorityChanged() {
     final revision = widget.service.workspace.authorityRevision;
 
-    if (revision == _revision && widget.service.workspace.isActive) {
-      _tabChanged();
+    if (revision == _revision) {
+      if (widget.service.workspace.isActive) {
+        _tabChanged();
+      } else if (mounted) {
+        setState(() {});
+      }
       return;
     }
 
@@ -1474,7 +1514,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     _confirmedMenus.value = const [];
   }
 
-  Future<void> _load({bool supersede = false}) async {
+  Future<void> _load({bool supersede = false, bool silent = false}) async {
     if ((_loading && !supersede) ||
         !widget.service.workspace.isActive ||
         (_inactive && !_owner)) {
@@ -1485,13 +1525,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     final revision = widget.service.workspace.authorityRevision;
     final inactive = _inactive;
 
-    setState(() {
-      _loading = true;
-      _failed = false;
-
-      _menus.clear();
-      _loaded = false;
-    });
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+        _menus.clear();
+        _loaded = false;
+      });
+    }
 
     try {
       final menus = <BusinessJson>[];
@@ -1520,7 +1561,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
       } while (cursor != null);
 
       setState(() {
-        _menus.addAll(menus);
+        _menus
+          ..clear()
+          ..addAll(menus);
         _loading = false;
         _loaded = true;
       });
@@ -1532,8 +1575,10 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
       setState(() {
         _loading = false;
-        _failed = true;
+        if (!silent) _failed = true;
       });
+    } finally {
+      if (mounted && request == _request && _menuRevisionDirty) _tabChanged();
     }
   }
 
@@ -1651,6 +1696,7 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
         onPhotoChanged: () => photoChanged = true,
         ai: widget.ai,
         registerIngredient: widget.registerIngredient,
+        readPurchaseCosts: widget.readPurchaseCosts,
       );
 
       if (!_current(revision) || saved == null) return;
@@ -2212,7 +2258,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                         ),
                       ] else
                         Text(
-                          _text('Menu unavailable.', 'Menu tidak tersedia.'),
+                          workspace.isVerifyingAuthority
+                              ? _text('Verifying workspace…', 'Mengesahkan ruang kerja…')
+                              : _text('Menu unavailable.', 'Menu tidak tersedia.'),
                         ),
                     ],
                   ),
@@ -2239,44 +2287,53 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
 
     final revision = widget.service.workspace.authorityRevision;
     final catalog = InventoryCatalog.load(DefaultAssetBundle.of(context));
-    final costs = _owner
-        ? widget.readPurchaseCosts(
-            (menu['ingredientRequirements'] as List).map(
-              (row) => businessObject(row)['itemId'] as String,
-            ),
-          )
-        : null;
-
-    costs?.ignore();
+    Future<Map<String, IngredientPurchaseCost>>? costs;
+    BusinessJson? costMenu;
+    BusinessJson? shown;
     final stock = ValueNotifier(widget.stock);
     _detailsStock = stock;
     final workspace = widget.service.workspace;
     bool isCurrent() =>
         _current(revision) &&
         identical(widget.service.workspace, workspace) &&
-        _containsConfirmedMenu(menu);
+        shown != null && _containsConfirmedMenu(shown!);
     final route = MaterialPageRoute<(String, int)>(
       builder: (context) => ListenableBuilder(
         listenable: Listenable.merge([workspace, stock, _confirmedMenus]),
         builder: (context, _) {
-          final current = isCurrent();
+          final allowed = _current(revision) && identical(widget.service.workspace, workspace);
+          shown = allowed
+              ? _confirmedMenus.value.where((row) => row['menuId'] == menu['menuId']).firstOrNull
+              : null;
+          final latest = shown;
+          final current = latest != null;
+          if (current && _owner && !identical(costMenu, latest)) {
+            costMenu = latest;
+            costs = widget.readPurchaseCosts(
+              (latest['ingredientRequirements'] as List).map(
+                (row) => businessObject(row)['itemId'] as String,
+              ),
+            );
+            costs?.ignore();
+          }
           return _WorkspaceMenuDetails(
-            menu: current ? menu : null,
+            menu: latest,
             service: widget.service,
             catalog: catalog,
             ingredients: (portions) => current
-                ? _menuIngredients(menu, stock.value, portions)
+                ? _menuIngredients(latest, stock.value, portions)
                 : const [],
             hasStock: current && stock.value != null,
             owner: current && _owner,
-            costs: costs,
+            costs: current && _owner ? costs : null,
             sell:
                 current &&
                     widget.sales != null &&
-                    menu['state'] == 'active' &&
-                    menu['sellingPriceBasis'] == 'per_serving'
+                    latest['state'] == 'active' &&
+                    latest['sellingPriceBasis'] == 'per_serving'
                 ? (portions) =>
-                      _reviewSale(menu, portions, stock, isCurrent, costs)
+                      _reviewSale(latest, portions, stock,
+                        () => isCurrent() && identical(shown, latest), costs)
                 : null,
             manage: current && _manage,
           );
@@ -2304,9 +2361,9 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
     if (!_manage) return;
 
     if (action == 'edit') {
-      await _edit(menu);
+      await _edit(shown!);
     } else if (action == 'lifecycle') {
-      await _lifecycle(menu);
+      await _lifecycle(shown!);
     }
   }
 
@@ -2566,10 +2623,14 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                               PopupMenuItem(
                                 value: 'dataset-download',
                                 enabled: !_datasetOpening,
-                                child: Text(
-                                  _text(
-                                    'Download Dataset',
-                                    'Muat Turun Dataset',
+                                child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: const Icon(null),
+                                  title: Text(
+                                    _text(
+                                      'Download Dataset',
+                                      'Muat Turun Dataset',
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2605,10 +2666,8 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
           ),
       ],
       Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AppLayout.inventoryMaxWidth,
-          ),
+        child: AdaptivePageWidth(
+          portraitMaxWidth: AppLayout.inventoryMaxWidth,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2617,8 +2676,11 @@ class _WorkspaceMenuContentState extends State<_WorkspaceMenuContent> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (_loading || _busy) const LinearProgressIndicator(),
-                    if (!widget.service.workspace.isActive)
+                    if (_loading || _busy || widget.service.workspace.isVerifyingAuthority)
+                      const LinearProgressIndicator(),
+                    if (widget.service.workspace.isVerifyingAuthority)
+                      Text(_text('Verifying workspace…', 'Mengesahkan ruang kerja…'))
+                    else if (!widget.service.workspace.isActive)
                       Text(
                         _text(
                           'Verified online workspace required.',
@@ -3295,7 +3357,7 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
         toolbarHeight: 48,
         leading: const BackButton(),
         actionsPadding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
-        centerTitle: true,
+        centerTitle: false,
         title: _showStickyTitle && name != null
             ? Text(
                 name,
@@ -3304,7 +3366,7 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleMedium,
               )
-            : null,
+            : Text(_text('Menu Details', 'Butiran Menu')),
         actions: [
           if (widget.manage)
             MenuAnchor(
@@ -3368,8 +3430,8 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
                   child: SingleChildScrollView(
                     key: _viewportKey,
                     child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 600),
+                      child: AdaptivePageWidth(
+                        portraitMaxWidth: 600,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(
                             AppSpacing.lg,
@@ -3394,6 +3456,24 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
   Widget _footer(BusinessJson menu, VoidCallback? prepare) {
     final theme = Theme.of(context);
     if (prepare == null) return const SizedBox.shrink();
+    final colors = theme.colorScheme;
+    final actionStyle = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+      fixedSize: MediaQuery.textScalerOf(context).scale(14) <= 16.8
+          ? const WidgetStatePropertyAll(Size(double.infinity, 48))
+          : null,
+      visualDensity: VisualDensity.standard,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      side: WidgetStatePropertyAll(BorderSide(color: colors.primary)),
+      textStyle: WidgetStatePropertyAll(theme.textTheme.labelLarge),
+      elevation: const WidgetStatePropertyAll(0),
+    );
     final revenue = menu['sellingPriceBasis'] == 'per_serving'
         ? (menu['sellingPriceSen'] as int) * _portions
         : null;
@@ -3443,6 +3523,11 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
                               onPressed: _portions > 1
                                   ? () => setState(() => _portions--)
                                   : null,
+                              iconSize: 20,
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
                               icon: const Icon(Icons.remove),
                             ),
                             Flexible(child: Text(_servingsLabel(_portions))),
@@ -3454,30 +3539,78 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
                               onPressed: _portions < 20
                                   ? () => setState(() => _portions++)
                                   : null,
+                              iconSize: 20,
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
                               icon: const Icon(Icons.add),
                             ),
                           ],
                         ),
                       ],
                     ),
-                    FilledButton(
-                      onPressed: widget.sell == null
-                          ? prepare
-                          : () => widget.sell!(_portions),
-                      child: Text(
-                        widget.sell == null
-                            ? _text(
-                                'Check Stock & Prepare',
-                                'Semak Stok & Sediakan',
-                              )
-                            : _text('Sell Menu', 'Jual Menu'),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                    if (widget.sell != null)
-                      TextButton(
+                    if (widget.sell == null)
+                      FilledButton(
+                        style: actionStyle.copyWith(
+                          backgroundColor: WidgetStatePropertyAll(
+                            colors.primary,
+                          ),
+                          foregroundColor: WidgetStatePropertyAll(
+                            colors.onPrimary,
+                          ),
+                        ),
                         onPressed: prepare,
-                        child: Text(_text('Prepare Menu', 'Sediakan Menu')),
+                        child: Text(
+                          _text(
+                            'Check Stock & Prepare',
+                            'Semak Stok & Sediakan',
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      )
+                    else
+                      Table(
+                        defaultVerticalAlignment:
+                            TableCellVerticalAlignment.intrinsicHeight,
+                        columnWidths: const {1: FixedColumnWidth(8)},
+                        children: [
+                          TableRow(
+                            children: [
+                              OutlinedButton(
+                                style: actionStyle.copyWith(
+                                  foregroundColor: WidgetStatePropertyAll(
+                                    colors.primary,
+                                  ),
+                                  backgroundColor: WidgetStatePropertyAll(
+                                    colors.surface,
+                                  ),
+                                ),
+                                onPressed: prepare,
+                                child: Text(
+                                  _text('Prepare Menu', 'Sediakan Menu'),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              FilledButton(
+                                style: actionStyle.copyWith(
+                                  backgroundColor: WidgetStatePropertyAll(
+                                    colors.primary,
+                                  ),
+                                  foregroundColor: WidgetStatePropertyAll(
+                                    colors.onPrimary,
+                                  ),
+                                ),
+                                onPressed: () => widget.sell!(_portions),
+                                child: Text(
+                                  _text('Sell Menu', 'Jual Menu'),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                   ],
                 ),
@@ -3513,19 +3646,20 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Center(
-          child: ClipOval(
+          child: ClipRRect(
+            key: const ValueKey('menu-details-photo'),
+            borderRadius: BorderRadius.circular(12),
             child: _WorkspaceMenuPhoto(
               service: widget.service,
               menuId: menu['menuId'] as String,
               photoVersion: menu['hasCustomPhoto'] == true
                   ? menu['photoVersion'] as int
                   : null,
-              size: 104,
-              circular: true,
+              size: 72,
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.xs),
         Text(
           name,
           key: _titleKey,
@@ -3543,7 +3677,9 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
         Text(
           '${businessMoneyLabel(menu['sellingPriceSen'] as int)} / $priceBasis',
           textAlign: TextAlign.center,
-          style: text.titleMedium,
+          style: text.titleMedium?.copyWith(
+            color: Theme.of(context).colorScheme.primary,
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
         const Divider(height: 1, thickness: 1),
@@ -3562,16 +3698,32 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
                   onPressed: () => setState(
                     () => _showAllIngredients = !_showAllIngredients,
                   ),
-                  child: Text(
-                    _showAllIngredients
-                        ? _text('Show fewer', 'Tunjukkan kurang')
-                        : _text('View all ingredients', 'Lihat semua bahan'),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _showAllIngredients
+                              ? _text('Show fewer', 'Tunjukkan kurang')
+                              : _text(
+                                  'View all ingredients',
+                                  'Lihat semua bahan',
+                                ),
+                        ),
+                      ),
+                      Icon(
+                        _showAllIngredients
+                            ? Icons.expand_less
+                            : Icons.chevron_right,
+                        size: 16,
+                      ),
+                    ],
                   ),
                 ),
               ),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.xs),
         LayoutBuilder(
           builder: (context, bounds) {
             const gap = AppSpacing.sm;
@@ -3599,22 +3751,36 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
             );
           },
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.xs),
         const Divider(height: 1, thickness: 1),
         const SizedBox(height: AppSpacing.sm),
         Text(_text('Menu Overview', 'Ringkasan Menu'), style: text.titleMedium),
-        _line(
-          _text('Serving yield', 'Hasil hidangan'),
-          _servingsLabel(servings),
-        ),
-        _line(
-          _text('Selected preparation', 'Penyediaan dipilih'),
-          _servingsLabel(_portions),
-        ),
-        _line(
-          _text('Batch readiness', 'Kesediaan kelompok'),
-          readiness,
-          key: const ValueKey('menu-details-readiness'),
+        const SizedBox(height: AppSpacing.xs),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            child: Column(
+              children: [
+                _line(
+                  _text('Serving yield', 'Hasil hidangan'),
+                  _servingsLabel(servings),
+                ),
+                _line(
+                  _text('Selected preparation', 'Penyediaan dipilih'),
+                  _servingsLabel(_portions),
+                ),
+                _line(
+                  _text('Batch readiness', 'Kesediaan kelompok'),
+                  readiness,
+                  key: const ValueKey('menu-details-readiness'),
+                ),
+              ],
+            ),
+          ),
         ),
         if (widget.owner) _costEstimates(menu, _portions, ingredients),
       ],
@@ -3663,25 +3829,75 @@ class _WorkspaceMenuDetailsState extends State<_WorkspaceMenuDetails> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Divider(height: 16, thickness: 1),
-            Text(
-              _text('Menu costing', 'Kos Menu'),
-              style: Theme.of(context).textTheme.titleMedium,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              children: [
+                Text(
+                  _text('Menu costing', 'Kos Menu'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                Text(
+                  _text(
+                    'For ${_servingsLabel(servings)}',
+                    'Untuk ${_servingsLabel(servings)}',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
-            Text(
-              _text(
-                'For ${_servingsLabel(servings)}',
-                'Untuk ${_servingsLabel(servings)}',
+            const SizedBox(height: AppSpacing.xs),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Table(
+                  defaultVerticalAlignment: TableCellVerticalAlignment.bottom,
+                  children: [
+                    TableRow(
+                      children: [
+                        for (final label in [
+                          _text('Ingredient Cost', 'Kos Bahan'),
+                          _text('Estimated Profit', 'Anggaran Untung'),
+                          _text('Estimated Margin', 'Anggaran Margin'),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                      ],
+                    ),
+                    TableRow(
+                      children: [
+                        for (final value in [
+                          cost == null
+                              ? '?'
+                              : businessMoneyLabel(cost.batchSen),
+                          profit == null ? '?' : businessMoneyLabel(profit),
+                          margin ?? '?',
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              value,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-            _line(
-              _text('Ingredient Cost', 'Kos Bahan'),
-              cost == null ? '?' : businessMoneyLabel(cost.batchSen),
-            ),
-            _line(
-              _text('Estimated Profit', 'Anggaran Untung'),
-              profit == null ? '?' : businessMoneyLabel(profit),
-            ),
-            _line(_text('Estimated Margin', 'Anggaran Margin'), margin ?? '?'),
             if (cost == null &&
                 snapshot.connectionState != ConnectionState.waiting)
               Text(
@@ -3749,8 +3965,8 @@ class _MenuIngredientTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            width: 42,
-            height: 42,
+            width: 40,
+            height: 40,
             child: FutureBuilder<InventoryCatalog>(
               future: catalog,
               builder: (context, snapshot) {
@@ -3802,35 +4018,6 @@ class _MenuIngredientTile extends StatelessWidget {
   }
 }
 
-class _MenuCostAvailability extends StatelessWidget {
-  const _MenuCostAvailability();
-
-  @override
-  Widget build(BuildContext context) {
-    final ms = Localizations.localeOf(context).languageCode == 'ms';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              ms ? 'Kos Menu' : 'Menu costing',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              ms
-                  ? 'Semak anggaran kos dan margin dalam Butiran Menu selepas disimpan.'
-                  : 'Review current cost and margin estimates in Menu Details after saving.',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _WorkspaceMenuEditor extends StatefulWidget {
   final BusinessJson? menu;
   final Stream<List<InventoryItem>> ingredients;
@@ -3842,6 +4029,8 @@ class _WorkspaceMenuEditor extends StatefulWidget {
   final SecureAiService? ai;
   final Future<void> Function()? registerIngredient;
   final SecureAiRecipe? suggestion;
+  final Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)?
+  readPurchaseCosts;
 
   final Future<BusinessJson> Function(BusinessJson) submit;
 
@@ -3858,24 +4047,24 @@ class _WorkspaceMenuEditor extends StatefulWidget {
     SecureAiService? ai,
     Future<void> Function()? registerIngredient,
     SecureAiRecipe? suggestion,
-  }) => showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    enableDrag: false,
-    showDragHandle: true,
-    builder: (_) => _WorkspaceMenuEditor(
-      submit: submit,
-      menu: menu,
-      ingredients: ingredients,
-      authority: authority,
-      isCurrent: isCurrent,
-      menuChanges: menuChanges,
-      photoCoordinator: photoCoordinator,
-      onPhotoChanged: onPhotoChanged,
-      ai: ai,
-      registerIngredient: registerIngredient,
-      suggestion: suggestion,
+    Future<Map<String, IngredientPurchaseCost>> Function(Iterable<String>)?
+    readPurchaseCosts,
+  }) => Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (_) => _WorkspaceMenuEditor(
+        submit: submit,
+        menu: menu,
+        ingredients: ingredients,
+        authority: authority,
+        isCurrent: isCurrent,
+        menuChanges: menuChanges,
+        photoCoordinator: photoCoordinator,
+        onPhotoChanged: onPhotoChanged,
+        ai: ai,
+        registerIngredient: registerIngredient,
+        suggestion: suggestion,
+        readPurchaseCosts: readPurchaseCosts,
+      ),
     ),
   );
 
@@ -3891,6 +4080,7 @@ class _WorkspaceMenuEditor extends StatefulWidget {
     this.ai,
     this.registerIngredient,
     this.suggestion,
+    this.readPurchaseCosts,
   });
 
   @override
@@ -3926,6 +4116,11 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
   final _excludedMissing = <String>{};
   bool _matchBusy = false;
   bool _ingredientsAutoFilled = false;
+  bool _addingIngredient = false;
+  String _ingredientQuery = '';
+  final _costRequests = <String, Future<IngredientPurchaseCost?>>{};
+  List<String> _costSelection = const [];
+  Future<List<(String, IngredientPurchaseCost?)>>? _draftRates;
   String? get _pendingName => widget.ai?.pendingMenuName(widget.authority);
 
   bool _compatibleUnits(String inventoryUnit, String proposedUnit) =>
@@ -4187,7 +4382,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          _text('Menu Photo (Optional)', 'Gambar Menu (Pilihan)'),
+          _text('Menu Photo', 'Gambar Menu'),
           style: theme.textTheme.titleMedium,
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -4198,7 +4393,7 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
               service: service,
               menuId: menuId,
               photoVersion: _hasPhoto ? _photoVersion : null,
-              size: widget.menu == null ? 48 : 72,
+              size: 48,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
@@ -4460,6 +4655,235 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     };
   }
 
+  void _removeIngredients(Iterable<String> ids, {bool all = false}) {
+    final removed = <TextEditingController>[];
+    setState(() {
+      for (final id in ids.toList()) {
+        if (_quantities.remove(id) case final controller?) {
+          removed.add(controller);
+        }
+        _units.remove(id);
+        _excludedIds.remove(id);
+        _resolvedMissing.removeWhere((_, linked) => linked == id);
+      }
+      if (all) {
+        _missing.clear();
+        _excludedMissing.clear();
+        _addingIngredient = false;
+        _ingredientQuery = '';
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final controller in removed) {
+        controller.dispose();
+      }
+    });
+  }
+
+  Future<void> _clearIngredients() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_text('Clear all ingredients?', 'Buang semua bahan?')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(_text('Cancel', 'Batal')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(_text('Clear All', 'Buang Semua')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true &&
+        mounted &&
+        widget.isCurrent() &&
+        !_saving &&
+        !_matchBusy) {
+      _removeIngredients(_quantities.keys, all: true);
+    }
+  }
+
+  Widget _ingredientPicker(Map<String, InventoryItem> stock) {
+    return Row(
+      children: [
+        Expanded(
+          child: Autocomplete<InventoryItem>(
+            displayStringForOption: (item) => item.name,
+            optionsBuilder: (value) {
+              final query = value.text.trim().toLowerCase();
+              if (query.isEmpty) return const Iterable<InventoryItem>.empty();
+              return stock.values
+                  .where(
+                    (item) =>
+                        !_quantities.containsKey(item.id) &&
+                        item.name.toLowerCase().contains(query),
+                  )
+                  .take(20);
+            },
+            fieldViewBuilder: (context, controller, focusNode, submit) =>
+                TextFormField(
+                  controller: controller,
+                  focusNode: focusNode,
+                  autofocus: true,
+                  onChanged: (value) =>
+                      setState(() => _ingredientQuery = value),
+                  onFieldSubmitted: (_) => submit(),
+                  decoration: InputDecoration(
+                    labelText: _text('Search ingredients', 'Cari bahan'),
+                    isDense: true,
+                  ),
+                ),
+            onSelected: (option) {
+              final item = _currentStock[option.id];
+              if (!widget.isCurrent() ||
+                  _saving ||
+                  _matchBusy ||
+                  item == null ||
+                  _quantities.containsKey(option.id) ||
+                  _quantities.length >= 10) {
+                return;
+              }
+              setState(() {
+                _quantities[item.id] = TextEditingController();
+                _units[item.id] = item.unit;
+                _ingredientQuery = '';
+                _addingIngredient = false;
+              });
+            },
+          ),
+        ),
+        IconButton(
+          tooltip: _text('Discard ingredient search', 'Buang carian bahan'),
+          onPressed: () => setState(() {
+            _ingredientQuery = '';
+            _addingIngredient = false;
+          }),
+          icon: const Icon(Icons.close),
+        ),
+      ],
+    );
+  }
+
+  Widget _draftCosting(Map<String, InventoryItem> stock) {
+    final read = widget.readPurchaseCosts;
+    if (!widget.authority.isActive ||
+        !widget.authority.isOwner ||
+        read == null) {
+      return const SizedBox.shrink();
+    }
+    final selected = _quantities.keys
+        .where((id) => !_excludedIds.contains(id))
+        .toList();
+    final missingRates = selected
+        .where((id) => stock.containsKey(id) && !_costRequests.containsKey(id))
+        .toList();
+    if (missingRates.isNotEmpty) {
+      final batch = Future(() async {
+        if (!mounted || !widget.isCurrent() || !widget.authority.isOwner) {
+          return const <String, IngredientPurchaseCost>{};
+        }
+        try {
+          return await read(missingRates);
+        } catch (_) {
+          return const <String, IngredientPurchaseCost>{};
+        }
+      });
+      for (final id in missingRates) {
+        _costRequests[id] = batch.then((rates) => rates[id]);
+      }
+    }
+    final quantity = int.tryParse(_yield.text.trim()) ?? 0;
+    final price = _priceError(_price.text) == null && _pricePerServing
+        ? businessMoneySen(_price.text)
+        : null;
+    if (missingRates.isNotEmpty ||
+        selected.length != _costSelection.length ||
+        !selected.every(_costSelection.contains)) {
+      _costSelection = selected;
+      _draftRates = Future.wait(
+        selected.map((id) async => (id, await _costRequests[id])),
+      );
+    }
+    return FutureBuilder(
+      future: _draftRates,
+      builder: (context, snapshot) {
+        final rates = {
+          for (final row
+              in snapshot.data ?? const <(String, IngredientPurchaseCost?)>[])
+            row.$1: ?row.$2,
+        };
+        final cost = _ingredientQuery.trim().isNotEmpty || _unresolved(stock)
+            ? null
+            : estimateMenuIngredientCost(
+                requirements: selected.map(
+                  (id) => (
+                    itemId: id,
+                    quantity: _quantities[id]!.text.trim(),
+                    unit: _units[id]!,
+                    stockUnit: stock[id]?.unit,
+                  ),
+                ),
+                rates: rates,
+                yield: quantity,
+              );
+        final revenue = price == null ? null : price * quantity;
+        final profit = revenue == null || cost == null
+            ? null
+            : revenue - cost.batchSen;
+        final margin = profit == null || revenue == null
+            ? null
+            : menuGrossMarginLabel(profit, revenue);
+        final text = Theme.of(context).textTheme;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(_text('Menu Costing', 'Kos Menu'), style: text.titleMedium),
+            const SizedBox(height: 4),
+            Table(
+              defaultVerticalAlignment: TableCellVerticalAlignment.bottom,
+              children: [
+                TableRow(
+                  children: [
+                    for (final label in [
+                      _text('Ingredient Cost', 'Kos Bahan'),
+                      _text('Est. Profit', 'Anggaran Untung'),
+                      _text('Est. Margin', 'Anggaran Margin'),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: text.bodySmall,
+                        ),
+                      ),
+                  ],
+                ),
+                TableRow(
+                  children: [
+                    for (final value in [
+                      cost == null ? '—' : businessMoneyLabel(cost.batchSen),
+                      profit == null ? '—' : businessMoneyLabel(profit),
+                      margin ?? '—',
+                    ])
+                      Text(
+                        value,
+                        textAlign: TextAlign.center,
+                        style: text.labelLarge,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   String? _priceError(String? value) {
     try {
       businessMoneySen(value ?? '');
@@ -4494,13 +4918,12 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
         'Inventori bahan mesti tersedia untuk menyimpan.',
       );
     }
-    if (_unresolved(stock)) {
+    if (_ingredientQuery.trim().isNotEmpty || _unresolved(stock)) {
       return _text(
         'Resolve or exclude missing ingredients before saving.',
         'Padankan atau kecualikan bahan yang tiada sebelum menyimpan.',
       );
     }
-    if (widget.menu != null) return null;
     if (_required(_name.text) != null) {
       return _text('Enter a menu name.', 'Masukkan nama menu.');
     }
@@ -4513,6 +4936,12 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
       return _text(
         'Add at least one ingredient.',
         'Tambah sekurang-kurangnya satu bahan.',
+      );
+    }
+    if (selected.length > 10) {
+      return _text(
+        'Use no more than 10 ingredients.',
+        'Gunakan tidak lebih daripada 10 bahan.',
       );
     }
     for (final row in selected) {
@@ -4534,43 +4963,19 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
     return null;
   }
 
-  Future<void> _save(Map<String, InventoryItem> stock) async {
-    if (_saving ||
-        _photoBusy ||
-        _matchBusy ||
-        _unresolved(stock) ||
-        !widget.isCurrent() ||
+  Future<void> _save(bool ready, Map<String, InventoryItem> stock) async {
+    if (!widget.isCurrent() ||
+        _saveDisabledReason(ready, stock) != null ||
         !_form.currentState!.validate()) {
-      return;
-    }
-
-    if (_quantities.keys.every(_excludedIds.contains)) {
-      setState(
-        () => _error = _text(
-          'Add at least one ingredient.',
-          'Tambah sekurang-kurangnya satu bahan.',
-        ),
-      );
       return;
     }
 
     final requirements = <BusinessJson>[];
     for (final entry in _quantities.entries) {
       if (_excludedIds.contains(entry.key)) continue;
-      final item = stock[entry.key];
-      final unit = _units[entry.key]!;
-      if (item == null || !_compatibleUnits(item.unit, unit)) {
-        setState(
-          () => _error = _text(
-            'Replace any unavailable ingredient before saving.',
-            'Gantikan bahan yang tidak tersedia sebelum menyimpan.',
-          ),
-        );
-        return;
-      }
       requirements.add({
-        'itemId': item.id,
-        'unit': unit,
+        'itemId': entry.key,
+        'unit': _units[entry.key]!,
         'quantity': entry.value.text.trim(),
       });
     }
@@ -4620,14 +5025,23 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final title = widget.menu == null
+        ? _text('Add Menu', 'Tambah Menu')
+        : _text('Edit Menu', 'Edit Menu');
 
     return ListenableBuilder(
       listenable: Listenable.merge([widget.authority, widget.menuChanges]),
       builder: (context, _) {
         if (!widget.isCurrent()) {
-          return Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Text(_text('Menu unavailable.', 'Menu tidak tersedia.')),
+          return Scaffold(
+            body: SafeArea(
+              child: Column(
+                children: [
+                  AddItemHeader(title: title),
+                  Text(_text('Menu unavailable.', 'Menu tidak tersedia.')),
+                ],
+              ),
+            ),
           );
         }
 
@@ -4649,11 +5063,13 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                   maxWidth: AppLayout.inventoryMaxWidth,
                 ),
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg,
-                    AppSpacing.sm,
+                    AppSpacing.xs,
                     AppSpacing.lg,
-                    AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+                    AppSpacing.lg,
                   ),
                   child: Form(
                     key: _form,
@@ -4661,13 +5077,6 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.menu == null
-                              ? _text('Add Menu', 'Tambah Menu')
-                              : _text('Edit Menu', 'Edit Menu'),
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
                         _photoSection(),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(
@@ -4722,24 +5131,45 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                 }),
                         ),
                         const SizedBox(height: AppSpacing.md),
-                        TextFormField(
-                          controller: _price,
-                          validator: _priceError,
-                          onChanged: (_) => setState(() {}),
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(
-                            labelText: _text(
-                              'Selling Price (RM)',
-                              'Harga Jualan (RM)',
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _price,
+                                validator: _priceError,
+                                onChanged: (_) => setState(() {}),
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: _text(
+                                    'Selling Price (RM)',
+                                    'Harga Jualan (RM)',
+                                  ),
+                                  isDense: true,
+                                ),
+                              ),
                             ),
-                            helperText: _pricePerServing
-                                ? _text('Per serving', 'Setiap hidangan')
-                                : null,
-                          ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _yield,
+                                onChanged: (_) => setState(() {}),
+                                validator: _yieldError,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: _text(
+                                    'Serving Yield',
+                                    'Jumlah Hidangan',
+                                  ),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: AppSpacing.md),
                         if (widget.menu != null &&
                             widget.menu?['sellingPriceBasis'] != 'per_serving')
                           CheckboxListTile(
@@ -4757,18 +5187,6 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                     () => _pricePerServing = value == true,
                                   ),
                           ),
-                        TextFormField(
-                          controller: _yield,
-                          onChanged: (_) => setState(() {}),
-                          validator: _yieldError,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: _text(
-                              'Serving Yield (1-20)',
-                              'Jumlah Hidangan (1-20)',
-                            ),
-                          ),
-                        ),
                         const SizedBox(height: AppSpacing.lg),
                         Row(
                           children: [
@@ -4781,51 +5199,32 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                                 style: theme.textTheme.titleMedium,
                               ),
                             ),
-                            if (ready && _quantities.length < 10) ...[
-                              const SizedBox(width: AppSpacing.sm),
-                              Flexible(
-                                child: DropdownButtonFormField<String>(
-                                  key: ValueKey(_quantities.length),
-                                  isExpanded: true,
-                                  decoration: InputDecoration(
-                                    labelText: _text(
-                                      'Add Ingredient',
-                                      'Tambah Bahan',
-                                    ),
-                                  ),
-                                  items: [
-                                    for (final item in stock.values)
-                                      if (!_quantities.containsKey(item.id))
-                                        DropdownMenuItem(
-                                          value: item.id,
-                                          child: Text(
-                                            '${item.name} (${item.unit})',
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                  ],
-                                  onChanged: (id) {
-                                    if (id == null ||
-                                        !widget.isCurrent() ||
-                                        _quantities.containsKey(id) ||
-                                        _quantities.length >= 10) {
-                                      return;
-                                    }
-
-                                    final item = stock[id];
-                                    if (item == null) return;
-
-                                    setState(() {
-                                      _quantities[id] = TextEditingController();
-                                      _units[id] = item.unit;
-                                    });
-                                  },
-                                ),
-                              ),
-                            ],
+                            TextButton(
+                              onPressed:
+                                  ready &&
+                                      !_matchBusy &&
+                                      !_addingIngredient &&
+                                      _quantities.length < 10
+                                  ? () =>
+                                        setState(() => _addingIngredient = true)
+                                  : null,
+                              child: Text(_text('+ Add', '+ Tambah')),
+                            ),
+                            IconButton(
+                              tooltip: _text('Clear All', 'Buang Semua'),
+                              onPressed:
+                                  !_matchBusy &&
+                                      (_quantities.isNotEmpty ||
+                                          _missing.isNotEmpty ||
+                                          _addingIngredient)
+                                  ? _clearIngredients
+                                  : null,
+                              icon: const Icon(Icons.delete_outline),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: AppSpacing.sm),
+                        if (_addingIngredient) _ingredientPicker(stock),
+                        const SizedBox(height: AppSpacing.xs),
                         if (!ready)
                           Text(
                             snapshot.hasError
@@ -4935,90 +5334,81 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         for (final entry in _quantities.entries)
                           Padding(
                             key: ValueKey(entry.key),
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.md,
-                            ),
-                            child: Column(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Row(
                               children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        stock[entry.key]?.name ??
-                                            _text(
-                                              'Unavailable ingredient',
-                                              'Bahan tidak tersedia',
-                                            ),
-                                      ),
-                                    ),
-                                    _selectionCheckbox(
-                                      selected: !_excludedIds.contains(
-                                        entry.key,
-                                      ),
-                                      label:
-                                          stock[entry.key]?.name ??
-                                          _text('Ingredient', 'Bahan'),
-                                      toggle: () => _toggleSelection(
-                                        _excludedIds,
-                                        entry.key,
-                                      ),
-                                    ),
-                                    IconButton(
-                                      tooltip: _text('Remove', 'Buang'),
-                                      onPressed: () {
-                                        final removed = _quantities.remove(
-                                          entry.key,
-                                        );
-                                        _units.remove(entry.key);
-                                        _excludedIds.remove(entry.key);
-                                        _resolvedMissing.removeWhere(
-                                          (_, id) => id == entry.key,
-                                        );
-                                        setState(() {});
-
-                                        WidgetsBinding.instance
-                                            .addPostFrameCallback((_) {
-                                              removed?.dispose();
-                                            });
-                                      },
-                                      icon: const Icon(Icons.close_rounded),
-                                    ),
-                                  ],
+                                _selectionCheckbox(
+                                  selected: !_excludedIds.contains(entry.key),
+                                  label:
+                                      stock[entry.key]?.name ??
+                                      _text('Ingredient', 'Bahan'),
+                                  toggle: () =>
+                                      _toggleSelection(_excludedIds, entry.key),
                                 ),
-                                TextFormField(
-                                  controller: entry.value,
-                                  enabled: !_excludedIds.contains(entry.key),
-                                  onChanged: (_) => setState(() {}),
-                                  validator: (value) =>
-                                      _excludedIds.contains(entry.key) ||
-                                          _validQuantity(
-                                            value?.trim() ?? '',
-                                            _units[entry.key]!,
-                                          )
-                                      ? null
-                                      : _text(
-                                          'Enter a positive quantity valid for this unit.',
-                                          'Masukkan kuantiti positif yang sah untuk unit ini.',
+                                Expanded(
+                                  flex: 3,
+                                  child: Text(
+                                    stock[entry.key]?.name ??
+                                        _text(
+                                          'Unavailable ingredient',
+                                          'Bahan tidak tersedia',
                                         ),
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
-                                  decoration: InputDecoration(
-                                    labelText: _text('Quantity', 'Kuantiti'),
-                                    suffixText: _units[entry.key],
-                                    helperText: _draftAvailability(
-                                      entry.key,
-                                      ready ? stock : null,
-                                    ),
-                                    helperMaxLines: 2,
                                   ),
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  flex: 2,
+                                  child: TextFormField(
+                                    controller: entry.value,
+                                    enabled: !_excludedIds.contains(entry.key),
+                                    onChanged: (_) => setState(() {}),
+                                    validator: (value) =>
+                                        _excludedIds.contains(entry.key) ||
+                                            _validQuantity(
+                                              value?.trim() ?? '',
+                                              _units[entry.key]!,
+                                            )
+                                        ? null
+                                        : _text(
+                                            'Invalid quantity',
+                                            'Kuantiti tidak sah',
+                                          ),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    decoration: InputDecoration(
+                                      labelText: _text('Quantity', 'Kuantiti'),
+                                      isDense: true,
+                                      helperText: _draftAvailability(
+                                        entry.key,
+                                        ready ? stock : null,
+                                      ),
+                                      helperMaxLines: 2,
+                                    ),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.only(
+                                    start: 6,
+                                  ),
+                                  child: Text(
+                                    _units[entry.key]!,
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: _text('Remove', 'Buang'),
+                                  onPressed: _matchBusy
+                                      ? null
+                                      : () => _removeIngredients([entry.key]),
+                                  icon: const Icon(Icons.close_rounded),
                                 ),
                               ],
                             ),
                           ),
-                        const SizedBox(height: AppSpacing.md),
-                        const _MenuCostAvailability(),
+                        const SizedBox(height: AppSpacing.sm),
+                        _draftCosting(ready ? stock : const {}),
                         if (_error != null) ...[
                           const SizedBox(height: AppSpacing.md),
                           Text(
@@ -5032,13 +5422,28 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
                         SizedBox(
                           width: double.infinity,
                           child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 48),
+                              fixedSize:
+                                  MediaQuery.textScalerOf(context).scale(14) <=
+                                      16.8
+                                  ? const Size(double.infinity, 48)
+                                  : null,
+                              visualDensity: VisualDensity.standard,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
                             onPressed: saveDisabledReason == null
-                                ? () => _save(stock)
+                                ? () => _save(ready, stock)
                                 : null,
                             child: Text(
                               _saving
                                   ? _text('Saving Menu...', 'Menyimpan Menu...')
-                                  : _text('Save Menu', 'Simpan Menu'),
+                                  : widget.menu == null
+                                  ? _text('Save Menu', 'Simpan Menu')
+                                  : _text('Save Changes', 'Simpan Perubahan'),
                             ),
                           ),
                         ),
@@ -5056,7 +5461,23 @@ class _WorkspaceMenuEditorState extends State<_WorkspaceMenuEditor> {
             );
             return PopScope(
               canPop: !_saving && !_photoBusy,
-              child: AbsorbPointer(absorbing: _saving, child: editor),
+              child: Scaffold(
+                body: SafeArea(
+                  child: Column(
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: AppLayout.inventoryMaxWidth,
+                        ),
+                        child: AddItemHeader(title: title),
+                      ),
+                      Expanded(
+                        child: AbsorbPointer(absorbing: _saving, child: editor),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             );
           },
         );

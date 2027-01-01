@@ -135,7 +135,7 @@ void main() {
 
   test('Firestore quota exhaustion is not a network retry signal', () {
     const error = WorkspaceQuotaUnavailable();
-    expect(error.failure, WorkspaceFailure.unavailable);
+    expect(error.failure, WorkspaceFailure.quotaUnavailable);
     expect(error, isNot(isA<WorkspaceNetworkUnavailable>()));
   });
 

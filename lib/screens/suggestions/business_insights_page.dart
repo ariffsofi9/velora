@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:velora/core/layout/app_responsive.dart';
 import 'widgets_suggestions/discover_recipe_thumbnail.dart'
     show DiscoverRecipePhotoCatalog;
 import 'dart:convert';
@@ -103,8 +106,10 @@ class BusinessInsightsPage extends StatefulWidget {
   final WorkspaceSavedRecipeRepository? savedRecipes;
   final Stream<List<InventoryItem>>? inventoryItems;
   final BusinessInsightsSection? initialSection;
+  final DateTime? initialReportingMonth;
   final bool mainDestination;
   final SecureAiService? quotaService;
+  final Listenable? analyticsRevision;
 
   const BusinessInsightsPage({
     super.key,
@@ -113,8 +118,10 @@ class BusinessInsightsPage extends StatefulWidget {
     this.savedRecipes,
     this.inventoryItems,
     this.initialSection,
+    this.initialReportingMonth,
     this.mainDestination = false,
     this.quotaService,
+    this.analyticsRevision,
   });
 
   @override
@@ -125,13 +132,13 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   BusinessJson? _data;
   BusinessJson? _forecastPrior;
   late DateTime _month;
+  int _salesHistoryPage = 0;
   final _initialSectionKey = GlobalKey();
   bool _positionedSection = false;
   int _selectedSection = 0;
   bool _weeklyForecast = false;
   int _forecastSort = 0;
   int _forecastPage = 0;
-  (String, bool, int, int, String)? _expandedForecast;
   bool _showSlowMoving = false;
   SecureAiDailyQuota? _quota;
   int _quotaRequest = 0;
@@ -485,7 +492,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         (!recover && !entryOnly && _quota?.remaining == 0) ||
         coordinator == null ||
         !identical(coordinator.service, service) ||
-        !workspace.isOwner ||
         !workspace.isActive) {
       return;
     }
@@ -499,7 +505,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         identical(widget.service, service) &&
         identical(widget.coordinator, coordinator) &&
         workspace.isActive &&
-        workspace.isOwner &&
         workspace.authorityRevision == revision;
     setState(() {
       _recommendationBusy = true;
@@ -562,7 +567,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     final service = widget.quotaService;
     final workspace = widget.service.workspace;
     final request = ++_quotaRequest;
-    if (!workspace.isActive || !workspace.isOwner || service == null) return;
+    if (!workspace.isActive || service == null) return;
     final revision = workspace.authorityRevision;
     final quota = await service.readDailyQuota(workspace);
     if (mounted &&
@@ -570,7 +575,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         identical(service, widget.quotaService) &&
         identical(workspace, widget.service.workspace) &&
         workspace.isActive &&
-        workspace.isOwner &&
         workspace.authorityRevision == revision) {
       setState(() => _quota = quota);
     }
@@ -590,6 +594,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
               padding: const EdgeInsets.symmetric(horizontal: 2),
               child: ChoiceChip(
                 showCheckmark: false,
+                side: BorderSide(color: Theme.of(context).colorScheme.outline),
                 label: SizedBox(
                   width: double.infinity,
                   child: Text(label, textAlign: TextAlign.center),
@@ -604,7 +609,15 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                 ),
                 onSelected: (_) {
                   if (_selectedSection == index) return;
+                  final wasForecast = _selectedSection == 1;
                   setState(() => _selectedSection = index);
+                  final current = malaysiaBusinessDate(
+                    DateTime.now(),
+                  ).substring(0, 7);
+                  if ((wasForecast || index == 1) && _monthKey != current) {
+                    _load(shareInitial: true);
+                  }
+                  if (index != 2) unawaited(_refreshAnalytics());
                   if (index == 2) {
                     _requestRecommendation(recover: false, entryOnly: true);
                   }
@@ -616,7 +629,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     ),
   );
 
-  Widget _businessRecommendationSection() {
+  Widget _businessRecommendationSection({bool centeredViewport = false}) {
     final theme = Theme.of(context);
     final paragraph = theme.textTheme.bodyMedium?.copyWith(height: 1.5);
     final evidenceStyle = theme.textTheme.bodySmall?.copyWith(
@@ -629,17 +642,37 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         ? stored
         : null;
     final advice = _map(result?['advice']);
+    final firstAdviceKey = advice == null
+        ? null
+        : <String>[
+            'situation',
+            'outlook',
+            'strategy',
+            'actions',
+            'reason',
+          ].where((key) {
+            return key == 'actions'
+                ? (advice[key] as List).isNotEmpty
+                : (advice[key] as String?)?.trim().isNotEmpty == true;
+          }).firstOrNull;
     final snapshot = _data;
     final financial =
-        snapshot?['month'] == result?['month'] &&
+        widget.service.workspace.isOwner &&
+        snapshot?['month'] == (result?['evidenceMonth'] ?? result?['month']) &&
             _map(snapshot?['coverage'])?['salesComplete'] == true
         ? _map(_map(snapshot?['sales'])?['totals'])
         : null;
+    String displayDate(String value) {
+      final parts = value.split('-');
+      if (parts.length != 3) return value;
+      return '${parts[2]}/${parts[1]}/${parts[0]}';
+    }
+
     final period = result == null
         ? null
         : _label(
-            "Recorded sales: ${result['month']}-01 to ${result['businessDay']}",
-            "Jualan direkodkan: ${result['month']}-01 hingga ${result['businessDay']}",
+            "Recorded sales: ${displayDate("${result['evidenceMonth'] ?? result['month']}-01")} to ${displayDate("${result['evidenceThrough'] ?? result['businessDay']}")}",
+            "Jualan direkodkan: ${displayDate("${result['evidenceMonth'] ?? result['month']}-01")} hingga ${displayDate("${result['evidenceThrough'] ?? result['businessDay']}")}",
           );
     return _section(_label('Business recommendations', 'Cadangan perniagaan'), [
       if (!widget.mainDestination)
@@ -656,8 +689,10 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             'Kuota AI ruang kerja: Baki ${_quota!.remaining}/${_quota!.dailyLimit}',
           ),
         ),
-      if (_recommendationBusy) const LinearProgressIndicator(),
+      if (_recommendationBusy && !centeredViewport)
+        const LinearProgressIndicator(),
       if (widget.mainDestination &&
+          !centeredViewport &&
           !_recommendationBusy &&
           result == null &&
           (status == null || status == 'ready'))
@@ -692,25 +727,39 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         }),
       if (widget.mainDestination) ...[
         const SizedBox(height: AppSpacing.lg),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton(
-            onPressed:
-                _recommendationBusy ||
-                    (status != 'pending' && _quota?.remaining == 0)
-                ? null
-                : () => _requestRecommendation(recover: status == 'pending'),
-            child: Text(
-              status == 'pending'
-                  ? _label(
-                      'Check recommendation status',
-                      'Semak status cadangan',
-                    )
-                  : result != null
-                  ? _label('Generate again', 'Jana semula')
-                  : _label('Generate recommendation', 'Jana cadangan'),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  fixedSize: const Size.fromHeight(38),
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  visualDensity: VisualDensity.standard,
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed:
+                    _recommendationBusy ||
+                        (status != 'pending' && _quota?.remaining == 0)
+                    ? null
+                    : () =>
+                          _requestRecommendation(recover: status == 'pending'),
+                child: Text(
+                  _recommendationBusy
+                      ? _label('Generating...', 'Menjana...')
+                      : status == 'pending'
+                      ? _label(
+                          'Check recommendation status',
+                          'Semak status cadangan',
+                        )
+                      : _label('Generate recommendation', 'Jana cadangan'),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ],
       if (result != null) ...[
@@ -723,20 +772,29 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
               _label('Business Summary', 'Ringkasan Perniagaan'),
               style: theme.textTheme.titleMedium,
             ),
-            Text(period!, style: evidenceStyle),
-            if (financial != null)
+            if (financial != null) ...[
+              const SizedBox(height: 8),
               Text(
-                _label(
-                  'Total sales: ${_money(financial['revenueSen'])}',
-                  'Jumlah jualan: ${_money(financial['revenueSen'])}',
-                ),
+                _label('Total sales', 'Jumlah jualan'),
                 textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge,
+                style: theme.textTheme.bodySmall,
               ),
+              const SizedBox(height: 4),
+              Text(
+                _money(financial['revenueSen']),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
+            Text(period!, textAlign: TextAlign.center, style: evidenceStyle),
             if (advice != null) ...[
               Divider(
                 thickness: 1,
-                height: 25,
+                height: 17,
                 color: theme.brightness == Brightness.light
                     ? const Color(0xFFB5BDBD)
                     : theme.colorScheme.outline,
@@ -755,7 +813,17 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                   Icons.insights_outlined,
                 ),
                 (
-                  _label('Next Month Outlook', 'Tinjauan Bulan Hadapan'),
+                  switch (result['period']) {
+                    'weekly' => _label(
+                      'Next 7 Days Outlook',
+                      'Tinjauan 7 Hari Akan Datang',
+                    ),
+                    'monthly' => _label(
+                      'Next 30 Days Outlook',
+                      'Tinjauan 30 Hari Akan Datang',
+                    ),
+                    _ => _label('Next Month Outlook', 'Tinjauan Bulan Hadapan'),
+                  },
                   'outlook',
                   Icons.calendar_today_outlined,
                 ),
@@ -774,13 +842,16 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                 if (key == 'actions'
                     ? (advice[key] as List).isNotEmpty
                     : (advice[key] as String?)?.trim().isNotEmpty == true) ...[
-                  Divider(
-                    thickness: 1,
-                    height: 25,
-                    color: theme.brightness == Brightness.light
-                        ? const Color(0xFFB5BDBD)
-                        : theme.colorScheme.outline,
-                  ),
+                  if (key == firstAdviceKey)
+                    const SizedBox(height: 8)
+                  else
+                    Divider(
+                      thickness: 1,
+                      height: 17,
+                      color: theme.brightness == Brightness.light
+                          ? const Color(0xFFB5BDBD)
+                          : theme.colorScheme.outline,
+                    ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -797,7 +868,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   _recommendationPoints(
                     key == 'actions'
                         ? (advice[key] as List).cast<String>()
@@ -810,7 +881,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                 ],
               Divider(
                 thickness: 1,
-                height: 25,
+                height: 17,
                 color: theme.brightness == Brightness.light
                     ? const Color(0xFFB5BDBD)
                     : theme.colorScheme.outline,
@@ -886,6 +957,89 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     ]);
   }
 
+  Widget _businessAiViewport() {
+    final theme = Theme.of(context);
+    final status = _recommendationStatus;
+    final stored = _recommendationResult;
+    final result =
+        stored?['locale'] == null || stored?['locale'] == _label('en', 'ms')
+        ? stored
+        : null;
+
+    final showEmpty =
+        !_recommendationBusy &&
+        result == null &&
+        (status == null || status == 'ready');
+
+    final showLoading = _recommendationBusy && result == null;
+    final centered = showEmpty || showLoading;
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            sliver: SliverToBoxAdapter(
+              child: _businessRecommendationSection(centeredViewport: centered),
+            ),
+          ),
+          if (centered)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showLoading)
+                        const CircularProgressIndicator()
+                      else
+                        Icon(
+                          Icons.auto_awesome_outlined,
+                          size: 32,
+                          color: theme.colorScheme.primary,
+                        ),
+                      const SizedBox(height: 12),
+                      Text(
+                        showLoading
+                            ? _label(
+                                'Generating recommendation',
+                                'Menjana cadangan',
+                              )
+                            : _label(
+                                'No recommendations yet',
+                                'Belum ada cadangan',
+                              ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        showLoading
+                            ? _label(
+                                'Analysing your recorded sales, menus and inventory.',
+                                'Menganalisis rekod jualan, menu dan inventori anda.',
+                              )
+                            : _label(
+                                'Generate a recommendation from your sales, menus and stock.',
+                                'Jana cadangan berdasarkan jualan, menu dan stok anda.',
+                              ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _recommendationPoints(
     List<String> values,
     TextStyle? style, {
@@ -931,9 +1085,15 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
 
     final now = DateTime.now().toUtc().add(const Duration(hours: 8));
 
-    _month = DateTime(now.year, now.month);
+    final current = DateTime(now.year, now.month);
+    final initial =
+        widget.service.workspace.reportingMonth.value ??
+        widget.initialReportingMonth;
+    _month = initial == null || initial.isAfter(current) ? current : initial;
 
     widget.service.workspace.addListener(_authorityChanged);
+    widget.service.workspace.reportingMonth.addListener(_reportingMonthChanged);
+    widget.analyticsRevision?.addListener(_analyticsChanged);
 
     _load(shareInitial: true);
   }
@@ -941,6 +1101,10 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   @override
   void didUpdateWidget(covariant BusinessInsightsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.analyticsRevision != widget.analyticsRevision) {
+      oldWidget.analyticsRevision?.removeListener(_analyticsChanged);
+      widget.analyticsRevision?.addListener(_analyticsChanged);
+    }
 
     if (!identical(oldWidget.coordinator, widget.coordinator) ||
         !identical(oldWidget.service, widget.service)) {
@@ -948,9 +1112,20 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     }
     if (!identical(oldWidget.service, widget.service)) {
       oldWidget.service.workspace.removeListener(_authorityChanged);
+      oldWidget.service.workspace.reportingMonth.removeListener(
+        _reportingMonthChanged,
+      );
 
       widget.service.workspace.addListener(_authorityChanged);
+      widget.service.workspace.reportingMonth.addListener(
+        _reportingMonthChanged,
+      );
 
+      final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+      _month =
+          widget.service.workspace.reportingMonth.value ??
+          DateTime(now.year, now.month);
+      _salesHistoryPage = 0;
       _request++;
       _data = null;
       _load();
@@ -961,7 +1136,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
   void dispose() {
     _request++;
 
+    widget.analyticsRevision?.removeListener(_analyticsChanged);
     widget.service.workspace.removeListener(_authorityChanged);
+    widget.service.workspace.reportingMonth.removeListener(
+      _reportingMonthChanged,
+    );
 
     super.dispose();
   }
@@ -979,23 +1158,70 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     });
 
     if (widget.service.workspace.isActive) {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+      _month =
+          widget.service.workspace.reportingMonth.value ??
+          DateTime(now.year, now.month);
+      _salesHistoryPage = 0;
       _load();
     }
   }
 
-  Future<void> _load({bool shareInitial = false}) async {
+  bool _analyticsDirty = false;
+  bool _refreshingAnalytics = false;
+  bool _analyticsVisible = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _analyticsVisible = TickerMode.valuesOf(context).enabled;
+    if (_analyticsVisible && _analyticsDirty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_refreshAnalytics());
+      });
+    }
+  }
+
+  void _analyticsChanged() {
+    _analyticsDirty = true;
+    unawaited(_refreshAnalytics());
+  }
+
+  Future<void> _refreshAnalytics() async {
+    if (!mounted || !_analyticsVisible || !_analyticsDirty || _refreshingAnalytics || _loading ||
+        _selectedSection == 2 || !widget.service.workspace.isActive) {
+      return;
+    }
+    _analyticsDirty = false;
+    _refreshingAnalytics = true;
+    try {
+      await _load(shareInitial: true, silent: _data != null);
+    } finally {
+      _refreshingAnalytics = false;
+      if (_analyticsDirty) unawaited(_refreshAnalytics());
+    }
+  }
+
+  Future<void> _load({bool shareInitial = false, bool silent = false}) async {
     if (!mounted) return;
 
     final request = ++_request;
     final service = widget.service;
-    final month = _monthKey;
+    final current = malaysiaBusinessDate(DateTime.now()).substring(0, 7);
+    final month =
+        (widget.mainDestination && _selectedSection == 1) ||
+            widget.initialSection == BusinessInsightsSection.forecast
+        ? current
+        : _monthKey;
 
-    setState(() {
-      _loading = true;
-      _failed = false;
-      _data = null;
-      _forecastPrior = null;
-    });
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+        _data = null;
+        _forecastPrior = null;
+      });
+    }
 
     try {
       final result = await service.readMonth(month, shareInitial: shareInitial);
@@ -1025,7 +1251,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       if (previous != null &&
           month == malaysiaBusinessDate(now).substring(0, 7)) {
         try {
-          final prior = await service.readMonth(previous);
+          final prior = await service.readMonth(previous, shareInitial: shareInitial);
           if (mounted &&
               request == _request &&
               identical(service, widget.service)) {
@@ -1040,9 +1266,13 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       if (!mounted || request != _request) return;
 
       setState(() {
-        _failed = true;
+        if (!silent) _failed = true;
         _loading = false;
       });
+    } finally {
+      if (mounted && request == _request && _analyticsDirty) {
+        unawaited(_refreshAnalytics());
+      }
     }
   }
 
@@ -1055,13 +1285,23 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       return;
     }
 
-    setState(() {
-      _month = next;
-      _forecastPage = 0;
-      _expandedForecast = null;
-    });
+    widget.service.workspace.reportingMonth.value =
+        next == DateTime(now.year, now.month) ? null : next;
+  }
 
-    _load();
+  void _reportingMonthChanged() {
+    if (!mounted || !widget.service.workspace.isActive) return;
+    final now = DateTime.now().toUtc().add(const Duration(hours: 8));
+    final selected =
+        widget.service.workspace.reportingMonth.value ??
+        DateTime(now.year, now.month);
+    if (selected == _month) return;
+    setState(() {
+      _month = selected;
+      _salesHistoryPage = 0;
+      _forecastPage = 0;
+    });
+    _load(shareInitial: true);
   }
 
   BusinessJson? _map(Object? value) {
@@ -1079,7 +1319,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       ? businessMoneyLabel(value)
       : _label('Unavailable', 'Tidak tersedia');
 
-  String _number(Object? value) => value is num ? value.toString() : '-';
+  String _number(Object? value) => value is int
+      ? MaterialLocalizations.of(context).formatDecimal(value)
+      : value is num
+      ? value.toString()
+      : '-';
 
   Widget _section(String title, List<Widget> children) {
     return Padding(
@@ -1259,7 +1503,7 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         .where((menu) => menu['quantity'] == minimum)
         .toList(growable: false);
 
-    return _menuList(slow);
+    return _menuList(slow.take(3).toList(growable: false));
   }
 
   Widget _menuList(List<BusinessJson> menus) {
@@ -1299,59 +1543,93 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
       return _notice(_label('No recorded sales.', 'Tiada jualan direkodkan.'));
     }
 
+    const pageSize = 5;
+    final pageCount = (events.length + pageSize - 1) ~/ pageSize;
+    final page = _salesHistoryPage.clamp(0, pageCount - 1);
     return Column(
-      children: events.reversed
-          .map((event) {
-            final reversed = event['type'] == 'reversal';
-            final alreadyReversed = events.any(
-              (candidate) =>
-                  candidate['type'] == 'reversal' &&
-                  candidate['originalEventId'] == event['eventId'],
-            );
+      children: [
+        ...events.reversed.skip(page * pageSize).take(pageSize).map((event) {
+          final reversed = event['type'] == 'reversal';
+          final alreadyReversed = events.any(
+            (candidate) =>
+                candidate['type'] == 'reversal' &&
+                candidate['originalEventId'] == event['eventId'],
+          );
 
-            final canReverse =
-                _canRecord &&
-                widget.service.workspace.isOwner &&
-                !reversed &&
-                !alreadyReversed;
-            return Column(
-              children: [
-                ListTile(
-                  dense: true,
-                  leading: _BusinessMenuPhoto(
-                    photoId: event['photoId'],
-                    title: event['menuName']?.toString() ?? '',
-                  ),
-                  title: Text('${event['menuName'] ?? '-'}'),
-                  subtitle: Text(
-                    '${event['businessDate'] ?? '-'}\n'
-                    '${reversed ? _label('Reversal', 'Pembalikan') : _label('Sale', 'Jualan')}'
-                    ' · ${_label('Quantity', 'Kuantiti')}: ${_number(event['quantity'])}',
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(_money(event['revenueSen'])),
-                      if (canReverse)
-                        PopupMenuButton<bool>(
-                          onSelected: (_) => _reverseSale(event),
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: true,
-                              child: Text(
-                                _label('Reverse sale', 'Balikkan jualan'),
-                              ),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
+          final canReverse =
+              _canRecord &&
+              widget.service.workspace.isOwner &&
+              !reversed &&
+              !alreadyReversed;
+          return Column(
+            children: [
+              ListTile(
+                dense: true,
+                leading: _BusinessMenuPhoto(
+                  photoId: event['photoId'],
+                  title: event['menuName']?.toString() ?? '',
                 ),
-                const Divider(height: 1),
-              ],
-            );
-          })
-          .toList(growable: false),
+                title: Text('${event['menuName'] ?? '-'}'),
+                subtitle: Text(
+                  '${event['businessDate'] ?? '-'}\n'
+                  '${reversed ? _label('Reversal', 'Pembalikan') : _label('Sale', 'Jualan')}'
+                  ' · ${_label('Quantity', 'Kuantiti')}: ${_number(event['quantity'])}',
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(_money(event['revenueSen'])),
+                    if (canReverse)
+                      PopupMenuButton<bool>(
+                        onSelected: (_) => _reverseSale(event),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: true,
+                            child: Text(
+                              _label('Reverse sale', 'Balikkan jualan'),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+            ],
+          );
+        }),
+        if (pageCount > 1)
+          Wrap(
+            spacing: 4,
+            alignment: WrapAlignment.center,
+            children: [
+              TextButton(
+                onPressed: page == 0
+                    ? null
+                    : () => setState(() => _salesHistoryPage = page - 1),
+                child: Text(_label('Previous', 'Sebelumnya')),
+              ),
+              if (page > 1) const Text('…'),
+              for (
+                var number = math.max(0, page - 1);
+                number < math.min(pageCount, page + 3);
+                number++
+              )
+                ChoiceChip(
+                  label: Text('${number + 1}'),
+                  selected: number == page,
+                  onSelected: (_) => setState(() => _salesHistoryPage = number),
+                ),
+              if (page + 3 < pageCount) const Text('…'),
+              TextButton(
+                onPressed: page + 1 >= pageCount
+                    ? null
+                    : () => setState(() => _salesHistoryPage = page + 1),
+                child: Text(_label('Next', 'Seterusnya')),
+              ),
+            ],
+          ),
+      ],
     );
   }
 
@@ -1461,8 +1739,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         .take(pageSize)
         .map((entry) => entry.$2)
         .toList();
-    (String, bool, int, int, String) expansionKey(BusinessDemandForecast row) =>
-        (target, _weeklyForecast, _forecastSort, page, row.menuId);
     final end = lead.daily.keys.last;
     final dates = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
@@ -1491,15 +1767,28 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
             ])
               ChoiceChip(
                 showCheckmark: false,
+                side: BorderSide(color: Theme.of(context).colorScheme.outline),
                 label: Text(label),
                 selected: _weeklyForecast == weekly,
+                selectedColor: colors.primary,
+                backgroundColor: colors.surface,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                labelStyle: TextStyle(
+                  color: _weeklyForecast == weekly
+                      ? colors.onPrimary
+                      : colors.onSurface,
+                ),
                 onSelected: (_) => setState(() {
                   _weeklyForecast = weekly;
                   _forecastPage = 0;
-                  _expandedForecast = null;
                 }),
               ),
           ],
+        ),
+        Text(
+          dates.formatMonthYear(
+            DateTime.parse(malaysiaBusinessDate(DateTime.now())),
+          ),
         ),
         Card(
           margin: EdgeInsets.zero,
@@ -1582,6 +1871,19 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                     ),
                   ],
                 ),
+                Text(
+                  _label(
+                    '${_forecastModel(lead)} estimates demand from ${lead.observations} observed operating days.',
+                    '${_forecastModel(lead)} menganggarkan permintaan daripada ${lead.observations} hari operasi diperhatikan.',
+                  ),
+                ),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(
+                    _label('View sales evidence', 'Lihat bukti jualan'),
+                  ),
+                  children: [_forecastEvidence(lead)],
+                ),
               ],
             ),
           ),
@@ -1602,7 +1904,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
               onSelected: (sort) => setState(() {
                 _forecastSort = sort;
                 _forecastPage = 0;
-                _expandedForecast = null;
               }),
               itemBuilder: (_) => [
                 PopupMenuItem(
@@ -1628,7 +1929,29 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                   title: Text(
                     _label('About this forecast', 'Tentang ramalan ini'),
                   ),
-                  content: Text(methodology),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _label(
+                          'Based on past sales',
+                          'Berdasarkan jualan lalu',
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _label(
+                          'Moving Average uses recent observed sales. Linear Regression estimates a trend from those observations.',
+                          'Purata Bergerak menggunakan jualan terkini yang diperhatikan. Regresi Linear menganggarkan trend daripada pemerhatian tersebut.',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(_label('Forecast limitations', 'Had ramalan')),
+                      const SizedBox(height: 4),
+                      Text(methodology),
+                    ],
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(dialogContext),
@@ -1658,74 +1981,31 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
               : _label('TOMORROW', 'ESOK'),
           style: theme.textTheme.labelSmall?.copyWith(color: colors.primary),
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            border: Border.all(
-              color: theme.brightness == Brightness.light
-                  ? const Color(0xFFB5BDBD)
-                  : colors.outline,
+        for (final (index, forecast) in visible.indexed) ...[
+          if (index > 0) const Divider(height: 1),
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: _BusinessMenuPhoto(
+              photoId: menuSales[forecast.menuId]?['photoId'],
+              title: forecast.menuName,
+            ),
+            title: Text(forecast.menuName),
+            subtitle: Text(
+              _label(
+                'Estimated demand: ${estimate(forecast).round()} servings',
+                'Anggaran permintaan: ${estimate(forecast).round()} hidangan',
+              ),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _showForecastDetails(
+              forecast,
+              target,
+              estimate(forecast),
+              menuSales[forecast.menuId]?['photoId'],
             ),
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadius.card),
-            child: ExpansionPanelList(
-              key: ValueKey((target, _weeklyForecast, _forecastSort, page)),
-              elevation: 0,
-              materialGapSize: 0,
-              expandedHeaderPadding: EdgeInsets.zero,
-              dividerColor: colors.outlineVariant,
-              expansionCallback: (index, expanded) => setState(() {
-                _expandedForecast = expanded
-                    ? expansionKey(visible[index])
-                    : null;
-              }),
-              children: [
-                for (final forecast in visible)
-                  ExpansionPanel(
-                    isExpanded: _expandedForecast == expansionKey(forecast),
-                    canTapOnHeader: true,
-                    backgroundColor: colors.surface,
-                    headerBuilder: (context, expanded) => ListTile(
-                      dense: true,
-                      contentPadding: const EdgeInsetsDirectional.only(
-                        start: AppSpacing.sm,
-                      ),
-                      leading: _BusinessMenuPhoto(
-                        photoId: menuSales[forecast.menuId]?['photoId'],
-                        title: forecast.menuName,
-                      ),
-                      title: Text(forecast.menuName),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _label(
-                              'Estimated demand: ${estimate(forecast).round()} servings',
-                              'Anggaran permintaan: ${estimate(forecast).round()} hidangan',
-                            ),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.primary,
-                            ),
-                          ),
-                          Text(
-                            _label(
-                              'Based on ${forecast.observations} observed operating days',
-                              'Berdasarkan ${forecast.observations} hari operasi diperhatikan',
-                            ),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    body: _expandedForecast == expansionKey(forecast)
-                        ? _forecastDetails(forecast, target, estimate(forecast))
-                        : const SizedBox.shrink(),
-                  ),
-              ],
-            ),
-          ),
-        ),
+        ],
         if (pageCount > 1)
           Wrap(
             alignment: WrapAlignment.center,
@@ -1740,7 +2020,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                     ? null
                     : () => setState(() {
                         _forecastPage = page - 1;
-                        _expandedForecast = null;
                       }),
                 icon: const Icon(Icons.chevron_left),
               ),
@@ -1759,7 +2038,6 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                     ? null
                     : () => setState(() {
                         _forecastPage = page + 1;
-                        _expandedForecast = null;
                       }),
                 icon: const Icon(Icons.chevron_right),
               ),
@@ -1769,179 +2047,374 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
     );
   }
 
-  Widget _forecastDetails(
-    BusinessDemandForecast forecast,
-    String target,
-    double estimate,
-  ) {
-    final theme = Theme.of(context);
-    final model = forecast.model == 'moving-average'
-        ? _label('Moving average', 'Purata bergerak')
-        : _label('Linear regression', 'Regresi linear');
-    final period = _weeklyForecast
-        ? _label('the next seven days', 'tujuh hari seterusnya')
-        : _label('tomorrow', 'esok');
-    final guide = estimate.round();
-    final peak = forecast.daily.values.fold<double>(0, math.max);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            _label('Why this forecast?', 'Mengapa ramalan ini?'),
-            style: theme.textTheme.titleSmall,
-          ),
-          Text(
-            _label(
-              '$model used ${forecast.observations} observed operating days to estimate about $guide servings for $period.',
-              '$model menggunakan ${forecast.observations} hari operasi diperhatikan untuk menganggarkan kira-kira $guide hidangan bagi $period.',
-            ),
-          ),
-          const Divider(height: AppSpacing.lg),
-          Text(
-            _label('Preparation Guide', 'Panduan Penyediaan'),
-            style: theme.textTheme.titleSmall,
-          ),
-          Text(
-            _label(
-              'Plan around $guide servings for $period and check ingredient availability before preparing.',
-              'Rancang kira-kira $guide hidangan bagi $period dan semak ketersediaan bahan sebelum menyediakan.',
-            ),
-          ),
-          if (_weeklyForecast) ...[
-            const Divider(height: AppSpacing.lg),
-            Text(
-              _label('Daily Demand Forecast', 'Ramalan Permintaan Harian'),
-              style: theme.textTheme.titleSmall,
-            ),
-            for (final entry in forecast.daily.entries)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  children: [
-                    Text(entry.key, style: theme.textTheme.bodySmall),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: LinearProgressIndicator(
-                        value: peak == 0 ? 0 : entry.value / peak,
-                        minHeight: 5,
-                        semanticsLabel: entry.key,
-                        semanticsValue: entry.value.toStringAsFixed(1),
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Text(
-                      entry.value.toStringAsFixed(1),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-          ] else
-            Text(
-              '$target · ${forecast.daily[target]!.toStringAsFixed(1)} ${_label('servings', 'hidangan')}',
-            ),
-          if (widget.mainDestination && forecast.historical.isNotEmpty)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title: Text(
-                _label(
-                  'Recorded daily quantities',
-                  'Kuantiti harian direkodkan',
-                ),
-              ),
+  String _forecastModel(BusinessDemandForecast forecast) =>
+      switch (forecast.model) {
+        'moving-average' => _label('Moving Average', 'Purata Bergerak'),
+        'linear-regression' => _label('Linear Regression', 'Regresi Linear'),
+        _ => _label('Unavailable', 'Tidak tersedia'),
+      };
+
+  Widget _forecastEvidence(BusinessDemandForecast forecast) {
+    final rows = forecast.historical.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    if (rows.isEmpty) {
+      return Text(_label('No observed sales.', 'Tiada jualan diperhatikan.'));
+    }
+    final total = rows.fold<double>(0, (sum, row) => sum + row.value);
+    final dates = MaterialLocalizations.of(context);
+    final period =
+        '${dates.formatCompactDate(DateTime.parse(rows.first.key))} – '
+        '${dates.formatCompactDate(DateTime.parse(rows.last.key))}';
+    final style = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
+    final values = [
+      (
+        _label('Total servings sold', 'Jumlah hidangan dijual'),
+        _number(total.round()),
+      ),
+      (
+        _label('Average daily sales', 'Purata jualan harian'),
+        (total / rows.length).toStringAsFixed(1),
+      ),
+      (_label('Historical sales period', 'Tempoh jualan sejarah'), period),
+      (
+        _label('Observed operating days', 'Hari operasi diperhatikan'),
+        _number(rows.length),
+      ),
+    ];
+    return Column(
+      children: [
+        for (var i = 0; i < values.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _chart(
-                  [
-                    for (final entry in forecast.historical.entries)
-                      {'date': entry.key, 'quantity': entry.value},
-                  ],
-                  'quantity',
-                  label: _label('Recorded sales', 'Jualan direkodkan'),
-                ),
-                for (final entry in forecast.historical.entries)
-                  Row(
-                    children: [
-                      Expanded(child: Text(entry.key)),
-                      Text(entry.value.toStringAsFixed(0)),
-                    ],
+                for (final (label, value) in values.skip(i).take(2))
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label),
+                        const SizedBox(height: 4),
+                        Text(value, style: style),
+                      ],
+                    ),
                   ),
               ],
             ),
+          ),
+      ],
+    );
+  }
 
-          const Divider(height: AppSpacing.lg),
-          ExpansionTile(
-            dense: true,
-            tilePadding: EdgeInsets.zero,
-            title: Text(_label('Forecast Performance', 'Prestasi Ramalan')),
-            children: [
-              Text(
-                '$model · ${forecast.validationObservations} ${_label('validation observations', 'pemerhatian pengesahan')}',
-              ),
-              Row(
-                children: [
-                  for (final (label, value, info) in [
-                    (
-                      'MAE',
-                      forecast.mae,
-                      _label(
-                        'Average absolute error in servings.',
-                        'Purata ralat mutlak dalam hidangan.',
-                      ),
-                    ),
-                    (
-                      'RMSE',
-                      forecast.rmse,
-                      _label(
-                        'Error in servings that gives more weight to large misses.',
-                        'Ralat dalam hidangan yang memberi lebih berat kepada kesilapan besar.',
-                      ),
-                    ),
-                  ])
-                    Expanded(
-                      child: Column(
+  void _showForecastDetails(
+    BusinessDemandForecast forecast,
+    String target,
+    double estimate,
+    Object? photoId,
+  ) {
+    final weekly = _weeklyForecast;
+    final session = widget.service.workspace;
+    final revision = session.authorityRevision;
+    var tab = 0;
+    var page = 0;
+    final historical = forecast.historical.entries.toList()
+      ..sort((a, b) => a.key.compareTo(b.key));
+    final pageCount = (historical.length + 4) ~/ 5;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => ListenableBuilder(
+        listenable: Listenable.merge([session, session.invalidated]),
+        builder: (context, _) {
+          if (!mounted ||
+              !identical(session, widget.service.workspace) ||
+              !session.isActive ||
+              session.authorityRevision != revision) {
+            return const CloseButton();
+          }
+          return StatefulBuilder(
+            builder: (context, select) {
+              final theme = Theme.of(context);
+              final dates = MaterialLocalizations.of(context);
+              final model = _forecastModel(forecast);
+              final period = weekly
+                  ? _label('the next seven days', 'tujuh hari seterusnya')
+                  : _label('tomorrow', 'esok');
+              final guide = estimate.round();
+              final peak = forecast.daily.values.fold<double>(0, math.max);
+              return SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
                         children: [
-                          Wrap(
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Text(label),
-                              Tooltip(
-                                message: info,
-                                triggerMode: TooltipTriggerMode.tap,
-                                child: const Padding(
-                                  padding: EdgeInsets.all(8),
-                                  child: Icon(Icons.info_outline, size: 15),
-                                ),
-                              ),
-                            ],
+                          Expanded(
+                            child: Text(
+                              _label('Forecast Details', 'Butiran Ramalan'),
+                              style: theme.textTheme.titleLarge,
+                            ),
                           ),
-                          Text(
-                            value.isFinite
-                                ? value.toStringAsFixed(2)
-                                : _label('Unavailable', 'Tidak tersedia'),
-                          ),
+                          const CloseButton(),
                         ],
                       ),
-                    ),
-                ],
-              ),
-              if (forecast.mae.isFinite)
-                Text(
-                  _label(
-                    'During validation, estimates differed by ${forecast.mae.toStringAsFixed(2)} servings on average.',
-                    'Semasa pengesahan, anggaran berbeza sebanyak ${forecast.mae.toStringAsFixed(2)} hidangan secara purata.',
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: SizedBox.square(
+                          dimension: 48,
+                          child: _BusinessMenuPhoto(
+                            photoId: photoId,
+                            title: forecast.menuName,
+                          ),
+                        ),
+                        title: Text(forecast.menuName),
+                        subtitle: Text(
+                          weekly
+                              ? '${dates.formatCompactDate(DateTime.parse(target))} – ${dates.formatCompactDate(DateTime.parse(forecast.daily.keys.last))}'
+                              : dates.formatFullDate(DateTime.parse(target)),
+                        ),
+                        trailing: Text(
+                          '≈ $guide ${_label("servings", "hidangan")}',
+                        ),
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final (index, label) in [
+                            (0, _label('Overview', 'Gambaran keseluruhan')),
+                            (1, _label('Sales Data', 'Data Jualan')),
+                            (2, _label('Performance', 'Prestasi')),
+                          ])
+                            ChoiceChip(
+                              label: Text(label),
+                              selected: tab == index,
+                              onSelected: (_) => select(() => tab = index),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      if (tab == 0) ...[
+                        Text(
+                          _label('Why this forecast?', 'Mengapa ramalan ini?'),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          _label(
+                            '$model used ${forecast.observations} observed operating days to estimate about $guide servings for $period.',
+                            '$model menggunakan ${forecast.observations} hari operasi diperhatikan untuk menganggarkan kira-kira $guide hidangan bagi $period.',
+                          ),
+                        ),
+                        const Divider(height: AppSpacing.lg),
+                        Text(
+                          _label('Preparation Guide', 'Panduan Penyediaan'),
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          _label(
+                            'Plan around $guide servings for $period and check ingredient availability before preparing.',
+                            'Rancang kira-kira $guide hidangan bagi $period dan semak ketersediaan bahan sebelum menyediakan.',
+                          ),
+                        ),
+                        if (weekly) ...[
+                          const Divider(height: AppSpacing.lg),
+                          Text(
+                            _label(
+                              'Daily Demand Forecast',
+                              'Ramalan Permintaan Harian',
+                            ),
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          for (final entry in forecast.daily.entries)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                children: [
+                                  Text(
+                                    dates.formatShortDate(
+                                      DateTime.parse(entry.key),
+                                    ),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(
+                                    child: LinearProgressIndicator(
+                                      value: peak == 0 ? 0 : entry.value / peak,
+                                      minHeight: 5,
+                                      semanticsLabel: entry.key,
+                                      semanticsValue: entry.value
+                                          .toStringAsFixed(1),
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Text(
+                                    entry.value.toStringAsFixed(1),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ] else
+                          Text(
+                            '$target · ${forecast.daily[target]!.toStringAsFixed(1)} ${_label('servings', 'hidangan')}',
+                          ),
+                      ] else if (tab == 1) ...[
+                        _forecastEvidence(forecast),
+                        if (historical.isNotEmpty) ...[
+                          _chart(
+                            [
+                              for (final row in historical)
+                                {'date': row.key, 'quantity': row.value},
+                            ],
+                            'quantity',
+                            label: _label(
+                              'Recorded sales',
+                              'Jualan direkodkan',
+                            ),
+                          ),
+                          Text(
+                            _label(
+                              'Recorded daily quantities',
+                              'Kuantiti harian direkodkan',
+                            ),
+                          ),
+                          for (final row in historical.skip(page * 5).take(5))
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      dates.formatShortDate(
+                                        DateTime.parse(row.key),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(_number(row.value.round())),
+                                ],
+                              ),
+                            ),
+                          if (pageCount > 1)
+                            Wrap(
+                              alignment: WrapAlignment.center,
+                              children: [
+                                TextButton(
+                                  onPressed: page == 0
+                                      ? null
+                                      : () => select(() => page--),
+                                  child: Text(_label('Previous', 'Sebelumnya')),
+                                ),
+                                for (
+                                  var index = math.max(0, page - 1);
+                                  index < math.min(pageCount, page + 2);
+                                  index++
+                                )
+                                  ChoiceChip(
+                                    label: Text('${index + 1}'),
+                                    selected: page == index,
+                                    onSelected: (_) =>
+                                        select(() => page = index),
+                                  ),
+                                TextButton(
+                                  onPressed: page + 1 == pageCount
+                                      ? null
+                                      : () => select(() => page++),
+                                  child: Text(_label('Next', 'Seterusnya')),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ] else ...[
+                        Text(
+                          _label('Forecast Performance', 'Prestasi Ramalan'),
+                          style: theme.textTheme.titleSmall,
+                        ),
+
+                        Text(
+                          '$model · ${forecast.validationObservations} ${_label('validation observations', 'pemerhatian pengesahan')}',
+                        ),
+                        Row(
+                          children: [
+                            for (final (label, value, info) in [
+                              (
+                                'MAE',
+                                forecast.mae,
+                                _label(
+                                  'Average absolute error in servings.',
+                                  'Purata ralat mutlak dalam hidangan.',
+                                ),
+                              ),
+                              (
+                                'RMSE',
+                                forecast.rmse,
+                                _label(
+                                  'Error in servings that gives more weight to large misses.',
+                                  'Ralat dalam hidangan yang memberi lebih berat kepada kesilapan besar.',
+                                ),
+                              ),
+                            ])
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    Wrap(
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(label),
+                                        Tooltip(
+                                          message: info,
+                                          triggerMode: TooltipTriggerMode.tap,
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(8),
+                                            child: Icon(
+                                              Icons.info_outline,
+                                              size: 15,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      value.isFinite
+                                          ? value.toStringAsFixed(2)
+                                          : _label(
+                                              'Unavailable',
+                                              'Tidak tersedia',
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (forecast.mae.isFinite)
+                          Text(
+                            _label(
+                              'During validation, estimates differed by ${forecast.mae.toStringAsFixed(2)} servings on average.',
+                              'Semasa pengesahan, anggaran berbeza sebanyak ${forecast.mae.toStringAsFixed(2)} hidangan secara purata.',
+                            ),
+                          ),
+                        Text(
+                          _label(
+                            'Use this estimate as a planning guide.',
+                            'Gunakan anggaran ini sebagai panduan perancangan.',
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
-              Text(
-                _label(
-                  'Use this estimate as a planning guide.',
-                  'Gunakan anggaran ini sebagai panduan perancangan.',
-                ),
-              ),
-            ],
-          ),
-        ],
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -2135,7 +2608,9 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
         if (_showSlowMoving)
           _businessSlowMoving(sales)
         else
-          _menuList(_rows(sales['bestSelling'])),
+          _menuList(
+            _rows(sales['bestSelling']).take(3).toList(growable: false),
+          ),
       ]),
       KeyedSubtree(
         key: widget.initialSection == BusinessInsightsSection.salesHistory
@@ -2263,11 +2738,12 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
               : _label('Business Insights', 'Analisis Perniagaan'),
         ),
         actions: [
-          IconButton(
-            tooltip: _label('Refresh', 'Muat semula'),
-            onPressed: workspace.isActive && !_loading ? _load : null,
-            icon: const Icon(Icons.refresh),
-          ),
+          if (!widget.mainDestination || _selectedSection != 2)
+            IconButton(
+              tooltip: _label('Refresh', 'Muat semula'),
+              onPressed: workspace.isActive && !_loading ? _load : null,
+              icon: const Icon(Icons.refresh),
+            ),
         ],
       ),
       body: SafeArea(
@@ -2285,25 +2761,30 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                 ),
               )
             : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1100),
+                child: AdaptivePageWidth(
+                  portraitMaxWidth: 1100,
                   child: Column(
                     children: [
                       if (widget.mainDestination) _sectionSelector(),
-                      if (!widget.mainDestination || _selectedSection != 2)
-                        _monthSelector(),
-                      if (widget.coordinator != null &&
-                          (!widget.mainDestination || _selectedSection == 0))
+                      if (!widget.mainDestination) _monthSelector(),
+                      if (widget.coordinator != null && !widget.mainDestination)
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 8,
                           ),
                           child: Wrap(
+                            alignment: WrapAlignment.end,
                             spacing: 8,
                             runSpacing: 8,
                             children: [
                               FilledButton(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                ),
                                 onPressed: _canRecord ? _openRecordSale : null,
                                 child: Text(
                                   _label('Record sale', 'Rekod jualan'),
@@ -2335,6 +2816,11 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                   ],
                                 ),
                               )
+                            : widget.mainDestination &&
+                                  _selectedSection == 2 &&
+                                  workspace.isActive &&
+                                  widget.coordinator != null
+                            ? _businessAiViewport()
                             : RefreshIndicator(
                                 onRefresh: _load,
                                 child: ListView(
@@ -2344,6 +2830,45 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                   children: [
                                     if (widget.mainDestination) ...[
                                       if (_selectedSection == 0) ...[
+                                        _monthSelector(),
+                                        if (widget.coordinator != null &&
+                                            (!widget.mainDestination ||
+                                                _selectedSection == 0))
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 8,
+                                            ),
+                                            child: Wrap(
+                                              alignment: WrapAlignment.end,
+                                              spacing: 8,
+                                              runSpacing: 8,
+                                              children: [
+                                                FilledButton(
+                                                  style: FilledButton.styleFrom(
+                                                    minimumSize: const Size(
+                                                      48,
+                                                      48,
+                                                    ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 12,
+                                                        ),
+                                                  ),
+                                                  onPressed: _canRecord
+                                                      ? _openRecordSale
+                                                      : null,
+                                                  child: Text(
+                                                    _label(
+                                                      'Record sale',
+                                                      'Rekod jualan',
+                                                    ),
+                                                  ),
+                                                ),
+                                                _businessReceiptAction(),
+                                              ],
+                                            ),
+                                          ),
                                         ..._salesSections(data),
                                       ] else if (_selectedSection == 1)
                                         _section(
@@ -2353,25 +2878,60 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                           ),
                                           [_demandForecastSection(data)],
                                         )
-                                      else if (workspace.isOwner &&
+                                      else if (workspace.isActive &&
                                           widget.coordinator != null)
                                         _businessRecommendationSection()
                                       else
                                         _notice(
                                           _label(
-                                            workspace.isOwner
-                                                ? 'Business AI is unavailable.'
-                                                : 'Business AI is available to the workspace Owner.',
-                                            workspace.isOwner
-                                                ? 'AI Perniagaan tidak tersedia.'
-                                                : 'AI Perniagaan tersedia untuk Pemilik ruang kerja.',
+                                            'Business AI is unavailable.',
+                                            'AI Perniagaan tidak tersedia.',
                                           ),
                                         ),
                                     ] else ...[
-                                      if (workspace.isOwner &&
+                                      if (workspace.isActive &&
                                           widget.coordinator != null)
                                         _businessRecommendationSection(),
                                       if (widget.initialSection == null) ...[
+                                        _monthSelector(),
+                                        if (widget.coordinator != null &&
+                                            (!widget.mainDestination ||
+                                                _selectedSection == 0))
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 8,
+                                            ),
+                                            child: Wrap(
+                                              alignment: WrapAlignment.end,
+                                              spacing: 8,
+                                              runSpacing: 8,
+                                              children: [
+                                                FilledButton(
+                                                  style: FilledButton.styleFrom(
+                                                    minimumSize: const Size(
+                                                      48,
+                                                      48,
+                                                    ),
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 12,
+                                                        ),
+                                                  ),
+                                                  onPressed: _canRecord
+                                                      ? _openRecordSale
+                                                      : null,
+                                                  child: Text(
+                                                    _label(
+                                                      'Record sale',
+                                                      'Rekod jualan',
+                                                    ),
+                                                  ),
+                                                ),
+                                                _businessReceiptAction(),
+                                              ],
+                                            ),
+                                          ),
                                         ..._salesSections(data),
                                         _inventorySection(data),
                                       ] else
@@ -2379,6 +2939,46 @@ class _BusinessInsightsPageState extends State<BusinessInsightsPage> {
                                           crossAxisAlignment:
                                               CrossAxisAlignment.stretch,
                                           children: [
+                                            _monthSelector(),
+                                            if (widget.coordinator != null &&
+                                                (!widget.mainDestination ||
+                                                    _selectedSection == 0))
+                                              Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 16,
+                                                      vertical: 8,
+                                                    ),
+                                                child: Wrap(
+                                                  alignment: WrapAlignment.end,
+                                                  spacing: 8,
+                                                  runSpacing: 8,
+                                                  children: [
+                                                    FilledButton(
+                                                      style: FilledButton.styleFrom(
+                                                        minimumSize: const Size(
+                                                          48,
+                                                          48,
+                                                        ),
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 12,
+                                                            ),
+                                                      ),
+                                                      onPressed: _canRecord
+                                                          ? _openRecordSale
+                                                          : null,
+                                                      child: Text(
+                                                        _label(
+                                                          'Record sale',
+                                                          'Rekod jualan',
+                                                        ),
+                                                      ),
+                                                    ),
+                                                    _businessReceiptAction(),
+                                                  ],
+                                                ),
+                                              ),
                                             ..._salesSections(data),
                                             _inventorySection(data),
                                           ],
@@ -2714,20 +3314,20 @@ class _BusinessRecordSheetState extends State<_BusinessRecordSheet> {
                   const SizedBox(height: 12),
                   if (widget.workspace.isOwner)
                     TextFormField(
-                    controller: _cost,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: _label(
-                        'Unit cost (optional)',
-                        'Kos seunit (pilihan)',
+                      controller: _cost,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
                       ),
-                      prefixText: 'RM ',
+                      decoration: InputDecoration(
+                        labelText: _label(
+                          'Unit cost (optional)',
+                          'Kos seunit (pilihan)',
+                        ),
+                        prefixText: 'RM ',
+                      ),
+                      validator: (value) =>
+                          _moneyValidator(value, optional: true),
                     ),
-                    validator: (value) =>
-                        _moneyValidator(value, optional: true),
-                  ),
                   const SizedBox(height: 12),
                   OutlinedButton(
                     onPressed: _chooseDate,
@@ -2765,8 +3365,7 @@ class BusinessReversalDialog extends StatefulWidget {
   const BusinessReversalDialog({super.key, required this.menuName});
 
   @override
-  State<BusinessReversalDialog> createState() =>
-      BusinessReversalDialogState();
+  State<BusinessReversalDialog> createState() => BusinessReversalDialogState();
 }
 
 class BusinessReversalDialogState extends State<BusinessReversalDialog> {
@@ -2954,6 +3553,7 @@ class BusinessRevenueChart extends StatefulWidget {
   final bool compact;
   final bool framed;
   final bool salesAxis;
+  final bool compactSalesPlot;
 
   const BusinessRevenueChart({
     super.key,
@@ -2963,6 +3563,7 @@ class BusinessRevenueChart extends StatefulWidget {
     this.compact = false,
     this.framed = true,
     this.salesAxis = false,
+    this.compactSalesPlot = false,
   });
 
   @override
@@ -3047,7 +3648,7 @@ class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
       // Choose a readable 1/2/5 interval in integer sen. Include zero as a tick.
       final minSen = (low * 100).round();
       final maxSen = (high * 100).round();
-      final target = math.max(1, (maxSen - minSen) / divisions);
+      final target = math.max(50000, (maxSen - minSen) / divisions);
       var magnitude = 1;
       while (magnitude * 10 <= target) {
         magnitude *= 10;
@@ -3093,17 +3694,7 @@ class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
 
     final selected = _selected;
     final style = theme.textTheme.bodySmall;
-    final chartHeight = widget.salesAxis
-        ? math.max(
-            128.0,
-            MediaQuery.textScalerOf(context).scale(18) * divisions,
-          )
-        : !widget.framed
-        ? 112.0 +
-              (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 28.0)
-        : widget.compact
-        ? 96.0
-        : 160.0;
+    final textScaler = MediaQuery.textScalerOf(context);
     final labels = List.generate(divisions + 1, (index) {
       final tick = high - (high - low) * index / divisions;
       if (!widget.salesAxis) {
@@ -3123,6 +3714,7 @@ class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
           '${cents == 0 ? '' : '.${cents.toString().padLeft(2, '0')}'}';
     });
     var axisWidth = 64.0;
+    var axisLabelHeight = 0.0;
     if (widget.salesAxis) {
       for (final label in labels) {
         final painter = TextPainter(
@@ -3131,9 +3723,27 @@ class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
           textScaler: MediaQuery.textScalerOf(context),
         )..layout();
         axisWidth = math.max(axisWidth, painter.width.ceilToDouble());
+        if (widget.compactSalesPlot) {
+          axisLabelHeight = math.max(axisLabelHeight, painter.height.ceilToDouble());
+        }
         painter.dispose();
       }
     }
+    final chartHeight = widget.salesAxis
+        ? math.max(
+            widget.compactSalesPlot
+                ? math.max(80.0, textScaler.scale(44))
+                : 128.0,
+            (widget.compactSalesPlot
+                ? math.max(textScaler.scale(16), axisLabelHeight)
+                : textScaler.scale(18)) * divisions,
+          )
+        : !widget.framed
+        ? 112.0 +
+              (MediaQuery.textScalerOf(context).scale(12) - 12).clamp(0.0, 28.0)
+        : widget.compact
+        ? 96.0
+        : 160.0;
     return _frame(
       theme,
       Padding(
@@ -3160,7 +3770,11 @@ class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
                   style: theme.textTheme.titleSmall,
                 ),
               ),
-            const SizedBox(height: 14),
+            SizedBox(
+              height: widget.compactSalesPlot
+                  ? math.max(8.0, axisLabelHeight / 2)
+                  : 14,
+            ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -3297,7 +3911,9 @@ class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            SizedBox(
+              height: widget.compactSalesPlot ? 3 : 8,
+            ),
             Padding(
               padding: EdgeInsets.only(left: axisWidth + 8),
               child: LayoutBuilder(
@@ -3349,7 +3965,7 @@ class _BusinessRevenueChartState extends State<BusinessRevenueChart> {
                 },
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: widget.compactSalesPlot ? 4 : 8),
             Text(
               widget.ms
                   ? (widget.weekly

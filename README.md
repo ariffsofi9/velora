@@ -1326,6 +1326,9 @@ The Android evaluation application includes confirmed Save recovery,
 compact Menu Details, streamlined menu editing, workspace verification,
 automatic Recent Activity recovery and compact Business Overview sizing.
 
-## Repository checkpoint
+## Build 79 source publication
 
-The documentation records locally qualified Build 79 progress. Published application source reconciliation remains pending. This commit is not the Build 79 source release.
+Build 79 is the locally qualified Android evaluation checkpoint.
+The repository contains its verified application source snapshot.
+Physical acceptance remains pending. Prepared backend changes
+are not authorized for production deployment.

@@ -765,16 +765,34 @@ test('shared quota admits without a control document and fences concurrent admis
     })).remaining;
   }
 
-  test('promotion transaction: Staff cannot issue, admit or inspect an Owner ticket', async () => {
+  test('promotion transaction: Staff owns a separate ticket and cannot inspect or admit an Owner ticket', async () => {
     const f = promotionFixture();
     const owner = request();
-    const ticket = await f.q.issue(owner);
+    const ownerTicket = await f.q.issue(owner);
     const staff = request('a-staff-0');
+    const staffTicket = await f.q.issue(staff);
+
+    assert.notEqual(staffTicket.ticketId, ownerTicket.ticketId);
+
     const before = structuredClone(f.store.docs);
-    await assert.rejects(f.q.issue(staff), code('permission-denied'));
-    await assert.rejects(f.q.admit({...staff, ...ticket}), code('permission-denied'));
-    await assert.rejects(f.q.inspectPromotion({...staff, ...ticket}), code('permission-denied'));
+
+    await assert.rejects(
+      f.q.admit({...staff, ticketId: ownerTicket.ticketId}),
+      code('permission-denied')
+    );
+
+    await assert.rejects(
+      f.q.inspectPromotion({...staff, ticketId: ownerTicket.ticketId}),
+      code('permission-denied')
+    );
+
+    await assert.rejects(
+      f.q.inspectPromotion({...owner, ticketId: staffTicket.ticketId}),
+      code('permission-denied')
+    );
+
     assert.deepEqual(f.store.docs, before);
+    assert.equal(await remaining(f), await remaining(f, 'a-staff-0'));
   });
 
   test('promotion transaction: former Owner cannot settle or recover after canonical role change', async () => {
@@ -1144,18 +1162,39 @@ test('shared quota admits without a control document and fences concurrent admis
 {
   const smartDigest = 'a'.repeat(64);
 
-  test('Smart Menu quota rejects Staff issuance', async () => {
+  test('Smart Menu quota allows Staff own ticket but denies cross-user access', async () => {
     const f = fixture({workspaceAttemptQuota: true});
 
+    const staff = {
+      auth: auth('a-staff-0'),
+      expected,
+      purpose: 'smart-menu',
+      payloadDigest: smartDigest,
+    };
+
+    const ticket = await f.q.issue(staff);
+
+    assert.match(ticket.ticketId, /^[a-f0-9]{64}$/);
+
+    const before = structuredClone(f.store.docs);
+
     await assert.rejects(
-      f.q.issue({
-        auth: auth('a-staff-0'),
-        expected,
-        purpose: 'smart-menu',
-        payloadDigest: smartDigest,
+      f.q.admit({
+        ...staff,
+        auth: auth('owner-a'),
+        ticketId: ticket.ticketId,
       }),
       code('permission-denied')
     );
+
+    assert.deepEqual(f.store.docs, before);
+
+    const lease = await f.q.admit({
+      ...staff,
+      ticketId: ticket.ticketId,
+    });
+
+    assert.equal(lease.admitted, true);
   });
 
   test('Smart Menu all-missing receipt settles and recovers exactly once', async () => {

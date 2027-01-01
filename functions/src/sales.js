@@ -13,6 +13,15 @@ const {recipeRequirementBase, sameRecipeStockUnit, normalizePurchaseCost,
   recipeStockOut, InventoryStockError} = require('./inventory-stock.js');
 const {recipeDocument} = require('./saved-recipe-model.js');
 
+async function prepareWorkspaceRevision(tx, cafeId, {sales = false, menu = false}) {
+  const path = `cafes/${cafeId}/sync/revisions`;
+  const previous = await tx.get(path);
+  return () => tx.set(path, {
+    sales: sales ? randomUUID() : previous?.sales ?? '',
+    menu: menu ? randomUUID() : previous?.menu ?? '',
+  });
+}
+
 class SalesError extends Error {
   constructor(code, message) {
     super(message);
@@ -753,7 +762,9 @@ function createSalesService({
       if (menu.version !== p.expectedVersion || (menu.photoVersion ?? 0) !== photoVersion) {
         throw new SalesError('failed-precondition', 'Menu or photo changed.');
       }
+      const publishRevision = await prepareWorkspaceRevision(tx, cafeId, {menu: true});
       const next = photoVersion + 1;
+      publishRevision();
       const hasCustomPhoto = p.jpeg !== null;
       tx.set(thumbnailPath, {photoVersion: next, jpeg: p.jpeg});
       tx.update(path, {customPhotoVersion: next, hasCustomPhoto});
@@ -887,7 +898,9 @@ function createSalesService({
         await validateMenuReferences(tx, cafeId, configuration ?? menuConfiguration(existing));
       }
 
+      const publishRevision = await prepareWorkspaceRevision(tx, cafeId, {menu: true});
       const version = creating ? 1 : expectedVersion + 1;
+      publishRevision();
       const at = timestamp();
       const update = {...configuration, menuState: state, version, updatedAt: at, updatedBy: uid};
       // An older client can edit the amount without confirming a price basis.
@@ -974,6 +987,7 @@ function createSalesService({
           registered.sellingPriceBasis !== 'per_serving' || registered.sellingPriceSen !== p.unitPriceSen)) {
         conflict('Registered menu or price changed.');
       }
+      const publishRevision = await prepareWorkspaceRevision(tx, actor.cafeId, {sales: true});
       // Previously prepared servings may have used different purchase rates.
       let unitCostSen = p.unitCostSen;
       if (mode?.ingredients !== undefined) {
@@ -1061,6 +1075,7 @@ function createSalesService({
 
       writeHistoricalGuard(tx, guard, actor.cafeId, guard.periods, timestamp);
       tx.create(path, event);
+      publishRevision();
 
       return publicEvent(event, false, actor.role === 'owner');
     });
@@ -1169,7 +1184,9 @@ function createSalesService({
         createdAt: timestamp(),
       };
 
+      const publishRevision = await prepareWorkspaceRevision(tx, actor.cafeId, {sales: true});
       tx.create(path, reversal);
+      publishRevision();
 
       tx.create(lockPath, {
         schemaVersion: 1,

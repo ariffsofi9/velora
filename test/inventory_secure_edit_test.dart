@@ -67,6 +67,7 @@ InventoryItem _item({
 class _SmartMenuFixture implements SecureAiTransport, SmartMenuTransport {
   final names = <String>[];
   bool allMissing = false;
+  bool failMatch = false;
   Completer<void>? release;
   @override
   bool get available => true;
@@ -82,11 +83,13 @@ class _SmartMenuFixture implements SecureAiTransport, SmartMenuTransport {
   @override
   Future<SmartMenuSuggestion> matchMenu(
     WorkspaceSession workspace,
-    String name,
-  ) async {
+    String name, {
+    String? locale,
+  }) async {
     expect(workspace.isOwner, isTrue);
     names.add(name);
     await release?.future;
+    if (failMatch) throw StateError('Simulated Find Match failure');
 
     if (allMissing) {
       return (
@@ -400,7 +403,10 @@ void main() {
       });
       addTearDown(client.close);
 
-      Future<void> openCatalog(WorkspaceSession workspace, {bool settle = true}) async {
+      Future<void> openCatalog(
+        WorkspaceSession workspace, {
+        bool settle = true,
+      }) async {
         final service = menu_business.BusinessInsightsService(
           workspace: workspace,
           currentWorkspace: () => workspace,
@@ -661,23 +667,65 @@ void main() {
         'unit': 'L',
       });
       expect(fields, findsOneWidget);
-      await tester.tap(find.text('Purchased a different quantity?'));
-      await tester.pumpAndSettle();
-      await tester.enterText(fields.at(1), '1');
-      expect(key.currentState!.draft(initialStockQuantity: '0.5'), {
-        'amountSen': 0,
-        'quantity': '1',
-        'unit': 'L',
-      });
-      await tester.tap(find.text('Use initial stock quantity'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Purchased a different quantity?'));
-      await tester.pumpAndSettle();
-      expect(key.currentState!.draft()!['quantity'], '1');
+      expect(find.text('Purchased a different quantity?'), findsNothing);
+      expect(find.text('Purchase quantity'), findsNothing);
+      expect(find.text('Purchase unit'), findsNothing);
       await tester.enterText(fields.at(0), '-1');
       expect(() => key.currentState!.draft(), throwsFormatException);
     },
   );
+
+  testWidgets('Salt uses the entered 2 kg purchase basis', (tester) async {
+    final key = GlobalKey<IngredientPurchaseCostFieldsState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: IngredientPurchaseCostFields(
+            key: key,
+            stockUnit: 'kg',
+            initialStockQuantity: '2',
+            enabled: true,
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Total cost for 2 kg.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '2.00');
+    expect(key.currentState!.draft(initialStockQuantity: '2'), {
+      'amountSen': 200,
+      'quantity': '2',
+      'unit': 'kg',
+    });
+  });
+
+  test('Mango, Milk and Sugar costing preserves compatible units', () {
+    final requirements = [
+      (itemId: 'mango', quantity: '200', unit: 'g', stockUnit: 'kg'),
+      (itemId: 'milk', quantity: '150', unit: 'ml', stockUnit: 'L'),
+      (itemId: 'sugar', quantity: '20', unit: 'g', stockUnit: 'kg'),
+    ];
+    for (final (mango, cost, profit) in [(550, 221, 579), (750, 261, 539)]) {
+      final rates = {
+        for (final (id, price, unit) in [
+          ('mango', mango, 'kg'),
+          ('milk', 700, 'L'),
+          ('sugar', 300, 'kg'),
+        ])
+          id: IngredientPurchaseCost.parse({
+            'amountSen': price,
+            'quantity': '1',
+            'unit': unit,
+          }),
+      };
+      final estimate = estimateMenuIngredientCost(
+        requirements: requirements,
+        rates: rates,
+        yield: 1,
+      );
+      expect(estimate?.perServingSen, cost);
+      expect(800 - estimate!.perServingSen, profit);
+    }
+  });
 
   testWidgets('Owner edit preserves purchase data independently of stock', (
     tester,
@@ -710,8 +758,11 @@ void main() {
     }
 
     await show(saved);
-    expect(find.text('Masukkan jumlah kos pembelian.'), findsOneWidget);
+    expect(find.text('Jumlah harga belian untuk 0.5 kg.'), findsOneWidget);
     expect(find.text('40.00'), findsOneWidget);
+    expect(find.text('0.5'), findsNothing);
+    await tester.tap(find.text('Sunting asas belian'));
+    await tester.pumpAndSettle();
     expect(find.text('0.5'), findsOneWidget);
     expect(key.currentState!.draft(), isNull);
     await tester.enterText(find.byType(TextField).first, '80.00');
@@ -720,6 +771,56 @@ void main() {
       'quantity': '0.5',
       'unit': 'kg',
     });
+    await show(
+      IngredientPurchaseCost.parse({
+        'amountSen': 550,
+        'quantity': '1',
+        'unit': 'g',
+      }),
+    );
+    expect(find.text('Jumlah harga belian untuk 1 g.'), findsOneWidget);
+    expect(key.currentState!.draft(), isNull);
+    await tester.enterText(find.byType(TextField), '5.51');
+    await tester.enterText(find.byType(TextField), '5.50');
+    expect(key.currentState!.draft(), {
+      'amountSen': 550,
+      'quantity': '1',
+      'unit': 'g',
+    });
+    await show(null);
+
+    expect(find.text('Masukkan kuantiti'), findsOneWidget);
+    expect(find.text('Pilih unit'), findsOneWidget);
+
+    final inputs = tester
+        .widgetList<TextField>(find.byType(TextField))
+        .toList();
+
+    expect(inputs.length, 2);
+    expect(inputs[0].controller!.text, isEmpty);
+    expect(inputs[1].controller!.text, isEmpty);
+
+    final dropdown = find.byType(DropdownButton<String>);
+
+    expect(tester.widget<DropdownButton<String>>(dropdown).value, isNull);
+
+    await tester.enterText(find.byType(TextField).first, '5.50');
+    await tester.enterText(find.byType(TextField).last, '2');
+
+    expect(() => key.currentState!.draft(), throwsFormatException);
+
+    await tester.pumpAndSettle();
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('kg').last);
+    await tester.pumpAndSettle();
+
+    expect(key.currentState!.draft(), {
+      'amountSen': 550,
+      'quantity': '2',
+      'unit': 'kg',
+    });
+
     await show(null);
     expect(() => key.currentState!.draft(), throwsFormatException);
     expect(tester.takeException(), isNull);
@@ -888,6 +989,28 @@ void main() {
     expect(find.text('81.33%'), findsOneWidget);
     expect(find.text('Required: 400 ml'), findsOneWidget);
     expect(find.text('Estimated batch revenue: RM 15.00'), findsOneWidget);
+    final prepareButton = find.widgetWithText(OutlinedButton, 'Prepare Menu');
+    final sellButton = find.widgetWithText(FilledButton, 'Sell Menu');
+    expect(tester.getSize(prepareButton), tester.getSize(sellButton));
+    expect(tester.getSize(prepareButton).height, 48);
+    expect(tester.getTopLeft(sellButton).dx - tester.getTopRight(prepareButton).dx, 8);
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(852, 393);
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 1.5;
+    try {
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(tester.getSize(prepareButton), tester.getSize(sellButton));
+      expect(prepareButton.hitTestable(), findsOneWidget);
+      expect(sellButton.hitTestable(), findsOneWidget);
+    } finally {
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    }
+    await tester.pumpAndSettle();
+
     final increase = find.byTooltip('Increase servings');
     final decrease = find.byTooltip('Decrease servings');
     await tester.tap(increase);
@@ -966,7 +1089,7 @@ void main() {
     expect(submittedSale!['quantity'], 20);
     expect(find.textContaining('Sale Successful.'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
-    await tester.tap(find.widgetWithText(TextButton, 'Prepare Menu'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Prepare Menu'));
     await tester.pumpAndSettle();
     final prepare = find.text('Prepare');
     await tester.scrollUntilVisible(
@@ -1122,7 +1245,9 @@ void main() {
           expect(configuration['sellingPriceBasis'], 'per_serving');
 
           expect(configuration['ingredientRequirements'], [
-            {'itemId': 'item-a', 'unit': 'L', 'quantity': '1'},
+            {'itemId': 'item-a', 'unit': 'L', 'quantity': '0.125'},
+            if (operation == 'update')
+              {'itemId': 'item-b', 'unit': 'pcs', 'quantity': '2'},
           ]);
 
           records['menu-1'] = {
@@ -1220,12 +1345,33 @@ void main() {
           'version': 1,
         },
       ),
+      WorkspaceInventoryDocument(
+        id: 'item-b',
+        data: {
+          'name': 'Egg',
+          'category': 'Other',
+          'quantity': 10,
+          'unit': 'pcs',
+          'expiryDate': DateTime(2030, 1, 2),
+          'imageUrl': '',
+          'createdAt': DateTime(2026),
+          'version': 1,
+        },
+      ),
     ]);
 
-    final repository = WorkspaceInventoryRepository(
+    final originalStock = {
+      for (final row in source.documents) row.id: Map.of(row.data),
+    };
+
+    final repository = _PurchaseCostRepository(
       session: workspace,
       dataSource: source,
-    );
+    )..rate = IngredientPurchaseCost.parse({
+      'amountSen': 800,
+      'quantity': '1',
+      'unit': 'L',
+    });
 
     final aiTransport = _SmartMenuFixture();
     final ai = SecureAiService(
@@ -1268,6 +1414,12 @@ void main() {
       await tester.ensureVisible(field);
       await tester.enterText(field, value);
       await tester.pump();
+    }
+
+    Future<void> selectIngredient(String name) async {
+      await tap(find.text('+ Add'), 'Open local ingredient autocomplete');
+      await enter('Search ingredients', name.substring(0, 2));
+      await tap(find.text(name).hitTestable(), 'Select linked ingredient');
     }
 
     Future<void> verifyCommitted(String operation, int version) async {
@@ -1368,7 +1520,7 @@ void main() {
           .controller!
           .text;
       expect(value('Menu Name'), 'Transferred Soup');
-      expect(value('Serving Yield (1-20)'), '1');
+      expect(value('Serving Yield'), '1');
       expect(value('Quantity'), '0.25');
       expect(value('Selling Price (RM)'), isEmpty);
       expect(mutations, isEmpty);
@@ -1382,7 +1534,7 @@ void main() {
 
       await enter('Menu Name', 'Synthetic Soup');
       await enter('Selling Price (RM)', '5.50');
-      await enter('Serving Yield (1-20)', '2');
+      await enter('Serving Yield', '2');
 
       // A menu without any configured ingredients must not mutate storage.
       final incompleteSave = find.widgetWithText(FilledButton, 'Save Menu');
@@ -1505,11 +1657,7 @@ void main() {
       expect(missingCream, findsOneWidget);
       expect(aiTransport.names, ['Synthetic Soup']);
 
-      await tap(
-        find.text('Add Ingredient'),
-        'Select Milk before resolving Cream',
-      );
-      await tap(find.text('Milk (L)'), 'Add Milk to the current draft');
+      await selectIngredient('Milk');
       await enter('Quantity', '0.04');
       await tap(missingCream, 'Compatible mapping opened');
       await tap(find.text('Milk').last, 'Compatible mapping selected');
@@ -1558,16 +1706,29 @@ void main() {
         'Category opened',
       );
       await tap(find.text('Soups').hitTestable(), 'Soups category selected');
-      await enter('Serving Yield (1-20)', '2');
-      await tap(find.text('Add Ingredient'), 'Manual ingredient picker opened');
-      await tap(find.text('Milk (L)'), 'Manual ingredient selected');
-      expect(
-        tester.getTopLeft(find.text('Add Ingredient')).dy,
-        lessThan(
-          tester.getTopLeft(find.widgetWithText(TextFormField, 'Quantity')).dy,
-        ),
-      );
+      await enter('Serving Yield', '2');
+      expect(find.byType(BottomSheet), findsNothing);
+      await selectIngredient('Milk');
+      await tap(find.byTooltip('Clear All'), 'Clear-all confirmation opened');
+      await tap(find.text('Cancel'), 'Clear-all cancellation preserves draft');
+      expect(find.widgetWithText(TextFormField, 'Quantity'), findsOneWidget);
+      await tap(find.byTooltip('Clear All'), 'Clear-all confirmation reopened');
+      await tap(find.widgetWithText(FilledButton, 'Clear All'), 'Clear draft');
+      expect(find.widgetWithText(TextFormField, 'Quantity'), findsNothing);
+      await selectIngredient('Milk');
       await enter('Quantity', '0.125');
+      expect(find.text('RM 2.00'), findsOneWidget);
+      final costReads = repository.costReads.length;
+      await enter('Quantity', '0.25');
+      expect(find.text('RM 4.00'), findsOneWidget);
+      await enter('Quantity', '0.125');
+      expect(repository.costReads, hasLength(costReads));
+      await tap(find.text('+ Add'), 'Open another ingredient search');
+      await enter('Search ingredients', 'no inventory match');
+      expect(tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Save Menu'),
+      ).onPressed, isNull);
+      await tap(find.byTooltip('Discard ingredient search'), 'Discard unmatched search');
       expect(aiTransport.names, ['Synthetic Soup', 'Synthetic Soup']);
 
       tester.testTextInput.hide();
@@ -1605,32 +1766,28 @@ void main() {
         findsOneWidget,
       );
       expect(mutations, isEmpty);
+      await enter('Quantity', '0.125');
+      aiTransport.failMatch = true;
       await tap(
         find.text('Find Match'),
-        'Match the final draft through Smart Menu',
+        'Try Find Match on the valid manual draft',
       );
       await tap(
         find.text('Replace Ingredients'),
-        'Accept the matched ingredient',
+        'Confirm Find Match attempt',
       );
+      expect(
+        find.text('Unable to auto-fill ingredients. Try again.'),
+        findsOneWidget,
+      );
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
       expect(aiTransport.names, [
         'Synthetic Soup',
         'Synthetic Soup',
         'Synthetic Soup',
       ]);
-      expect(value('Quantity'), '1');
-      expect(
-        tester
-            .widget<TextField>(
-              find.descendant(
-                of: find.widgetWithText(TextFormField, 'Quantity'),
-                matching: find.byType(TextField),
-              ),
-            )
-            .decoration
-            ?.suffixText,
-        'L',
-      );
+      expect(value('Quantity'), '0.125');
+      expect(find.text('L'), findsOneWidget);
       expect(missingFlour, findsNothing);
       expect(missingCream, findsNothing);
       expect(mutations, isEmpty);
@@ -1639,7 +1796,7 @@ void main() {
       await tester.pump();
       await tester.tap(save);
       await tester.tap(save);
-      await advance('Repeated AI-assisted Save invokes only one create');
+      await advance('Repeated manual Save invokes only one create');
       expect(mutations, ['create']);
       expect(
         routes.where((route) => route == '/workspace-menu/status'),
@@ -1648,7 +1805,7 @@ void main() {
       expect(find.text('Saving Menu...'), findsOneWidget);
       expect(find.text('Menu saved.'), findsNothing);
       confirmCreate.complete();
-      await advance('Confirmed AI-assisted create returns to Menu');
+      await advance('Confirmed manual create returns to Menu');
       expect(find.text('Menu saved.'), findsOneWidget);
 
       await verifyCommitted('create', 1);
@@ -1675,6 +1832,59 @@ void main() {
       await tap(find.text('Edit Menu'), 'Update editor opened');
       await _evidence(tester, 'edit-menu');
 
+      final editSave = find.widgetWithText(FilledButton, 'Save Changes');
+      expect(tester.getSize(editSave).height, 48);
+      tester.view.devicePixelRatio = 1;
+      try {
+        tester.view.physicalSize = const Size(1024, 768);
+        malayDark.value = true;
+        await tester.pumpAndSettle();
+        expect(find.text('Gambar Menu'), findsOneWidget);
+        expect(find.text('Simpan Perubahan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        tester.view.physicalSize = const Size(720, 390);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 145);
+        tester.binding.platformDispatcher.textScaleFactorTestValue = 1.5;
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Simpan Perubahan'));
+        await tester.pumpAndSettle();
+        expect(find.text('Simpan Perubahan').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        malayDark.value = false;
+        tester.binding.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.view.resetViewInsets();
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      }
+      await tester.pumpAndSettle();
+
+      await enter('Selling Price (RM)', '');
+      expect(tester.widget<FilledButton>(editSave).onPressed, isNull);
+      await enter('Selling Price (RM)', '6.50');
+      await enter('Serving Yield', '0');
+      expect(tester.widget<FilledButton>(editSave).onPressed, isNull);
+      await enter('Serving Yield', '2');
+      await enter('Quantity', '0');
+      expect(tester.widget<FilledButton>(editSave).onPressed, isNull);
+      await enter('Quantity', '0.125');
+      await selectIngredient('Egg');
+      final eggRow = find.byKey(const ValueKey('item-b'));
+      await tap(
+        find.descendant(of: eggRow, matching: find.byTooltip('Remove')),
+        'Remove only the second linked ingredient',
+      );
+      expect(eggRow, findsNothing);
+      await selectIngredient('Egg');
+
+      final secondQuantity = find.widgetWithText(TextFormField, 'Quantity').last;
+      await tester.ensureVisible(secondQuantity);
+      await tester.enterText(secondQuantity, '2');
+      await tester.pump();
+
+
+
       await enter('Menu Name', 'Cappuccino');
       await enter('Selling Price (RM)', '6.50');
       final category = tester.widget<DropdownButtonFormField<String>>(
@@ -1692,7 +1902,7 @@ void main() {
       await tester.pump();
 
       await tap(
-        find.widgetWithText(FilledButton, 'Save Menu'),
+        editSave,
         'Update submitted',
       );
 
@@ -1773,7 +1983,10 @@ void main() {
       expect(engine.commits, 12);
 
       // Menu management must not mutate ingredient stock.
-      expect(source.documents, hasLength(1));
+      expect(
+        {for (final row in source.documents) row.id: row.data},
+        originalStock,
+      );
       expect(
         routes.every((route) => route.startsWith('/workspace-menu/')),
         isTrue,
@@ -2215,10 +2428,10 @@ void main() {
         expect(
           tester
               .getSize(
-                find.descendant(of: details, matching: find.byType(ClipOval)),
+                find.byKey(const ValueKey('menu-details-photo')),
               )
               .width,
-          104,
+          72,
         );
         expect(find.text('Iced Latte').hitTestable(), findsOneWidget);
         expect(
@@ -2531,7 +2744,9 @@ void main() {
         Future<void> verifyEditor(String title) async {
           expect(find.text(title), findsWidgets);
 
-          final save = find.widgetWithText(FilledButton, 'Save Menu');
+          final save = find.widgetWithText(
+            FilledButton, title == 'Add Menu' ? 'Save Menu' : 'Save Changes',
+          );
 
           expect(save, findsOneWidget);
 
@@ -2690,6 +2905,28 @@ void main() {
 
             await tester.tap(options);
             await advance('Owner dataset download option');
+            final archivedLabel = find.text('Archived Menus');
+            final datasetLabel = find.text('Download Dataset');
+            expect(
+              tester.getTopLeft(datasetLabel).dx,
+              closeTo(tester.getTopLeft(archivedLabel).dx, 0.5),
+            );
+            final archivedEntry = find.widgetWithText(
+              CheckedPopupMenuItem<String>,
+              'Archived Menus',
+            );
+            final datasetEntry = find.widgetWithText(
+              PopupMenuItem<String>,
+              'Download Dataset',
+            );
+            expect(
+              tester.getSize(archivedEntry).height,
+              greaterThanOrEqualTo(48),
+            );
+            expect(
+              tester.getSize(datasetEntry).height,
+              tester.getSize(archivedEntry).height,
+            );
             await tester.tap(find.text('Download Dataset'));
             await advance('Owner sales date ranges');
             expect(find.text('All Time'), findsOneWidget);
@@ -3150,6 +3387,9 @@ void main() {
       addTearDown(fixture.close);
       const project = HttpsWorkspaceInventory.realProject;
       Map<String, dynamic>? original;
+      var receiptChecks = 0;
+      final delayedReceipt =
+          lost && const bool.fromEnvironment('VELORA_TEST_DELAYED_RECEIPT');
       void publishConfirmedItem() {
         source.documents = [
           WorkspaceInventoryDocument(id: confirmed.id, data: confirmed.toMap()),
@@ -3160,7 +3400,13 @@ void main() {
         final data =
             jsonDecode((sent as http.Request).body) as Map<String, dynamic>;
         if (sent.url.path == '/inventory/reconcile') {
-          expect(data, {'operation': 'update', 'request': original});
+          expectSync(data, {'operation': 'update', 'request': original});
+          receiptChecks++;
+
+          if (delayedReceipt && receiptChecks == 1) {
+            return transport.response({'state': 'unknown'});
+          }
+
           publishConfirmedItem();
           return transport.response({'state': 'committed', 'result': result});
         }
@@ -3230,48 +3476,72 @@ void main() {
       }
 
       await openInventory(1);
-      var before = source.subscriptions;
+      final before = source.subscriptions;
       await editItem();
-      if (lost) {
-        expect(find.textContaining('Confirmation pending'), findsOneWidget);
-        expect(
-          tester
-              .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Save Changes'),
-              )
-              .onPressed,
-          isNull,
-        );
-        fixture.current!.workspace.invalidate();
-        await tester.pumpWidget(const SizedBox.shrink());
-        await openInventory(2);
-        await editItem();
-        expect(find.textContaining('Confirmation pending'), findsOneWidget);
-        expect(fixture.client.requests, hasLength(1));
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        await tester.pageBack();
-        await tester.pumpAndSettle();
-        expect(find.byTooltip('Inventory recovery'), findsNothing);
 
-        final verifier = fixture.realAdapter(journal.store(engine));
-        await tester.runAsync(() async {
-          await verifier.recoverPending();
-        });
+      if (delayedReceipt) {
+        final pendingNote = find.textContaining('Confirmation pending');
 
-        // Refresh the fake snapshot source on a fresh session.
-        fixture.current!.workspace.invalidate();
-        await tester.pumpWidget(const SizedBox.shrink());
-        before = source.subscriptions;
-        await openInventory(3);
-      } else {
+        expect(pendingNote, findsOneWidget);
+        expect(receiptChecks, 1);
+        if (const bool.fromEnvironment('VELORA_TEST_RECONNECT_RECEIPT')) {
+          final workspace = fixture.current!.workspace;
+          workspace.suspendAuthority();
+          await tester.pump(const Duration(seconds: 3));
+          expect(receiptChecks, 1);
+          expect(pendingNote, findsOneWidget);
+          workspace.resumeAuthority();
+          await tester.pump();
+        }
+
         expect(
-          find.text(
-            changed ? 'Item updated successfully' : 'No changes were needed.',
+          fixture.client.requests.where(
+            (request) => request.url.path == '/inventory/update',
           ),
-          findsOneWidget,
+          hasLength(1),
         );
+
+        for (var tick = 0; tick < 240; tick++) {
+          await tester.pump(const Duration(milliseconds: 10));
+
+          for (var turn = 0; turn < 3; turn++) {
+            await tester.pump();
+            await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+          }
+
+          if (pendingNote.evaluate().isEmpty) break;
+        }
+
+        expect(receiptChecks, 2);
+
+        expect(
+          pendingNote,
+          findsNothing,
+          reason: 'Delayed confirmation must complete Save Changes.',
+        );
+
+        expect(
+          fixture.client.requests.where(
+            (request) => request.url.path == '/inventory/update',
+          ),
+          hasLength(1),
+          reason: 'Receipt recovery must never replay the update.',
+        );
+
+        await tester.pumpAndSettle();
+
+        debugPrint('B78_R7A_EDIT_DELAYED_QUALIFIED');
       }
+
+      expect(find.textContaining('Confirmation pending'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Save Changes'), findsNothing);
+      expect(
+        find.text(
+          changed ? 'Item updated successfully' : 'No changes were needed.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(confirmed.name), findsOneWidget);
       expect(source.subscriptions, before + 1);
       await tester.tap(find.text(confirmed.name));
       await tester.pumpAndSettle();
@@ -3281,6 +3551,7 @@ void main() {
       expect(fixture.client.requests.map((request) => request.url.path), [
         '/inventory/update',
         if (lost) '/inventory/reconcile',
+        if (delayedReceipt) '/inventory/reconcile',
       ]);
     });
   }

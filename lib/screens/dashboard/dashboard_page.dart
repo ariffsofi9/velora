@@ -48,6 +48,8 @@ class DashboardPage extends StatefulWidget {
   final VoidCallback? onMenuTap;
   final VoidCallback? onWorkspaceTap;
   final Listenable? menuChanges;
+  final Listenable? menuRevision;
+  final Listenable? salesRevision;
   final VoidCallback? onInventoryTap;
   final VoidCallback? onAlertTap;
   final ValueChanged<StockAttention>? onStockAlertTap;
@@ -72,6 +74,8 @@ class DashboardPage extends StatefulWidget {
     this.onMenuTap,
     this.onWorkspaceTap,
     this.menuChanges,
+    this.menuRevision,
+    this.salesRevision,
     this.onInventoryTap,
     this.onAlertTap,
     this.onStockAlertTap,
@@ -95,11 +99,16 @@ class _DashboardPageState extends State<DashboardPage> {
   Future<BusinessJson>? _month;
   int? _businessRevision;
   String? _businessMonth;
+  DateTime? _selectedReportingMonth;
+  Future<BusinessJson>? _historicalReport;
 
   @override
   void dispose() {
     widget.workspaceSession.removeListener(_businessAuthorityChanged);
+    widget.workspaceSession.reportingMonth.removeListener(_reportingMonthChanged);
     widget.menuChanges?.removeListener(_refreshBusiness);
+    widget.menuRevision?.removeListener(_refreshMenuRevision);
+    widget.salesRevision?.removeListener(_refreshSalesRevision);
     super.dispose();
   }
 
@@ -108,7 +117,10 @@ class _DashboardPageState extends State<DashboardPage> {
     super.initState();
     _configure();
     widget.workspaceSession.addListener(_businessAuthorityChanged);
+    widget.workspaceSession.reportingMonth.addListener(_reportingMonthChanged);
     widget.menuChanges?.addListener(_refreshBusiness);
+    widget.menuRevision?.addListener(_refreshMenuRevision);
+    widget.salesRevision?.addListener(_refreshSalesRevision);
     _configureBusiness(shareInitial: true);
   }
 
@@ -116,12 +128,23 @@ class _DashboardPageState extends State<DashboardPage> {
   void didUpdateWidget(covariant DashboardPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession)) {
+      _selectedReportingMonth = null;
       oldWidget.workspaceSession.removeListener(_businessAuthorityChanged);
+      oldWidget.workspaceSession.reportingMonth.removeListener(_reportingMonthChanged);
       widget.workspaceSession.addListener(_businessAuthorityChanged);
+    widget.workspaceSession.reportingMonth.addListener(_reportingMonthChanged);
     }
     if (!identical(oldWidget.workspaceSession, widget.workspaceSession) ||
         oldWidget.businessInsightsService != widget.businessInsightsService) {
       _configureBusiness();
+    }
+    if (oldWidget.salesRevision != widget.salesRevision) {
+      oldWidget.salesRevision?.removeListener(_refreshSalesRevision);
+      widget.salesRevision?.addListener(_refreshSalesRevision);
+    }
+    if (oldWidget.menuRevision != widget.menuRevision) {
+      oldWidget.menuRevision?.removeListener(_refreshMenuRevision);
+      widget.menuRevision?.addListener(_refreshMenuRevision);
     }
     if (oldWidget.menuChanges != widget.menuChanges) {
       oldWidget.menuChanges?.removeListener(_refreshBusiness);
@@ -153,6 +176,9 @@ class _DashboardPageState extends State<DashboardPage> {
   void _businessAuthorityChanged() {
     if (_businessRevision != widget.workspaceSession.authorityRevision) {
       setState(_configureBusiness);
+    } else {
+      // Verification can finish without advancing the authority revision.
+      setState(() {});
     }
   }
 
@@ -190,7 +216,75 @@ class _DashboardPageState extends State<DashboardPage> {
     return menus.values.toList(growable: false);
   }
 
-  void _refreshBusiness() => setState(_configureBusiness);
+  bool _refreshingBusiness = false;
+  bool _businessDirty = false;
+  bool _menuDirty = false;
+
+  void _refreshMenuRevision() {
+    _menuDirty = true;
+    unawaited(_refreshRevisionData());
+  }
+
+  void _refreshBusiness() {
+    _menuDirty = true;
+    _refreshSalesRevision();
+  }
+
+  void _refreshSalesRevision() {
+    _businessDirty = true;
+    unawaited(_refreshRevisionData());
+  }
+
+  Future<void> _refreshRevisionData() async {
+    final service = _businessService;
+    if (!mounted || _refreshingBusiness || service == null ||
+        !service.workspace.isActive || (!_businessDirty && !_menuDirty)) {
+      return;
+    }
+    final refreshSales = _businessDirty;
+    final refreshMenus = _menuDirty;
+    _businessDirty = _menuDirty = false;
+    _refreshingBusiness = true;
+    final authority = service.workspace.authorityRevision;
+    final month = malaysiaBusinessDate(DateTime.now()).substring(0, 7);
+    final selected = _selectedReportingMonth?.toIso8601String().substring(0, 7);
+    final prior = businessForecastPriorMonth(DateTime.now());
+    bool current() => mounted && identical(service, _businessService) &&
+        service.workspace.isActive && service.workspace.authorityRevision == authority;
+    try {
+      final months = {month, prior, selected}.whereType<String>();
+      final pending = <Future<void>>[];
+      if (refreshMenus) {
+        pending.add(_readMenus(service).then((menus) {
+          if (current()) setState(() => _menus = Future.value(menus));
+        }));
+      }
+      if (refreshSales) {
+        for (final key in months) {
+          pending.add(service.readMonth(key, shareInitial: true).then((data) {
+            if (!current()) return;
+            setState(() {
+              _businessMonth = month;
+              if (key == month) _month = Future.value(data);
+              if (key == prior) _previousMonth = Future.value(data);
+              if (key != month && key == _selectedReportingMonth?.toIso8601String().substring(0, 7)) {
+                _historicalReport = Future.value(data);
+              }
+            });
+          }));
+        }
+        if (current()) setState(() => _activityRefreshRevision++);
+      }
+      await Future.wait(pending);
+    } catch (_) {
+      // Preserve the last authorized data on refresh failure.
+    } finally {
+      _refreshingBusiness = false;
+      if (mounted && (_businessDirty || _menuDirty)) {
+        unawaited(_refreshRevisionData());
+      }
+    }
+  }
 
   void _configureBusiness({bool shareInitial = false}) {
     final service = _businessService;
@@ -198,6 +292,8 @@ class _DashboardPageState extends State<DashboardPage> {
     _menus = service == null ? null : _readMenus(service);
     _businessMonth = malaysiaBusinessDate(DateTime.now()).substring(0, 7);
     _month = service?.readMonth(_businessMonth!, shareInitial: shareInitial);
+    _selectedReportingMonth = widget.workspaceSession.reportingMonth.value;
+    _reloadHistoricalReport();
     _previousMonth = null;
     _readPreviousMonth();
     // These reads may finish while verified inventory is still loading.
@@ -214,6 +310,46 @@ class _DashboardPageState extends State<DashboardPage> {
     unawaited(_previousMonth?.then<void>((_) {}, onError: (Object _) {}));
   }
 
+  void _reportingMonthChanged() {
+    if (!mounted || _businessService == null) return;
+    setState(() {
+      _selectedReportingMonth = widget.workspaceSession.reportingMonth.value;
+      _reloadHistoricalReport();
+    });
+  }
+
+  void _reloadHistoricalReport() {
+    final key = _selectedReportingMonth?.toIso8601String().substring(0, 7);
+    _historicalReport = key == null || key == _businessMonth
+        ? null
+        : _businessService?.readMonth(key, shareInitial: true);
+    unawaited(_historicalReport?.then<void>((_) {}, onError: (Object _) {}));
+  }
+
+  Future<void> _selectReportingMonth() async {
+    final session = widget.workspaceSession;
+    final revision = session.authorityRevision;
+    final today = _today;
+    final current = DateTime(today.year, today.month);
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: _selectedReportingMonth ?? current,
+      firstDate: DateTime(1),
+      lastDate: today,
+      initialDatePickerMode: DatePickerMode.year,
+    );
+    if (selected == null ||
+        !mounted ||
+        !identical(session, widget.workspaceSession) ||
+        session.authorityRevision != revision ||
+        _businessService == null) {
+      return;
+    }
+    final month = DateTime(selected.year, selected.month);
+    if (month == (_selectedReportingMonth ?? current)) return;
+    session.reportingMonth.value = month == current ? null : month;
+  }
+
   void _openInsights([BusinessInsightsSection? section]) {
     final service = _businessService;
     if (service == null || _businessRoute?.isActive == true) return;
@@ -224,6 +360,9 @@ class _DashboardPageState extends State<DashboardPage> {
         savedRecipes: widget.savedRecipesRepository,
         inventoryItems: _inventoryRepository.watchItems(),
         initialSection: section,
+        initialReportingMonth: section == BusinessInsightsSection.salesHistory
+            ? _selectedReportingMonth
+            : null,
         mainDestination: section == null,
         quotaService: widget.aiService,
       ),
@@ -295,26 +434,62 @@ class _DashboardPageState extends State<DashboardPage> {
     List<BusinessJson> activeMenus,
   ) {
     final ids = activeMenus.map((menu) => menu['menuId']).toSet();
-    final forecast = forecasts
-        .where((item) => ids.contains(item.menuId))
-        .firstOrNull;
-    final servings = forecast?.daily.values.firstOrNull;
+    final tomorrow = _today.add(const Duration(days: 1));
+    final target = tomorrow.toIso8601String().substring(0, 10);
+    final previews = forecasts
+        .where(
+          (item) =>
+              ids.contains(item.menuId) && item.daily[target]?.isFinite == true,
+        )
+        .take(3)
+        .toList(growable: false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _heading(_label("Tomorrow's Demand", 'Permintaan Esok')),
         const SizedBox(height: AppSpacing.sm),
-        if (forecast != null && servings != null) ...[
-          Text(
-            forecast.menuName,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          Text(
-            _label(
-              'Expected demand: approximately ${servings.round()} servings',
-              'Jangkaan permintaan: kira-kira ${servings.round()} hidangan',
+        if (previews.isNotEmpty) ...[
+          Text(MaterialLocalizations.of(context).formatMediumDate(tomorrow)),
+          for (final (index, forecast) in previews.indexed) ...[
+            if (index > 0) const Divider(height: 1, thickness: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          forecast.menuName,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          _label(
+                            '≈ ${forecast.daily[target]!.round()} servings',
+                            '≈ ${forecast.daily[target]!.round()} hidangan',
+                          ),
+                          textAlign: TextAlign.end,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (forecast.observations > 0) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      _label(
+                        'Based on ${forecast.observations} recorded sales days.',
+                        'Berdasarkan ${forecast.observations} hari jualan yang direkodkan.',
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          ),
+          ],
         ] else
           Text(
             snapshot.connectionState == ConnectionState.waiting
@@ -677,7 +852,7 @@ class _DashboardPageState extends State<DashboardPage> {
   }
 
   Widget _performance(AsyncSnapshot<BusinessJson> snapshot) {
-    final now = _today;
+    final now = _selectedReportingMonth ?? _today;
     final sales = _sales(snapshot.data);
     final totals = sales == null ? null : businessObject(sales['totals']);
     return Column(
@@ -694,13 +869,18 @@ class _DashboardPageState extends State<DashboardPage> {
               maxLines: 1,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            Text(
-              MaterialLocalizations.of(context).formatMonthYear(now),
-              style: Theme.of(context).textTheme.bodySmall,
+            TextButton(
+              onPressed: _businessService == null
+                  ? null
+                  : _selectReportingMonth,
+              child: Text(
+                MaterialLocalizations.of(context).formatMonthYear(now),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: 3),
         IntrinsicHeight(
           child: Row(
             children: [
@@ -722,7 +902,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: 2),
         if (snapshot.connectionState == ConnectionState.waiting)
           Text(_label('Loading performance...', 'Memuatkan prestasi...'))
         else if (sales == null)
@@ -738,6 +918,8 @@ class _DashboardPageState extends State<DashboardPage> {
             rows: weeklySalesRows(now, _rows(sales['daily'])),
             ms: _label('en', 'ms') == 'ms',
             weekly: true,
+            salesAxis: true,
+            compactSalesPlot: true,
             compact: true,
             framed: false,
           ),
@@ -765,7 +947,7 @@ class _DashboardPageState extends State<DashboardPage> {
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall,
         ),
-        const SizedBox(height: AppSpacing.xs),
+        const SizedBox(height: 2),
         Text(
           amount == null ? '-' : businessMoneyLabel(amount),
           textAlign: TextAlign.center,
@@ -912,14 +1094,15 @@ class _DashboardPageState extends State<DashboardPage> {
             final businessCurrent =
                 _businessService != null &&
                 _businessRevision == widget.workspaceSession.authorityRevision;
+            final episode = (widget.workspaceSession, widget.workspaceSession.authorityRevision, _businessService);
             return FutureBuilder<List<BusinessJson>>(
-              key: ObjectKey(_menus),
+              key: ValueKey(episode),
               future: businessCurrent ? _menus : null,
               builder: (context, menus) => FutureBuilder<BusinessJson>(
-                key: ObjectKey(_month),
+                key: ValueKey(episode),
                 future: businessCurrent ? _month : null,
                 builder: (context, month) => FutureBuilder<BusinessJson>(
-                  key: ObjectKey(_previousMonth),
+                  key: ValueKey(episode),
                   future: businessCurrent ? _previousMonth : null,
                   builder: (context, previous) {
                     final forecasts = month.data == null
@@ -955,12 +1138,20 @@ class _DashboardPageState extends State<DashboardPage> {
                         forecasts,
                         month.data,
                       ),
-                      businessPerformance: _performance(month),
+                      businessPerformance: _selectedReportingMonth == null
+                          ? _performance(month)
+                          : FutureBuilder<BusinessJson>(
+                              future: businessCurrent
+                                  ? _historicalReport
+                                  : null,
+                              builder: (context, report) =>
+                                  _performance(report),
+                            ),
                       recentActivity: RecentActivityCard(
                         workspaceSession: widget.workspaceSession,
                         activityRepository: _activityRepository,
                         refreshRevision: _activityRefreshRevision,
-                        previewLimit: 5,
+                        previewLimit: 3,
                         dashboardDensity: true,
                         onViewAll: widget.onActivityTap,
                       ),

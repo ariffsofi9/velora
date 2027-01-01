@@ -451,7 +451,7 @@ void main() {
 
   for (final dark in [false, true]) {
     testWidgets(
-      'latest two open filterable and expandable history, dark=$dark',
+      'latest three open filterable and expandable history, dark=$dark',
       (tester) async {
         tester.view.physicalSize = const Size(320, 640);
         tester.view.devicePixelRatio = 1;
@@ -498,7 +498,7 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('preview-movement:earliest')),
-          findsNothing,
+          findsOneWidget,
         );
         await Scrollable.ensureVisible(tester.element(latest), alignment: .5);
         await tester.pumpAndSettle();
@@ -725,7 +725,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(find.text('Initial Stock'), findsOneWidget);
+    expect(find.textContaining('Item registration'), findsOneWidget);
     expect(reader.calls.map((call) => call.$1), everyElement('item-a'));
   });
 
@@ -756,7 +756,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Load More'));
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('movement-in')), findsOneWidget);
     expect(find.byKey(const ValueKey('movement-initial')), findsOneWidget);
@@ -789,7 +789,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Load More'));
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('movement-initial')), findsOneWidget);
     expect(
@@ -802,7 +802,7 @@ void main() {
     expect(reader.calls[1].$2, same(reader.calls[2].$2));
   });
 
-  testWidgets('repeated Load More taps start only one active request', (
+  testWidgets('repeated scroll gestures start only one active request', (
     tester,
   ) async {
     final next = await cursor();
@@ -825,11 +825,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final loadMore = find.text('Load More');
-    await tester.tap(loadMore);
+    final loadMore = find.byType(ListView);
+    await tester.drag(loadMore, const Offset(0, -600));
     await tester.pump();
-    expect(find.widgetWithText(OutlinedButton, 'Loading...'), findsOneWidget);
-    await tester.tap(find.text('Loading...'));
+    expect(reader.calls, hasLength(2));
+    await tester.drag(loadMore, const Offset(0, -600));
     await tester.pump();
     expect(reader.calls, hasLength(2));
     pending.complete(const WorkspaceMovementPage(movements: []));

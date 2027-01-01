@@ -628,6 +628,7 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
 
   String get _title => switch (_failure?.failure) {
     WorkspaceFailure.accessRemoved => workspaceAccessRemovedMessage,
+    WorkspaceFailure.quotaUnavailable => 'Workspace quota reached',
     WorkspaceFailure.inconsistentMembership => 'Workspace access not verified',
     WorkspaceFailure.sessionChanged ||
     WorkspaceFailure.unauthenticated => 'Session could not be verified',
@@ -635,6 +636,8 @@ class _WorkspaceGateState extends State<WorkspaceGate> {
   };
 
   String get _message => switch (_failure?.failure) {
+    WorkspaceFailure.quotaUnavailable =>
+      'Workspace verification is temporarily unavailable because the service quota was reached.',
     WorkspaceFailure.accessRemoved =>
       'Your account remains active. Contact your business owner if you believe this was a mistake.',
     WorkspaceFailure.missingMembership when !widget.allowOwnerSetup =>
